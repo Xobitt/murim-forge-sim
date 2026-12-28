@@ -1,22 +1,23 @@
 import { useEffect } from 'react';
 import { audioEngine } from '../audio';
 import {
-  EVENT_MAP,
-  MARKET_EVENTS,
+  AUTO_SALVAGE_INVENTORY_LIMIT,
+  BLACK_MARKET_RESTOCK_MS,
+  PASS_XP_REWARDS,
   POTION_MAP,
   addForgePassXp,
   advanceDailyMission,
+  applyShopSalePure,
   buildExpedition,
+  computeHeroStats,
   generateBlackMarketOffers,
-  generateCustomer,
-  getSalvageYield,
   getShopOfferPrice,
   getTotalRosterCp,
   resolveExpedition,
   runAbyssBattle,
+  salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
-import { MARKET_REFRESH_MS, generateMarketListings, tickMarketListings } from '../../services/local/auctionService';
 import type { BuffPotionId, GameState, MaterialId } from '../types';
 import type { ActionDeps } from './types';
 
@@ -107,7 +108,7 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
               stats: { ...next.stats, totalExpeditions: next.stats.totalExpeditions + completed.length },
             };
             next = advanceDailyMission(next, 'expedition', completed.length);
-            next = addForgePassXp(next, 28 * completed.length);
+            next = addForgePassXp(next, PASS_XP_REWARDS.autoRaid * completed.length);
           }
 
           const hasActiveForSquad = next.expeditions.some((e) => !e.completed && (e.squadId ?? 1) === sq.id);
@@ -119,7 +120,7 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
               if ((nextPotions.qi_pill ?? 0) > 0) {
                 nextPotions.qi_pill -= 1;
                 useQi = true;
-              } else if (next.automation.autoRestockPotions && next.gold >= 1080) {
+              } else if (next.automation.autoRestockPotions && next.gold >= 1000 + POTION_MAP.qi_pill.buyPrice) {
                 next = { ...next, gold: next.gold - POTION_MAP.qi_pill.buyPrice };
                 useQi = true;
               }
@@ -152,19 +153,20 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
         (['dragon_elixir', 'luck_elixir', 'merchant_elixir'] as BuffPotionId[]).forEach((pid) => {
           if (!next.automation.autoPotionElixirs[pid]) return;
           if ((next.activeBuffs[pid] ?? 0) > now) return;
+          const durMs = POTION_MAP[pid].durationSec * 1000;
           if ((next.potions[pid] ?? 0) > 0) {
             changed = true;
             next = {
               ...next,
               potions: { ...next.potions, [pid]: next.potions[pid] - 1 },
-              activeBuffs: { ...next.activeBuffs, [pid]: now + 300_000 },
+              activeBuffs: { ...next.activeBuffs, [pid]: now + durMs },
             };
           } else if (next.automation.autoRestockPotions && next.gold >= 1000 + POTION_MAP[pid].buyPrice) {
             changed = true;
             next = {
               ...next,
               gold: next.gold - POTION_MAP[pid].buyPrice,
-              activeBuffs: { ...next.activeBuffs, [pid]: now + 300_000 },
+              activeBuffs: { ...next.activeBuffs, [pid]: now + durMs },
             };
           }
         });
@@ -194,14 +196,14 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           const keep = currentMarket.filter(
             (m) => (!m.settled && m.playerBidAmount > 0) || (m.settled && !m.claimed && m.highestBidder === next.workshopName),
           );
-          const fresh = generateMarketListings(next, Math.max(6, 10 - keep.length), now);
+          const fresh = services.auction.generateMarketListings(next, Math.max(6, 10 - keep.length), now);
           changed = true;
           next = {
             ...next,
             auction: {
               ...next.auction,
               marketListings: [...keep, ...fresh],
-              marketNextRefreshAt: now + MARKET_REFRESH_MS,
+              marketNextRefreshAt: now + services.auction.marketRefreshMs,
             },
           };
         } else if (currentMarket.length > 0) {
@@ -213,14 +215,14 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           if (expiredToReplace.length > 0) {
             const expIds = new Set(expiredToReplace.map((m) => m.id));
             const surviving = currentMarket.filter((m) => !expIds.has(m.id));
-            const replacements = generateMarketListings(next, expiredToReplace.length, now);
+            const replacements = services.auction.generateMarketListings(next, expiredToReplace.length, now);
             workingMarket = [...surviving, ...replacements];
             changed = true;
             next = { ...next, auction: { ...next.auction, marketListings: workingMarket } };
           }
 
           if (workingMarket.some((m) => !m.settled)) {
-            const mt = tickMarketListings(workingMarket, next.workshopName, now);
+            const mt = services.auction.tickMarketListings(workingMarket, next.workshopName, now);
             let refundSum = 0;
             mt.refunds.forEach((r) => {
               refundSum += r.amount;
@@ -243,7 +245,7 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           changed = true;
           next = {
             ...next,
-            blackMarket: { nextRestockAt: now + 3 * 60 * 1000, offers: generateBlackMarketOffers(next.day) },
+            blackMarket: { nextRestockAt: now + BLACK_MARKET_RESTOCK_MS, offers: generateBlackMarketOffers(next.day) },
           };
         }
 
@@ -253,21 +255,11 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           next = { ...next, worldBoss: tickedBoss };
         }
 
-        if (next.automation.autoSalvage && next.inventory.length > 18) {
-          const toSalvage = next.inventory.filter(
-            (i) => !i.locked && !i.equippedBy && (i.rarity === 'common' || i.rarity === 'rare'),
-          );
-          if (toSalvage.length > 0) {
+        if (next.automation.autoSalvage && next.inventory.length > AUTO_SALVAGE_INVENTORY_LIMIT) {
+          const salvaged = salvageAutoPure(next);
+          if (salvaged.count > 0) {
             changed = true;
-            const ev = EVENT_MAP[next.eventId] ?? MARKET_EVENTS[0];
-            const ids = new Set(toSalvage.map((i) => i.id));
-            const nextMats = { ...next.materials };
-            toSalvage.forEach((it) => {
-              (Object.entries(getSalvageYield(it, ev)) as [MaterialId, number][]).forEach(([k, v]) => {
-                nextMats[k] = (nextMats[k] ?? 0) + v;
-              });
-            });
-            next = { ...next, materials: nextMats, inventory: next.inventory.filter((i) => !ids.has(i.id)) };
+            next = salvaged.state;
           }
         }
 
@@ -306,52 +298,50 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
         }
 
         const price = Math.round(getShopOfferPrice(item, customer, prev) * priceMult);
-        const remaining = prev.customers.filter((c) => c.id !== customer.id);
-        remaining.push(generateCustomer(prev, remaining));
-
-        const nextSales = prev.salesToday + 1;
-        const advanceDay = nextSales >= 4;
-        const nextDay = advanceDay ? prev.day + 1 : prev.day;
-
-        let next: GameState = {
-          ...prev,
-          gold: prev.gold + price,
-          reputation: prev.reputation + repGain,
-          day: nextDay,
-          salesToday: advanceDay ? 0 : nextSales,
-          eventId: advanceDay ? MARKET_EVENTS[nextDay % MARKET_EVENTS.length].id : prev.eventId,
-          inventory: prev.inventory.filter((i) => i.id !== item.id),
-          customers: remaining,
-          stats: { ...prev.stats, totalSold: prev.stats.totalSold + 1 },
-        };
-        next = advanceDailyMission(next, 'sell', 1);
-        next = addForgePassXp(next, 16);
-        return next;
+        return applyShopSalePure(prev, customer.id, item.id, price, repGain, true);
       });
     }, 2500);
     return () => window.clearInterval(iv);
   }, [autoShop, setState]);
 
-  // Auto-Climb Abyss loop
+  // Auto-Climb Abyss loop (picks highest-CP unlocked free squad + supports autoRestockPotions for Qi Pill)
   useEffect(() => {
     if (!autoClimbAbyss) return;
     const iv = window.setInterval(() => {
       let msg: { text: string; tone: 'jade' | 'crimson' } | null = null;
       setState((prev) => {
         if (!prev.automation.autoClimbAbyss) return prev;
-        const heroIds = prev.automation.autoRaidHeroIds.length > 0 ? prev.automation.autoRaidHeroIds : ['kael', 'vex'];
+        const busyIds = new Set(prev.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
+        const bestSquadHeroes = prev.squads
+          .filter((sq) => sq.unlocked)
+          .map((sq) => {
+            const free = sq.heroIds.filter((hid) => !busyIds.has(hid));
+            const cp = free.reduce((sum, hid) => sum + computeHeroStats(prev, hid).cp, 0);
+            return { free, cp };
+          })
+          .filter((entry) => entry.free.length > 0)
+          .sort((a, b) => b.cp - a.cp)[0]?.free;
+        if (!bestSquadHeroes || bestSquadHeroes.length === 0) return prev;
+
         const floor = Math.max(1, prev.abyssTower.currentFloor);
         let useQi = false;
+        let nextGold = prev.gold;
         const nextPotions = { ...prev.potions };
-        if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
-          nextPotions.qi_pill -= 1;
-          useQi = true;
+        if (prev.automation.autoPotionQi) {
+          if ((nextPotions.qi_pill ?? 0) > 0) {
+            nextPotions.qi_pill -= 1;
+            useQi = true;
+          } else if (prev.automation.autoRestockPotions && nextGold >= 1000 + POTION_MAP.qi_pill.buyPrice) {
+            nextGold -= POTION_MAP.qi_pill.buyPrice;
+            useQi = true;
+          }
         }
-        const res = runAbyssBattle(prev, floor, heroIds, useQi);
+        const res = runAbyssBattle(prev, floor, bestSquadHeroes, useQi);
         if (!res.won) {
           msg = { text: `Auto-Climb berhenti di Lantai ${floor} (Kalah).`, tone: 'crimson' };
           return {
             ...prev,
+            gold: nextGold,
             potions: nextPotions,
             abyssTower: { ...prev.abyssTower, lastRunLog: res.logs },
             automation: { ...prev.automation, autoClimbAbyss: false },
@@ -367,7 +357,7 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
         });
         let next: GameState = {
           ...prev,
-          gold: prev.gold + res.rewardGold,
+          gold: nextGold + res.rewardGold,
           potions: nextPotions,
           materials: nextMats,
           heroAwakening: nextAwk,
@@ -384,7 +374,7 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           },
         };
         next = advanceDailyMission(next, 'expedition', 1);
-        next = addForgePassXp(next, 24);
+        next = addForgePassXp(next, PASS_XP_REWARDS.autoAbyss);
         return next;
       });
       if (msg) {

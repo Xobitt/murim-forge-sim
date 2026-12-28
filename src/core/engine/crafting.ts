@@ -129,6 +129,34 @@ export function rollReforgeCandidate(item: CraftedItem): SubStat[] {
   return rollSubStats(item.tier, item.rarity);
 }
 
+export function adjustForgeQuality(qualityScore: number, forgeQualityBonus: number): number {
+  return Math.min(100, qualityScore + forgeQualityBonus * 0.4);
+}
+
+/** Pure auto-salvage for unlocked/unequipped Common & Rare items (avoids React 18 batching bug) */
+export function salvageAutoPure(state: GameState): { state: GameState; count: number } {
+  const ev = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
+  const toSalvage = state.inventory.filter(
+    (i) => !i.locked && !i.equippedBy && (i.rarity === 'common' || i.rarity === 'rare'),
+  );
+  if (toSalvage.length === 0) return { state, count: 0 };
+  const ids = new Set(toSalvage.map((i) => i.id));
+  const nextMats = { ...state.materials };
+  toSalvage.forEach((it) => {
+    (Object.entries(getSalvageYield(it, ev)) as [MaterialId, number][]).forEach(([k, v]) => {
+      nextMats[k] = (nextMats[k] ?? 0) + v;
+    });
+  });
+  return {
+    count: toSalvage.length,
+    state: {
+      ...state,
+      materials: nextMats,
+      inventory: state.inventory.filter((i) => !ids.has(i.id)),
+    },
+  };
+}
+
 export function getSalvageYield(item: CraftedItem, event: MarketEventDef): Partial<Record<MaterialId, number>> {
   const mult = event.salvageMult ?? 1;
   const rBonus = item.rarity === 'mythic' ? 4 : item.rarity === 'legendary' ? 3 : item.rarity === 'epic' ? 2 : 1;

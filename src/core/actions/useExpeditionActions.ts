@@ -2,13 +2,14 @@ import { useCallback } from 'react';
 import { audioEngine } from '../audio';
 import {
   HERO_MAP,
+  PASS_XP_REWARDS,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   addForgePassXp,
   advanceDailyMission,
   buildExpedition,
+  calcWorldBossDamage,
   canUnlockSquad,
-  computeHeroStats,
   getHeroAwakeningInfo,
   getItemPowerScore,
   runAbyssBattle,
@@ -164,7 +165,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
         stats: { ...prev.stats, totalExpeditions: prev.stats.totalExpeditions + 1 },
       };
       next = advanceDailyMission(next, 'expedition', 1);
-      next = addForgePassXp(next, 32);
+      next = addForgePassXp(next, PASS_XP_REWARDS.expedition);
       return next;
     });
     pushToast('Hadiah ekspedisi diklaim!', 'amber');
@@ -207,7 +208,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       };
       if (res.won) {
         next = advanceDailyMission(next, 'expedition', 1);
-        next = addForgePassXp(next, 28);
+        next = addForgePassXp(next, PASS_XP_REWARDS.abyss);
         pushToast(`Lantai ${floor} ditaklukkan! +${res.rewardGold}g`, 'jade');
       } else {
         pushToast(`Kalah di Lantai ${floor}. Tingkatkan CP regu!`, 'crimson');
@@ -219,22 +220,22 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   const handleAttackBoss = useCallback((heroIds: string[]) => {
     setState((prev) => {
       if (prev.worldBoss.attacksLeft <= 0 || prev.worldBoss.currentHp <= 0) return prev;
-      let dmg = 0;
-      let passiveBossMult = 0;
-      heroIds.forEach((hid) => {
-        const s = computeHeroStats(prev, hid);
-        passiveBossMult += getHeroAwakeningInfo(prev, hid).bossDmgPct;
-        dmg += Math.round(s.cp * (6 + Math.random() * 4) * (1 + s.bossDmg / 100));
-      });
-      dmg = Math.round(dmg * (1 + passiveBossMult / 100));
+      const { damage: dmg, counter } = calcWorldBossDamage(prev, heroIds);
       const res = services.worldBoss.submitDamage(prev.worldBoss, prev.workshopName, dmg);
       services.worldFeed.broadcastEvent({
         tag: 'Boss',
         text: `${prev.workshopName} mencatat ${dmg.toLocaleString('id-ID')} damage ke ${prev.worldBoss.name}!`,
         color: '#f97316',
       });
-      pushToast(`Serangan mengenai Boss! ${dmg.toLocaleString('id-ID')} Damage!`, 'amber');
-      return addForgePassXp({ ...prev, worldBoss: res.boss, stats: { ...prev.stats, totalBossDamage: prev.stats.totalBossDamage + dmg } }, 35);
+      pushToast(`Serangan Boss: ${dmg.toLocaleString('id-ID')} DMG! (${counter.summaryLog})`, 'amber');
+      return addForgePassXp(
+        {
+          ...prev,
+          worldBoss: res.boss,
+          stats: { ...prev.stats, totalBossDamage: prev.stats.totalBossDamage + dmg },
+        },
+        PASS_XP_REWARDS.worldBoss,
+      );
     });
   }, [pushToast, setState]);
 

@@ -1,13 +1,13 @@
 import React from 'react';
 import { useGame } from '../core/GameContext';
 
-/** Positioned cleanly at top-right under the HUD so it NEVER covers Forge action buttons or BottomNav */
+/** Positioned cleanly at bottom-right above BottomNav so it NEVER overlaps top sub-tabs or header */
 export const ToastStack: React.FC = () => {
   const { toasts } = useGame();
   if (toasts.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed right-2.5 top-[74px] z-50 flex max-w-[min(90vw,360px)] flex-col items-end gap-1.5">
+    <div className="pointer-events-none fixed bottom-16 right-3 z-50 flex max-w-[min(90vw,360px)] flex-col items-end gap-1.5">
       {toasts.map((t) => (
         <div
           key={t.id}

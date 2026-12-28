@@ -1,12 +1,17 @@
 import type {
+  AuctionAssetKind,
   AuctionListing,
   BillingProductDef,
   CraftedItem,
   GameState,
   JadeShopItemDef,
   LeaderboardEntry,
+  MarketAuctionListing,
+  MaterialId,
   OfflineReward,
+  RarityId,
   SaveImportPreview,
+  SpiritGem,
   VipTierInfo,
   WorldBossState,
   WorldFeedItem,
@@ -34,9 +39,43 @@ export interface ILeaderboardService {
   getRankBonusLabel(rank: number): string;
 }
 
+export interface PlayerAuctionListingPayload {
+  assetKind: AuctionAssetKind;
+  title: string;
+  icon: string;
+  tint?: 'none' | 'jade';
+  rarity: RarityId;
+  item?: CraftedItem;
+  gem?: SpiritGem;
+  materialBundle?: { materialId: MaterialId; qty: number };
+  startPrice: number;
+  buyoutPrice: number;
+  durationSec: 60 | 120 | 180;
+}
+
 export interface IAuctionService {
+  readonly maxPlayerSlots: number;
+  readonly taxRate: number;
+  readonly marketRefreshMs: number;
   getListings(state: GameState): AuctionListing[];
+  estimateFairValue(payload: {
+    assetKind: AuctionAssetKind;
+    item?: CraftedItem;
+    gem?: SpiritGem;
+    materialBundle?: { materialId: MaterialId; qty: number };
+  }): number;
   createListing(item: CraftedItem, startPrice: number, now?: number): AuctionListing;
+  createPlayerListing(payload: PlayerAuctionListingPayload, now?: number): AuctionListing;
+  generateMarketListings(state: GameState, count?: number, now?: number): MarketAuctionListing[];
+  tickMarketListings(
+    listings: MarketAuctionListing[],
+    playerName: string,
+    now?: number,
+  ): {
+    listings: MarketAuctionListing[];
+    refunds: { listingId: string; title: string; amount: number }[];
+    wonByPlayer: MarketAuctionListing[];
+  };
   tickListings(listings: AuctionListing[], now?: number): {
     listings: AuctionListing[];
     newBids: { listingId: string; itemName: string; bidder: string; amount: number }[];

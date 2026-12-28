@@ -88,7 +88,6 @@ export function App() {
               onSellItem={g.handleSellItem}
               onNegotiate={g.handleNegotiate}
               onBuyMaterial={g.handleBuyMaterial}
-              onListAuction={g.handleListAuction}
               onCreatePlayerAuction={g.handleCreatePlayerAuction}
               onClaimAuction={g.handleClaimAuction}
               onBidMarketAuction={g.handleBidMarketAuction}

@@ -26,10 +26,29 @@ import {
   canUnlockSquad,
   computeHeroStats,
   getAbyssFloorInfo,
+  getEnemyResistances,
   getReputationLevel,
 } from '../../core/engine';
 import { services } from '../../services';
-import type { AutomationSettings, GameState, MaterialId, SquadId, SquadState } from '../../core/types';
+import type { AutomationSettings, EnemyResistances, GameState, MaterialId, SquadId, SquadState } from '../../core/types';
+
+const EnemyResistanceBadges: React.FC<{ res: EnemyResistances }> = ({ res }) => {
+  const tags: { label: string; color: string }[] = [];
+  if (res.critRes > 0) tags.push({ label: `Anti-Crit ${res.critRes}%`, color: 'border-amber-500/45 bg-amber-950/45 text-amber-200' });
+  if (res.antiHeal > 0) tags.push({ label: `Anti-Heal ${res.antiHeal}%`, color: 'border-rose-500/45 bg-rose-950/45 text-rose-200' });
+  if (res.dmgRed > 0) tags.push({ label: `Zirah ${res.dmgRed}%`, color: 'border-sky-500/45 bg-sky-950/45 text-sky-200' });
+  if (res.eva > 0) tags.push({ label: `Hindaran ${res.eva}%`, color: 'border-purple-500/45 bg-purple-950/45 text-purple-200' });
+  if (tags.length === 0) return null;
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1">
+      {tags.map((t) => (
+        <span key={t.label} className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${t.color}`}>
+          {t.label}
+        </span>
+      ))}
+    </div>
+  );
+};
 
 type ExpMode = 'dungeons' | 'abyss' | 'boss';
 
@@ -426,6 +445,8 @@ export const ExpeditionTab: React.FC<Props> = ({
                       </span>
                     </div>
 
+                    <EnemyResistanceBadges res={getEnemyResistances({ kind: 'dungeon', tier: d.tier })} />
+
                     <div className="mt-2 flex items-center justify-between gap-2">
                       <div className="text-[10px]">
                         {isSquadBusy ? (
@@ -493,6 +514,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                     {abyssInfo.rewardStarSeal > 0 ? ' · 1 Segel ★' : ''}
                   </span>
                 </div>
+                <EnemyResistanceBadges res={getEnemyResistances({ kind: 'abyss', floor: abyssFloor })} />
               </div>
 
               <button
@@ -545,6 +567,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                 <div className="h-3 overflow-hidden rounded-full bg-black/70 border border-rose-500/40">
                   <div className="h-full bg-gradient-to-r from-red-700 via-rose-500 to-orange-400 transition-all duration-300" style={{ width: `${bossPct}%` }} />
                 </div>
+                <EnemyResistanceBadges res={getEnemyResistances({ kind: 'boss', cycleId: boss.cycleId })} />
               </div>
 
               <div className="grid grid-cols-2 gap-2">

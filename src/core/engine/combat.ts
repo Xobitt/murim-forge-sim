@@ -1,5 +1,6 @@
 import type {
   ActiveExpedition,
+  EnemyResistances,
   ExpeditionLogEntry,
   GameState,
   HeroComputedStats,
@@ -19,10 +20,145 @@ import {
   SLOT_ORDER,
   getActiveBuffEffects,
   getActiveTitle,
+  getAwakeningStatMultiplier,
   randInt,
   uid,
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats } from './enhance';
+
+const HERO_ROLE_BONUSES: Record<
+  string,
+  { critDmg?: number; armorPen?: number; dmgRed?: number; acc?: number; eva?: number; bossDmg?: number }
+> = {
+  Vanguard: { dmgRed: 10, armorPen: 5 },
+  Guardian: { dmgRed: 18, armorPen: 4 },
+  Striker: { critDmg: 20, eva: 10, acc: 12 },
+  Assassin: { critDmg: 28, eva: 14, acc: 16 },
+  Phantom: { critDmg: 32, eva: 16, acc: 22 },
+  Warlord: { armorPen: 12, bossDmg: 10, dmgRed: 6 },
+  Sovereign: { armorPen: 18, bossDmg: 16, dmgRed: 10 },
+  Lancer: { armorPen: 14, critDmg: 15, acc: 10 },
+  Empress: { critDmg: 24, armorPen: 12, eva: 8 },
+  Mystic: { acc: 18, dmgRed: 8, critDmg: 10 },
+  Sage: { acc: 22, dmgRed: 10, armorPen: 8 },
+  Archmage: { acc: 26, dmgRed: 12, critDmg: 16 },
+};
+
+/**
+ * Counter-stat resistance profiles for mid-to-endgame enemies.
+ * - Dungeon T1-T2: 0% all (beginner-friendly)
+ * - Dungeon T3-T5, Abyss Floor 21+, and World Boss scale all 4 counter-stats.
+ */
+export function getEnemyResistances(
+  target:
+    | { kind: 'dungeon'; tier: number }
+    | { kind: 'abyss'; floor: number }
+    | { kind: 'boss'; cycleId: number },
+): EnemyResistances {
+  if (target.kind === 'dungeon') {
+    if (target.tier <= 2) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 };
+    if (target.tier === 3) return { critRes: 35, antiHeal: 25, dmgRed: 15, eva: 10 };
+    if (target.tier === 4) return { critRes: 120, antiHeal: 80, dmgRed: 35, eva: 30 };
+    return { critRes: 280, antiHeal: 180, dmgRed: 55, eva: 55 };
+  }
+  if (target.kind === 'abyss') {
+    if (target.floor <= 20) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 };
+    const depth = target.floor - 20;
+    const bossMult = target.floor % 10 === 0 ? 1.35 : target.floor % 5 === 0 ? 1.2 : 1.0;
+    return {
+      critRes: Math.round(depth * 3.8 * bossMult),
+      antiHeal: Math.round(depth * 2.5 * bossMult),
+      dmgRed: Math.round(Math.min(180, depth * 0.9 * bossMult)),
+      eva: Math.round(Math.min(160, depth * 0.85 * bossMult)),
+    };
+  }
+  const c = Math.max(1, target.cycleId);
+  return {
+    critRes: 25 + (c - 1) * 35,
+    antiHeal: 15 + (c - 1) * 25,
+    dmgRed: 10 + (c - 1) * 12,
+    eva: 8 + (c - 1) * 10,
+  };
+}
+
+export interface CounterStatCombatResult {
+  netCrit: number;
+  critChance: number;
+  superCritBonusPct: number;
+  effectiveEnemyDmgRed: number;
+  armorShatterBonusPct: number;
+  netHit: number;
+  netLifesteal: number;
+  combatMult: number;
+  summaryLog: string;
+}
+
+/**
+ * Evaluates all 4 RPG counter-stat pairs without capping raw hero stats at 100%:
+ * 1) CRIT vs Anti-Crit (+ Crit DMG + Super Crit when netCrit > 100)
+ * 2) Armor Pen vs Enemy DMG Reduction (+ Armor Shatter bonus when Pen > enemy dmgRed)
+ * 3) Accuracy vs Enemy Evasion (clamped 25..100% hit rate)
+ * 4) Lifesteal vs Anti-Heal (+ Squad DMG Reduction & Evasion sustain)
+ */
+export function evaluateSquadCounterStats(
+  squadStats: HeroComputedStats[],
+  enemy: EnemyResistances,
+): CounterStatCombatResult {
+  const n = Math.max(1, squadStats.length);
+  const avg = (pick: (s: HeroComputedStats) => number) =>
+    squadStats.reduce((sum, s) => sum + pick(s), 0) / n;
+
+  const avgCrit = avg((s) => s.crit);
+  const avgCritDmg = avg((s) => s.critDmg);
+  const avgArmorPen = avg((s) => s.armorPen);
+  const avgDmgRed = avg((s) => s.dmgRed);
+  const avgAcc = avg((s) => s.acc);
+  const avgEva = avg((s) => s.eva);
+  const avgLifesteal = avg((s) => s.lifesteal);
+
+  const netCrit = Math.max(0, Math.round(avgCrit - enemy.critRes));
+  const critChance = Math.min(100, netCrit);
+  const superCritBonusPct = netCrit > 100 ? Math.round((netCrit - 100) * 0.5) : 0;
+  const critMult =
+    1 + (critChance / 100) * (Math.max(0, avgCritDmg - 100) / 100) + superCritBonusPct / 100;
+
+  const effectiveEnemyDmgRed = Math.max(0, Math.round(enemy.dmgRed - avgArmorPen));
+  const armorShatterBonusPct =
+    avgArmorPen > enemy.dmgRed ? Math.min(35, Math.round((avgArmorPen - enemy.dmgRed) * 0.35)) : 0;
+  const penMult =
+    Math.max(0.25, 1 - Math.min(75, effectiveEnemyDmgRed) / 100) * (1 + armorShatterBonusPct / 100);
+
+  const netHit = Math.max(25, Math.min(100, Math.round(avgAcc - enemy.eva)));
+  const hitMult = netHit / 100;
+
+  const netLifesteal = Math.max(0, Math.round(avgLifesteal - enemy.antiHeal));
+  const sustainMult =
+    1 +
+    Math.min(0.65, netLifesteal / 120) +
+    Math.min(0.45, avgDmgRed / 140) +
+    Math.min(0.3, avgEva / 180);
+
+  // Normalize slightly against early baseline (~1.08) so T1-T2 difficulty remains balanced
+  const rawMult = critMult * penMult * hitMult * sustainMult;
+  const hasResist = enemy.critRes > 0 || enemy.antiHeal > 0 || enemy.dmgRed > 0 || enemy.eva > 0;
+  const combatMult = hasResist ? rawMult / 1.08 : Math.max(1, rawMult / 1.08);
+
+  const summaryLog = hasResist
+    ? `Penembusan: Crit ${critChance}%${superCritBonusPct > 0 ? ` (+${superCritBonusPct}% Super)` : ''} · Hit ${netHit}% · Sisa Zirah ${effectiveEnemyDmgRed}% · Sustain +${netLifesteal}%`
+    : `Serangan Bersih: Crit ${critChance}% (CritDMG ${Math.round(avgCritDmg)}%) · Hit ${netHit}%`;
+
+  return {
+    netCrit,
+    critChance,
+    superCritBonusPct,
+    effectiveEnemyDmgRed,
+    armorShatterBonusPct,
+    netHit,
+    netLifesteal,
+    combatMult,
+    summaryLog,
+  };
+}
 
 export function getHeroAwakeningCost(stars: number): number {
   const table: Record<number, number> = { 1: 5, 2: 12, 3: 24, 4: 40 };
@@ -43,7 +179,7 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
 } {
   const entry = state.heroAwakening?.[heroId] ?? { stars: 1, shards: 0 };
   const stars = Math.max(1, Math.min(5, entry.stars));
-  const statMult = 1 + (stars - 1) * 0.22;
+  const statMult = getAwakeningStatMultiplier(stars);
   const active = stars >= 2;
   const bonusScale = stars >= 5 ? 2.0 : stars >= 4 ? 1.5 : stars >= 3 ? 1.25 : 1.0;
 
@@ -79,16 +215,23 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
 export function computeHeroStats(state: GameState, heroId: string): HeroComputedStats {
   const hero = HERO_MAP[heroId];
   const awk = getHeroAwakeningInfo(state, heroId);
+  const roleBonus = HERO_ROLE_BONUSES[hero.role] ?? {};
   const loadout = state.heroLoadouts[heroId] ?? {};
   const itemById = new Map(state.inventory.map((it) => [it.id, it]));
 
-  let atk = Math.round(hero.baseStats.atk * awk.statMult);
-  let def = Math.round(hero.baseStats.def * awk.statMult);
-  let hp = Math.round(hero.baseStats.hp * awk.statMult);
-  let crit = hero.baseStats.crit;
-  let spd = hero.baseStats.spd;
-  let bossDmg = awk.bossDmgPct;
-  let lifesteal = 0;
+  // Raw (Base + Class Identity + Gear + Spirit Gems) before Parallel Awakening & Set Bonus
+  let rawAtk = hero.baseStats.atk;
+  let rawDef = hero.baseStats.def;
+  let rawHp = hero.baseStats.hp;
+  let rawCrit = hero.baseStats.crit;
+  let rawSpd = hero.baseStats.spd;
+  let rawCritDmgBonus = roleBonus.critDmg ?? 0;
+  let rawArmorPen = roleBonus.armorPen ?? 0;
+  let rawDmgRed = roleBonus.dmgRed ?? 0;
+  let rawAccBonus = roleBonus.acc ?? 0;
+  let rawEva = 5 + (roleBonus.eva ?? 0);
+  let rawBossDmg = awk.bossDmgPct + (roleBonus.bossDmg ?? 0);
+  let rawLifesteal = 0;
 
   const setCounts: Record<SetId, number> = {
     ironwolf: 0,
@@ -105,13 +248,18 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     const item = itemById.get(id);
     if (!item) return;
     const s = getItemEffectiveStats(item);
-    atk += s.atk;
-    def += s.def;
-    hp += s.hp;
-    crit += s.crit;
-    spd += s.spd;
-    bossDmg += s.bossDmg;
-    lifesteal += s.lifesteal;
+    rawAtk += s.atk;
+    rawDef += s.def;
+    rawHp += s.hp;
+    rawCrit += s.crit;
+    rawSpd += s.spd;
+    rawBossDmg += s.bossDmg;
+    rawLifesteal += s.lifesteal;
+    rawCritDmgBonus += s.critDmg;
+    rawArmorPen += s.armorPen;
+    rawDmgRed += s.dmgRed;
+    rawAccBonus += s.acc;
+    rawEva += s.eva;
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
@@ -119,7 +267,11 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   let defPct = 0;
   let hpPct = 0;
   let spdPct = 0;
-  let critDmgPct = 0;
+  let setCrit = 0;
+  let setCritDmg = 0;
+  let setBossDmg = 0;
+  let setLifesteal = 0;
+  let hpFlat = 0;
   let cpMultPct = 0;
   let expeditionSpeedPct = awk.raidSpeedPct;
   let rareDropPct = awk.rareDropPct;
@@ -139,12 +291,12 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
       atkPct += b.atkPct ?? 0;
       defPct += b.defPct ?? 0;
       hpPct += b.hpPct ?? 0;
-      hp += b.hpFlat ?? 0;
-      crit += b.critPct ?? 0;
-      critDmgPct += b.critDmgPct ?? 0;
-      spd += b.spdPct ?? 0;
-      bossDmg += b.bossDmgPct ?? 0;
-      lifesteal += b.lifestealPct ?? 0;
+      hpFlat += b.hpFlat ?? 0;
+      setCrit += b.critPct ?? 0;
+      setCritDmg += b.critDmgPct ?? 0;
+      rawSpd += b.spdPct ?? 0;
+      setBossDmg += b.bossDmgPct ?? 0;
+      setLifesteal += b.lifestealPct ?? 0;
       expeditionSpeedPct += b.expeditionSpeedPct ?? 0;
       rareDropPct += b.rareDropPct ?? 0;
       cpMultPct += b.cpMultPct ?? 0;
@@ -158,16 +310,55 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     });
   });
 
+  // Parallel Awakening Multiplier applied to (Base + Gear + Spirit Gems) alongside Set Bonuses
+  const awkMult = awk.statMult;
+  const atk = Math.round(rawAtk * awkMult * (1 + atkPct / 100));
+  const def = Math.round(rawDef * awkMult * (1 + defPct / 100));
+  const hp = Math.round((rawHp * awkMult + hpFlat) * (1 + hpPct / 100));
+  const spd = Math.round(rawSpd * awkMult * (1 + spdPct / 100));
+  const crit = Math.round(rawCrit * awkMult) + setCrit;
+  const critDmg = 150 + Math.round(rawCritDmgBonus * awkMult) + setCritDmg;
+  const armorPen = Math.round(rawArmorPen * awkMult);
+  const dmgRed = Math.round(rawDmgRed * awkMult);
+  const acc = 100 + Math.round(rawAccBonus * awkMult);
+  const eva = Math.round(rawEva * awkMult);
+  const bossDmg = Math.round(rawBossDmg * awkMult) + setBossDmg;
+  const lifesteal = Math.round(rawLifesteal * awkMult) + setLifesteal;
+
   const titleCpPct = getActiveTitle(state)?.cpPct ?? 0;
-  atk = Math.round(atk * (1 + atkPct / 100));
-  def = Math.round(def * (1 + defPct / 100));
-  hp = Math.round(hp * (1 + hpPct / 100));
-  spd = Math.round(spd * (1 + spdPct / 100));
   const rawCp =
-    atk * 3.1 + def * 2.4 + hp * 0.48 + crit * 6.5 + critDmgPct * 8 + spd * 2.6 + bossDmg * 5.2 + lifesteal * 7.5;
+    atk * 3.1 +
+    def * 2.4 +
+    hp * 0.48 +
+    crit * 6.5 +
+    Math.max(0, critDmg - 150) * 3.2 +
+    armorPen * 7.5 +
+    dmgRed * 7.5 +
+    Math.max(0, acc - 100) * 2.4 +
+    eva * 6.5 +
+    spd * 2.6 +
+    bossDmg * 5.2 +
+    lifesteal * 7.5;
   const cp = Math.round(rawCp * (1 + (titleCpPct + cpMultPct) / 100));
 
-  return { atk, def, hp, crit, spd, bossDmg, lifesteal, expeditionSpeedPct, rareDropPct, cp, activeSets };
+  return {
+    atk,
+    def,
+    hp,
+    crit,
+    critDmg,
+    armorPen,
+    dmgRed,
+    acc,
+    eva,
+    spd,
+    bossDmg,
+    lifesteal,
+    expeditionSpeedPct,
+    rareDropPct,
+    cp,
+    activeSets,
+  };
 }
 
 export function getTotalRosterCp(state: GameState): number {
@@ -182,14 +373,11 @@ export function buildExpedition(
   squadId: SquadId = 1,
 ): ActiveExpedition {
   const dungeon = DUNGEON_MAP[dungeonId];
-  let teamCp = 0;
-  let speedBonus = 0;
-  heroIds.forEach((hid) => {
-    const st = computeHeroStats(state, hid);
-    teamCp += st.cp;
-    speedBonus += st.expeditionSpeedPct;
-  });
-  const effectiveCp = Math.round(teamCp * (useQiPill ? 1.2 : 1));
+  const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const teamCp = squadStats.reduce((sum, st) => sum + st.cp, 0);
+  const speedBonus = squadStats.reduce((sum, st) => sum + st.expeditionSpeedPct, 0);
+  const counter = evaluateSquadCounterStats(squadStats, getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier }));
+  const effectiveCp = Math.round(teamCp * counter.combatMult * (useQiPill ? 1.2 : 1));
   const ratio = effectiveCp / Math.max(1, dungeon.recommendedCp);
   const baseChance = ratio >= 1 ? 78 + (ratio - 1) * 32 : 25 + ratio * 53;
   const winChance = Math.max(20, Math.min(99, Math.round(baseChance + (useQiPill ? 25 : 0))));
@@ -203,7 +391,7 @@ export function buildExpedition(
       kind: 'info',
     },
     { atProgress: 28, text: dungeon.waves[0], kind: 'info' },
-    { atProgress: 56, text: dungeon.waves[1], kind: 'crit' },
+    { atProgress: 56, text: `${dungeon.waves[1]} (${counter.summaryLog})`, kind: 'crit' },
     { atProgress: 84, text: dungeon.waves[2], kind: 'boss' },
   ];
 
@@ -352,25 +540,26 @@ export function runAbyssBattle(
   rewardTicket: number;
 } {
   const info = getAbyssFloorInfo(floor);
+  const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
   let teamCp = 0;
   let teamBossDmg = 0;
-  let teamLifesteal = 0;
   let abyssPassivePct = 0;
-  heroIds.forEach((hid) => {
-    const s = computeHeroStats(state, hid);
+  heroIds.forEach((hid, idx) => {
+    const s = squadStats[idx];
     const awk = getHeroAwakeningInfo(state, hid);
     teamCp += s.cp;
     teamBossDmg += s.bossDmg;
-    teamLifesteal += s.lifesteal;
     abyssPassivePct += awk.abyssCpPct;
   });
 
+  const enemyRes = getEnemyResistances({ kind: 'abyss', floor });
+  const counter = evaluateSquadCounterStats(squadStats, enemyRes);
   const effectiveTeamCp = Math.round(
     teamCp *
+      counter.combatMult *
       (1 + abyssPassivePct / 100) *
       (useQiPill ? 1.2 : 1) *
-      (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1) *
-      (1 + Math.min(0.35, teamLifesteal / 100)),
+      (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1),
   );
   const ratio = effectiveTeamCp / Math.max(1, info.enemyCp);
   const baseChance = ratio >= 1.1 ? 99 : ratio >= 0.9 ? 78 : ratio >= 0.7 ? 45 : 15;
@@ -388,13 +577,13 @@ export function runAbyssBattle(
   const names = heroIds.map((h) => HERO_MAP[h].name).join(', ');
   const logs = [
     `[${info.enemyName}] Regu (${names})${useQiPill ? ' [Pil Qi]' : ''} — CP Efektif ${effectiveTeamCp.toLocaleString('id-ID')} vs ${info.enemyCp.toLocaleString('id-ID')}.`,
-    `Ronde 1: Gelombang qi bertabrakan! ${heroIds.map((h) => HERO_MAP[h].name)[0]} membuka serangan.`,
+    `Ronde 1: ${counter.summaryLog}.`,
     info.isBoss
-      ? `Ronde 2: ${info.enemyName} melepaskan aura merah (Boss DMG +${teamBossDmg}%, Lifesteal +${teamLifesteal}%).`
+      ? `Ronde 2: ${info.enemyName} melepaskan aura merah (Boss DMG +${teamBossDmg}%, Sustain +${counter.netLifesteal}%).`
       : `Ronde 2: Regu menekan pertahanan lawan dengan kombo cepat.`,
     won
       ? `VICTORY! ${info.enemyName} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}`
-      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Perkuat gear / naikkan Bintang ★ atau gunakan Pil Qi!`,
+      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Tingkatkan CP / Penetrasi / Akurasi / Bintang ★ atau gunakan Pil Qi!`,
   ];
 
   const mult = (isFirstClear ? 1.6 : won ? 0.55 : 0) * getActiveBuffEffects(state).lootMult;
@@ -412,6 +601,26 @@ export function runAbyssBattle(
     rewardShards,
     rewardTicket: isFirstClear && info.isBoss ? 1 : 0,
   };
+}
+
+/** Pure World Boss attack damage calculation factoring in counter-stats & Boss resistances */
+export function calcWorldBossDamage(
+  state: GameState,
+  heroIds: string[],
+  rng: () => number = Math.random,
+): { damage: number; counter: CounterStatCombatResult } {
+  const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
+  const counter = evaluateSquadCounterStats(squadStats, enemyRes);
+  let dmg = 0;
+  let passiveBossMult = 0;
+  heroIds.forEach((hid, idx) => {
+    const s = squadStats[idx];
+    passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
+    dmg += Math.round(s.cp * (6 + rng() * 4) * (1 + s.bossDmg / 100));
+  });
+  const totalDamage = Math.max(1, Math.round(dmg * (1 + passiveBossMult / 100) * counter.combatMult));
+  return { damage: totalDamage, counter };
 }
 
 /** Controlled linear World Boss scaling (replaces runaway 1.45^cycle exponential curve) */

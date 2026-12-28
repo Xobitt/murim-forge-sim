@@ -1,34 +1,46 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
+  Gem,
   Gift,
+  Hammer,
   Lock,
   Shield,
   Sparkles,
   Star,
+  Swords,
   Trash2,
+  Unlock,
   Wand2,
   X,
 } from 'lucide-react';
 import { useGame } from '../../core/GameContext';
 import {
+  AWAKENING_STAT_MULTIPLIERS,
+  GEM_META,
   HEROES,
   HERO_MAP,
   RARITY_META,
+  SET_MAP,
   SLOT_LABELS,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   canUnlockSquad,
   computeHeroStats,
+  getAwakeningStatMultiplier,
+  getGemStatLabel,
   getHeroAwakeningInfo,
+  getItemEffectiveStats,
+  getItemMaxEnhance,
   getItemPowerScore,
 } from '../../core/engine';
-import type { SlotId, SquadId } from '../../core/types';
+import type { CraftedItem, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 
-/** Dedicated Tab 3: Full management of 12 Heroes, 6 interactive gear slots & Awakening ★1–★5 */
+/** Dedicated Tab 3: Full management of 12 Heroes, 6 interactive gear slots + Inspector shortcuts & Parallel Awakening ★1–★5 */
 export const HeroScreen: React.FC = () => {
   const g = useGame();
   const { state, repLv } = g;
@@ -36,6 +48,15 @@ export const HeroScreen: React.FC = () => {
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
+
+  useEffect(() => {
+    if (!equipSlot) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEquipSlot(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [equipSlot]);
 
   const squads = state.squads ?? [];
   const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
@@ -54,16 +75,36 @@ export const HeroScreen: React.FC = () => {
   const equippedItemCount = SLOT_ORDER.filter((s) => !!heroLoadout[s]).length;
   const isSelectedBusy = busyHeroIds.has(selectedHero.id);
 
-  const nextAwkMult = Math.min(5, heroAwk.stars + 1);
-  const nextStatMultPct = Math.round((nextAwkMult - 1) * 22);
-  const curStatMultPct = Math.round((heroAwk.stars - 1) * 22);
+  // Real parallel CP preview for next Awakening star
+  const nextStarLevel = Math.min(5, heroAwk.stars + 1);
+  const curAwkMult = getAwakeningStatMultiplier(heroAwk.stars);
+  const nextAwkMult = getAwakeningStatMultiplier(nextStarLevel);
+  const nextStarCp = useMemo(() => {
+    if (heroAwk.stars >= 5) return heroStats.cp;
+    const previewState = {
+      ...state,
+      heroAwakening: {
+        ...state.heroAwakening,
+        [selectedHero.id]: { stars: nextStarLevel, shards: heroAwk.shards },
+      },
+    };
+    return computeHeroStats(previewState, selectedHero.id).cp;
+  }, [heroAwk.shards, heroAwk.stars, heroStats.cp, nextStarLevel, selectedHero.id, state]);
+
+  const equippedSlotItem: CraftedItem | null = useMemo(() => {
+    if (!equipSlot) return null;
+    const id = heroLoadout[equipSlot];
+    return id ? state.inventory.find((i) => i.id === id) ?? null : null;
+  }, [equipSlot, heroLoadout, state.inventory]);
+
+  const equippedSlotCp = equippedSlotItem ? getItemPowerScore(equippedSlotItem) : 0;
 
   const slotCandidates = useMemo(() => {
     if (!equipSlot) return [];
     return state.inventory
-      .filter((it) => it.slot === equipSlot && (!it.equippedBy || it.equippedBy === selectedHero.id))
+      .filter((it) => it.slot === equipSlot && !it.equippedBy)
       .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a));
-  }, [equipSlot, selectedHero.id, state.inventory]);
+  }, [equipSlot, state.inventory]);
 
   const handleSelectSquad = (sid: SquadId) => {
     setActiveSquadId(sid);
@@ -179,16 +220,16 @@ export const HeroScreen: React.FC = () => {
         </button>
       </aside>
 
-      {/* Right: Hero Detail Stage (Portrait + 6 Gear Slots + Full Stats + Set Bonus + Awakening) */}
+      {/* Right: Hero Detail Stage */}
       <section className="obsidian-glass murim-ornate relative flex flex-col gap-2.5 overflow-y-auto rounded-2xl border border-amber-500/35 p-3 min-h-0">
         <AmbientParticles variant="altar" />
 
-        <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-col gap-3">
-          {/* Top Row: Portrait + Info + 6 Interactive Equipment Slots */}
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[1.05fr_1fr]">
+        <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-col gap-2.5">
+          {/* Top Row: Portrait + 6 Interactive Equipment Slots */}
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.05fr_1fr]">
             {/* Portrait & Identity Card */}
             <div className="flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-black/50 p-3">
-              <div className="relative h-28 w-24 shrink-0 overflow-hidden rounded-2xl border-2 border-amber-400/75 bg-black shadow-[0_0_24px_rgba(245,158,11,0.28)] sm:h-32 sm:w-28">
+              <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-amber-400/75 bg-black shadow-[0_0_24px_rgba(245,158,11,0.28)] sm:h-28 sm:w-24">
                 <img
                   src={selectedHero.portrait}
                   alt={selectedHero.name}
@@ -212,11 +253,13 @@ export const HeroScreen: React.FC = () => {
                 <div className="text-[10px] text-zinc-400">
                   {selectedHero.title} · <strong className="text-zinc-200">{selectedHero.role}</strong>
                 </div>
-                <div className="flex items-baseline gap-2">
+                <div className="flex flex-wrap items-baseline gap-2">
                   <span className="font-display text-lg font-black text-amber-300 sm:text-xl">
                     CP {heroStats.cp.toLocaleString('id-ID')}
                   </span>
-                  <span className="text-[10px] text-amber-400">{'★'.repeat(heroAwk.stars)}</span>
+                  <span className="text-[10px] font-bold text-amber-400">
+                    {'★'.repeat(heroAwk.stars)} (×{curAwkMult.toFixed(2)})
+                  </span>
                 </div>
                 <div
                   className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[9px] font-semibold ${
@@ -225,7 +268,7 @@ export const HeroScreen: React.FC = () => {
                       : 'border-zinc-700 bg-zinc-900/70 text-zinc-400'
                   }`}
                 >
-                  <Sparkles className="h-3 w-3" />
+                  <Sparkles className="h-3 w-3 shrink-0" />
                   Pasif: {heroAwk.passiveLabel} {!heroAwk.passiveActive && '(Buka ★2)'}
                 </div>
               </div>
@@ -262,7 +305,7 @@ export const HeroScreen: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                 {SLOT_ORDER.map((slot) => {
                   const itemId = heroLoadout[slot];
                   const item = itemId ? state.inventory.find((i) => i.id === itemId) : undefined;
@@ -271,7 +314,7 @@ export const HeroScreen: React.FC = () => {
                       key={slot}
                       type="button"
                       onClick={() => setEquipSlot(slot)}
-                      title={`${SLOT_LABELS[slot]}${item ? `: ${item.name} (+${item.enhanceLevel})` : ' (Kosong)'}`}
+                      title={`${SLOT_LABELS[slot]}${item ? `: ${item.name} (+${item.enhanceLevel})` : ' (Kosong — ketuk untuk pasang)'}`}
                       className={`rpg-slot relative flex aspect-square flex-col items-center justify-center rounded-xl border p-1 transition-all ${
                         item
                           ? `${RARITY_META[item.rarity].border} ${getEnhanceGlowClass(item.enhanceLevel)} hover:scale-105`
@@ -280,7 +323,7 @@ export const HeroScreen: React.FC = () => {
                     >
                       {item ? (
                         <>
-                          <ItemIcon icon={item.icon} tint={item.tint} alt={item.name} className="h-[74%] w-[74%]" />
+                          <ItemIcon icon={item.icon} tint={item.tint} alt={item.name} className="h-[72%] w-[72%]" />
                           {item.enhanceLevel > 0 && (
                             <span className="absolute right-0.5 top-0.5 rounded bg-black/90 px-0.5 text-[7px] font-bold text-amber-300 border border-amber-500/40">
                               +{item.enhanceLevel}
@@ -297,8 +340,8 @@ export const HeroScreen: React.FC = () => {
                           )}
                         </>
                       ) : (
-                        <span className="text-[8px] font-semibold uppercase text-zinc-500">
-                          {SLOT_LABELS[slot].slice(0, 4)}
+                        <span className="px-0.5 text-center text-[9px] font-semibold text-zinc-400 leading-tight">
+                          {SLOT_LABELS[slot]}
                         </span>
                       )}
                     </button>
@@ -306,24 +349,41 @@ export const HeroScreen: React.FC = () => {
                 })}
               </div>
               <p className="text-[9px] text-zinc-400 text-center">
-                Ketuk slot untuk memasang, mengganti, atau melepas equipment
+                Ketuk slot untuk Inspeksi, Upgrade langsung ke Bengkel, Ganti, atau Lepas
               </p>
             </div>
           </div>
 
-          {/* Middle Row: 7 Full Stats & Active Set Bonuses */}
-          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.15fr_1fr]">
-            <div className="rounded-2xl border border-zinc-800 bg-black/50 p-3 space-y-2">
-              <div className="font-display text-xs font-bold text-amber-200">Stat Lengkap Hero</div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                <StatPill label="ATK" value={heroStats.atk.toLocaleString('id-ID')} color="#fb7185" />
-                <StatPill label="DEF" value={heroStats.def.toLocaleString('id-ID')} color="#38bdf8" />
-                <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" />
-                <StatPill label="CRIT" value={`${heroStats.crit}%`} color="#fbbf24" />
-                <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" />
-                <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#f97316" />
-                <StatPill label="Lifesteal" value={`${heroStats.lifesteal}%`} color="#f472b6" />
-                <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} color="#2dd4bf" />
+          {/* Middle Row: Grouped RPG Stats (Serangan vs Pertahanan & Utilitas) + Active Set Bonuses */}
+          <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.95fr]">
+            <div className="rounded-2xl border border-zinc-800 bg-black/50 p-3 space-y-2.5">
+              <div>
+                <div className="mb-1.5 flex items-center gap-1 font-display text-[11px] font-bold text-rose-300">
+                  <Swords className="h-3.5 w-3.5" /> Stat Serangan
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                  <StatPill label="ATK" value={heroStats.atk.toLocaleString('id-ID')} color="#fb7185" tip="Serangan dasar total Hero." />
+                  <StatPill label="CRIT" value={`${heroStats.crit}%`} color="#fbbf24" tip="Menembus Anti-Crit musuh; kelebihan >100% jadi Super Crit." />
+                  <StatPill label="CRIT DMG" value={`${heroStats.critDmg}%`} color="#f97316" tip="Pengali damage saat serangan kritis aktif (dasar 150%)." />
+                  <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip="Menembus Reduksi DMG / Zirah musuh; sisanya jadi Armor Shatter." />
+                  <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Menembus Hindaran (Evasion) musuh agar serangan tidak meleset." />
+                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip="Bonus damage khusus melawan Boss Abyss & World Boss." />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1.5 flex items-center gap-1 font-display text-[11px] font-bold text-emerald-300">
+                  <Shield className="h-3.5 w-3.5" /> Pertahanan &amp; Utilitas
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                  <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" tip="Daya tahan nyawa total Hero." />
+                  <StatPill label="DEF" value={heroStats.def.toLocaleString('id-ID')} color="#60a5fa" tip="Pertahanan fisik terhadap serangan musuh." />
+                  <StatPill label="Reduksi" value={`${heroStats.dmgRed}%`} color="#22d3ee" tip="Memotong damage masuk secara persentase." />
+                  <StatPill label="Hindaran" value={`${heroStats.eva}%`} color="#c084fc" tip="Peluang menghindari serangan lawan." />
+                  <StatPill label="Lifesteal" value={`${heroStats.lifesteal}%`} color="#f472b6" tip="Menembus Anti-Heal musuh untuk sustain pertarungan." />
+                  <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan gerak & kontribusi CP regu." />
+                  <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} color="#2dd4bf" tip="Meningkatkan peluang drop langka dari Dungeon." />
+                </div>
               </div>
             </div>
 
@@ -352,18 +412,18 @@ export const HeroScreen: React.FC = () => {
                   ))}
                 </div>
               ) : (
-                <div className="py-3 text-center text-[10px] text-zinc-500">Belum ada set equipment terpasang.</div>
+                <div className="py-4 text-center text-[10px] text-zinc-500">Belum ada set equipment terpasang.</div>
               )}
             </div>
           </div>
 
-          {/* Bottom Row: Awakening ★1–★5 Panel */}
+          {/* Parallel Awakening Action Card */}
           <div className="rounded-2xl border border-amber-500/35 bg-black/55 p-3">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1 flex-1">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-display text-xs font-bold text-amber-200">
-                    Awakening Bintang ({heroAwk.stars}/5)
+                    Awakening Paralel ({heroAwk.stars}/5)
                   </span>
                   <span className="inline-flex items-center gap-0.5 text-amber-400">
                     {Array.from({ length: 5 }, (_, i) => (
@@ -372,6 +432,9 @@ export const HeroScreen: React.FC = () => {
                         className={`h-3 w-3 ${i < heroAwk.stars ? 'fill-amber-400 text-amber-400' : 'text-zinc-700'}`}
                       />
                     ))}
+                  </span>
+                  <span className="rounded bg-amber-950/60 border border-amber-500/35 px-1.5 py-0.2 text-[9px] font-bold text-amber-300">
+                    Total Stat Paralel ×{curAwkMult.toFixed(2)}
                   </span>
                 </div>
                 {heroAwk.stars < 5 ? (
@@ -387,14 +450,19 @@ export const HeroScreen: React.FC = () => {
                         Shard: {heroAwk.shards}/{heroAwk.costNext}
                       </span>
                     </div>
-                    <div className="text-[10px] text-zinc-300">
-                      Bonus Stat Dasar: <strong>+{curStatMultPct}%</strong> →{' '}
-                      <strong className="text-emerald-300">+{nextStatMultPct}%</strong>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-zinc-300">
+                      <span>
+                        Pengali Total Stat (Base+Gear+Gem): <strong>×{curAwkMult.toFixed(2)}</strong> →{' '}
+                        <strong className="text-emerald-300">×{nextAwkMult.toFixed(2)} (+{Math.round((nextAwkMult - 1) * 100)}%)</strong>
+                      </span>
+                      <span className="text-amber-300 font-bold">
+                        Estimasi CP: {heroStats.cp.toLocaleString('id-ID')} → {nextStarCp.toLocaleString('id-ID')} (+{(nextStarCp - heroStats.cp).toLocaleString('id-ID')})
+                      </span>
                     </div>
                   </>
                 ) : (
                   <div className="text-[11px] font-bold text-amber-300">
-                    ★★★★★ Awakening Maksimum (+{curStatMultPct}% Stat Dasar)!
+                    ★★★★★ Awakening Maksimum — ×2.20 (+120% Total Stat Paralel pada Base + Gear + Batu Roh)!
                   </div>
                 )}
               </div>
@@ -411,19 +479,77 @@ export const HeroScreen: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Bottom Milestone Track (★1 – ★5) */}
+          <div className="rounded-2xl border border-zinc-800/90 bg-black/45 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-display text-xs font-bold text-amber-200">
+                Jalur Milestone Awakening (★1 – ★5)
+              </span>
+              <span className="text-[9px] text-zinc-400">Berlaku paralel dengan Set Bonus 2/4/6</span>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              {[1, 2, 3, 4, 5].map((st) => {
+                const mult = AWAKENING_STAT_MULTIPLIERS[st];
+                const unlocked = heroAwk.stars >= st;
+                const bonusPct = Math.round((mult - 1) * 100);
+                return (
+                  <div
+                    key={st}
+                    className={`rounded-xl border p-2 text-[10px] transition-all ${
+                      unlocked
+                        ? 'border-amber-400/60 bg-amber-950/30 text-amber-100'
+                        : 'border-zinc-800 bg-black/50 text-zinc-500'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span className={unlocked ? 'text-amber-300' : 'text-zinc-500'}>{'★'.repeat(st)}</span>
+                      {unlocked ? (
+                        <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                      ) : (
+                        <Lock className="h-3 w-3 text-zinc-600" />
+                      )}
+                    </div>
+                    <div className="mt-1 font-display text-xs font-black">
+                      ×{mult.toFixed(2)} <span className="text-[9px] font-semibold">({bonusPct > 0 ? `+${bonusPct}%` : 'Dasar'})</span>
+                    </div>
+                    <div className="mt-0.5 text-[9px] leading-tight">
+                      {st === 1
+                        ? 'Formasi Siap Tempur'
+                        : st === 2
+                          ? `Buka Pasif: ${heroAwk.passiveLabel}`
+                          : st === 3
+                            ? 'Pasif Naik (+25%)'
+                            : st === 4
+                              ? 'Pasif Naik (+50%)'
+                              : 'Pasif Puncak (2×)'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Square Grid Equipment Slot Picker Modal */}
+      {/* Hero Gear Slot Modal: 2-Column Inspector + Forge Shortcuts when equipped, clean picker when empty */}
       {equipSlot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm">
-          <div className="obsidian-glass murim-ornate flex max-h-[85dvh] w-full max-w-lg flex-col rounded-2xl border border-amber-500/45 p-3.5 shadow-2xl">
-            <div className="mb-2.5 flex items-center justify-between">
-              <h3 className="font-display text-sm font-bold text-amber-200">
-                Pilih {SLOT_LABELS[equipSlot]} — {HERO_MAP[selectedHero.id].name}
-              </h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-sm">
+          <div
+            className={`obsidian-glass murim-ornate flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-500/50 p-3.5 shadow-2xl ${
+              equippedSlotItem ? 'max-w-3xl' : 'max-w-lg'
+            }`}
+          >
+            <div className="mb-2.5 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="font-display text-sm font-bold text-amber-200">
+                  {equippedSlotItem ? `Inspektor & Ganti ${SLOT_LABELS[equipSlot]}` : `Pilih ${SLOT_LABELS[equipSlot]}`} — {HERO_MAP[selectedHero.id].name}
+                </h3>
+                <p className="text-[9px] text-zinc-400">Tekan Esc atau tombol × untuk menutup</p>
+              </div>
               <button
                 type="button"
+                aria-label="Tutup modal gear"
                 onClick={() => setEquipSlot(null)}
                 className="btn-murim-obsidian flex h-9 w-9 items-center justify-center rounded-xl"
               >
@@ -431,45 +557,226 @@ export const HeroScreen: React.FC = () => {
               </button>
             </div>
 
-            {heroLoadout[equipSlot] && (
-              <button
-                type="button"
-                onClick={() => {
-                  g.handleEquipItem(selectedHero.id, equipSlot, null);
-                  setEquipSlot(null);
-                }}
-                className="btn-murim-obsidian mb-2 min-h-[36px] w-full rounded-xl text-xs font-bold text-rose-200"
-              >
-                Lepas Equipment Slot Ini
-              </button>
-            )}
+            {equippedSlotItem ? (
+              <div className="grid flex-1 grid-cols-1 gap-3 overflow-y-auto md:grid-cols-[1.08fr_1fr] md:overflow-hidden min-h-0">
+                {/* Left Column: Equipped Item Inspector + Quick Actions + 3 Forge Shortcuts */}
+                <div className="flex flex-col justify-between gap-2.5 overflow-y-auto rounded-2xl border border-amber-500/35 bg-black/55 p-3 min-h-0">
+                  <div className="space-y-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <div
+                        className={`rpg-slot relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 p-1.5 ${RARITY_META[equippedSlotItem.rarity].border} ${getEnhanceGlowClass(equippedSlotItem.enhanceLevel)}`}
+                      >
+                        <ItemIcon icon={equippedSlotItem.icon} tint={equippedSlotItem.tint} alt={equippedSlotItem.name} className="h-full w-full" />
+                        {equippedSlotItem.enhanceLevel > 0 && (
+                          <span className="absolute right-0.5 top-0.5 rounded bg-black/95 px-1 text-[8px] font-bold text-amber-300">
+                            +{equippedSlotItem.enhanceLevel}
+                          </span>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-display text-sm font-bold leading-tight text-[#f2ece1]">
+                          {equippedSlotItem.name}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
+                          <span className="font-bold" style={{ color: RARITY_META[equippedSlotItem.rarity].color }}>
+                            {RARITY_META[equippedSlotItem.rarity].label}
+                          </span>
+                          <span className="text-zinc-500">·</span>
+                          <span className="text-zinc-300">T{equippedSlotItem.tier} {SET_MAP[equippedSlotItem.setId]?.name}</span>
+                          <span className="text-zinc-500">·</span>
+                          <span className="text-amber-300 font-bold">
+                            ★{equippedSlotItem.stars ?? 0} (+{equippedSlotItem.enhanceLevel}/{getItemMaxEnhance(equippedSlotItem.stars ?? 0)})
+                          </span>
+                        </div>
+                        <div className="mt-1 font-display text-xs font-black text-amber-300">
+                          CP {equippedSlotCp.toLocaleString('id-ID')}
+                        </div>
+                      </div>
+                    </div>
 
-            <div className="flex-1 overflow-y-auto pr-1 min-h-0">
-              {slotCandidates.length > 0 ? (
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                  {slotCandidates.map((it) => (
-                    <ItemSlotTile
-                      key={it.id}
-                      item={it}
-                      selected={heroLoadout[equipSlot] === it.id}
-                      onClick={() => {
-                        g.handleEquipItem(selectedHero.id, equipSlot, it.id);
-                        setEquipSlot(null);
-                      }}
-                      badgeBottom={
-                        <span className="rounded bg-black/90 px-1 text-[7px] font-bold text-amber-300">
-                          CP {getItemPowerScore(it).toLocaleString('id-ID')}
-                        </span>
-                      }
-                    />
-                  ))}
+                    {/* All Effective Stats */}
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/55 p-2 text-[10px]">
+                      {(() => {
+                        const es = getItemEffectiveStats(equippedSlotItem);
+                        const rows: [string, string][] = [
+                          ['ATK', es.atk ? `+${es.atk}` : ''],
+                          ['DEF', es.def ? `+${es.def}` : ''],
+                          ['HP', es.hp ? `+${es.hp}` : ''],
+                          ['CRIT', es.crit ? `+${es.crit}%` : ''],
+                          ['Crit DMG', es.critDmg ? `+${es.critDmg}%` : ''],
+                          ['Penetrasi', es.armorPen ? `+${es.armorPen}%` : ''],
+                          ['Reduksi', es.dmgRed ? `+${es.dmgRed}%` : ''],
+                          ['Akurasi', es.acc ? `+${es.acc}%` : ''],
+                          ['Hindaran', es.eva ? `+${es.eva}%` : ''],
+                          ['Lifesteal', es.lifesteal ? `+${es.lifesteal}%` : ''],
+                          ['Boss DMG', es.bossDmg ? `+${es.bossDmg}%` : ''],
+                          ['SPD', es.spd ? `+${es.spd}` : ''],
+                        ].filter((r) => r[1] !== '') as [string, string][];
+                        return rows.map(([k, v]) => (
+                          <div key={k} className="flex items-center justify-between px-1">
+                            <span className="text-zinc-400">{k}</span>
+                            <strong className="text-zinc-100">{v}</strong>
+                          </div>
+                        ));
+                      })()}
+                    </div>
+
+                    {/* Socketed Spirit Gems */}
+                    {(equippedSlotItem.gems?.length ?? 0) > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[9px] font-bold uppercase text-purple-300">Batu Roh Terpasang</div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {equippedSlotItem.gems!.map((gm) => (
+                            <span
+                              key={gm.id}
+                              className="inline-flex items-center gap-1 rounded-lg border border-purple-400/40 bg-purple-950/35 px-1.5 py-0.5 text-[9px] text-zinc-100"
+                            >
+                              <img src={GEM_META[gm.kind].icon} alt={gm.kind} className="h-3.5 w-3.5 object-contain" />
+                              {GEM_META[gm.kind].name} T{gm.tier}
+                              {(gm.stars ?? 0) > 0 ? ` ★${gm.stars}` : ''} ({getGemStatLabel(gm.kind, gm.tier, gm.stars)})
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Quick Lock / Unequip + 3 Direct Forge Shortcuts */}
+                  <div className="space-y-1.5 pt-1 border-t border-zinc-800">
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => g.handleToggleLock(equippedSlotItem.id)}
+                        className="btn-murim-obsidian inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl text-[10px] font-bold text-amber-200"
+                      >
+                        {equippedSlotItem.locked ? <Unlock className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                        {equippedSlotItem.locked ? 'Buka Kunci' : 'Kunci Item'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          g.handleEquipItem(selectedHero.id, equipSlot, null);
+                          setEquipSlot(null);
+                        }}
+                        className="btn-murim-obsidian inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl text-[10px] font-bold text-rose-200"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" /> Lepas
+                      </button>
+                    </div>
+
+                    <div className="text-[9px] font-bold uppercase tracking-wider text-amber-300/90 pt-0.5">
+                      Pintasan Upgrade Bengkel
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = equippedSlotItem.id;
+                          setEquipSlot(null);
+                          g.openWorkshopForItem('enhance', id);
+                        }}
+                        className="btn-murim-gold inline-flex min-h-[36px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 text-[9px] font-bold"
+                      >
+                        <Hammer className="h-3 w-3" />
+                        <span>Perkuat (+90)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = equippedSlotItem.id;
+                          setEquipSlot(null);
+                          g.openWorkshopForItem('ascension', id);
+                        }}
+                        className="btn-murim-crimson inline-flex min-h-[36px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 text-[9px] font-bold"
+                      >
+                        <Star className="h-3 w-3 fill-current" />
+                        <span>Ascension (★)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = equippedSlotItem.id;
+                          setEquipSlot(null);
+                          g.openWorkshopForItem('socket', id);
+                        }}
+                        className="btn-murim-jade inline-flex min-h-[36px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 text-[9px] font-bold"
+                      >
+                        <Gem className="h-3 w-3" />
+                        <span>Socket &amp; Reforge</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              ) : (
-                <div className="py-10 text-center text-xs text-zinc-500">
-                  Tidak ada {SLOT_LABELS[equipSlot]} bebas di Tas. Tempa dulu di Bengkel!
+
+                {/* Right Column: Replace Equipment Candidates with CP Delta Badge */}
+                <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-black/45 p-3 min-h-0">
+                  <div className="mb-2 flex items-center justify-between text-[11px] font-bold text-zinc-200 shrink-0">
+                    <span>Ganti {SLOT_LABELS[equipSlot]} ({slotCandidates.length} bebas)</span>
+                    <span className="text-[9px] font-normal text-zinc-400">Selisih CP</span>
+                  </div>
+                  <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+                    {slotCandidates.length > 0 ? (
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {slotCandidates.map((it) => {
+                          const delta = getItemPowerScore(it) - equippedSlotCp;
+                          return (
+                            <ItemSlotTile
+                              key={it.id}
+                              item={it}
+                              onClick={() => {
+                                g.handleEquipItem(selectedHero.id, equipSlot, it.id);
+                                setEquipSlot(null);
+                              }}
+                              badgeBottom={
+                                <span
+                                  className={`rounded px-1 text-[7px] font-bold border ${
+                                    delta >= 0
+                                      ? 'bg-emerald-950/95 text-emerald-300 border-emerald-500/50'
+                                      : 'bg-rose-950/95 text-rose-300 border-rose-500/50'
+                                  }`}
+                                >
+                                  {delta >= 0 ? `+${delta.toLocaleString('id-ID')}` : delta.toLocaleString('id-ID')}
+                                </span>
+                              }
+                            />
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="py-10 text-center text-xs text-zinc-500">
+                        Tidak ada {SLOT_LABELS[equipSlot]} bebas lain di Tas.
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-            </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+                {slotCandidates.length > 0 ? (
+                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+                    {slotCandidates.map((it) => (
+                      <ItemSlotTile
+                        key={it.id}
+                        item={it}
+                        onClick={() => {
+                          g.handleEquipItem(selectedHero.id, equipSlot, it.id);
+                          setEquipSlot(null);
+                        }}
+                        badgeBottom={
+                          <span className="rounded bg-black/90 px-1 text-[7px] font-bold text-amber-300">
+                            CP {getItemPowerScore(it).toLocaleString('id-ID')}
+                          </span>
+                        }
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="py-10 text-center text-xs text-zinc-500">
+                    Tidak ada {SLOT_LABELS[equipSlot]} bebas di Tas. Tempa dulu di Bengkel!
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -477,9 +784,19 @@ export const HeroScreen: React.FC = () => {
   );
 };
 
-const StatPill: React.FC<{ label: string; value: string; color: string }> = ({ label, value, color }) => (
-  <div className="rounded-xl border border-zinc-800 bg-black/55 px-2.5 py-1.5 flex items-center justify-between text-[11px]">
-    <span className="text-zinc-400 font-semibold">{label}</span>
-    <strong style={{ color }}>{value}</strong>
+const StatPill: React.FC<{ label: string; value: string; color: string; tip?: string }> = ({
+  label,
+  value,
+  color,
+  tip,
+}) => (
+  <div
+    title={tip}
+    className="rounded-xl border border-zinc-800 bg-black/55 px-2 py-1.5 flex items-center justify-between gap-1 text-[10px] hover:border-amber-500/40 transition-colors cursor-help"
+  >
+    <span className="text-zinc-400 font-semibold truncate">{label}</span>
+    <strong className="shrink-0" style={{ color }}>
+      {value}
+    </strong>
   </div>
 );

@@ -189,6 +189,18 @@ export interface Stats {
   spd?: number;
   bossDmg?: number;
   lifesteal?: number;
+  critDmg?: number;
+  armorPen?: number;
+  dmgRed?: number;
+  acc?: number;
+  eva?: number;
+}
+
+export interface EnemyResistances {
+  critRes: number;
+  antiHeal: number;
+  dmgRed: number;
+  eva: number;
 }
 
 export interface BlueprintDef {
@@ -207,7 +219,19 @@ export interface BlueprintDef {
 }
 
 export interface SubStat {
-  key: 'atk' | 'def' | 'hp' | 'crit' | 'spd' | 'bossDmg' | 'lifesteal';
+  key:
+    | 'atk'
+    | 'def'
+    | 'hp'
+    | 'crit'
+    | 'spd'
+    | 'bossDmg'
+    | 'lifesteal'
+    | 'critDmg'
+    | 'armorPen'
+    | 'dmgRed'
+    | 'acc'
+    | 'eva';
   label: string;
   value: number;
   suffix: string;
@@ -680,6 +704,11 @@ export interface HeroComputedStats {
   def: number;
   hp: number;
   crit: number;
+  critDmg: number;
+  armorPen: number;
+  dmgRed: number;
+  acc: number;
+  eva: number;
   spd: number;
   bossDmg: number;
   lifesteal: number;

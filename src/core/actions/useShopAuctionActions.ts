@@ -1,23 +1,14 @@
 import { useCallback } from 'react';
 import { audioEngine } from '../audio';
 import {
-  BLUEPRINTS,
-  MARKET_EVENTS,
+  AUCTION_MARKET_REFRESH_COST,
   MATERIAL_MAP,
   RARITY_META,
-  addForgePassXp,
-  advanceDailyMission,
-  createCraftedItem,
-  generateCustomer,
-  getActiveBuffEffects,
+  applyNegotiationPure,
+  applyShopSalePure,
+  rollBlackMarketChestItem,
 } from '../engine';
 import { services } from '../../services';
-import {
-  MARKET_REFRESH_MS,
-  MAX_PLAYER_AUCTION_SLOTS,
-  createPlayerAuctionListing,
-  generateMarketListings,
-} from '../../services/local/auctionService';
 import type {
   AuctionAssetKind,
   BlackMarketOffer,
@@ -48,51 +39,17 @@ function grantMarketReward(state: GameState, m: MarketAuctionListing): GameState
 
 export function useShopAuctionActions({ stateRef, setState, pushToast, playRepeatSfx }: ActionDeps) {
   const handleSellItem = useCallback((customerId: string, itemId: string, price: number, repDelta: number) => {
-    setState((prev) => {
-      const maxQueue = Math.min(5, 2 + prev.upgrades.rack);
-      const remaining = prev.customers.filter((c) => c.id !== customerId);
-      while (remaining.length < maxQueue) remaining.push(generateCustomer(prev, remaining));
-      const nextSales = prev.salesToday + 1;
-      const advanceDay = nextSales >= 4;
-      const nextDay = advanceDay ? prev.day + 1 : prev.day;
-      let next: GameState = {
-        ...prev,
-        gold: prev.gold + price,
-        reputation: prev.reputation + repDelta,
-        day: nextDay,
-        salesToday: advanceDay ? 0 : nextSales,
-        eventId: advanceDay ? MARKET_EVENTS[nextDay % MARKET_EVENTS.length].id : prev.eventId,
-        inventory: prev.inventory.filter((i) => i.id !== itemId),
-        customers: remaining,
-        stats: { ...prev.stats, totalSold: prev.stats.totalSold + 1 },
-      };
-      next = advanceDailyMission(next, 'sell', 1);
-      next = addForgePassXp(next, 20);
-      return next;
-    });
+    setState((prev) => applyShopSalePure(prev, customerId, itemId, price, repDelta, false));
   }, [setState]);
 
   const handleNegotiate = useCallback((customerId: string, action: 'surcharge' | 'discount' | 'decline') => {
+    let left = false;
     setState((prev) => {
-      if (action === 'decline') {
-        const rest = prev.customers.filter((c) => c.id !== customerId);
-        rest.push(generateCustomer(prev, rest));
-        return { ...prev, customers: rest };
-      }
-      const updated = prev.customers
-        .map((c) => {
-          if (c.id !== customerId) return c;
-          return action === 'surcharge'
-            ? { ...c, surcharged: true, priceMult: c.priceMult * 1.25, patience: c.patience - 35 }
-            : { ...c, discounted: true, priceMult: c.priceMult * 0.85, patience: Math.min(c.maxPatience, c.patience + 20) };
-        })
-        .filter((c) => c.patience > 0);
-      if (updated.length < prev.customers.length) {
-        pushToast('Pelanggan kehilangan kesabaran dan pergi!', 'crimson');
-        updated.push(generateCustomer(prev, updated));
-      }
-      return { ...prev, reputation: action === 'discount' ? prev.reputation + 5 : prev.reputation, customers: updated };
+      const res = applyNegotiationPure(prev, customerId, action);
+      left = res.customerLeft;
+      return res.state;
     });
+    if (left) pushToast('Pelanggan kehilangan kesabaran dan pergi!', 'crimson');
   }, [pushToast, setState]);
 
   const handleBuyMaterial = useCallback((materialId: MaterialId, qty: number, opts?: { silent?: boolean }): boolean => {
@@ -118,23 +75,6 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
-  const handleListAuction = useCallback((itemId: string, startPrice: number) => {
-    setState((prev) => {
-      const maxSlots = MAX_PLAYER_AUCTION_SLOTS + services.billing.getVipInfo(prev.vipPoints).extraAuctionSlots;
-      const activeCount = prev.auction.listings.filter((l) => !l.claimed).length;
-      if (activeCount >= maxSlots) return prev;
-      const item = prev.inventory.find((i) => i.id === itemId && !i.locked && !i.equippedBy);
-      if (!item) return prev;
-      const listing = services.auction.createListing(item, Math.round(startPrice * getActiveBuffEffects(prev).shopPriceMult));
-      return {
-        ...prev,
-        inventory: prev.inventory.filter((i) => i.id !== itemId),
-        auction: { ...prev.auction, listings: [listing, ...prev.auction.listings] },
-      };
-    });
-    pushToast('Item dititipkan di Pasar Lelang Murim!', 'jade');
-  }, [pushToast, setState]);
-
   const handleCreatePlayerAuction = useCallback(
     (payload: {
       assetKind: AuctionAssetKind;
@@ -147,7 +87,7 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
       durationSec: 60 | 120 | 180;
     }): boolean => {
       const cur = stateRef.current;
-      const maxSlots = MAX_PLAYER_AUCTION_SLOTS + services.billing.getVipInfo(cur.vipPoints).extraAuctionSlots;
+      const maxSlots = services.auction.maxPlayerSlots + services.billing.getVipInfo(cur.vipPoints).extraAuctionSlots;
       const activeCount = cur.auction.listings.filter((l) => !l.claimed).length;
       if (activeCount >= maxSlots) {
         pushToast(`Maksimal ${maxSlots} slot lelang aktif!`, 'crimson');
@@ -163,7 +103,7 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
         const item = cur.inventory.find((i) => i.id === payload.itemId && !i.locked && !i.equippedBy);
         if (!item) return false;
         nextInv = cur.inventory.filter((i) => i.id !== item.id);
-        listing = createPlayerAuctionListing({
+        listing = services.auction.createPlayerListing({
           assetKind: 'equipment',
           title: `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${(item.stars ?? 0) > 0 ? ` ★${item.stars}` : ''}`,
           icon: item.icon,
@@ -178,7 +118,7 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
         const gem = cur.gems.find((g) => g.id === payload.gemId);
         if (!gem) return false;
         nextGems = cur.gems.filter((g) => g.id !== gem.id);
-        listing = createPlayerAuctionListing({
+        listing = services.auction.createPlayerListing({
           assetKind: 'gem',
           title: `Batu ${gem.kind.toUpperCase()} T${gem.tier}${(gem.stars ?? 0) > 0 ? ` ★${gem.stars}` : ''}`,
           icon: `/assets/icons/gems/gem_${gem.kind}.webp`,
@@ -193,7 +133,7 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
         if ((cur.materials[payload.materialId] ?? 0) < qty) return false;
         const mat = MATERIAL_MAP[payload.materialId];
         nextMats = { ...cur.materials, [payload.materialId]: (cur.materials[payload.materialId] ?? 0) - qty };
-        listing = createPlayerAuctionListing({
+        listing = services.auction.createPlayerListing({
           assetKind: 'material',
           title: `${mat.name} ×${qty}`,
           icon: mat.icon,
@@ -364,22 +304,21 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
 
   const handleRefreshMarketAuctions = useCallback(() => {
     setState((prev) => {
-      const cost = 150;
-      if (prev.gold < cost) {
-        pushToast('Butuh 150g untuk menyegarkan Bursa Lelang.', 'crimson');
+      if (prev.gold < AUCTION_MARKET_REFRESH_COST) {
+        pushToast(`Butuh ${AUCTION_MARKET_REFRESH_COST}g untuk menyegarkan Bursa Lelang.`, 'crimson');
         return prev;
       }
       const keep = (prev.auction.marketListings ?? []).filter(
         (m) => (!m.settled && m.playerBidAmount > 0) || (m.settled && !m.claimed && m.highestBidder === prev.workshopName),
       );
-      const fresh = generateMarketListings(prev, Math.max(6, 10 - keep.length), Date.now());
+      const fresh = services.auction.generateMarketListings(prev, Math.max(6, 10 - keep.length), Date.now());
       return {
         ...prev,
-        gold: prev.gold - cost,
+        gold: prev.gold - AUCTION_MARKET_REFRESH_COST,
         auction: {
           ...prev.auction,
           marketListings: [...keep, ...fresh],
-          marketNextRefreshAt: Date.now() + MARKET_REFRESH_MS,
+          marketNextRefreshAt: Date.now() + services.auction.marketRefreshMs,
         },
       };
     });
@@ -401,11 +340,9 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     else if (live.kind === 'reforge') nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + live.qty;
     else if (live.kind === 'star_seal') nextCons.starSeal = (nextCons.starSeal ?? 0) + live.qty;
     else if (live.kind === 'chest') {
-      const bp = BLUEPRINTS[Math.floor(Math.random() * BLUEPRINTS.length)];
-      const rarity = Math.random() < 0.08 ? 'mythic' : Math.random() < 0.35 ? 'legendary' : 'epic';
-      const rewardItem = createCraftedItem(bp, 86, cur.upgrades.anvil, rarity);
+      const rewardItem = rollBlackMarketChestItem(cur);
       nextInv = [rewardItem, ...nextInv];
-      chestMsg = `Peti Relik membuka: ${rewardItem.name} [${RARITY_META[rarity].label}]!`;
+      chestMsg = `Peti Relik membuka: ${rewardItem.name} [${RARITY_META[rewardItem.rarity].label}]!`;
     }
 
     const updated: GameState = {
@@ -430,7 +367,6 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     handleSellItem,
     handleNegotiate,
     handleBuyMaterial,
-    handleListAuction,
     handleCreatePlayerAuction,
     handleClaimAuction,
     handleBidMarketAuction,

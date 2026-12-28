@@ -18,6 +18,7 @@ import {
   generateBlackMarketOffers,
   generateCustomer,
   getTodayKey,
+  getVipTierInfo,
   sanitizeGem,
   sanitizeItem,
   toWebpPath,
@@ -149,7 +150,14 @@ export function migrateSaveData(raw: unknown): GameState {
     clearedDungeons: { ...(src.clearedDungeons ?? {}) },
     heroLoadouts,
     squads,
-    expeditions: Array.isArray(src.expeditions) ? src.expeditions : [],
+    expeditions: Array.isArray(src.expeditions)
+      ? src.expeditions.map((exp) => ({
+          ...exp,
+          rewardGems: Array.isArray(exp.rewardGems)
+            ? exp.rewardGems.map((g) => sanitizeGem(g)).filter((g): g is SpiritGem => g !== null)
+            : exp.rewardGems,
+        }))
+      : [],
     upgrades: { ...defaults.upgrades, ...(src.upgrades ?? {}) },
     audio: { ...defaults.audio, ...(src.audio ?? {}) },
     dailyMissions,
@@ -176,6 +184,7 @@ export function migrateSaveData(raw: unknown): GameState {
             title: l.title ?? l.item?.name ?? 'Item Lelang',
             icon: toWebpPath(l.icon ?? l.item?.icon ?? '/assets/icons/ironwolf_weapon.webp'),
             item: l.item ? sanitizeItem(l.item) : undefined,
+            gem: l.gem ? (sanitizeGem(l.gem) ?? undefined) : undefined,
             rarity: l.rarity ?? l.item?.rarity ?? 'rare',
             sold: typeof l.sold === 'boolean' ? l.sold : l.settled ? true : undefined,
           }))
@@ -185,6 +194,7 @@ export function migrateSaveData(raw: unknown): GameState {
             ...m,
             icon: toWebpPath(typeof m.icon === 'string' ? m.icon : '/assets/icons/ironwolf_weapon.webp'),
             item: m.item ? sanitizeItem(m.item) : undefined,
+            gem: m.gem ? (sanitizeGem(m.gem) ?? undefined) : undefined,
           }))
         : [],
       marketNextRefreshAt:
@@ -268,6 +278,21 @@ export function migrateSaveData(raw: unknown): GameState {
   return migrated;
 }
 
+/** Computes idle offline reward including Patron VIP offlineGoldBonusPct (+10%..+45%) */
+export function computeOfflineReward(state: GameState, elapsedSec: number): OfflineReward | null {
+  if (elapsedSec < 60) return null;
+  const cappedSec = Math.min(elapsedSec, 8 * 3600);
+  const mins = cappedSec / 60;
+  const appLv = state.upgrades.apprentice;
+  const vipOfflineMult = 1 + getVipTierInfo(state.vipPoints).offlineGoldBonusPct / 100;
+  const gold = Math.round(mins * (4 + appLv * 3.5) * vipOfflineMult);
+  const iron = Math.max(1, Math.round(mins * (0.35 + appLv * 0.2)));
+  const stone = Math.floor(mins / (appLv >= 3 ? 6 : 10));
+  const mats: OfflineReward['materials'] = { iron_ore: iron };
+  if (stone > 0) mats.enhance_stone = stone;
+  return { secondsAway: cappedSec, gold, materials: mats };
+}
+
 export function loadAndMigrateFromStorage(): {
   state: GameState;
   offlineReward: OfflineReward | null;
@@ -305,18 +330,7 @@ export function loadAndMigrateFromStorage(): {
     const state = migrateSaveData(parsed);
 
     const elapsedSec = Math.floor((Date.now() - (state.savedAt || state.lastSavedAt || Date.now())) / 1000);
-    let offlineReward: OfflineReward | null = null;
-    if (elapsedSec >= 60) {
-      const cappedSec = Math.min(elapsedSec, 8 * 3600);
-      const mins = cappedSec / 60;
-      const appLv = state.upgrades.apprentice;
-      const gold = Math.round(mins * (4 + appLv * 3.5));
-      const iron = Math.max(1, Math.round(mins * (0.35 + appLv * 0.2)));
-      const stone = Math.floor(mins / (appLv >= 3 ? 6 : 10));
-      const mats: OfflineReward['materials'] = { iron_ore: iron };
-      if (stone > 0) mats.enhance_stone = stone;
-      offlineReward = { secondsAway: cappedSec, gold, materials: mats };
-    }
+    const offlineReward = computeOfflineReward(state, elapsedSec);
     return { state, offlineReward, migratedFromV1 };
   } catch {
     return { state: createInitialState(), offlineReward: null, migratedFromV1: false };

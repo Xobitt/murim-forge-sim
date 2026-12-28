@@ -4,20 +4,21 @@ import {
   ACHIEVEMENTS,
   BLUEPRINTS,
   LOGIN_REWARDS_7D,
-  MARKET_EVENTS,
   POTION_MAP,
   REDEEM_CODES,
+  RELIC_PULL_GOLD_COST,
   TITLE_MAP,
   WORKSHOP_META,
   addForgePassXp,
+  advanceDayPure,
   canAffordMaterials,
   createCraftedItem,
   createInitialState,
-  generateCustomer,
   getAchievementMetric,
   getForgePassReward,
   getTodayKey,
   getUpgradeCost,
+  rollRelicChestPull,
 } from '../engine';
 import { services } from '../../services';
 import type {
@@ -29,7 +30,6 @@ import type {
   RelicPullResult,
   WorkshopKey,
 } from '../types';
-import { rollRelicChestPull } from '../engine';
 import type { ActionDeps } from './types';
 
 export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx, persistNow }: ActionDeps) {
@@ -216,7 +216,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
 
   const handleRelicPull = useCallback((count: 1 | 10, useTickets: boolean): RelicPullResult[] | null => {
     const s = stateRef.current;
-    const goldCost = count === 10 ? 1350 : 150;
+    const goldCost = RELIC_PULL_GOLD_COST[count];
     if (useTickets && s.relicChest.tickets < count) return null;
     if (!useTickets && s.gold < goldCost) return null;
     const pull = rollRelicChestPull(count, s.relicChest.pity);
@@ -365,12 +365,9 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
 
   const handleNextDay = useCallback(() => {
     setState((prev) => {
-      const nextDay = prev.day + 1;
-      const nextEvent = MARKET_EVENTS[nextDay % MARKET_EVENTS.length];
-      pushToast(`Hari ${nextDay}: ${nextEvent.name} (${nextEvent.badge})`, 'amber');
-      const nextCustomers: typeof prev.customers = [];
-      for (let i = 0; i < 3; i++) nextCustomers.push(generateCustomer({ ...prev, eventId: nextEvent.id }, nextCustomers));
-      return { ...prev, day: nextDay, salesToday: 0, eventId: nextEvent.id, customers: nextCustomers };
+      const res = advanceDayPure(prev);
+      pushToast(`Hari ${res.state.day}: ${res.nextEventName} (${res.nextEventBadge})`, 'amber');
+      return res.state;
     });
   }, [pushToast, setState]);
 

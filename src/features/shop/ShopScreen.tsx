@@ -49,7 +49,6 @@ interface Props {
   onSellItem: (customerId: string, itemId: string, price: number, repDelta: number) => void;
   onNegotiate: (customerId: string, action: 'surcharge' | 'discount' | 'decline') => void;
   onBuyMaterial: (materialId: MaterialId, qty: number, opts?: { silent?: boolean }) => boolean;
-  onListAuction: (itemId: string, startPrice: number) => void;
   onCreatePlayerAuction: (payload: {
     assetKind: AuctionAssetKind;
     itemId?: string;

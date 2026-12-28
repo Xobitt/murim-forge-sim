@@ -15,6 +15,7 @@ import type {
 } from '../types';
 import {
   ARCHETYPES,
+  BLUEPRINTS,
   BLUEPRINT_MAP,
   CURRENT_SCHEMA_VERSION,
   CUSTOMER_POOL,
@@ -25,7 +26,9 @@ import {
   ITEM_ICONS,
   MARKET_EVENTS,
   MATERIAL_MAP,
+  PASS_XP_REWARDS,
   POTION_MAP,
+  SHOP_DAILY_SALES_TARGET,
   SLOT_LABELS,
   SLOT_ORDER,
   createDefaultAutomation,
@@ -34,6 +37,7 @@ import {
   createWelcomeMail,
   getActiveBuffEffects,
   getActiveTitle,
+  getMaxShopQueue,
   getTodayKey,
   isTierUnlocked,
   randInt,
@@ -60,6 +64,103 @@ export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: 
   if (customer.requestedSlot === item.slot) price *= 1.15;
   if (customer.requestedSetId && customer.requestedSetId === item.setId) price *= 1.2;
   return Math.max(10, Math.round(price));
+}
+
+/** Pure shop sale transition (shared by manual Counter & Auto-Shop) */
+export function applyShopSalePure(
+  state: GameState,
+  customerId: string,
+  itemId: string,
+  price: number,
+  repDelta: number,
+  isAuto = false,
+): GameState {
+  const maxQueue = getMaxShopQueue(state.upgrades.rack);
+  const remaining = state.customers.filter((c) => c.id !== customerId);
+  while (remaining.length < maxQueue) remaining.push(generateCustomer(state, remaining));
+  const nextSales = state.salesToday + 1;
+  const advanceDay = nextSales >= SHOP_DAILY_SALES_TARGET;
+  const nextDay = advanceDay ? state.day + 1 : state.day;
+  let next: GameState = {
+    ...state,
+    gold: state.gold + price,
+    reputation: state.reputation + repDelta,
+    day: nextDay,
+    salesToday: advanceDay ? 0 : nextSales,
+    eventId: advanceDay ? MARKET_EVENTS[nextDay % MARKET_EVENTS.length].id : state.eventId,
+    inventory: state.inventory.filter((i) => i.id !== itemId),
+    customers: remaining,
+    stats: { ...state.stats, totalSold: state.stats.totalSold + 1 },
+  };
+  next = advanceDailyMission(next, 'sell', 1);
+  next = addForgePassXp(next, isAuto ? PASS_XP_REWARDS.autoSell : PASS_XP_REWARDS.sell);
+  return next;
+}
+
+/** Pure negotiation transition for Counter Surcharge / Discount / Decline */
+export function applyNegotiationPure(
+  state: GameState,
+  customerId: string,
+  action: 'surcharge' | 'discount' | 'decline',
+): { state: GameState; customerLeft: boolean } {
+  if (action === 'decline') {
+    const rest = state.customers.filter((c) => c.id !== customerId);
+    rest.push(generateCustomer(state, rest));
+    return { state: { ...state, customers: rest }, customerLeft: false };
+  }
+  const updated = state.customers
+    .map((c) => {
+      if (c.id !== customerId) return c;
+      return action === 'surcharge'
+        ? { ...c, surcharged: true, priceMult: c.priceMult * 1.25, patience: c.patience - 35 }
+        : { ...c, discounted: true, priceMult: c.priceMult * 0.85, patience: Math.min(c.maxPatience, c.patience + 20) };
+    })
+    .filter((c) => c.patience > 0);
+  const customerLeft = updated.length < state.customers.length;
+  if (customerLeft) {
+    updated.push(generateCustomer(state, updated));
+  }
+  return {
+    customerLeft,
+    state: {
+      ...state,
+      reputation: action === 'discount' ? state.reputation + 5 : state.reputation,
+      customers: updated,
+    },
+  };
+}
+
+/** Pure day advance respecting Rack customer queue capacity */
+export function advanceDayPure(state: GameState): { state: GameState; nextEventName: string; nextEventBadge: string } {
+  const nextDay = state.day + 1;
+  const nextEvent = MARKET_EVENTS[nextDay % MARKET_EVENTS.length];
+  const maxQueue = getMaxShopQueue(state.upgrades.rack);
+  const nextCustomers: Customer[] = [];
+  for (let i = 0; i < maxQueue; i++) {
+    nextCustomers.push(generateCustomer({ ...state, eventId: nextEvent.id }, nextCustomers));
+  }
+  return {
+    nextEventName: nextEvent.name,
+    nextEventBadge: nextEvent.badge,
+    state: {
+      ...state,
+      day: nextDay,
+      salesToday: 0,
+      eventId: nextEvent.id,
+      customers: nextCustomers,
+    },
+  };
+}
+
+/** Pure Black Market mystery chest roll */
+export function rollBlackMarketChestItem(
+  state: GameState,
+  rng: () => number = Math.random,
+): CraftedItem {
+  const bp = BLUEPRINTS[Math.floor(rng() * BLUEPRINTS.length)] ?? BLUEPRINTS[0];
+  const r = rng();
+  const rarity = r < 0.08 ? 'mythic' : r < 0.35 ? 'legendary' : 'epic';
+  return createCraftedItem(bp, 86, state.upgrades.anvil, rarity);
 }
 
 /** Ensures zero duplicate customer names & avoids duplicate portraits when < 4 in queue */

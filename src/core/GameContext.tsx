@@ -35,6 +35,8 @@ function useGameController() {
   const [forgeSelectedItemId, setForgeSelectedItemId] = useState<string | null>(null);
   const [forgeSelectedGemId, setForgeSelectedGemId] = useState<string | null>(null);
   const lastRepeatSfxRef = useRef(0);
+  const debounceSaveRef = useRef<number | null>(null);
+  const isFirstMountRef = useRef(true);
   const [modals, setModals] = useState<Record<ModalKey, boolean>>({
     autoHub: false,
     alchemy: false,
@@ -82,6 +84,10 @@ function useGameController() {
   }, []);
 
   const persistNow = useCallback((target?: GameState) => {
+    if (debounceSaveRef.current !== null) {
+      window.clearTimeout(debounceSaveRef.current);
+      debounceSaveRef.current = null;
+    }
     const ts = services.save.save(target ?? stateRef.current);
     setLastSavedAt(ts);
   }, []);
@@ -110,12 +116,30 @@ function useGameController() {
     };
   }, []);
 
+  // Debounced auto-save (~1500ms) so 1s simulation ticks & 60ms Hold-to-Repeat never spam JSON.stringify/setState
   useEffect(() => {
-    persistNow(state);
-  }, [state, persistNow]);
+    if (isFirstMountRef.current) {
+      isFirstMountRef.current = false;
+      return;
+    }
+    if (debounceSaveRef.current !== null) {
+      window.clearTimeout(debounceSaveRef.current);
+    }
+    debounceSaveRef.current = window.setTimeout(() => {
+      debounceSaveRef.current = null;
+      const ts = services.save.save(stateRef.current);
+      setLastSavedAt(ts);
+    }, 1500);
+    return () => {
+      if (debounceSaveRef.current !== null) {
+        window.clearTimeout(debounceSaveRef.current);
+        debounceSaveRef.current = null;
+      }
+    };
+  }, [state]);
 
   useEffect(() => {
-    const iv = window.setInterval(() => persistNow(), 15_000);
+    const iv = window.setInterval(() => persistNow(), 20_000);
     return () => window.clearInterval(iv);
   }, [persistNow]);
 

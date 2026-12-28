@@ -4,6 +4,7 @@
 1. **SELALU baca `ARCHITECTURE.md` terlebih dahulu sebelum mencari file.**
 2. **Untuk tugas update/bugfix pada 1 fitur, HANYA baca dan edit file di dalam folder `src/features/<fitur>/` terkait + modul domain `src/core/engine/<domain>.ts` / `src/core/actions/<hook>.ts` yang benar-benar diperlukan. DILARANG memindai atau membaca seluruh codebase.**
 3. **Setiap kali menambah file/folder baru, perbarui 1 baris di `ARCHITECTURE.md`.**
+4. **Kemurnian Engine & Thin Actions:** `src/core/engine/*` WAJIB 100% murni tanpa import React/DOM/browser/`services/local`. `src/core/actions/*` WAJIB menjadi lapisan penghubung tipis (*thin glue*): rumus gameplay/biaya/tabel hadiah masuk ke `src/core/engine/*`, dan akses service WAJIB lewat `services.*` (terjaga oleh `tests/enginePurity.test.ts`).
 
 ## Aturan Proyek & Isolasi
 - Bekerja HANYA di dalam `F:\MyProject\murim-forge`.

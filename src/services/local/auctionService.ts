@@ -334,9 +334,16 @@ export function createPlayerAuctionListing(
 }
 
 export const localAuctionService: IAuctionService = {
+  maxPlayerSlots: MAX_PLAYER_AUCTION_SLOTS,
+  taxRate: AUCTION_TAX_RATE,
+  marketRefreshMs: MARKET_REFRESH_MS,
   getListings(state: GameState): AuctionListing[] {
     return state.auction.listings;
   },
+  estimateFairValue,
+  createPlayerListing: createPlayerAuctionListing,
+  generateMarketListings,
+  tickMarketListings,
   createListing(item: CraftedItem, startPrice: number, now = Date.now()): AuctionListing {
     return createPlayerAuctionListing(
       {

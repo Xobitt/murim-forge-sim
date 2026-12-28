@@ -1,5 +1,5 @@
-import type { CraftedItem, GemKind, RarityId, SpiritGem, Stats } from '../types';
-import { uid } from './constants';
+import type { CraftedItem, GameState, GemKind, RarityId, SpiritGem, Stats } from '../types';
+import { PASS_XP_REWARDS, uid } from './constants';
 
 export const GEM_META: Record<
   GemKind,
@@ -17,32 +17,51 @@ export const GEM_META: Record<
     icon: '/assets/icons/gems/gem_ruby.webp',
     color: '#fb7185',
     bg: 'rgba(244,63,94,0.18)',
-    statLabel: (t) => `ATK +${t * 14}`,
-    stats: (t) => ({ atk: t * 14 }),
+    statLabel: (t) => getGemStatLabel('ruby', t, 0),
+    stats: (t) => {
+      const s: Stats = { atk: t * 14 };
+      if (t >= 3) s.armorPen = t >= 5 ? 14 : t === 4 ? 8 : 4;
+      return s;
+    },
   },
   sapphire: {
     name: 'Sapphire',
     icon: '/assets/icons/gems/gem_sapphire.webp',
     color: '#38bdf8',
     bg: 'rgba(56,189,248,0.18)',
-    statLabel: (t) => `DEF +${t * 9}, HP +${t * 55}`,
-    stats: (t) => ({ def: t * 9, hp: t * 55 }),
+    statLabel: (t) => getGemStatLabel('sapphire', t, 0),
+    stats: (t) => {
+      const s: Stats = { def: t * 9, hp: t * 55 };
+      if (t >= 3) s.dmgRed = t >= 5 ? 10 : t === 4 ? 6 : 3;
+      return s;
+    },
   },
   jade: {
     name: 'Jade',
     icon: '/assets/icons/gems/gem_jade.webp',
     color: '#34d399',
     bg: 'rgba(16,185,129,0.18)',
-    statLabel: (t) => `CRIT +${t * 3}%`,
-    stats: (t) => ({ crit: t * 3 }),
+    statLabel: (t) => getGemStatLabel('jade', t, 0),
+    stats: (t) => {
+      const s: Stats = { crit: t * 3 };
+      if (t >= 3) {
+        s.critDmg = t >= 5 ? 40 : t === 4 ? 24 : 12;
+        s.acc = t >= 5 ? 35 : t === 4 ? 20 : 10;
+      }
+      return s;
+    },
   },
   onyx: {
     name: 'Onyx',
     icon: '/assets/icons/gems/gem_onyx.webp',
     color: '#c084fc',
     bg: 'rgba(192,132,252,0.18)',
-    statLabel: (t) => `Lifesteal +${t * 2}%`,
-    stats: (t) => ({ lifesteal: t * 2 }),
+    statLabel: (t) => getGemStatLabel('onyx', t, 0),
+    stats: (t) => {
+      const s: Stats = { lifesteal: t * 2 };
+      if (t >= 3) s.eva = t >= 5 ? 14 : t === 4 ? 8 : 4;
+      return s;
+    },
   },
 };
 
@@ -88,10 +107,15 @@ export function getGemStatLabel(kind: GemKind, tier: number, stars = 0): string 
   const s = getGemEffectiveStats(kind, tier, stars);
   const parts: string[] = [];
   if (s.atk) parts.push(`ATK +${s.atk}`);
+  if (s.armorPen) parts.push(`Pen +${s.armorPen}%`);
   if (s.def) parts.push(`DEF +${s.def}`);
   if (s.hp) parts.push(`HP +${s.hp}`);
+  if (s.dmgRed) parts.push(`Reduksi +${s.dmgRed}%`);
   if (s.crit) parts.push(`CRIT +${s.crit}%`);
+  if (s.critDmg) parts.push(`CritDMG +${s.critDmg}%`);
+  if (s.acc) parts.push(`Akurasi +${s.acc}%`);
   if (s.lifesteal) parts.push(`Lifesteal +${s.lifesteal}%`);
+  if (s.eva) parts.push(`Hindaran +${s.eva}%`);
   return parts.join(', ');
 }
 
@@ -180,17 +204,30 @@ export function getTotalEnhanceStonesInvested(item: CraftedItem): number {
 export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
   const mult = getEnhanceMultiplier(item.enhanceLevel);
   const starMult = getStarStatMultiplier(item.stars ?? 0);
-  const out: Required<Stats> = { atk: 0, def: 0, hp: 0, crit: 0, spd: 0, bossDmg: 0, lifesteal: 0 };
-  (Object.entries(item.baseStats) as [keyof Stats, number][]).forEach(([k, v]) => {
-    out[k] += Math.round(v * mult * starMult);
+  const out: Required<Stats> = {
+    atk: 0,
+    def: 0,
+    hp: 0,
+    crit: 0,
+    spd: 0,
+    bossDmg: 0,
+    lifesteal: 0,
+    critDmg: 0,
+    armorPen: 0,
+    dmgRed: 0,
+    acc: 0,
+    eva: 0,
+  };
+  (Object.entries(item.baseStats ?? {}) as [keyof Stats, number][]).forEach(([k, v]) => {
+    if (k in out && typeof v === 'number') out[k] += Math.round(v * mult * starMult);
   });
   (item.subStats ?? []).forEach((s) => {
-    out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05) * starMult);
+    if (s.key in out) out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05) * starMult);
   });
   (item.gems ?? []).forEach((g) => {
     const gs = getGemEffectiveStats(g.kind, g.tier, g.stars ?? 0);
     (Object.entries(gs) as [keyof Stats, number][]).forEach(([k, v]) => {
-      out[k] += v ?? 0;
+      if (k in out && typeof v === 'number') out[k] += v;
     });
   });
   return out;
@@ -198,7 +235,20 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
 
 export function getItemPowerScore(item: CraftedItem): number {
   const s = getItemEffectiveStats(item);
-  return Math.round(s.atk * 3.1 + s.def * 2.4 + s.hp * 0.45 + s.crit * 6 + s.spd * 2.5 + s.bossDmg * 5 + s.lifesteal * 7);
+  return Math.round(
+    s.atk * 3.1 +
+      s.def * 2.4 +
+      s.hp * 0.45 +
+      s.crit * 6 +
+      s.critDmg * 2.5 +
+      s.armorPen * 7 +
+      s.dmgRed * 7.5 +
+      s.acc * 2.2 +
+      s.eva * 6.5 +
+      s.spd * 2.5 +
+      s.bossDmg * 5 +
+      s.lifesteal * 7,
+  );
 }
 
 export function getEnhanceInfo(
@@ -237,4 +287,63 @@ export function getEnhanceInfo(
   const effectiveChance = Math.min(100, baseChance + (item.enhancePity ?? 0) + stabBonus);
   const isMilestone = nextLevel === 5 || nextLevel === 10 || nextLevel % 15 === 0;
   return { nextLevel, maxLevel, goldCost, stoneCost, baseChance, effectiveChance, stabilizerAllowed, isMilestone };
+}
+
+/** Pure enhancement transition (moved out of useForgeActions so actions stay thin glue) */
+export function enhanceItemPure(
+  state: GameState,
+  itemId: string,
+  useStabilizer: boolean,
+  roll = Math.random() * 100,
+): {
+  state: GameState;
+  success: boolean;
+  level: number;
+  milestone: boolean;
+  itemName: string;
+  passXp: number;
+} | null {
+  const target = state.inventory.find((i) => i.id === itemId);
+  if (!target) return null;
+  const maxEnhance = getItemMaxEnhance(target.stars ?? 0);
+  if (target.enhanceLevel >= maxEnhance) return null;
+
+  const consumingStab =
+    useStabilizer && target.enhanceLevel >= 9 && (state.consumables.stabilizer ?? 0) > 0;
+  const info = getEnhanceInfo(target, consumingStab);
+  if (state.gold < info.goldCost || (state.materials.enhance_stone ?? 0) < info.stoneCost) {
+    return null;
+  }
+
+  const success = roll <= info.effectiveChance;
+  const newLevel = success ? target.enhanceLevel + 1 : target.enhanceLevel;
+  const newPity = success ? 0 : Math.min(100, (target.enhancePity ?? 0) + 20);
+
+  const nextState: GameState = {
+    ...state,
+    gold: state.gold - info.goldCost,
+    materials: {
+      ...state.materials,
+      enhance_stone: state.materials.enhance_stone - info.stoneCost,
+    },
+    consumables: consumingStab
+      ? { ...state.consumables, stabilizer: Math.max(0, state.consumables.stabilizer - 1) }
+      : state.consumables,
+    inventory: state.inventory.map((it) =>
+      it.id === itemId ? { ...it, enhanceLevel: newLevel, enhancePity: newPity } : it,
+    ),
+    stats: {
+      ...state.stats,
+      highestEnhance: Math.max(state.stats.highestEnhance, newLevel),
+    },
+  };
+
+  return {
+    state: nextState,
+    success,
+    level: newLevel,
+    milestone: info.isMilestone,
+    itemName: target.name,
+    passXp: success ? PASS_XP_REWARDS.enhanceSuccess : PASS_XP_REWARDS.enhanceFail,
+  };
 }

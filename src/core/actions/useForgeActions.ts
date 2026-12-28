@@ -4,22 +4,26 @@ import {
   EVENT_MAP,
   GEM_META,
   MARKET_EVENTS,
+  PASS_XP_REWARDS,
   RARITY_META,
+  REFORGE_GOLD_COST,
+  REFORGE_STONE_COST,
   addForgePassXp,
+  adjustForgeQuality,
   advanceDailyMission,
   ascendGemPure,
   ascendItemPure,
   batchForgePure,
   canAffordMaterials,
   createCraftedItem,
+  enhanceItemPure,
   fuseAllGems,
   fuseThreeGems,
   getActiveBuffEffects,
   getActiveTitle,
-  getEnhanceInfo,
-  getItemMaxEnhance,
   getSalvageYield,
   rollReforgeCandidate,
+  salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
 import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, GemKind, MaterialId } from '../types';
@@ -68,7 +72,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   const handleCompleteForge = useCallback((blueprint: BlueprintDef, qualityScore: number): CraftedItem => {
     const buffs = getActiveBuffEffects(stateRef.current);
     const luckBonus = (getActiveTitle(stateRef.current)?.craftLuckPct ?? 0) + buffs.forgeRarityBonus;
-    const adjQuality = Math.min(100, qualityScore + buffs.forgeQualityBonus * 0.4);
+    const adjQuality = adjustForgeQuality(qualityScore, buffs.forgeQualityBonus);
     const item = createCraftedItem(
       blueprint,
       adjQuality,
@@ -85,7 +89,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
         stats: { ...prev.stats, totalForged: prev.stats.totalForged + 1 },
       };
       next = advanceDailyMission(next, 'forge', 1);
-      next = addForgePassXp(next, 18);
+      next = addForgePassXp(next, PASS_XP_REWARDS.forge);
       return next;
     });
     if (item.rarity === 'legendary' || item.rarity === 'mythic') {
@@ -106,48 +110,25 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   }, [setState]);
 
   const handleEnhance = useCallback((itemId: string, useStabilizer: boolean) => {
-    const target = stateRef.current.inventory.find((i) => i.id === itemId);
-    if (!target) return null;
-    const maxEnhance = getItemMaxEnhance(target.stars ?? 0);
-    if (target.enhanceLevel >= maxEnhance) return null;
-    const consumingStab = useStabilizer && target.enhanceLevel >= 9 && (stateRef.current.consumables.stabilizer ?? 0) > 0;
-    const info = getEnhanceInfo(target, consumingStab);
-    if (stateRef.current.gold < info.goldCost || (stateRef.current.materials.enhance_stone ?? 0) < info.stoneCost) return null;
-    const success = Math.random() * 100 <= info.effectiveChance;
-    const newLevel = success ? target.enhanceLevel + 1 : target.enhanceLevel;
-    const newPity = success ? 0 : Math.min(100, (target.enhancePity ?? 0) + 20);
-    stateRef.current = {
-      ...stateRef.current,
-      gold: stateRef.current.gold - info.goldCost,
-      materials: { ...stateRef.current.materials, enhance_stone: stateRef.current.materials.enhance_stone - info.stoneCost },
-      consumables: consumingStab
-        ? { ...stateRef.current.consumables, stabilizer: Math.max(0, stateRef.current.consumables.stabilizer - 1) }
-        : stateRef.current.consumables,
-      inventory: stateRef.current.inventory.map((it) =>
-        it.id === itemId ? { ...it, enhanceLevel: newLevel, enhancePity: newPity } : it,
-      ),
-    };
+    const roll = Math.random() * 100;
+    const res = enhanceItemPure(stateRef.current, itemId, useStabilizer, roll);
+    if (!res) return null;
+    stateRef.current = res.state;
     setState((prev) => {
-      let next: GameState = {
-        ...prev,
-        gold: prev.gold - info.goldCost,
-        materials: { ...prev.materials, enhance_stone: prev.materials.enhance_stone - info.stoneCost },
-        consumables: consumingStab ? { ...prev.consumables, stabilizer: Math.max(0, prev.consumables.stabilizer - 1) } : prev.consumables,
-        inventory: prev.inventory.map((it) => (it.id === itemId ? { ...it, enhanceLevel: newLevel, enhancePity: newPity } : it)),
-        stats: { ...prev.stats, highestEnhance: Math.max(prev.stats.highestEnhance, newLevel) },
-      };
-      next = advanceDailyMission(next, 'enhance', 1);
-      next = addForgePassXp(next, success ? 15 : 8);
+      const r = enhanceItemPure(prev, itemId, useStabilizer, roll);
+      if (!r) return prev;
+      let next = advanceDailyMission(r.state, 'enhance', 1);
+      next = addForgePassXp(next, r.passXp);
       return next;
     });
-    if (success && (newLevel === 10 || newLevel % 15 === 0)) {
+    if (res.success && (res.level === 10 || res.level % 15 === 0)) {
       services.worldFeed.broadcastEvent({
         tag: 'Bengkel',
-        text: `${stateRef.current.workshopName} menembus +${newLevel} pada ${target.name}!`,
-        color: newLevel >= 15 ? '#fb7185' : '#10b981',
+        text: `${stateRef.current.workshopName} menembus +${res.level} pada ${res.itemName}!`,
+        color: res.level >= 15 ? '#fb7185' : '#10b981',
       });
     }
-    return { success, level: newLevel, milestone: info.isMilestone };
+    return { success: res.success, level: res.level, milestone: res.milestone };
   }, [setState, stateRef]);
 
   const handleAscendItem = useCallback((itemId: string, sacrificeIds: string[], useStarSeal = false) => {
@@ -180,12 +161,12 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   const handleRollReforge = useCallback((itemId: string): boolean => {
     const s = stateRef.current;
     const useCrystal = (s.consumables.reforgeCrystal ?? 0) > 0;
-    const useStones = !useCrystal && (s.materials.enhance_stone ?? 0) >= 2 && s.gold >= 120;
+    const useStones = !useCrystal && (s.materials.enhance_stone ?? 0) >= REFORGE_STONE_COST && s.gold >= REFORGE_GOLD_COST;
     if (!useCrystal && !useStones) return false;
     setState((prev) => ({
       ...prev,
-      gold: useStones ? prev.gold - 120 : prev.gold,
-      materials: useStones ? { ...prev.materials, enhance_stone: prev.materials.enhance_stone - 2 } : prev.materials,
+      gold: useStones ? prev.gold - REFORGE_GOLD_COST : prev.gold,
+      materials: useStones ? { ...prev.materials, enhance_stone: prev.materials.enhance_stone - REFORGE_STONE_COST } : prev.materials,
       consumables: useCrystal ? { ...prev.consumables, reforgeCrystal: prev.consumables.reforgeCrystal - 1 } : prev.consumables,
       inventory: prev.inventory.map((it) => (it.id === itemId ? { ...it, pendingReforge: rollReforgeCandidate(it) } : it)),
     }));
@@ -288,23 +269,15 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   }, [setState]);
 
   const handleAutoSalvage = useCallback((): { count: number } => {
-    let count = 0;
+    const res = salvageAutoPure(stateRef.current);
+    if (res.count === 0) return { count: 0 };
+    stateRef.current = res.state;
     setState((prev) => {
-      const ev = EVENT_MAP[prev.eventId] ?? MARKET_EVENTS[0];
-      const toSalvage = prev.inventory.filter((i) => !i.locked && !i.equippedBy && (i.rarity === 'common' || i.rarity === 'rare'));
-      if (toSalvage.length === 0) return prev;
-      count = toSalvage.length;
-      const ids = new Set(toSalvage.map((i) => i.id));
-      const nextMats = { ...prev.materials };
-      toSalvage.forEach((it) => {
-        (Object.entries(getSalvageYield(it, ev)) as [MaterialId, number][]).forEach(([k, v]) => {
-          nextMats[k] = (nextMats[k] ?? 0) + v;
-        });
-      });
-      return { ...prev, materials: nextMats, inventory: prev.inventory.filter((i) => !ids.has(i.id)) };
+      const r = salvageAutoPure(prev);
+      return r.count > 0 ? r.state : prev;
     });
-    return { count };
-  }, [setState]);
+    return { count: res.count };
+  }, [setState, stateRef]);
 
   return {
     handleBatchForge,

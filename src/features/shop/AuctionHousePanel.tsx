@@ -7,10 +7,6 @@ import {
   RARITY_META,
   formatDurationCompact,
 } from '../../core/engine';
-import {
-  MAX_PLAYER_AUCTION_SLOTS,
-  estimateFairValue,
-} from '../../services/local/auctionService';
 import { services } from '../../services';
 import type { AuctionAssetKind, GameState, MarketCategory, MaterialId } from '../../core/types';
 import { ItemIcon } from '../../components/ItemCard';
@@ -70,20 +66,20 @@ export const AuctionHousePanel: React.FC<Props> = ({
     if (sellKind === 'equipment') {
       const it = sellableEquips.find((i) => i.id === selectedRef) ?? sellableEquips[0];
       if (!it) return null;
-      const fair = estimateFairValue({ assetKind: 'equipment', item: it });
+      const fair = services.auction.estimateFairValue({ assetKind: 'equipment', item: it });
       return { kind: 'equipment' as const, id: it.id, label: it.name, fair, maxQty: 1 };
     }
     if (sellKind === 'gem') {
       const gm = sellableGems.find((g) => g.id === selectedRef) ?? sellableGems[0];
       if (!gm) return null;
-      const fair = estimateFairValue({ assetKind: 'gem', gem: gm });
+      const fair = services.auction.estimateFairValue({ assetKind: 'gem', gem: gm });
       return { kind: 'gem' as const, id: gm.id, label: `${GEM_META[gm.kind].name} T${gm.tier}`, fair, maxQty: 1 };
     }
     const mat = sellableMats.find((m) => m.id === selectedRef) ?? sellableMats[0];
     if (!mat) return null;
     const have = state.materials[mat.id] ?? 0;
     const qty = Math.max(1, Math.min(have, matQty));
-    const fair = estimateFairValue({ assetKind: 'material', materialBundle: { materialId: mat.id, qty } });
+    const fair = services.auction.estimateFairValue({ assetKind: 'material', materialBundle: { materialId: mat.id, qty } });
     return { kind: 'material' as const, id: mat.id, label: `${mat.name} ×${qty}`, fair, maxQty: have, qty };
   }, [matQty, selectedRef, sellKind, sellableEquips, sellableGems, sellableMats, state.materials]);
 
@@ -96,7 +92,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
         : effectiveStart * 2;
 
   const vipInfo = services.billing.getVipInfo(state.vipPoints);
-  const maxPlayerSlots = MAX_PLAYER_AUCTION_SLOTS + vipInfo.extraAuctionSlots;
+  const maxPlayerSlots = services.auction.maxPlayerSlots + vipInfo.extraAuctionSlots;
   const activeTaxRate = vipInfo.auctionTaxRate;
 
   const activePlayerListings = state.auction.listings.filter((l) => !l.claimed);
@@ -312,7 +308,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
             <div className="flex items-center justify-between">
               <h3 className="font-display text-xs font-bold text-amber-200">Pasang Listing Baru</h3>
               <span className="text-[10px] text-zinc-400">
-                Slot {activePlayerListings.length}/{MAX_PLAYER_AUCTION_SLOTS}
+                Slot {activePlayerListings.length}/{maxPlayerSlots}
               </span>
             </div>
 
@@ -458,7 +454,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
                 </div>
                 <button
                   type="button"
-                  disabled={activePlayerListings.length >= MAX_PLAYER_AUCTION_SLOTS}
+                  disabled={activePlayerListings.length >= maxPlayerSlots}
                   onClick={handleSubmitListing}
                   className="btn-murim-gold min-h-[38px] w-full rounded-xl text-xs font-bold disabled:opacity-40"
                 >

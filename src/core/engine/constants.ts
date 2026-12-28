@@ -28,6 +28,7 @@ import type {
   SquadState,
   SubStat,
   TitleDef,
+  VipTierInfo,
   WorkshopKey,
 } from '../types';
 
@@ -233,10 +234,89 @@ export const SUBSTAT_POOL: { key: SubStat['key']; label: string; min: number; ma
   { key: 'def', label: 'DEF', min: 5, max: 14, suffix: '' },
   { key: 'hp', label: 'HP', min: 40, max: 110, suffix: '' },
   { key: 'crit', label: 'CRIT', min: 2, max: 6, suffix: '%' },
+  { key: 'critDmg', label: 'Crit DMG', min: 6, max: 16, suffix: '%' },
+  { key: 'armorPen', label: 'Penetrasi', min: 3, max: 8, suffix: '%' },
+  { key: 'dmgRed', label: 'Reduksi DMG', min: 2, max: 6, suffix: '%' },
+  { key: 'acc', label: 'Akurasi', min: 5, max: 14, suffix: '%' },
+  { key: 'eva', label: 'Hindaran', min: 2, max: 6, suffix: '%' },
   { key: 'spd', label: 'SPD', min: 3, max: 9, suffix: '' },
   { key: 'bossDmg', label: 'Boss DMG', min: 4, max: 11, suffix: '%' },
   { key: 'lifesteal', label: 'Lifesteal', min: 2, max: 5, suffix: '%' },
 ];
+
+/** Centralized gameplay balance constants (kept in engine so actions remain thin glue) */
+export const REFORGE_GOLD_COST = 120;
+export const REFORGE_STONE_COST = 2;
+export const RELIC_PULL_GOLD_COST: Record<1 | 10, number> = { 1: 150, 10: 1350 };
+export const SHOP_DAILY_SALES_TARGET = 4;
+export const AUTO_SALVAGE_INVENTORY_LIMIT = 18;
+export const BLACK_MARKET_RESTOCK_MS = 3 * 60 * 1000;
+export const AUCTION_MARKET_REFRESH_COST = 150;
+export const PASS_XP_REWARDS = {
+  forge: 18,
+  enhanceSuccess: 15,
+  enhanceFail: 8,
+  sell: 20,
+  autoSell: 16,
+  expedition: 32,
+  autoRaid: 28,
+  abyss: 28,
+  autoAbyss: 24,
+  worldBoss: 35,
+} as const;
+
+export function getMaxShopQueue(rackLevel: number): number {
+  return Math.min(5, 2 + Math.max(1, rackLevel));
+}
+
+/** Parallel Awakening Multiplier applied to (Base + Gear + Spirit Gems) for ★1..★5 */
+export const AWAKENING_STAT_MULTIPLIERS = [1, 1, 1.18, 1.42, 1.75, 2.2] as const;
+
+export function getAwakeningStatMultiplier(stars: number): number {
+  const s = Math.max(1, Math.min(5, Math.floor(stars)));
+  return AWAKENING_STAT_MULTIPLIERS[s];
+}
+
+export const VIP_TIERS: {
+  level: number;
+  name: string;
+  threshold: number;
+  forgeSpeedBonusPct: number;
+  extraAuctionSlots: number;
+  auctionTaxRate: number;
+  offlineGoldBonusPct: number;
+  perkLabel: string;
+}[] = [
+  { level: 0, name: 'Pendekar', threshold: 0, forgeSpeedBonusPct: 0, extraAuctionSlots: 0, auctionTaxRate: 0.05, offlineGoldBonusPct: 0, perkLabel: 'Standar bengkel (Pajak Lelang 5%)' },
+  { level: 1, name: 'Patron I', threshold: 50, forgeSpeedBonusPct: 10, extraAuctionSlots: 1, auctionTaxRate: 0.05, offlineGoldBonusPct: 10, perkLabel: '+10% Auto-Forge, +1 Slot Lelang, +10% Offline' },
+  { level: 2, name: 'Patron II', threshold: 150, forgeSpeedBonusPct: 15, extraAuctionSlots: 1, auctionTaxRate: 0.04, offlineGoldBonusPct: 15, perkLabel: '+15% Auto-Forge, +1 Slot Lelang, Pajak 4%' },
+  { level: 3, name: 'Patron III', threshold: 350, forgeSpeedBonusPct: 20, extraAuctionSlots: 2, auctionTaxRate: 0.04, offlineGoldBonusPct: 20, perkLabel: '+20% Auto-Forge, +2 Slot Lelang, Pajak 4%' },
+  { level: 4, name: 'Patron IV', threshold: 650, forgeSpeedBonusPct: 25, extraAuctionSlots: 2, auctionTaxRate: 0.03, offlineGoldBonusPct: 30, perkLabel: '+25% Auto-Forge, +2 Slot Lelang, Pajak 3%' },
+  { level: 5, name: 'Patron Kaisar', threshold: 1100, forgeSpeedBonusPct: 35, extraAuctionSlots: 3, auctionTaxRate: 0.02, offlineGoldBonusPct: 45, perkLabel: '+35% Auto-Forge, +3 Slot Lelang, Pajak 2%' },
+];
+
+export function getVipTierInfo(vipPoints = 0): VipTierInfo {
+  const pts = Math.max(0, Math.floor(vipPoints));
+  let current = VIP_TIERS[0];
+  let nextThreshold: number | null = VIP_TIERS[1].threshold;
+  for (let i = 0; i < VIP_TIERS.length; i++) {
+    if (pts >= VIP_TIERS[i].threshold) {
+      current = VIP_TIERS[i];
+      nextThreshold = VIP_TIERS[i + 1]?.threshold ?? null;
+    }
+  }
+  return {
+    level: current.level,
+    name: current.name,
+    points: pts,
+    nextThreshold,
+    forgeSpeedBonusPct: current.forgeSpeedBonusPct,
+    extraAuctionSlots: current.extraAuctionSlots,
+    auctionTaxRate: current.auctionTaxRate,
+    offlineGoldBonusPct: current.offlineGoldBonusPct,
+    perkLabel: current.perkLabel,
+  };
+}
 
 export const TITLES: TitleDef[] = [
   { id: 'apprentice_smith', name: 'Pandai Besi Muda', bonusLabel: '+4% Gold Toko', goldPct: 4, color: '#94a3b8' },

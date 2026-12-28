@@ -3,6 +3,7 @@ import {
   ITEM_ICONS,
   generateBlackMarketOffers,
   getTodayKey,
+  getVipTierInfo,
 } from '../../core/engine';
 import type { BillingProductDef, GameState, JadeShopItemDef, VipTierInfo } from '../../core/types';
 import type { IBillingService } from '../types';
@@ -144,24 +145,6 @@ export const JADE_SHOP_CATALOG: JadeShopItemDef[] = [
   },
 ];
 
-const VIP_TIERS: {
-  level: number;
-  name: string;
-  threshold: number;
-  forgeSpeedBonusPct: number;
-  extraAuctionSlots: number;
-  auctionTaxRate: number;
-  offlineGoldBonusPct: number;
-  perkLabel: string;
-}[] = [
-  { level: 0, name: 'Pendekar', threshold: 0, forgeSpeedBonusPct: 0, extraAuctionSlots: 0, auctionTaxRate: 0.05, offlineGoldBonusPct: 0, perkLabel: 'Standar bengkel (Pajak Lelang 5%)' },
-  { level: 1, name: 'Patron I', threshold: 50, forgeSpeedBonusPct: 10, extraAuctionSlots: 1, auctionTaxRate: 0.05, offlineGoldBonusPct: 10, perkLabel: '+10% Auto-Forge, +1 Slot Lelang, +10% Offline' },
-  { level: 2, name: 'Patron II', threshold: 150, forgeSpeedBonusPct: 15, extraAuctionSlots: 1, auctionTaxRate: 0.04, offlineGoldBonusPct: 15, perkLabel: '+15% Auto-Forge, +1 Slot Lelang, Pajak 4%' },
-  { level: 3, name: 'Patron III', threshold: 350, forgeSpeedBonusPct: 20, extraAuctionSlots: 2, auctionTaxRate: 0.04, offlineGoldBonusPct: 20, perkLabel: '+20% Auto-Forge, +2 Slot Lelang, Pajak 4%' },
-  { level: 4, name: 'Patron IV', threshold: 650, forgeSpeedBonusPct: 25, extraAuctionSlots: 2, auctionTaxRate: 0.03, offlineGoldBonusPct: 30, perkLabel: '+25% Auto-Forge, +2 Slot Lelang, Pajak 3%' },
-  { level: 5, name: 'Patron Kaisar', threshold: 1100, forgeSpeedBonusPct: 35, extraAuctionSlots: 3, auctionTaxRate: 0.02, offlineGoldBonusPct: 45, perkLabel: '+35% Auto-Forge, +3 Slot Lelang, Pajak 2%' },
-];
-
 export const localBillingService: IBillingService = {
   getCatalog(): BillingProductDef[] {
     return BILLING_CATALOG;
@@ -192,26 +175,7 @@ export const localBillingService: IBillingService = {
   },
 
   getVipInfo(vipPoints = 0): VipTierInfo {
-    const pts = Math.max(0, Math.floor(vipPoints));
-    let current = VIP_TIERS[0];
-    let nextThreshold: number | null = VIP_TIERS[1].threshold;
-    for (let i = 0; i < VIP_TIERS.length; i++) {
-      if (pts >= VIP_TIERS[i].threshold) {
-        current = VIP_TIERS[i];
-        nextThreshold = VIP_TIERS[i + 1]?.threshold ?? null;
-      }
-    }
-    return {
-      level: current.level,
-      name: current.name,
-      points: pts,
-      nextThreshold,
-      forgeSpeedBonusPct: current.forgeSpeedBonusPct,
-      extraAuctionSlots: current.extraAuctionSlots,
-      auctionTaxRate: current.auctionTaxRate,
-      offlineGoldBonusPct: current.offlineGoldBonusPct,
-      perkLabel: current.perkLabel,
-    };
+    return getVipTierInfo(vipPoints);
   },
 
   purchaseProduct(state: GameState, productId: string, todayKey = getTodayKey(), nowMs = Date.now()) {
