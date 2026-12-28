@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpCircle,
   Award,
+  Gem,
   Mail,
   ScrollText,
   Settings,
@@ -27,6 +28,7 @@ export const HomeScreen: React.FC = () => {
     playerRank,
     claimableCount,
     unreadMailCount,
+    hasAvailableDailyTopUp,
     setActiveTab,
     setModal,
   } = useGame();
@@ -93,6 +95,15 @@ export const HomeScreen: React.FC = () => {
       accent: 'text-sky-300 border-sky-500/40 bg-sky-950/35',
       badge: unreadMailCount > 0 ? unreadMailCount : undefined,
       onClick: () => setModal('inbox', true),
+    },
+    {
+      id: 'topUp',
+      title: 'Paviliun Top-Up',
+      sub: `${(state.jadeCurrency ?? 0).toLocaleString('id-ID')} Giok Abadi · 1×/Hari`,
+      icon: <Gem className="h-5 w-5" />,
+      accent: 'text-emerald-300 border-emerald-400/50 bg-emerald-950/40',
+      badge: hasAvailableDailyTopUp ? '1×' : undefined,
+      onClick: () => setModal('topUp', true),
     },
     {
       id: 'settings',
@@ -206,7 +217,7 @@ export const HomeScreen: React.FC = () => {
             <h3 className="font-display text-xs lg:text-sm font-bold text-amber-200">Layanan & Fitur Balai Murim</h3>
             <span className="text-[10px] text-zinc-400">Akses cepat satu sentuh</span>
           </div>
-          <div className="grid flex-1 grid-cols-2 gap-2 lg:grid-cols-3 content-start">
+          <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4 content-start">
             {menuCards.map((c) => (
               <button
                 key={c.id}

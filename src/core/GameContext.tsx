@@ -11,6 +11,7 @@ import {
   getTotalRosterCp,
 } from './engine';
 import { services } from '../services';
+import { useBillingActions } from './actions/useBillingActions';
 import { useExpeditionActions } from './actions/useExpeditionActions';
 import { useForgeActions } from './actions/useForgeActions';
 import { useLiveOpsActions } from './actions/useLiveOpsActions';
@@ -43,6 +44,7 @@ function useGameController() {
     leaderboard: false,
     settings: false,
     upgrades: false,
+    topUp: false,
   });
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 });
@@ -53,7 +55,7 @@ function useGameController() {
 
   const closeTopModal = useCallback(() => {
     setModals((prev) => {
-      const order: ModalKey[] = ['settings', 'alchemy', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const order: ModalKey[] = ['topUp', 'settings', 'alchemy', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
@@ -86,7 +88,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.2 (Schema v7)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.3 (Schema v8)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -122,6 +124,7 @@ function useGameController() {
     [persistNow, playRepeatSfx, pushToast],
   );
 
+  const billingActions = useBillingActions(deps);
   const forgeActions = useForgeActions(deps);
   const shopAuctionActions = useShopAuctionActions(deps);
   const expeditionActions = useExpeditionActions(deps);
@@ -191,6 +194,11 @@ function useGameController() {
 
   const unreadMailCount = state.inbox.filter((m) => !m.claimed).length;
   const completedExpCount = state.expeditions.filter((e) => e.completed).length;
+  const vipInfo = useMemo(() => services.billing.getVipInfo(state.vipPoints), [state.vipPoints]);
+  const hasAvailableDailyTopUp = useMemo(
+    () => services.billing.getCatalog().some((p) => services.billing.canPurchaseToday(state, p.id)),
+    [state],
+  );
 
   const { claimAllInternal: _unusedClaim, ...publicLiveOps } = liveOpsActions;
   void _unusedClaim;
@@ -205,6 +213,8 @@ function useGameController() {
     claimableCount,
     unreadMailCount,
     completedExpCount,
+    vipInfo,
+    hasAvailableDailyTopUp,
     lastSavedAt,
     offlineReward,
     activeTab,
@@ -224,6 +234,7 @@ function useGameController() {
     pushToast,
     persistNow,
     handleClaimOfflineReward,
+    ...billingActions,
     ...forgeActions,
     ...shopAuctionActions,
     ...expeditionActions,

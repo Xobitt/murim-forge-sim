@@ -13,7 +13,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v6 -> v7)', () => {
+describe('saveMigration (v1–v7 -> v8)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -62,6 +62,33 @@ describe('saveMigration (v1–v6 -> v7)', () => {
     expect(migrated.heroLoadouts.kael?.weapon).toBe('old_itm_1');
     expect(migrated.squads).toHaveLength(3);
     expect(migrated.consumables.starSeal).toBe(1);
+    expect(migrated.jadeCurrency).toBe(0);
+    expect(migrated.vipPoints).toBe(0);
+    expect(migrated.monthlyPassDaysLeft).toBe(0);
+    expect(migrated.topUpHistory).toEqual([]);
+    expect(migrated.dailyTopUpClaims.purchasedProductIds).toEqual([]);
+  });
+
+  it('migrates v7 save seamlessly to v8 initializing Giok Abadi and daily top-up fields', () => {
+    const base = createInitialState();
+    const v7 = {
+      ...base,
+      schemaVersion: 7,
+      gold: 42000,
+      jadeCurrency: undefined,
+      vipPoints: undefined,
+      monthlyPassDaysLeft: undefined,
+      dailyTopUpClaims: undefined,
+      topUpHistory: undefined,
+    };
+    const migrated = migrateSaveData(v7);
+    expect(migrated.schemaVersion).toBe(8);
+    expect(migrated.gold).toBe(42000);
+    expect(migrated.jadeCurrency).toBe(0);
+    expect(migrated.vipPoints).toBe(0);
+    expect(migrated.monthlyPassDaysLeft).toBe(0);
+    expect(migrated.topUpHistory).toEqual([]);
+    expect(migrated.dailyTopUpClaims.purchasedProductIds).toEqual([]);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

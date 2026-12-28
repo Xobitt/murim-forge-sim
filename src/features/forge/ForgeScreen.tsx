@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause, Lock, ShoppingBag, X } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
+import { services } from '../../services';
 import {
   BLUEPRINTS,
   MATERIAL_MAP,
@@ -90,9 +91,6 @@ export const ForgeCanvas: React.FC<Props> = ({
     [onPatchAutomation, selectedBpId, state.automation.autoForge],
   );
   const [autoProgress, setAutoProgress] = useState(0);
-  const [isTouch] = useState(() =>
-    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,
-  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
@@ -102,6 +100,8 @@ export const ForgeCanvas: React.FC<Props> = ({
   const bpRef = useRef<BlueprintDef>(BLUEPRINTS[0]);
   const materialsRef = useRef(state.materials);
   const upgradesRef = useRef(state.upgrades);
+  const vipPointsRef = useRef(state.vipPoints);
+  vipPointsRef.current = state.vipPoints;
   const autoForgeRef = useRef(autoForge);
   const onStartForgeRef = useRef(onStartForge);
   const onCompleteForgeRef = useRef(onCompleteForge);
@@ -700,7 +700,9 @@ export const ForgeCanvas: React.FC<Props> = ({
       if (phaseRef.current === 'heat' || phaseRef.current === 'hammer' || phaseRef.current === 'quench') {
         return;
       }
-      const intervalMs = Math.max(1600, 3800 - (upgradesRef.current.apprentice - 1) * 480);
+      const vipBonus = services.billing.getVipInfo(vipPointsRef.current).forgeSpeedBonusPct;
+      const baseMs = Math.max(1600, 3800 - (upgradesRef.current.apprentice - 1) * 480);
+      const intervalMs = Math.max(1100, Math.round(baseMs * (1 - vipBonus / 100)));
       elapsed += tickMs;
       setAutoProgress(Math.min(100, (elapsed / intervalMs) * 100));
       if (elapsed >= intervalMs) {
@@ -1101,7 +1103,7 @@ export const ForgeCanvas: React.FC<Props> = ({
                   : !tierStatus.unlocked
                     ? 'Resep Terkunci'
                     : canCraft
-                      ? `Mulai Tempa${isTouch ? '' : ' (Space)'}`
+                      ? 'Mulai Tempa'
                       : 'Material Kurang'}
               </button>
               {!canCraft && tierStatus.unlocked && missingInfo && (
@@ -1160,7 +1162,7 @@ export const ForgeCanvas: React.FC<Props> = ({
               className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-600 to-cyan-500 px-6 font-display text-xs lg:text-sm font-bold text-black shadow-[0_0_25px_rgba(56,189,248,0.55)] active:scale-95"
             >
               <Droplets className="h-4 w-4 shrink-0" />
-              Celup ke Air (Quench!){isTouch ? '' : ' · Space'}
+              Celup ke Air (Quench!)
             </button>
           )}
         </div>

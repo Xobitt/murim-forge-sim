@@ -38,7 +38,8 @@ export const SAVE_V3_BACKUP_KEY = 'murim_forge_save_v3_backup';
 export const SAVE_V4_BACKUP_KEY = 'murim_forge_save_v4_backup';
 export const SAVE_V5_BACKUP_KEY = 'murim_forge_save_v5_backup';
 export const SAVE_V6_BACKUP_KEY = 'murim_forge_save_v6_backup';
-export const CURRENT_SCHEMA_VERSION = 7;
+export const SAVE_V7_BACKUP_KEY = 'murim_forge_save_v7_backup';
+export const CURRENT_SCHEMA_VERSION = 8;
 
 /** Normalize legacy persisted .png asset paths to .webp */
 export function toWebpPath(path: string): string {

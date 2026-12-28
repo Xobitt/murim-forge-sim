@@ -15,7 +15,8 @@ export type ModalKey =
   | 'liveOps'
   | 'leaderboard'
   | 'settings'
-  | 'upgrades';
+  | 'upgrades'
+  | 'topUp';
 
 export interface ActionDeps {
   stateRef: MutableRefObject<GameState>;

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Coins, Gem, Shield, ShieldCheck, Star } from 'lucide-react';
+import { AlertTriangle, Coins, Gem, RefreshCw, Shield, ShieldCheck, Star, X } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_KINDS,
@@ -75,6 +75,7 @@ export const AscensionAltar: React.FC<Props> = ({
   const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(initialItemId ?? state.inventory[0]?.id ?? null);
   const [selectedFodderId, setSelectedFodderId] = useState<string | null>(null);
+  const [fodderPickerOpen, setFodderPickerOpen] = useState(false);
   const [selectedGemId, setSelectedGemId] = useState<string | null>(initialGemId);
   const [useStarSeal, setUseStarSeal] = useState(false);
   const [fxKey, setFxKey] = useState(0);
@@ -440,23 +441,21 @@ export const AscensionAltar: React.FC<Props> = ({
 
             {!itemInfo.maxed && (
               <>
-                {eligibleItemFodders.length > 1 && (
-                  <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
-                    <span className="shrink-0 text-[9px] text-zinc-400">Tumbal:</span>
-                    {eligibleItemFodders.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setSelectedFodderId(f.id)}
-                        className={`shrink-0 rounded-md border px-2 py-0.5 text-[9px] font-semibold ${
-                          chosenItemFodder?.id === f.id
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                            : 'border-zinc-700 bg-black/50 text-zinc-300'
-                        }`}
-                      >
-                        {f.enhanceLevel > 0 ? `+${f.enhanceLevel} ` : ''}CP {getItemPowerScore(f)}
-                      </button>
-                    ))}
+                {eligibleItemFodders.length > 0 && (
+                  <div className="flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setFodderPickerOpen(true)}
+                      className="btn-murim-obsidian inline-flex min-h-[32px] items-center gap-1.5 rounded-xl px-3 text-[10px] font-bold text-amber-200"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Ganti Tumbal ({eligibleItemFodders.length} tersedia)
+                      {chosenItemFodder && (
+                        <span className="text-zinc-400">
+                          · CP {getItemPowerScore(chosenItemFodder).toLocaleString('id-ID')}
+                        </span>
+                      )}
+                    </button>
                   </div>
                 )}
 
@@ -642,6 +641,51 @@ export const AscensionAltar: React.FC<Props> = ({
           </div>
         )}
       </section>
+
+      {/* Square Grid Manual Fodder Picker Modal */}
+      {fodderPickerOpen && mainItem && itemInfo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-sm">
+          <div className="obsidian-glass murim-ornate flex max-h-[82dvh] w-full max-w-lg flex-col rounded-2xl border border-amber-500/45 p-3.5 shadow-2xl">
+            <div className="mb-2.5 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-sm font-bold text-amber-200">
+                  Pilih Tumbal ★{itemInfo.requiredFodderStars}
+                </h3>
+                <p className="text-[10px] text-zinc-400">
+                  {mainItem.name} [{RARITY_META[mainItem.rarity].label}] · {eligibleItemFodders.length} tersedia
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFodderPickerOpen(false)}
+                className="btn-murim-obsidian flex h-9 w-9 items-center justify-center rounded-xl"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+                {eligibleItemFodders.map((f) => (
+                  <ItemSlotTile
+                    key={f.id}
+                    item={f}
+                    selected={chosenItemFodder?.id === f.id}
+                    onClick={() => {
+                      setSelectedFodderId(f.id);
+                      setFodderPickerOpen(false);
+                    }}
+                    badgeBottom={
+                      <span className="rounded bg-black/90 px-1 text-[7px] font-bold text-amber-300">
+                        CP {getItemPowerScore(f).toLocaleString('id-ID')}
+                      </span>
+                    }
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

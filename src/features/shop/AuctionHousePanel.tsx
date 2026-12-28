@@ -8,10 +8,10 @@ import {
   formatDurationCompact,
 } from '../../core/engine';
 import {
-  AUCTION_TAX_RATE,
   MAX_PLAYER_AUCTION_SLOTS,
   estimateFairValue,
 } from '../../services/local/auctionService';
+import { services } from '../../services';
 import type { AuctionAssetKind, GameState, MarketCategory, MaterialId } from '../../core/types';
 import { ItemIcon } from '../../components/ItemCard';
 
@@ -95,6 +95,10 @@ export const AuctionHousePanel: React.FC<Props> = ({
         ? Math.round(currentSellPayload.fair * 1.45)
         : effectiveStart * 2;
 
+  const vipInfo = services.billing.getVipInfo(state.vipPoints);
+  const maxPlayerSlots = MAX_PLAYER_AUCTION_SLOTS + vipInfo.extraAuctionSlots;
+  const activeTaxRate = vipInfo.auctionTaxRate;
+
   const activePlayerListings = state.auction.listings.filter((l) => !l.claimed);
   const marketListings = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -151,7 +155,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
             }`}
           >
             <Tag className="h-3.5 w-3.5" />
-            Jual di Lelang ({activePlayerListings.length}/{MAX_PLAYER_AUCTION_SLOTS})
+            Jual di Lelang ({activePlayerListings.length}/{maxPlayerSlots})
             {settledSellCount > 0 && (
               <span className="rounded-full bg-amber-400 px-1.5 text-[9px] text-black">{settledSellCount}</span>
             )}
@@ -169,7 +173,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
         </div>
 
         <span className="text-[10px] text-zinc-400">
-          Pajak pasar: <strong className="text-amber-300">{Math.round(AUCTION_TAX_RATE * 100)}%</strong> · Outbid kembali 100%
+          Pajak pasar: <strong className="text-amber-300">{Math.round(activeTaxRate * 100)}%</strong> · Outbid kembali 100%
         </span>
       </div>
 
@@ -265,8 +269,8 @@ export const AuctionHousePanel: React.FC<Props> = ({
                         Ambil Barang Menang!
                       </button>
                     ) : (
-                      <div className="rounded-lg bg-black/50 py-1.5 text-center text-[10px] text-zinc-500">
-                        Lelang berakhir ({m.highestBidder})
+                      <div className="rounded-lg bg-black/50 py-1.5 text-center text-[10px] text-zinc-400">
+                        Lelang berakhir · Diganti otomatis...
                       </div>
                     )
                   ) : (
@@ -471,7 +475,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
           {/* Active Player Listings */}
           <section className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-amber-500/30 p-3 min-h-0">
             <h3 className="font-display text-xs font-bold text-amber-200">
-              Listing Aktif ({activePlayerListings.length}/{MAX_PLAYER_AUCTION_SLOTS})
+              Listing Aktif ({activePlayerListings.length}/{maxPlayerSlots})
             </h3>
             <div className="flex-1 space-y-2 overflow-y-auto pr-1 min-h-0">
               {activePlayerListings.map((auc) => {
@@ -479,7 +483,7 @@ export const AuctionHousePanel: React.FC<Props> = ({
                 const nm = auc.title ?? auc.item?.name ?? 'Item';
                 const ico = auc.icon ?? auc.item?.icon ?? MATERIAL_MAP.iron_ore.icon;
                 const sold = auc.settled && auc.sold !== false;
-                const netGold = Math.max(0, auc.currentBid - Math.round(auc.currentBid * AUCTION_TAX_RATE));
+                const netGold = Math.max(0, auc.currentBid - Math.round(auc.currentBid * activeTaxRate));
                 return (
                   <div key={auc.id} className="space-y-1.5 rounded-xl border border-amber-500/35 bg-black/55 p-2.5">
                     <div className="flex items-center justify-between gap-2">

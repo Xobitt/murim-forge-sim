@@ -89,6 +89,17 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     });
   }, [setState]);
 
+  const handleUnequipAllHero = useCallback((heroId: string) => {
+    setState((prev) => {
+      const nextLoadouts = { ...prev.heroLoadouts, [heroId]: {} };
+      return {
+        ...prev,
+        heroLoadouts: nextLoadouts,
+        inventory: prev.inventory.map((it) => (it.equippedBy === heroId ? { ...it, equippedBy: null } : it)),
+      };
+    });
+  }, [setState]);
+
   const handleAwakenHero = useCallback((heroId: string, opts?: { silent?: boolean }): boolean => {
     const info = getHeroAwakeningInfo(stateRef.current, heroId);
     if (info.stars >= 5 || info.shards < info.costNext) return false;
@@ -262,6 +273,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     handleUnlockSquad,
     handleEquipItem,
     handleAutoEquipHero,
+    handleUnequipAllHero,
     handleAwakenHero,
     handleStartExpedition,
     handleClaimExpedition,

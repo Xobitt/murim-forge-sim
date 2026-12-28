@@ -40,7 +40,7 @@ export interface BatchForgeSummary {
   highlights: CraftedItem[];
 }
 
-export type TabId = 'home' | 'forge' | 'shop' | 'inventory' | 'expedition';
+export type TabId = 'home' | 'forge' | 'heroes' | 'shop' | 'inventory' | 'expedition';
 
 export type ForgeSubTab = 'craft' | 'enhance' | 'ascension' | 'socket';
 
@@ -110,6 +110,7 @@ export interface InboxMail {
   rewardStabilizer?: number;
   rewardReforge?: number;
   rewardStarSeal?: number;
+  rewardJade?: number;
 }
 
 export interface AutomationSettings {
@@ -551,6 +552,59 @@ export interface SaveImportPreview {
   checksumValid: boolean;
 }
 
+export type BillingProductKind = 'jade_pack' | 'monthly_card' | 'bundle';
+
+export interface BillingProductDef {
+  id: string;
+  kind: BillingProductKind;
+  title: string;
+  subtitle: string;
+  priceIdr: number;
+  priceLabel: string;
+  baseJade: number;
+  firstTimeDouble: boolean;
+  vipPoints: number;
+  monthlyDays?: number;
+  bonusTickets?: number;
+  bonusStarSeals?: number;
+  bonusElixirs?: number;
+  badge?: string;
+  accentColor: string;
+}
+
+export interface JadeShopItemDef {
+  id: string;
+  title: string;
+  desc: string;
+  costJade: number;
+  icon: string;
+  tintStarSeal?: boolean;
+  dailyLimit?: number;
+  kind: 'star_seal' | 'tickets_10' | 'stabilizers_5' | 'elixirs' | 'bm_reset' | 'hero_shard_choice';
+}
+
+export interface VipTierInfo {
+  level: number;
+  name: string;
+  points: number;
+  nextThreshold: number | null;
+  forgeSpeedBonusPct: number;
+  extraAuctionSlots: number;
+  auctionTaxRate: number;
+  offlineGoldBonusPct: number;
+  perkLabel: string;
+}
+
+export interface TopUpRecord {
+  id: string;
+  productId: string;
+  title: string;
+  priceIdr: number;
+  jadeGained: number;
+  vipGained: number;
+  at: number;
+}
+
 export interface GameState {
   version: number;
   schemaVersion: number;
@@ -558,6 +612,20 @@ export interface GameState {
   workshopName: string;
   activeTitleId: string | null;
   gold: number;
+  jadeCurrency: number;
+  vipPoints: number;
+  monthlyPassDaysLeft: number;
+  monthlyPassLastClaimDate: string | null;
+  dailyTopUpClaims: {
+    dateKey: string;
+    purchasedProductIds: string[];
+  };
+  firstTimeTopUpIds: string[];
+  dailyJadeShopClaims: {
+    dateKey: string;
+    counts: Record<string, number>;
+  };
+  topUpHistory: TopUpRecord[];
   reputation: number;
   day: number;
   salesToday: number;

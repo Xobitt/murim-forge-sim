@@ -17,6 +17,7 @@ import {
   tickMarketListings,
 } from '../src/services/local/auctionService';
 import { localWorldBossService } from '../src/services/local/worldBossService';
+import { localBillingService } from '../src/services/local/billingService';
 
 describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
   it('100x batchForgePure deducts exact materials, caps at 100, and respects autoSalvage', () => {
@@ -119,6 +120,62 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       expect([3, 4]).toContain(e5.rewardGems?.[0]?.tier);
     } finally {
       rnd.mockRestore();
+    }
+  });
+
+  it('Billing enforces 1x/package/day lock, 2x first-time bonus, next-day reset, monthly mail, and Jade Shop limits', () => {
+    let state = createInitialState();
+    const day1 = '2026-12-29';
+    const day2 = '2026-12-30';
+
+    // 1st purchase on day1 grants 2x first-time bonus (120 * 2 = 240 Giok)
+    const buy1 = localBillingService.purchaseProduct(state, 'jade_pack_1', day1, 1000);
+    expect(buy1.ok).toBe(true);
+    if (!buy1.ok) return;
+    expect(buy1.doubled).toBe(true);
+    expect(buy1.jadeGained).toBe(240);
+    expect(buy1.state.jadeCurrency).toBe(240);
+    expect(localBillingService.canPurchaseToday(buy1.state, 'jade_pack_1', day1)).toBe(false);
+
+    // 2nd purchase of SAME package on SAME day MUST be rejected
+    const buy2SameDay = localBillingService.purchaseProduct(buy1.state, 'jade_pack_1', day1, 2000);
+    expect(buy2SameDay.ok).toBe(false);
+
+    // Next calendar day unlocks again, WITHOUT 2x first-time bonus
+    expect(localBillingService.canPurchaseToday(buy1.state, 'jade_pack_1', day2)).toBe(true);
+    const buyNextDay = localBillingService.purchaseProduct(buy1.state, 'jade_pack_1', day2, 3000);
+    expect(buyNextDay.ok).toBe(true);
+    if (!buyNextDay.ok) return;
+    expect(buyNextDay.doubled).toBe(false);
+    expect(buyNextDay.jadeGained).toBe(120);
+    state = buyNextDay.state;
+
+    // Monthly Card delivers day-1 mail immediately and prevents duplicate mail on same day
+    const mc = localBillingService.purchaseProduct(state, 'monthly_card', day2, 4000);
+    expect(mc.ok).toBe(true);
+    if (!mc.ok) return;
+    expect(mc.state.monthlyPassDaysLeft).toBe(29);
+    const duplicateMail = localBillingService.grantMonthlyPassDailyMailIfDue(mc.state, day2, 5000);
+    expect(duplicateMail.granted).toBe(false);
+    const day3Mail = localBillingService.grantMonthlyPassDailyMailIfDue(mc.state, '2026-12-31', 6000);
+    expect(day3Mail.granted).toBe(true);
+    expect(day3Mail.state.monthlyPassDaysLeft).toBe(28);
+
+    // Toko Giok Abadi: buy Star Seal (180 Giok, daily limit 2) & Hero Shard Choice
+    const richState = { ...day3Mail.state, jadeCurrency: 600 };
+    const js1 = localBillingService.buyJadeShopItem(richState, 'js_star_seal', { todayKey: day2 });
+    expect(js1.ok).toBe(true);
+    if (!js1.ok) return;
+    const js2 = localBillingService.buyJadeShopItem(js1.state, 'js_star_seal', { todayKey: day2 });
+    expect(js2.ok).toBe(true);
+    if (!js2.ok) return;
+    const js3Limit = localBillingService.buyJadeShopItem(js2.state, 'js_star_seal', { todayKey: day2 });
+    expect(js3Limit.ok).toBe(false);
+
+    const shardBuy = localBillingService.buyJadeShopItem(js2.state, 'js_hero_shard_chest', { chosenHeroId: 'vex', todayKey: day2 });
+    expect(shardBuy.ok).toBe(true);
+    if (shardBuy.ok) {
+      expect(shardBuy.state.heroAwakening.vex.shards).toBe(richState.heroAwakening.vex.shards + 10);
     }
   });
 });

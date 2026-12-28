@@ -1,5 +1,5 @@
 import React from 'react';
-import { Anvil, Bot, Coins, Mail, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Anvil, Bot, Coins, Gem, Mail, Plus, Trophy, Volume2, VolumeX } from 'lucide-react';
 import { useGame } from '../core/GameContext';
 import { useTick } from '../core/TickContext';
 import { POTION_MAP, formatDurationCompact } from '../core/engine';
@@ -86,10 +86,23 @@ export const Header: React.FC = () => {
           </div>
         )}
 
-        <div className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-amber-400/55 bg-gradient-to-b from-amber-950/75 to-black/80 px-2.5 text-[11px] font-black text-amber-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.28)] lg:text-xs">
-          <Coins className="h-3.5 w-3.5 text-amber-400" />
+        <div className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-amber-400/55 bg-gradient-to-b from-amber-950/75 to-black/80 px-2 text-[10px] sm:text-[11px] font-black text-amber-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.28)]">
+          <Coins className="h-3.5 w-3.5 text-amber-400 shrink-0" />
           {state.gold.toLocaleString('id-ID')}g
         </div>
+
+        <button
+          type="button"
+          onClick={() => setModal('topUp', true)}
+          title="Paviliun Top-Up & Toko Giok Abadi"
+          className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-emerald-400/60 bg-gradient-to-b from-emerald-950/80 to-black/85 pl-2 pr-1 text-[10px] sm:text-[11px] font-black text-emerald-200 hover:brightness-110 transition-all"
+        >
+          <Gem className="h-3.5 w-3.5 text-emerald-300 shrink-0" />
+          <span>{(state.jadeCurrency ?? 0).toLocaleString('id-ID')}</span>
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-emerald-400 text-black">
+            <Plus className="h-3 w-3 stroke-[3]" />
+          </span>
+        </button>
 
         <button
           type="button"

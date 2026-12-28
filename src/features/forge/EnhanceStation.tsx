@@ -145,9 +145,10 @@ export const EnhanceStation: React.FC<Props> = ({
       </aside>
 
       {/* Right: Atmospheric Enhancement Stage with Rotating Rune Ring & Game Juice */}
-      <section className="obsidian-glass murim-ornate relative flex flex-col justify-between gap-2.5 overflow-y-auto rounded-2xl border border-amber-500/35 p-3.5 min-h-0">
+      <section className="obsidian-glass murim-ornate relative flex flex-col overflow-y-auto rounded-2xl border border-amber-500/35 p-3.5 min-h-0">
         <AmbientParticles variant="embers" />
 
+        <div className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col justify-between gap-2.5">
         {selected && info && currentStats ? (
           <>
             {/* Centerpiece Stage */}
@@ -358,6 +359,7 @@ export const EnhanceStation: React.FC<Props> = ({
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-zinc-500">Pilih equipment di kiri.</div>
         )}
+        </div>
       </section>
     </div>
   );

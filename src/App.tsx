@@ -11,6 +11,12 @@ import { HomeScreen } from './features/home/HomeScreen';
 const ForgeHubScreen = lazy(() =>
   import('./features/forge/ForgeHubScreen').then((m) => ({ default: m.ForgeHubScreen })),
 );
+const HeroScreen = lazy(() =>
+  import('./features/heroes/HeroScreen').then((m) => ({ default: m.HeroScreen })),
+);
+const TopUpModal = lazy(() =>
+  import('./features/billing/TopUpModal').then((m) => ({ default: m.TopUpModal })),
+);
 const ShopScreen = lazy(() =>
   import('./features/shop/ShopScreen').then((m) => ({ default: m.ShopTab })),
 );
@@ -75,6 +81,7 @@ export function App() {
         <Suspense fallback={<MurimFallback />}>
           {g.activeTab === 'home' && <HomeScreen />}
           {g.activeTab === 'forge' && <ForgeHubScreen />}
+          {g.activeTab === 'heroes' && <HeroScreen />}
           {g.activeTab === 'shop' && (
             <ShopScreen
               state={g.state}
@@ -98,9 +105,6 @@ export function App() {
           {g.activeTab === 'expedition' && (
             <ExpeditionScreen
               state={g.state}
-              onEquipItem={g.handleEquipItem}
-              onAutoEquipHero={g.handleAutoEquipHero}
-              onAwakenHero={g.handleAwakenHero}
               onStartExpedition={g.handleStartExpedition}
               onClaimExpedition={g.handleClaimExpedition}
               onChallengeAbyss={g.handleChallengeAbyss}
@@ -110,6 +114,7 @@ export function App() {
               onPatchSquad={g.handlePatchSquad}
               onUnlockSquad={g.handleUnlockSquad}
               onOpenRelicChest={() => g.setModal('relic', true)}
+              onOpenHeroes={() => g.setActiveTab('heroes')}
               onToast={g.pushToast}
             />
           )}
@@ -198,6 +203,7 @@ export function App() {
           />
         )}
         {g.modals.upgrades && <UpgradeModal />}
+        {g.modals.topUp && <TopUpModal />}
       </Suspense>
       <OfflineRewardModal />
     </div>

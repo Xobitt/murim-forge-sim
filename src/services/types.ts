@@ -1,10 +1,13 @@
 import type {
   AuctionListing,
+  BillingProductDef,
   CraftedItem,
   GameState,
+  JadeShopItemDef,
   LeaderboardEntry,
   OfflineReward,
   SaveImportPreview,
+  VipTierInfo,
   WorldBossState,
   WorldFeedItem,
 } from '../core/types';
@@ -75,6 +78,34 @@ export interface IWorldBossService {
   };
 }
 
+export interface IBillingService {
+  getCatalog(): BillingProductDef[];
+  getJadeShopCatalog(): JadeShopItemDef[];
+  canPurchaseToday(state: GameState, productId: string, todayKey?: string): boolean;
+  getDailyResetCountdown(nowMs?: number): { remainingSec: number; label: string };
+  getVipInfo(vipPoints: number): VipTierInfo;
+  purchaseProduct(
+    state: GameState,
+    productId: string,
+    todayKey?: string,
+    nowMs?: number,
+  ):
+    | { ok: false; error: string }
+    | { ok: true; state: GameState; product: BillingProductDef; jadeGained: number; doubled: boolean };
+  buyJadeShopItem(
+    state: GameState,
+    itemId: string,
+    options?: { chosenHeroId?: string; todayKey?: string; nowMs?: number },
+  ):
+    | { ok: false; error: string }
+    | { ok: true; state: GameState; item: JadeShopItemDef };
+  grantMonthlyPassDailyMailIfDue(
+    state: GameState,
+    todayKey?: string,
+    nowMs?: number,
+  ): { state: GameState; granted: boolean };
+}
+
 export interface ServiceRegistry {
   mode: AppMode;
   save: ISaveService;
@@ -82,4 +113,5 @@ export interface ServiceRegistry {
   auction: IAuctionService;
   worldFeed: IWorldFeedService;
   worldBoss: IWorldBossService;
+  billing: IBillingService;
 }

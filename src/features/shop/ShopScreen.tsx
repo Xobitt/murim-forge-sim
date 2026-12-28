@@ -326,12 +326,26 @@ export const ShopTab: React.FC<Props> = ({
             {/* Visual Novel Customer Rising Behind Counter + Speech Bubble */}
             {activeCustomer && (
               <div className="flex flex-1 items-center sm:items-end justify-center gap-2.5 min-h-0 px-1">
-                <div className="relative flex h-full max-h-[120px] sm:max-h-[250px] lg:max-h-[300px] items-end shrink-0">
-                  <img
-                    src={activeCustomer.portrait}
-                    alt={activeCustomer.name}
-                    className="h-full w-auto max-w-[100px] sm:max-w-[175px] lg:max-w-[230px] rounded-2xl border border-amber-400/35 object-cover object-top drop-shadow-[0_12px_28px_rgba(0,0,0,0.9)]"
-                  />
+                <div className="relative flex h-full max-h-[130px] sm:max-h-[260px] lg:max-h-[310px] items-end shrink-0">
+                  {/* Soft amber lantern rim halo behind character so portrait blends naturally into shop */}
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.28),transparent_72%)] blur-md" />
+                  <div
+                    className="relative h-full overflow-hidden rounded-t-full border-x border-t border-amber-400/40 bg-transparent px-1 pt-1 shadow-[0_-4px_24px_rgba(245,158,11,0.18)]"
+                    style={{
+                      WebkitMaskImage: 'linear-gradient(to top, transparent 0%, black 14%, black 92%, transparent 100%)',
+                      maskImage: 'linear-gradient(to top, transparent 0%, black 14%, black 92%, transparent 100%)',
+                    }}
+                  >
+                    <img
+                      src={activeCustomer.portrait}
+                      alt={activeCustomer.name}
+                      className="h-full w-auto max-w-[105px] sm:max-w-[180px] lg:max-w-[235px] object-cover object-top mix-blend-lighten drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]"
+                      style={{
+                        WebkitMaskImage: 'radial-gradient(ellipse 80% 88% at 50% 45%, black 60%, transparent 100%)',
+                        maskImage: 'radial-gradient(ellipse 80% 88% at 50% 45%, black 60%, transparent 100%)',
+                      }}
+                    />
+                  </div>
                 </div>
 
                 {/* Speech Bubble */}

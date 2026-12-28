@@ -142,6 +142,13 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           }
         }
 
+        // Daily Monthly Pass mail grant (idempotent: max 1x/calendar day)
+        const monthlyCheck = services.billing.grantMonthlyPassDailyMailIfDue(next);
+        if (monthlyCheck.granted) {
+          changed = true;
+          next = monthlyCheck.state;
+        }
+
         (['dragon_elixir', 'luck_elixir', 'merchant_elixir'] as BuffPotionId[]).forEach((pid) => {
           if (!next.automation.autoPotionElixirs[pid]) return;
           if ((next.activeBuffs[pid] ?? 0) > now) return;
@@ -197,21 +204,37 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
               marketNextRefreshAt: now + MARKET_REFRESH_MS,
             },
           };
-        } else if (currentMarket.some((m) => !m.settled)) {
-          const mt = tickMarketListings(currentMarket, next.workshopName, now);
-          let refundSum = 0;
-          mt.refunds.forEach((r) => {
-            refundSum += r.amount;
-          });
-          if (refundSum > 0 || mt.wonByPlayer.length > 0 || mt.listings.some((m, idx) => m !== currentMarket[idx])) {
+        } else if (currentMarket.length > 0) {
+          // Auto-replace expired bot listings ~5s after ending so cards never get stuck
+          const expiredToReplace = currentMarket.filter(
+            (m) => m.settled && !m.claimed && m.highestBidder !== next.workshopName && now >= m.endsAt + 5000,
+          );
+          let workingMarket = currentMarket;
+          if (expiredToReplace.length > 0) {
+            const expIds = new Set(expiredToReplace.map((m) => m.id));
+            const surviving = currentMarket.filter((m) => !expIds.has(m.id));
+            const replacements = generateMarketListings(next, expiredToReplace.length, now);
+            workingMarket = [...surviving, ...replacements];
             changed = true;
-            next = {
-              ...next,
-              gold: next.gold + refundSum,
-              auction: { ...next.auction, marketListings: mt.listings },
-            };
-            if (refundSum > 0) {
-              batchToastMsg = `Kalah bid! ${refundSum.toLocaleString('id-ID')}g dikembalikan 100%.`;
+            next = { ...next, auction: { ...next.auction, marketListings: workingMarket } };
+          }
+
+          if (workingMarket.some((m) => !m.settled)) {
+            const mt = tickMarketListings(workingMarket, next.workshopName, now);
+            let refundSum = 0;
+            mt.refunds.forEach((r) => {
+              refundSum += r.amount;
+            });
+            if (refundSum > 0 || mt.wonByPlayer.length > 0 || mt.listings.some((m, idx) => m !== workingMarket[idx])) {
+              changed = true;
+              next = {
+                ...next,
+                gold: next.gold + refundSum,
+                auction: { ...next.auction, marketListings: mt.listings },
+              };
+              if (refundSum > 0) {
+                batchToastMsg = `Kalah bid! ${refundSum.toLocaleString('id-ID')}g dikembalikan 100%.`;
+              }
             }
           }
         }

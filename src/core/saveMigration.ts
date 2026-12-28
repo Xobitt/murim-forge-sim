@@ -7,6 +7,7 @@ import {
   SAVE_V4_BACKUP_KEY,
   SAVE_V5_BACKUP_KEY,
   SAVE_V6_BACKUP_KEY,
+  SAVE_V7_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -52,7 +53,7 @@ function decodeBase64Utf8(b64: string): string {
 }
 
 /**
- * Safe v1–v6 -> v7 migration using deep-merge over fresh v7 defaults.
+ * Safe v1–v7 -> v8 migration using deep-merge over fresh v8 defaults.
  * Never deletes player gold, reputation, inventory, heroes, materials, or mastery.
  * Automatically rewrites legacy .png icon/portrait paths to .webp to prevent 404s.
  */
@@ -95,13 +96,42 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 7,
+    version: 8,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     workshopName: typeof src.workshopName === 'string' && src.workshopName.trim() ? src.workshopName : defaults.workshopName,
     activeTitleId: typeof src.activeTitleId === 'string' ? src.activeTitleId : null,
     gold: typeof src.gold === 'number' && Number.isFinite(src.gold) ? src.gold : defaults.gold,
+    jadeCurrency:
+      typeof src.jadeCurrency === 'number' && Number.isFinite(src.jadeCurrency) && src.jadeCurrency >= 0
+        ? Math.floor(src.jadeCurrency)
+        : 0,
+    vipPoints:
+      typeof src.vipPoints === 'number' && Number.isFinite(src.vipPoints) && src.vipPoints >= 0
+        ? Math.floor(src.vipPoints)
+        : 0,
+    monthlyPassDaysLeft:
+      typeof src.monthlyPassDaysLeft === 'number' && Number.isFinite(src.monthlyPassDaysLeft)
+        ? Math.max(0, Math.floor(src.monthlyPassDaysLeft))
+        : 0,
+    monthlyPassLastClaimDate:
+      typeof src.monthlyPassLastClaimDate === 'string' ? src.monthlyPassLastClaimDate : null,
+    dailyTopUpClaims:
+      src.dailyTopUpClaims &&
+      typeof src.dailyTopUpClaims.dateKey === 'string' &&
+      Array.isArray(src.dailyTopUpClaims.purchasedProductIds)
+        ? src.dailyTopUpClaims
+        : { dateKey: today, purchasedProductIds: [] },
+    firstTimeTopUpIds: Array.isArray(src.firstTimeTopUpIds) ? src.firstTimeTopUpIds : [],
+    dailyJadeShopClaims:
+      src.dailyJadeShopClaims &&
+      typeof src.dailyJadeShopClaims.dateKey === 'string' &&
+      src.dailyJadeShopClaims.counts &&
+      typeof src.dailyJadeShopClaims.counts === 'object'
+        ? src.dailyJadeShopClaims
+        : { dateKey: today, counts: {} },
+    topUpHistory: Array.isArray(src.topUpHistory) ? src.topUpHistory : [],
     reputation: typeof src.reputation === 'number' && Number.isFinite(src.reputation) ? src.reputation : defaults.reputation,
     day: typeof src.day === 'number' && src.day >= 1 ? src.day : defaults.day,
     salesToday: typeof src.salesToday === 'number' ? src.salesToday : 0,
@@ -263,8 +293,10 @@ export function loadAndMigrateFromStorage(): {
                 : oldSchema === 4
                   ? SAVE_V4_BACKUP_KEY
                   : oldSchema === 5
-                    ? SAVE_V5_BACKUP_KEY
-                    : SAVE_V6_BACKUP_KEY;
+                  ? SAVE_V5_BACKUP_KEY
+                  : oldSchema === 6
+                    ? SAVE_V6_BACKUP_KEY
+                    : SAVE_V7_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

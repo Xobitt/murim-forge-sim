@@ -327,12 +327,26 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 7,
+    version: 8,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
     activeTitleId: null,
     gold: 380,
+    jadeCurrency: 0,
+    vipPoints: 0,
+    monthlyPassDaysLeft: 0,
+    monthlyPassLastClaimDate: null,
+    dailyTopUpClaims: {
+      dateKey: today,
+      purchasedProductIds: [],
+    },
+    firstTimeTopUpIds: [],
+    dailyJadeShopClaims: {
+      dateKey: today,
+      counts: {},
+    },
+    topUpHistory: [],
     reputation: 15,
     day: 1,
     salesToday: 0,

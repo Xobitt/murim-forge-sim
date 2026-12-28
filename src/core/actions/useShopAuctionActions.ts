@@ -13,7 +13,6 @@ import {
 } from '../engine';
 import { services } from '../../services';
 import {
-  AUCTION_TAX_RATE,
   MARKET_REFRESH_MS,
   MAX_PLAYER_AUCTION_SLOTS,
   createPlayerAuctionListing,
@@ -121,8 +120,9 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
 
   const handleListAuction = useCallback((itemId: string, startPrice: number) => {
     setState((prev) => {
+      const maxSlots = MAX_PLAYER_AUCTION_SLOTS + services.billing.getVipInfo(prev.vipPoints).extraAuctionSlots;
       const activeCount = prev.auction.listings.filter((l) => !l.claimed).length;
-      if (activeCount >= MAX_PLAYER_AUCTION_SLOTS) return prev;
+      if (activeCount >= maxSlots) return prev;
       const item = prev.inventory.find((i) => i.id === itemId && !i.locked && !i.equippedBy);
       if (!item) return prev;
       const listing = services.auction.createListing(item, Math.round(startPrice * getActiveBuffEffects(prev).shopPriceMult));
@@ -147,9 +147,10 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
       durationSec: 60 | 120 | 180;
     }): boolean => {
       const cur = stateRef.current;
+      const maxSlots = MAX_PLAYER_AUCTION_SLOTS + services.billing.getVipInfo(cur.vipPoints).extraAuctionSlots;
       const activeCount = cur.auction.listings.filter((l) => !l.claimed).length;
-      if (activeCount >= MAX_PLAYER_AUCTION_SLOTS) {
-        pushToast(`Maksimal ${MAX_PLAYER_AUCTION_SLOTS} slot lelang aktif!`, 'crimson');
+      if (activeCount >= maxSlots) {
+        pushToast(`Maksimal ${maxSlots} slot lelang aktif!`, 'crimson');
         return false;
       }
 
@@ -248,9 +249,10 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
           auction: { ...prev.auction, listings: prev.auction.listings.filter((l) => l.id !== listingId) },
         };
       }
-      const tax = Math.round(target.currentBid * AUCTION_TAX_RATE);
+      const taxRate = services.billing.getVipInfo(prev.vipPoints).auctionTaxRate;
+      const tax = Math.round(target.currentBid * taxRate);
       const net = Math.max(0, target.currentBid - tax);
-      pushToast(`Laku! +${net.toLocaleString('id-ID')}g (pajak 5%: ${tax.toLocaleString('id-ID')}g)`, 'amber');
+      pushToast(`Laku! +${net.toLocaleString('id-ID')}g (pajak ${Math.round(taxRate * 100)}%: ${tax.toLocaleString('id-ID')}g)`, 'amber');
       return {
         ...prev,
         gold: prev.gold + net,
