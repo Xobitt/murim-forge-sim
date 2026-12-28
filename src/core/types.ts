@@ -12,7 +12,7 @@ export type MaterialId =
   | 'blueprint_scroll'
   | 'phoenix_ingot';
 
-export type TabId = 'forge' | 'shop' | 'inventory' | 'expedition';
+export type TabId = 'home' | 'forge' | 'shop' | 'inventory' | 'expedition';
 
 export type WorkshopKey = 'furnace' | 'anvil' | 'rack' | 'apprentice';
 

@@ -1,5 +1,5 @@
-import { createInitialWorldBoss } from '../../game/engine';
-import type { GameState, WorldBossState } from '../../types';
+import { createInitialWorldBoss } from '../../core/engine';
+import type { GameState, WorldBossState } from '../../core/types';
 import type { IWorldBossService } from '../types';
 
 export const localWorldBossService: IWorldBossService = {

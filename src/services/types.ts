@@ -7,7 +7,7 @@ import type {
   SaveImportPreview,
   WorldBossState,
   WorldFeedItem,
-} from '../types';
+} from '../core/types';
 
 export type AppMode = 'offline' | 'online';
 

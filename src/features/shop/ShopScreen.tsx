@@ -14,7 +14,7 @@ import {
   ThumbsDown,
   TrendingUp,
 } from 'lucide-react';
-import { audioEngine } from '../game/audio';
+import { audioEngine } from '../../core/audio';
 import {
   EVENT_MAP,
   MATERIALS,
@@ -22,7 +22,7 @@ import {
   SET_MAP,
   SLOT_LABELS,
   getShopOfferPrice,
-} from '../game/engine';
+} from '../../core/engine';
 import type {
   AutomationSettings,
   AutoShopStrategy,
@@ -31,8 +31,8 @@ import type {
   Customer,
   GameState,
   MaterialId,
-} from '../types';
-import { ItemCard, ItemIcon } from './ItemCard';
+} from '../../core/types';
+import { ItemCard, ItemIcon } from '../../components/ItemCard';
 
 type ShopMode = 'counter' | 'auction' | 'blackmarket';
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Gift, Sparkles, Ticket, X } from 'lucide-react';
-import { RARITY_META } from '../game/engine';
-import type { GameState, RelicPullResult } from '../types';
+import { RARITY_META } from '../../core/engine';
+import type { GameState, RelicPullResult } from '../../core/types';
 
 interface Props {
   state: GameState;

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCheck, Gift, Mail, Ticket, X } from 'lucide-react';
-import { REDEEM_CODES } from '../game/engine';
-import type { GameState } from '../types';
+import { REDEEM_CODES } from '../../core/engine';
+import type { GameState } from '../../core/types';
 
 interface Props {
   state: GameState;

@@ -1,4 +1,4 @@
-import type { WorldFeedItem } from '../../types';
+import type { WorldFeedItem } from '../../core/types';
 import type { IWorldFeedService } from '../types';
 
 const SIMULATED_EVENTS: Omit<WorldFeedItem, 'id' | 'at'>[] = [

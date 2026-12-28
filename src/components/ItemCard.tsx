@@ -1,7 +1,7 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
-import { RARITY_META, SET_MAP, SLOT_LABELS } from '../game/engine';
-import type { CraftedItem } from '../types';
+import { RARITY_META, SET_MAP, SLOT_LABELS } from '../core/engine';
+import type { CraftedItem } from '../core/types';
 
 export function getEnhanceGlowClass(level: number): string {
   if (level >= 15) return 'enhance-glow-15';

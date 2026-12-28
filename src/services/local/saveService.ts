@@ -1,11 +1,11 @@
-import { CURRENT_SCHEMA_VERSION, SAVE_KEY } from '../../game/engine';
+import { CURRENT_SCHEMA_VERSION, SAVE_KEY } from '../../core/engine';
 import {
   exportSaveCode,
   exportSaveJson,
   loadAndMigrateFromStorage,
   parseAndValidateImport,
-} from '../../systems/saveMigration';
-import type { GameState } from '../../types';
+} from '../../core/saveMigration';
+import type { GameState } from '../../core/types';
 import type { ISaveService } from '../types';
 
 export const localSaveService: ISaveService = {

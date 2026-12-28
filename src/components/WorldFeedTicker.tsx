@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronDown, ChevronUp, Radio } from 'lucide-react';
-import type { WorldFeedItem } from '../types';
+import type { WorldFeedItem } from '../core/types';
 
 interface Props {
   items: WorldFeedItem[];

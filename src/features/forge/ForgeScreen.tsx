@@ -1,18 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause, Lock } from 'lucide-react';
-import { audioEngine } from '../game/audio';
+import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause, Lock, ShoppingBag } from 'lucide-react';
+import { audioEngine } from '../../core/audio';
 import {
   BLUEPRINTS,
   MATERIAL_MAP,
+  MATERIAL_SOURCES,
   RARITY_META,
   SET_MAP,
   SETS,
   SLOT_LABELS,
   canAffordMaterials,
   isTierUnlocked,
-} from '../game/engine';
-import type { BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../types';
-import { ItemIcon } from './ItemCard';
+} from '../../core/engine';
+import type { BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../../core/types';
+import { ItemIcon } from '../../components/ItemCard';
 
 type ForgePhase = 'idle' | 'heat' | 'hammer' | 'quench' | 'reveal';
 
@@ -48,6 +49,7 @@ interface Props {
   onStartForge: (blueprint: BlueprintDef) => boolean;
   onCompleteForge: (blueprint: BlueprintDef, qualityScore: number) => CraftedItem;
   onPatchAutomation: (patch: { autoForge?: boolean; autoForgeBlueprintId?: string }) => void;
+  onFindMaterials: (targetTab: 'shop' | 'expedition', missingName: string) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
@@ -64,10 +66,13 @@ export const ForgeCanvas: React.FC<Props> = ({
   onStartForge,
   onCompleteForge,
   onPatchAutomation,
+  onFindMaterials,
   onToast,
 }) => {
-  const [selectedSet, setSelectedSet] = useState<SetId>('ironwolf');
-  const [selectedBpId, setSelectedBpId] = useState<string>(state.automation.autoForgeBlueprintId || 'iw_weapon');
+  const initialBpId = state.automation.autoForgeBlueprintId || 'iw_weapon';
+  const initialSetId = BLUEPRINTS.find((b) => b.id === initialBpId)?.setId ?? 'ironwolf';
+  const [selectedSet, setSelectedSet] = useState<SetId>(initialSetId);
+  const [selectedBpId, setSelectedBpId] = useState<string>(initialBpId);
   const [phase, setPhase] = useState<ForgePhase>('idle');
   const [heatValue, setHeatValue] = useState(0);
   const [hammerHits, setHammerHits] = useState(0);
@@ -110,6 +115,12 @@ export const ForgeCanvas: React.FC<Props> = ({
   const currentMastery = state.mastery[selectedBp.id] ?? 0;
   const isMastered = currentMastery >= selectedBp.masteryRequired;
   const canCraft = tierStatus.unlocked && canAffordMaterials(state.materials, selectedBp.materials);
+  const missingEntry = (Object.entries(selectedBp.materials) as [MaterialId, number][]).find(
+    ([mid, qty]) => (state.materials[mid] ?? 0) < qty,
+  );
+  const missingInfo = missingEntry
+    ? { mat: MATERIAL_MAP[missingEntry[0]], src: MATERIAL_SOURCES[missingEntry[0]] }
+    : null;
 
   const goldenMin = Math.max(54, 68 - (state.upgrades.furnace - 1) * 3.5);
   const goldenMax = Math.min(92, 82 + (state.upgrades.furnace - 1) * 2.5);
@@ -779,15 +790,18 @@ export const ForgeCanvas: React.FC<Props> = ({
                     {(Object.entries(bp.materials) as [MaterialId, number][]).map(([mid, qty]) => {
                       const mat = MATERIAL_MAP[mid];
                       const have = state.materials[mid] ?? 0;
+                      const ok = have >= qty;
                       return (
                         <span
                           key={mid}
-                          className={`inline-flex items-center gap-0.5 rounded bg-black/40 px-1 py-0.2 text-[9px] ${
-                            have >= qty ? 'text-zinc-200' : 'text-rose-400'
+                          className={`inline-flex items-center gap-0.5 rounded bg-black/55 px-1 py-0.2 text-[9px] font-bold border ${
+                            ok
+                              ? 'border-emerald-500/35 text-emerald-300'
+                              : 'border-rose-500/50 text-rose-400'
                           }`}
                         >
                           <img src={mat.icon} alt={mat.shortName} className="h-3 w-3 object-contain" />
-                          {qty}
+                          {have}/{qty}
                         </span>
                       );
                     })}
@@ -843,20 +857,53 @@ export const ForgeCanvas: React.FC<Props> = ({
           className={`h-full w-full flex-1 ${phase === 'hammer' || phase === 'quench' ? 'cursor-crosshair' : 'cursor-pointer'}`}
         />
 
-        {/* Top floating blueprint badge */}
-        <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-2 rounded-xl border border-amber-400/30 bg-black/65 px-2.5 py-1.5 backdrop-blur-md">
-          <div className="h-8 w-8 lg:h-10 lg:w-10">
-            <ItemIcon icon={selectedBp.icon} tint={selectedBp.tint} alt={selectedBp.name} className="h-full w-full" />
-          </div>
-          <div>
-            <div className="font-display text-xs lg:text-sm font-bold text-amber-200 leading-tight">{selectedBp.name}</div>
-            <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
-              <span style={{ color: SET_MAP[selectedBp.setId].color }}>{SET_MAP[selectedBp.setId].name}</span>
-              <span>·</span>
-              <span>{SLOT_LABELS[selectedBp.slot]}</span>
-              <span>·</span>
-              <span className="text-amber-300">{Math.min(currentMastery, 3)}/3</span>
+        {/* Top floating blueprint badge with milik/butuh & Beli/Cari Bahan */}
+        <div className="absolute left-2.5 top-2.5 flex flex-col gap-1.5 rounded-xl border border-amber-400/30 bg-black/75 px-2.5 py-1.5 backdrop-blur-md max-w-[92%] sm:max-w-[65%]">
+          <div className="flex items-center gap-2">
+            <div className="h-8 w-8 lg:h-10 lg:w-10 shrink-0">
+              <ItemIcon icon={selectedBp.icon} tint={selectedBp.tint} alt={selectedBp.name} className="h-full w-full" />
             </div>
+            <div className="min-w-0">
+              <div className="truncate font-display text-xs lg:text-sm font-bold text-amber-200 leading-tight">{selectedBp.name}</div>
+              <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
+                <span style={{ color: SET_MAP[selectedBp.setId].color }}>{SET_MAP[selectedBp.setId].name}</span>
+                <span>·</span>
+                <span>{SLOT_LABELS[selectedBp.slot]}</span>
+                <span>·</span>
+                <span className="text-amber-300">{Math.min(currentMastery, 3)}/3</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(Object.entries(selectedBp.materials) as [MaterialId, number][]).map(([mid, qty]) => {
+              const mat = MATERIAL_MAP[mid];
+              const have = state.materials[mid] ?? 0;
+              const ok = have >= qty;
+              return (
+                <span
+                  key={mid}
+                  title={`${mat.name}: punya ${have}, butuh ${qty}`}
+                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${
+                    ok
+                      ? 'border-emerald-500/40 bg-emerald-950/45 text-emerald-300'
+                      : 'border-rose-500/60 bg-rose-950/55 text-rose-300'
+                  }`}
+                >
+                  <img src={mat.icon} alt={mat.shortName} className="h-3.5 w-3.5 object-contain" />
+                  <span>{have}/{qty}</span>
+                </span>
+              );
+            })}
+            {missingInfo && (
+              <button
+                type="button"
+                onClick={() => onFindMaterials(missingInfo.src.targetTab, missingInfo.mat.name)}
+                className="inline-flex min-h-[24px] items-center gap-1 rounded-md border border-amber-400/70 bg-amber-950/70 px-2 py-0.5 text-[10px] font-bold text-amber-200 hover:bg-amber-800/80"
+              >
+                <ShoppingBag className="h-3 w-3" />
+                Beli / Cari Bahan
+              </button>
+            )}
           </div>
         </div>
 
@@ -952,25 +999,37 @@ export const ForgeCanvas: React.FC<Props> = ({
         {/* Bottom Primary Touch-First Action Control (min 44px height) */}
         <div className="absolute bottom-3 left-1/2 flex w-[calc(100%-24px)] max-w-md -translate-x-1/2 justify-center">
           {phase === 'idle' && (
-            <button
-              type="button"
-              disabled={!canCraft || autoForge}
-              onClick={beginForge}
-              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 font-display text-xs lg:text-sm font-bold shadow-xl transition-all ${
-                canCraft && !autoForge
-                  ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 text-black hover:brightness-110 ring-2 ring-amber-300/60'
-                  : 'bg-zinc-800/90 text-zinc-500 border border-zinc-700'
-              }`}
-            >
-              <Flame className="h-4 w-4" />
-              {autoForge
-                ? 'Auto-Forge Aktif...'
-                : !tierStatus.unlocked
-                  ? 'Resep Terkunci'
-                  : canCraft
-                    ? `Mulai Tempa${isTouch ? '' : ' (Space)'}`
-                    : 'Material Kurang'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={!canCraft || autoForge}
+                onClick={beginForge}
+                className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 font-display text-xs lg:text-sm font-bold shadow-xl transition-all ${
+                  canCraft && !autoForge
+                    ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 text-black hover:brightness-110 ring-2 ring-amber-300/60'
+                    : 'bg-zinc-800/90 text-zinc-400 border border-zinc-700'
+                }`}
+              >
+                <Flame className="h-4 w-4" />
+                {autoForge
+                  ? 'Auto-Forge Aktif...'
+                  : !tierStatus.unlocked
+                    ? 'Resep Terkunci'
+                    : canCraft
+                      ? `Mulai Tempa${isTouch ? '' : ' (Space)'}`
+                      : 'Material Kurang'}
+              </button>
+              {!canCraft && tierStatus.unlocked && missingInfo && (
+                <button
+                  type="button"
+                  onClick={() => onFindMaterials(missingInfo.src.targetTab, missingInfo.mat.name)}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-amber-400/70 bg-amber-950/85 px-4 text-xs font-bold text-amber-200 hover:bg-amber-900"
+                >
+                  <ShoppingBag className="h-4 w-4" />
+                  Beli / Cari
+                </button>
+              )}
+            </div>
           )}
 
           {phase === 'heat' && (

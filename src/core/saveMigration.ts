@@ -13,8 +13,8 @@ import {
   generateCustomer,
   getTodayKey,
   sanitizeItem,
-} from '../game/engine';
-import type { GameState, OfflineReward, SaveImportPreview } from '../types';
+} from './engine';
+import type { GameState, OfflineReward, SaveImportPreview } from './types';
 
 /** Lightweight deterministic FNV-1a 32-bit checksum for save validation */
 export function computeChecksum(payload: string): string {

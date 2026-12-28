@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Crown, Pencil, Trophy, X } from 'lucide-react';
-import { services } from '../services';
-import type { GameState, LeaderboardEntry } from '../types';
+import { services } from '../../services';
+import type { GameState, LeaderboardEntry } from '../../core/types';
 
 interface Props {
   state: GameState;

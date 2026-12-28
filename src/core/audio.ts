@@ -1,4 +1,4 @@
-import type { AudioSettings, RarityId } from '../types';
+import type { AudioSettings, RarityId } from './types';
 
 export const BGM_SOURCES = [
   '/assets/audio/bgm_forge.mp3',

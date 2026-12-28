@@ -40,7 +40,7 @@ import type {
   TitleDef,
   WorkshopKey,
   WorldBossState,
-} from '../types';
+} from './types';
 
 export const SAVE_KEY = 'murim_forge_save_v1';
 export const SAVE_BACKUP_KEY = 'murim_forge_save_v1_backup';
@@ -56,6 +56,14 @@ export const DUNGEONS = dungeonsData as DungeonDef[];
 export const MARKET_EVENTS = eventsData as MarketEventDef[];
 
 export const MATERIAL_MAP = Object.fromEntries(MATERIALS.map((m) => [m.id, m])) as Record<MaterialId, MaterialDef>;
+export const MATERIAL_SOURCES: Record<MaterialId, { source: string; targetTab: 'shop' | 'expedition' }> = {
+  iron_ore: { source: 'Beli di Toko Bahan / Drop Crypt of Iron', targetTab: 'shop' },
+  jade_crystal: { source: 'Beli di Toko Bahan / Drop Jade Pagoda', targetTab: 'shop' },
+  demon_core: { source: 'Drop Jade Pagoda, Asura Abyss & Black Market', targetTab: 'expedition' },
+  enhance_stone: { source: 'Beli di Toko Bahan / Semua Dungeon & Misi', targetTab: 'shop' },
+  blueprint_scroll: { source: 'Beli di Toko Bahan / Drop Dungeon & Black Market', targetTab: 'shop' },
+  phoenix_ingot: { source: 'Drop Asura Abyss, World Boss & Black Market', targetTab: 'expedition' },
+};
 export const POTION_MAP = Object.fromEntries(POTIONS.map((p) => [p.id, p])) as Record<PotionId, PotionDef>;
 export const SET_MAP = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
 export const BLUEPRINT_MAP = Object.fromEntries(BLUEPRINTS.map((b) => [b.id, b])) as Record<string, BlueprintDef>;

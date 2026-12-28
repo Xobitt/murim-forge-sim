@@ -8,8 +8,8 @@ import {
   getAchievementMetric,
   getForgePassReward,
   getTodayKey,
-} from '../game/engine';
-import type { GameState } from '../types';
+} from '../../core/engine';
+import type { GameState } from '../../core/types';
 
 type DrawerTab = 'missions' | 'login' | 'pass' | 'achievements';
 

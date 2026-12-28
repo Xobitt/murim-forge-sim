@@ -1,0 +1,245 @@
+import React from 'react';
+import {
+  Anvil,
+  ArrowRight,
+  ArrowUpCircle,
+  Award,
+  FlaskConical,
+  Gift,
+  Mail,
+  ScrollText,
+  Settings,
+  Sparkles,
+  Swords,
+  TowerControl,
+  Trophy,
+} from 'lucide-react';
+import { useGame } from '../../core/GameContext';
+import { POTION_MAP, getActiveTitle } from '../../core/engine';
+import type { BuffPotionId } from '../../core/types';
+
+export const HomeScreen: React.FC = () => {
+  const {
+    state,
+    event,
+    repLv,
+    totalRosterCp,
+    playerRank,
+    claimableCount,
+    unreadMailCount,
+    nowTs,
+    setActiveTab,
+    setModal,
+  } = useGame();
+
+  const title = getActiveTitle(state);
+  const activeBuffs = (['dragon_elixir', 'luck_elixir', 'merchant_elixir'] as BuffPotionId[])
+    .map((id) => ({ id, rem: Math.max(0, Math.ceil(((state.activeBuffs[id] ?? 0) - nowTs) / 1000)), def: POTION_MAP[id] }))
+    .filter((b) => b.rem > 0);
+
+  const avgUpgradeLv = (
+    (state.upgrades.furnace + state.upgrades.anvil + state.upgrades.rack + state.upgrades.apprentice) /
+    4
+  ).toFixed(1);
+
+  const menuCards = [
+    {
+      id: 'liveOps',
+      title: 'Misi & Forge Pass',
+      sub: `Pass Lv.${state.forgePass.level} · Login 7 Hari`,
+      icon: <ScrollText className="h-5 w-5" />,
+      accent: 'text-rose-300 border-rose-500/40 bg-rose-950/35',
+      badge: claimableCount > 0 ? claimableCount : undefined,
+      onClick: () => setModal('liveOps', true),
+    },
+    {
+      id: 'leaderboard',
+      title: 'Peringkat Murim',
+      sub: `Rank #${playerRank} dari 50 Bengkel`,
+      icon: <Trophy className="h-5 w-5" />,
+      accent: 'text-emerald-300 border-emerald-500/40 bg-emerald-950/35',
+      onClick: () => setModal('leaderboard', true),
+    },
+    {
+      id: 'relic',
+      title: 'Peti Relik',
+      sub: `${state.relicChest.tickets} Tiket · Pity ${state.relicChest.pity}/10`,
+      icon: <Gift className="h-5 w-5" />,
+      accent: 'text-purple-300 border-purple-500/40 bg-purple-950/35',
+      badge: state.relicChest.tickets > 0 ? state.relicChest.tickets : undefined,
+      onClick: () => setModal('relic', true),
+    },
+    {
+      id: 'alchemy',
+      title: 'Alkimia & Potion',
+      sub: `Pil Qi: ${state.potions.qi_pill ?? 0} · ${activeBuffs.length} Buff`,
+      icon: <FlaskConical className="h-5 w-5" />,
+      accent: 'text-amber-300 border-amber-500/40 bg-amber-950/35',
+      onClick: () => setModal('alchemy', true),
+    },
+    {
+      id: 'upgrades',
+      title: 'Upgrade Bengkel',
+      sub: `Rata-rata Lv.${avgUpgradeLv}`,
+      icon: <ArrowUpCircle className="h-5 w-5" />,
+      accent: 'text-orange-300 border-orange-500/40 bg-orange-950/35',
+      onClick: () => setModal('upgrades', true),
+    },
+    {
+      id: 'inbox',
+      title: 'Kotak Surat & Redeem',
+      sub: unreadMailCount > 0 ? `${unreadMailCount} surat belum diklaim` : '5 Kode Redeem aktif',
+      icon: <Mail className="h-5 w-5" />,
+      accent: 'text-sky-300 border-sky-500/40 bg-sky-950/35',
+      badge: unreadMailCount > 0 ? unreadMailCount : undefined,
+      onClick: () => setModal('inbox', true),
+    },
+    {
+      id: 'settings',
+      title: 'Save & Pengaturan',
+      sub: `Schema v${state.schemaVersion} · Export / Import`,
+      icon: <Settings className="h-5 w-5" />,
+      accent: 'text-zinc-200 border-zinc-600/60 bg-zinc-900/65',
+      onClick: () => setModal('settings', true),
+    },
+  ];
+
+  return (
+    <div className="relative h-full overflow-hidden rounded-2xl border border-amber-500/25">
+      {/* Atmospheric Lobby Background */}
+      <img
+        src="/assets/bg/bg_forge.png"
+        alt="Balai Murim"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+      />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0b0b0f]/90 via-[#0b0b0f]/65 to-[#1a1109]/80" />
+
+      <div className="relative z-10 grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 md:grid-cols-[1.05fr_1.35fr] md:overflow-hidden min-h-0">
+        {/* Left: Workshop Summary Card */}
+        <section className="obsidian-glass flex flex-col justify-between gap-2.5 rounded-2xl border border-amber-500/35 p-3.5 shadow-2xl min-h-0 overflow-y-auto">
+          <div className="space-y-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="inline-flex items-center gap-1 rounded-full border border-amber-400/40 bg-amber-950/50 px-2 py-0.5 text-[9px] font-bold uppercase tracking-widest text-amber-300">
+                  Balai Murim
+                </div>
+                <h2 className="mt-1 font-display text-lg lg:text-2xl font-bold text-[#f2ece1] leading-tight">
+                  {state.workshopName}
+                </h2>
+                <div className="mt-0.5 text-[11px] text-zinc-300 flex flex-wrap items-center gap-1.5">
+                  {title ? (
+                    <span className="font-semibold" style={{ color: title.color }}>
+                      «{title.name}»
+                    </span>
+                  ) : (
+                    <span className="text-zinc-400">Pandai Besi Murim</span>
+                  )}
+                  <span>·</span>
+                  <span className="text-emerald-300 font-bold">Rank #{playerRank}/50</span>
+                </div>
+              </div>
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/60 bg-amber-500/15 text-amber-300 shadow-lg">
+                <Anvil className="h-5 w-5" />
+              </div>
+            </div>
+
+            {/* 4 Key Stat Pills */}
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-2">
+              <SummaryStat icon={<Award className="h-3.5 w-3.5 text-emerald-300" />} label="Reputasi" value={`Lv.${repLv} (${state.reputation})`} />
+              <SummaryStat icon={<Swords className="h-3.5 w-3.5 text-amber-300" />} label="CP Regu" value={totalRosterCp.toLocaleString('id-ID')} />
+              <SummaryStat icon={<TowerControl className="h-3.5 w-3.5 text-purple-300" />} label="Menara Abyss" value={`Lt. ${state.abyssTower.highestFloor}`} />
+              <SummaryStat icon={<Trophy className="h-3.5 w-3.5 text-sky-300" />} label="Total Tempa" value={`${state.stats.totalForged} item`} />
+            </div>
+
+            {/* Daily Market Event Banner */}
+            <div
+              className="rounded-xl border px-3 py-2 text-xs"
+              style={{
+                borderColor: `${event.color}55`,
+                backgroundColor: `${event.color}18`,
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 font-bold" style={{ color: event.color }}>
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Event Hari {state.day}: {event.name}
+                </span>
+                <span className="rounded bg-black/50 px-1.5 py-0.5 text-[10px] font-bold" style={{ color: event.color }}>
+                  {event.badge}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[10px] text-zinc-300 hidden sm:block">{event.description}</p>
+            </div>
+
+            {/* Active Buffs */}
+            {activeBuffs.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeBuffs.map((b) => (
+                  <span
+                    key={b.id}
+                    className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold"
+                    style={{ borderColor: `${b.def.color}66`, color: b.def.color, backgroundColor: `${b.def.color}1a` }}
+                  >
+                    <FlaskConical className="h-3 w-3" />
+                    {b.def.shortName} · {Math.floor(b.rem / 60)}:{String(b.rem % 60).padStart(2, '0')}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('forge')}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 font-display text-xs lg:text-sm font-bold text-black shadow-xl hover:brightness-110 transition-all"
+          >
+            <Anvil className="h-4 w-4" />
+            Masuk Bengkel Tempa
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </section>
+
+        {/* Right: Quick Menu Grid (7 Secondary Systems) */}
+        <section className="flex flex-col gap-2 min-h-0 overflow-y-auto">
+          <div className="flex items-center justify-between px-1">
+            <h3 className="font-display text-xs lg:text-sm font-bold text-amber-200">Layanan & Fitur Balai Murim</h3>
+            <span className="text-[10px] text-zinc-400">Akses cepat satu sentuh</span>
+          </div>
+          <div className="grid flex-1 grid-cols-2 gap-2 lg:grid-cols-3 content-start">
+            {menuCards.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                onClick={c.onClick}
+                className="obsidian-glass group relative flex min-h-[68px] flex-col justify-between gap-1.5 rounded-2xl border border-zinc-800/90 p-3 text-left transition-all hover:border-amber-400/70 hover:scale-[1.01] active:scale-[0.99]"
+              >
+                {c.badge !== undefined && (
+                  <span className="absolute right-2 top-2 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white shadow">
+                    {c.badge}
+                  </span>
+                )}
+                <div className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border ${c.accent}`}>
+                  {c.icon}
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-[#f2ece1] group-hover:text-amber-200">{c.title}</div>
+                  <div className="mt-0.5 text-[10px] text-zinc-400 leading-tight">{c.sub}</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+};
+
+const SummaryStat: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({ icon, label, value }) => (
+  <div className="rounded-xl border border-zinc-800/80 bg-black/45 px-2.5 py-2">
+    <div className="flex items-center gap-1 text-[10px] text-zinc-400">
+      {icon}
+      <span>{label}</span>
+    </div>
+    <div className="mt-0.5 text-xs lg:text-sm font-bold text-[#f2ece1]">{value}</div>
+  </div>
+);

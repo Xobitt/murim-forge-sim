@@ -11,8 +11,8 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { services } from '../services';
-import type { GameState, SaveImportPreview } from '../types';
+import { services } from '../../services';
+import type { GameState, SaveImportPreview } from '../../core/types';
 
 interface Props {
   state: GameState;

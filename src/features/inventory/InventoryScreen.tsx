@@ -12,7 +12,7 @@ import {
   Unlock,
   X,
 } from 'lucide-react';
-import { audioEngine } from '../game/audio';
+import { audioEngine } from '../../core/audio';
 import {
   EVENT_MAP,
   GEM_KINDS,
@@ -27,9 +27,9 @@ import {
   getItemMaxSockets,
   getItemPowerScore,
   getSalvageYield,
-} from '../game/engine';
-import type { GameState, GemKind, MaterialId, RarityId, SetId } from '../types';
-import { ItemCard, ItemIcon, getEnhanceGlowClass } from './ItemCard';
+} from '../../core/engine';
+import type { GameState, GemKind, MaterialId, RarityId, SetId } from '../../core/types';
+import { ItemCard, ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 
 interface Props {
   state: GameState;

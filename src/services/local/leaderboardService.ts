@@ -1,5 +1,5 @@
-import { TITLE_MAP } from '../../game/engine';
-import type { GameState, LeaderboardEntry } from '../../types';
+import { TITLE_MAP } from '../../core/engine';
+import type { GameState, LeaderboardEntry } from '../../core/types';
 import type { ILeaderboardService } from '../types';
 
 // 49 unique Murim rival workshops (paired with player -> Top 50)

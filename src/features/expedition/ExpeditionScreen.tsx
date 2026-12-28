@@ -15,7 +15,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { audioEngine } from '../game/audio';
+import { audioEngine } from '../../core/audio';
 import {
   DUNGEON_MAP,
   DUNGEONS,
@@ -29,10 +29,10 @@ import {
   getAbyssFloorInfo,
   getHeroAwakeningInfo,
   getItemPowerScore,
-} from '../game/engine';
-import { services } from '../services';
-import type { AutomationSettings, GameState, MaterialId, SlotId } from '../types';
-import { ItemIcon, getEnhanceGlowClass } from './ItemCard';
+} from '../../core/engine';
+import { services } from '../../services';
+import type { AutomationSettings, GameState, MaterialId, SlotId } from '../../core/types';
+import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 
 type ExpMode = 'dungeons' | 'abyss' | 'boss';
 

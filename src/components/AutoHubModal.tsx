@@ -1,7 +1,7 @@
 import React from 'react';
 import { Bot, CheckCheck, FlaskConical, Hammer, Store, Swords, TowerControl, Trash2, X } from 'lucide-react';
-import { DUNGEONS } from '../game/engine';
-import type { AutomationSettings, AutoShopStrategy, BuffPotionId, GameState } from '../types';
+import { DUNGEONS } from '../core/engine';
+import type { AutomationSettings, AutoShopStrategy, BuffPotionId, GameState } from '../core/types';
 
 interface Props {
   state: GameState;

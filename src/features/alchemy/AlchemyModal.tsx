@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Coins, FlaskConical, Shield, Sparkles, X } from 'lucide-react';
-import { MATERIAL_MAP, POTIONS, canAffordMaterials } from '../game/engine';
-import type { BuffPotionId, GameState, MaterialId, PotionId } from '../types';
+import { MATERIAL_MAP, POTIONS, canAffordMaterials } from '../../core/engine';
+import type { BuffPotionId, GameState, MaterialId, PotionId } from '../../core/types';
 
 interface Props {
   state: GameState;
