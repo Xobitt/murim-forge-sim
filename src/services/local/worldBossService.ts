@@ -54,6 +54,7 @@ export const localWorldBossService: IWorldBossService = {
         phoenix: 2 + Math.floor(cycleId / 3),
         stabilizer: 1 + (cycleId >= 3 ? 1 : 0),
         starSeal: 2,
+        skillBooks: 6,
       };
     }
     if (rank <= 2) {
@@ -65,6 +66,7 @@ export const localWorldBossService: IWorldBossService = {
         phoenix: 1,
         stabilizer: 1,
         starSeal: 1,
+        skillBooks: 4,
       };
     }
     if (rank <= 3) {
@@ -76,6 +78,7 @@ export const localWorldBossService: IWorldBossService = {
         phoenix: 1,
         stabilizer: 0,
         starSeal: 1,
+        skillBooks: 3,
       };
     }
     return {
@@ -86,6 +89,7 @@ export const localWorldBossService: IWorldBossService = {
       phoenix: 0,
       stabilizer: 0,
       starSeal: 0,
+      skillBooks: 2,
     };
   },
 };

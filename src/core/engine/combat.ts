@@ -1,5 +1,6 @@
 import type {
   ActiveExpedition,
+  BattleSimReport,
   EnemyCaste,
   EnemyDef,
   EnemyResistances,
@@ -33,6 +34,7 @@ import {
   uid,
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats } from './enhance';
+import { runBattleSimulation } from './battleSim';
 
 const HERO_ROLE_BONUSES: Record<
   string,
@@ -726,6 +728,41 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   let won = Math.random() * 100 <= exp.winChance;
   if (!won && exp.usedQiPill && exp.winChance >= 60) won = true;
 
+  // Deterministic battle timeline report for Dungeon encounter (lightweight <1ms)
+  const heroStatsMap: Record<string, HeroComputedStats> = {};
+  exp.heroIds.forEach((hid) => {
+    heroStatsMap[hid] = computeHeroStats(state, hid);
+  });
+  const formation = evaluateSquadFormation(exp.heroIds);
+  const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
+  const matchup = evaluateRoleMatchup(exp.heroIds, waveEnemyIds);
+  const bossDef = ENEMY_MAP[dungeon.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
+  const waveBaseHp = Math.max(1200, dungeon.recommendedCp * 4.2);
+  const battleReport = runBattleSimulation({
+    mode: 'dungeon',
+    title: dungeon.name,
+    state,
+    heroIds: exp.heroIds,
+    heroStatsMap,
+    formationName: formation.name,
+    formationHpPct: formation.hpPct,
+    formationAtkPct: formation.atkPct,
+    formationCritDmgPct: formation.critDmgPct,
+    formationDmgRedPct: formation.dmgRedPct,
+    formationAntiHealResistPct: formation.antiHealResistPct,
+    formationDmgTakenPenaltyPct: formation.dmgTakenPenaltyPct,
+    matchupMult: matchup.matchupMult,
+    enemyResistances: getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier }),
+    waves: [
+      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dungeon.recommendedCp * 0.08) },
+      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dungeon.recommendedCp * 0.11) },
+      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.15), atk: Math.round(dungeon.recommendedCp * 0.14), shield: Math.round(waveBaseHp * 0.15), isBoss: true },
+    ],
+    useQiPill: exp.usedQiPill,
+    seed: (exp.startedAt ^ (dungeon.tier * 9973)) >>> 0,
+  });
+  battleReport.victory = won;
+
   const rewardMult = (won ? 1 : 0.4) * buffs.lootMult;
   const rewardGold = Math.round(randInt(dungeon.goldMin, dungeon.goldMax) * rewardMult);
   const rewardMaterials: Partial<Record<MaterialId, number>> = {};
@@ -737,15 +774,22 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     }
   });
 
-  // Bonus Hero Shards, Spirit Gems (T2-T3 in T4, T3-T4 in T5!) & Relic Ticket
+  // Bonus Hero Shards, Spirit Gems (T2-T3 in T4, T3-T4 in T5!), Skill Books (T2-T5) & Relic Ticket
   const rewardShards: { heroId: string; amount: number }[] = [];
   const rewardGems: SpiritGem[] = [];
   let rewardTickets = 0;
+  let rewardSkillBooks = 0;
   if (won) {
     const shardChance = Math.min(0.95, 0.35 + dungeon.tier * 0.14 + (buffs.luckActive ? 0.25 : 0));
     if (Math.random() <= shardChance) {
       const hid = exp.heroIds[randInt(0, exp.heroIds.length - 1)] ?? HEROES[0].id;
       rewardShards.push({ heroId: hid, amount: randInt(1, 1 + dungeon.tier) });
+    }
+    if (dungeon.tier >= 2) {
+      const bookChance = Math.min(0.95, 0.28 + (dungeon.tier - 2) * 0.22 + (buffs.luckActive ? 0.2 : 0));
+      if (Math.random() <= bookChance) {
+        rewardSkillBooks = randInt(1, Math.max(1, dungeon.tier - 1));
+      }
     }
     if (dungeon.tier >= 5) {
       const gemChance = Math.min(0.98, 0.65 + (buffs.luckActive ? 0.25 : 0));
@@ -777,11 +821,15 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     rewardShards,
     rewardGems,
     rewardTickets,
+    rewardSkillBooks,
+    battleReport,
     logs: [
       ...exp.logs,
       {
         atProgress: 100,
-        text: won ? `Kemenangan! Tim kembali membawa harta ${dungeon.name}.` : `Mundur taktis. Tim hanya menyelamatkan sebagian rampasan.`,
+        text: won
+          ? `Kemenangan! (${battleReport.reactionsTriggered} Reaksi Qi · ${battleReport.totalDamage.toLocaleString('id-ID')} DMG)${rewardSkillBooks > 0 ? ` +${rewardSkillBooks} Kitab Jurus!` : ''}`
+          : `Mundur taktis. Tim hanya menyelamatkan sebagian rampasan.`,
         kind: 'loot',
       },
     ],
@@ -841,10 +889,16 @@ export function runAbyssBattle(
   rareQty?: number;
   rewardShards: { heroId: string; amount: number }[];
   rewardTicket: number;
+  rewardSkillBooks: number;
+  battleReport: BattleSimReport;
 } {
   const info = getAbyssFloorInfo(floor);
   const encounter = getAbyssFloorEncounter(floor);
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const heroStatsMap: Record<string, HeroComputedStats> = {};
+  heroIds.forEach((hid, idx) => {
+    heroStatsMap[hid] = squadStats[idx];
+  });
   const formation = evaluateSquadFormation(heroIds);
   const matchup = evaluateRoleMatchup(heroIds, [
     encounter.leadEnemy.id,
@@ -878,22 +932,60 @@ export function runAbyssBattle(
   if (!won && useQiPill && winChance >= 65) won = true;
   const isFirstClear = won && floor > state.abyssTower.highestFloor;
 
+  // Deterministic 0.5s battle timeline simulation for Abyss Floor encounter
+  const escortWaveHp = Math.max(800, Math.round(info.enemyCp * 1.6));
+  const leadWaveHp = Math.max(1600, Math.round(info.enemyCp * (info.isBoss ? 4.2 : 2.8)));
+  const battleReport = runBattleSimulation({
+    mode: 'abyss',
+    title: `Menara Abyss Lt.${floor} — ${encounter.leadEnemy.name}`,
+    state,
+    heroIds,
+    heroStatsMap,
+    formationName: formation.name,
+    formationHpPct: formation.hpPct,
+    formationAtkPct: formation.atkPct,
+    formationCritDmgPct: formation.critDmgPct,
+    formationDmgRedPct: formation.dmgRedPct,
+    formationAntiHealResistPct: formation.antiHealResistPct,
+    formationDmgTakenPenaltyPct: formation.dmgTakenPenaltyPct,
+    matchupMult: matchup.matchupMult,
+    enemyResistances: encounter.resistances,
+    waves: [
+      {
+        label: 'Pengawal Lantai',
+        enemyName: encounter.escorts.map((e) => `${e.enemy.name} ×${e.count}`).join(' & '),
+        hp: escortWaveHp,
+        atk: Math.round(info.enemyCp * 0.08),
+      },
+      {
+        label: `${encounter.casteLabel} Lt.${floor}`,
+        enemyName: encounter.leadEnemy.name,
+        hp: leadWaveHp,
+        atk: Math.round(info.enemyCp * (info.isBoss ? 0.14 : 0.1)),
+        shield: info.isBoss ? Math.round(leadWaveHp * 0.18) : 0,
+        isBoss: info.isBoss,
+      },
+    ],
+    useQiPill,
+    seed: ((floor * 2654435761) ^ Math.round(teamCp)) >>> 0,
+  });
+  battleReport.victory = won;
+
   const rewardShards: { heroId: string; amount: number }[] = [];
   if (won && (info.isBoss || isFirstClear)) {
     const hid = heroIds[randInt(0, heroIds.length - 1)] ?? HEROES[0].id;
     rewardShards.push({ heroId: hid, amount: info.isBoss ? 4 : 1 });
   }
+  const rewardSkillBooks = won ? (isFirstClear && info.isBoss ? 3 : info.isBoss ? 2 : isFirstClear ? 1 : 0) : 0;
 
   const names = heroIds.map((h) => HERO_MAP[h].name).join(', ');
   const logs = [
     `[${encounter.casteLabel} · ${encounter.leadEnemy.name} Lt.${floor}] Regu [${formation.name}] (${names})${useQiPill ? ' [Pil Qi]' : ''} — CP ${effectiveTeamCp.toLocaleString('id-ID')} vs ${info.enemyCp.toLocaleString('id-ID')}.`,
-    `Ronde 1: ${counter.summaryLog} · ${matchup.summary}.`,
-    info.isBoss
-      ? `Ronde 2: ${encounter.leadEnemy.name} melepaskan aura merah (Boss DMG +${teamBossDmg}%, Sustain +${counter.netLifesteal}%).`
-      : `Ronde 2: Regu menekan ${encounter.leadEnemy.name} & pengawal dengan formasi ${formation.name}.`,
+    `Simulasi (${battleReport.durationSec}d): ${battleReport.totalDamage.toLocaleString('id-ID')} DMG · ${battleReport.reactionsTriggered} Reaksi Qi · ${matchup.summary}.`,
+    `Ronde Akhir: ${counter.summaryLog}.`,
     won
-      ? `VICTORY! ${encounter.leadEnemy.name} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}`
-      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Sesuaikan Formasi / Role / Gear atau gunakan Pil Qi!`,
+      ? `VICTORY! ${encounter.leadEnemy.name} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}${rewardSkillBooks > 0 ? ` +${rewardSkillBooks} Kitab Jurus` : ''}`
+      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Tingkatkan Jurus/Gear/Formasi atau gunakan Pil Qi!`,
   ];
 
   const mult = (isFirstClear ? 1.6 : won ? 0.55 : 0) * getActiveBuffEffects(state).lootMult;
@@ -910,32 +1002,69 @@ export function runAbyssBattle(
     rareQty: isFirstClear ? info.rareQty : 0,
     rewardShards,
     rewardTicket: isFirstClear && info.isBoss ? 1 : 0,
+    rewardSkillBooks,
+    battleReport,
   };
 }
 
-/** Pure World Boss attack damage calculation factoring in Formation, Role Matchup, & Boss resistances */
+/** Pure World Boss attack using deterministic 30s Battle Timeline Simulation + Formation & Qi Reactions */
 export function calcWorldBossDamage(
   state: GameState,
   heroIds: string[],
   rng: () => number = Math.random,
-): { damage: number; counter: CounterStatCombatResult; formation: SquadFormationResult } {
+): {
+  damage: number;
+  counter: CounterStatCombatResult;
+  formation: SquadFormationResult;
+  battleReport: BattleSimReport;
+} {
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const heroStatsMap: Record<string, HeroComputedStats> = {};
+  heroIds.forEach((hid, idx) => {
+    heroStatsMap[hid] = squadStats[idx];
+  });
   const formation = evaluateSquadFormation(heroIds);
   const matchup = evaluateRoleMatchup(heroIds, ['boss_tian_mo']);
   const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
   const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);
-  let dmg = 0;
-  let passiveBossMult = 0;
-  heroIds.forEach((hid, idx) => {
-    const s = squadStats[idx];
-    passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
-    dmg += Math.round(s.cp * (6 + rng() * 4) * (1 + s.bossDmg / 100));
+
+  const battleReport = runBattleSimulation({
+    mode: 'boss',
+    title: `${state.worldBoss.name} (Siklus #${state.worldBoss.cycleId})`,
+    state,
+    heroIds,
+    heroStatsMap,
+    formationName: formation.name,
+    formationHpPct: formation.hpPct,
+    formationAtkPct: formation.atkPct,
+    formationCritDmgPct: formation.critDmgPct,
+    formationDmgRedPct: formation.dmgRedPct,
+    formationAntiHealResistPct: formation.antiHealResistPct,
+    formationDmgTakenPenaltyPct: formation.dmgTakenPenaltyPct,
+    matchupMult: matchup.matchupMult,
+    enemyResistances: enemyRes,
+    waves: [
+      {
+        label: 'World Boss',
+        enemyName: state.worldBoss.name,
+        hp: Math.max(100_000, state.worldBoss.currentHp),
+        atk: Math.round(140 * (1 + (state.worldBoss.cycleId - 1) * 0.25)),
+        shield: Math.round(state.worldBoss.maxHp * 0.02),
+        isBoss: true,
+      },
+    ],
+    rng,
+    maxDurationSec: 30,
   });
-  const totalDamage = Math.max(
-    1,
-    Math.round(dmg * formation.cpMult * matchup.matchupMult * (1 + passiveBossMult / 100) * counter.combatMult),
-  );
-  return { damage: totalDamage, counter, formation };
+
+  // Blend deterministic timeline damage with Hero Awakening World Boss passives
+  let passiveBossMult = 0;
+  heroIds.forEach((hid) => {
+    passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
+  });
+  const totalDamage = Math.max(1, Math.round(battleReport.totalDamage * (1 + passiveBossMult / 100)));
+  battleReport.totalDamage = totalDamage;
+  return { damage: totalDamage, counter, formation, battleReport };
 }
 
 /** Controlled linear World Boss scaling (replaces runaway 1.45^cycle exponential curve) */

@@ -1,0 +1,508 @@
+import type {
+  BattleHeroSummary,
+  BattleSimReport,
+  BattleTimelineEvent,
+  EnemyResistances,
+  GameState,
+  HeroComputedStats,
+  QiElement,
+  QiReactionId,
+} from '../types';
+import { HERO_MAP } from './constants';
+import {
+  QI_REACTIONS,
+  QI_REACTION_COOLDOWN_SEC,
+  SKILL_KIT_MAP,
+  calcSectLegionBonus,
+  getHeroSkillLevels,
+  getSkillEffectiveValues,
+  resolveQiReaction,
+} from './skills';
+
+/** Deterministic Mulberry32 PRNG so identical seed + inputs produce 100% identical BattleSimReport */
+export function createSeededRng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface BattleWaveSpec {
+  label: string;
+  enemyName: string;
+  hp: number;
+  atk: number;
+  shield?: number;
+  isBoss?: boolean;
+}
+
+export interface BattleSimInput {
+  mode: 'dungeon' | 'abyss' | 'boss';
+  title: string;
+  state: GameState;
+  heroIds: string[];
+  heroStatsMap: Record<string, HeroComputedStats>;
+  formationName: string;
+  formationHpPct: number;
+  formationAtkPct: number;
+  formationCritDmgPct: number;
+  formationDmgRedPct: number;
+  formationAntiHealResistPct: number;
+  formationDmgTakenPenaltyPct: number;
+  matchupMult: number;
+  enemyResistances: EnemyResistances;
+  waves: BattleWaveSpec[];
+  useQiPill?: boolean;
+  seed?: number;
+  rng?: () => number;
+  maxDurationSec?: number;
+}
+
+interface SimHero {
+  heroId: string;
+  name: string;
+  roleId: ReturnType<typeof getHeroRole>;
+  qiElement: QiElement;
+  stats: HeroComputedStats;
+  skillLevels: [number, number, number];
+  maxHp: number;
+  hp: number;
+  shield: number;
+  qi: number;
+  s2Cd: number;
+  actionTimer: number;
+  actionInterval: number;
+  totalDamage: number;
+  totalHeal: number;
+  ultimatesCast: number;
+  reactionsTriggered: number;
+}
+
+function getHeroRole(heroId: string) {
+  return HERO_MAP[heroId]?.roleId ?? 'fighter';
+}
+
+/**
+ * Pure Deterministic Battle Timeline Engine (0.5s fixed step, max 60s):
+ * Damage Buckets:
+ *   BaseStat (ATK/DEF/HP)
+ *   × Skill%
+ *   × (1 + DMG% + Boss%)
+ *   × CritMult (vs Anti-Crit + Super Crit)
+ *   × DEF/Penetrasi (vs Enemy Zirah & Armor Break)
+ *   × Reaksi Qi (5 Genshin-inspired Murim Qi Reactions, 2.5s CD)
+ *   × Final DMG (Burst Window + Bind + Formation Matchup + Sect Legion)
+ */
+export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
+  const rng = input.rng ?? createSeededRng(input.seed ?? 1337);
+  const legion = calcSectLegionBonus(input.state);
+  const dt = 0.5;
+  const maxTime = input.maxDurationSec ?? 60;
+  const qiPillMult = input.useQiPill ? 1.2 : 1.0;
+
+  const squad: SimHero[] = input.heroIds
+    .filter((id) => Boolean(HERO_MAP[id]) && Boolean(input.heroStatsMap[id]))
+    .map((id) => {
+      const hero = HERO_MAP[id];
+      const baseSt = input.heroStatsMap[id];
+      const stats: HeroComputedStats = {
+        ...baseSt,
+        atk: Math.round(baseSt.atk * (1 + (input.formationAtkPct + legion.atkPct) / 100) * qiPillMult),
+        hp: Math.round(baseSt.hp * (1 + (input.formationHpPct + legion.hpPct) / 100) * qiPillMult),
+        crit: baseSt.crit + legion.critPct,
+        critDmg: baseSt.critDmg + input.formationCritDmgPct + legion.critDmgPct,
+        dmgRed: baseSt.dmgRed + input.formationDmgRedPct + legion.dmgRedPct,
+        armorPen: baseSt.armorPen + legion.armorPenPct,
+        acc: baseSt.acc + legion.accPct,
+        lifesteal: baseSt.lifesteal + legion.lifestealPct,
+      };
+      const maxHp = Math.max(200, stats.hp * 2);
+      // Faster SPD acts more frequently (between 1.0s and 2.0s)
+      const actionInterval = Math.max(1.0, Math.min(2.0, 2.05 - stats.spd * 0.0022));
+      return {
+        heroId: id,
+        name: hero.name,
+        roleId: hero.roleId,
+        qiElement: hero.qiElement,
+        stats,
+        skillLevels: getHeroSkillLevels(input.state, id),
+        maxHp,
+        hp: maxHp,
+        shield: 0,
+        qi: 20, // Slight starting Qi so early rotations feel snappy
+        s2Cd: 0.5,
+        actionTimer: 0.5,
+        actionInterval,
+        totalDamage: 0,
+        totalHeal: 0,
+        ultimatesCast: 0,
+        reactionsTriggered: 0,
+      };
+    });
+
+  const timeline: BattleTimelineEvent[] = [];
+  const reactionBreakdown: Partial<Record<QiReactionId, number>> = {};
+  let totalReactions = 0;
+
+  let waveIdx = 0;
+  const activeWaves =
+    input.waves.length > 0
+      ? input.waves
+      : [{ label: 'Boss', enemyName: input.title, hp: 50000, atk: 120, isBoss: true }];
+
+  let enemyHp = activeWaves[0].hp;
+  let enemyMaxHp = activeWaves[0].hp;
+  let enemyShield = activeWaves[0].shield ?? 0;
+  let enemyAura: QiElement | null = null;
+  let reactionCd = 0;
+  let armorBreakUntil = -1;
+  let bindUntil = -1;
+  let burstWindowUntil = -1;
+  let burstWindowBonusPct = 0;
+  let burnUntil = -1;
+  let burnTickDmg = 0;
+  let enemyAttackTimer = 2.0;
+
+  let teamAtkBuffUntil = -1;
+  let teamCritBuffUntil = -1;
+
+  timeline.push({
+    timeSec: 0,
+    kind: 'wave',
+    actorName: activeWaves[0].enemyName,
+    text: `${activeWaves[0].label}: ${activeWaves[0].enemyName} menghadang regu [${input.formationName}]!`,
+  });
+
+  const pushEvent = (ev: BattleTimelineEvent) => {
+    if (timeline.length < 48) timeline.push(ev);
+  };
+
+  let victory = false;
+  let endTime = maxTime;
+
+  for (let t = dt; t <= maxTime + 1e-6; t = Math.round((t + dt) * 10) / 10) {
+    const aliveHeroes = squad.filter((h) => h.hp > 0);
+    if (aliveHeroes.length === 0) {
+      victory = false;
+      endTime = t;
+      break;
+    }
+
+    const curWave = activeWaves[waveIdx];
+    reactionCd = Math.max(0, reactionCd - dt);
+
+    // Api Neraka DoT tick every 1.0s
+    if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && enemyHp > 0) {
+      const dot = Math.max(1, Math.round(burnTickDmg));
+      enemyHp = Math.max(0, enemyHp - dot);
+    }
+
+    // Heroes act on their SPD cadence
+    for (const hero of aliveHeroes) {
+      hero.s2Cd = Math.max(0, hero.s2Cd - dt);
+      hero.actionTimer -= dt;
+      if (hero.actionTimer > 0) continue;
+      hero.actionTimer = hero.actionInterval;
+
+      if (enemyHp <= 0) break;
+
+      const kit = SKILL_KIT_MAP[hero.heroId];
+      if (!kit) continue;
+
+      // Priority: S3 Ultimate (100 Qi) > S2 Active (off CD) > S1 Basic
+      let slotIdx: 0 | 1 | 2 = 0;
+      if (hero.qi >= 100) slotIdx = 2;
+      else if (hero.s2Cd <= 0) slotIdx = 1;
+
+      const skill = kit.skills[slotIdx];
+      const eff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
+
+      if (slotIdx === 2) {
+        hero.qi = 0;
+        hero.ultimatesCast += 1;
+      } else {
+        if (slotIdx === 1) hero.s2Cd = eff.cooldownSec;
+        const qiGain = Math.round(skill.qiGain * (1 + legion.qiGainPct / 100));
+        hero.qi = Math.min(100, hero.qi + qiGain);
+      }
+
+      // Apply team utility effects (Heal, Shield, Buffs, Debuffs, Bind, Burst Window)
+      if (skill.effect === 'team_heal') {
+        const healAmt = Math.round(hero.maxHp * (eff.effectValue / 100));
+        aliveHeroes.forEach((ally) => {
+          const before = ally.hp;
+          ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+          hero.totalHeal += ally.hp - before;
+        });
+      } else if (skill.effect === 'team_shield') {
+        const shieldAmt = Math.round(hero.maxHp * (eff.effectValue / 100));
+        aliveHeroes.forEach((ally) => {
+          ally.shield = Math.max(ally.shield, shieldAmt);
+        });
+      } else if (skill.effect === 'atk_buff') {
+        teamAtkBuffUntil = Math.max(teamAtkBuffUntil, t + 6);
+      } else if (skill.effect === 'crit_buff') {
+        teamCritBuffUntil = Math.max(teamCritBuffUntil, t + 6);
+      } else if (skill.effect === 'armor_break') {
+        armorBreakUntil = Math.max(armorBreakUntil, t + 7);
+      } else if (skill.effect === 'bind') {
+        bindUntil = Math.max(bindUntil, t + (skill.effectValue ?? 2));
+        burstWindowUntil = Math.max(burstWindowUntil, t + 4);
+        burstWindowBonusPct = Math.max(burstWindowBonusPct, 20);
+        pushEvent({
+          timeSec: t,
+          kind: 'bind',
+          actorName: hero.name,
+          text: `${hero.name} mengunci ${curWave.enemyName} (Bind + Burst Window +20% Final DMG)!`,
+          vfxKey: skill.vfxKey,
+          animKey: skill.animKey,
+        });
+      } else if (skill.effect === 'burst_window') {
+        burstWindowUntil = Math.max(burstWindowUntil, t + 5);
+        burstWindowBonusPct = Math.max(burstWindowBonusPct, eff.effectValue || 20);
+      }
+
+      // Compute Qi Element application & Qi Reaction (2.5s cooldown)
+      let reactionMult = 1.0;
+      let triggeredReaction: QiReactionId | null = null;
+      if (skill.appliesQi) {
+        const react = reactionCd <= 0 ? resolveQiReaction(enemyAura, hero.qiElement) : null;
+        if (react) {
+          triggeredReaction = react;
+          enemyAura = null;
+          reactionCd = QI_REACTION_COOLDOWN_SEC;
+          hero.reactionsTriggered += 1;
+          totalReactions += 1;
+          reactionBreakdown[react] = (reactionBreakdown[react] ?? 0) + 1;
+          const rDef = QI_REACTIONS[react];
+          reactionMult = rDef.damageMult;
+
+          if (react === 'uap_meleleh') {
+            enemyShield = 0; // Shatter enemy shield
+          } else if (react === 'pecah_zirah') {
+            armorBreakUntil = Math.max(armorBreakUntil, t + 8);
+          } else if (react === 'guntur_murka') {
+            bindUntil = Math.max(bindUntil, t + 2);
+            burstWindowUntil = Math.max(burstWindowUntil, t + 4.5);
+            burstWindowBonusPct = Math.max(burstWindowBonusPct, 20);
+          } else if (react === 'api_neraka') {
+            burnUntil = Math.max(burnUntil, t + 6);
+            burnTickDmg = Math.max(burnTickDmg, hero.stats.atk * 0.95);
+          } else if (react === 'resonansi_giok') {
+            aliveHeroes.forEach((ally) => {
+              ally.qi = Math.min(100, ally.qi + 20);
+              ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * 0.12));
+            });
+          }
+        } else {
+          enemyAura = hero.qiElement;
+        }
+      }
+
+      // Compute Separated Damage Buckets (skip pure heal ults with tiny base)
+      const baseStatVal =
+        skill.scalingStat === 'def'
+          ? hero.stats.def * 1.45 + hero.stats.atk * 0.45
+          : skill.scalingStat === 'hp'
+            ? hero.stats.hp * 0.35 + hero.stats.atk * 0.5
+            : hero.stats.atk;
+
+      // Bucket 1: BaseStat × Skill%
+      const skillBucket = baseStatVal * (eff.multPct / 100);
+
+      // Bucket 2: (1 + DMG% + Boss% + Buffs)
+      const atkBuffPct = teamAtkBuffUntil >= t ? 22 : 0;
+      const bossPct = curWave.isBoss ? hero.stats.bossDmg : 0;
+      const execPct = skill.effect === 'execute' && enemyHp / Math.max(1, enemyMaxHp) <= 0.45 ? (eff.effectValue || 30) : 0;
+      const aoePct = skill.effect === 'aoe_sweep' && !curWave.isBoss ? (eff.effectValue || 25) : 0;
+      const dmgPctBucket = 1 + (atkBuffPct + bossPct + execPct + aoePct) / 100;
+
+      // Bucket 3: CritMult (vs Enemy Anti-Crit + Super Crit)
+      const netCrit = Math.max(0, hero.stats.crit - input.enemyResistances.critRes);
+      const critChance = Math.min(100, netCrit);
+      const isCrit = rng() * 100 < critChance;
+      const effCritDmg = hero.stats.critDmg + (teamCritBuffUntil >= t ? 35 : 0);
+      const superCritPct = netCrit > 100 ? (netCrit - 100) * 0.5 : 0;
+      const critBucket = isCrit ? Math.max(1.2, effCritDmg / 100) * (1 + superCritPct / 100) : 1.0;
+
+      // Bucket 4: Accuracy vs Evasion (Graze = 0.45x damage instead of frustrating full miss)
+      const hitChance = Math.max(25, Math.min(100, hero.stats.acc - input.enemyResistances.eva));
+      const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
+
+      // Bucket 5: DEF / Penetrasi (vs Enemy Zirah & Armor Break -35%)
+      const brokenEnemyRed =
+        armorBreakUntil >= t
+          ? Math.max(0, Math.round(input.enemyResistances.dmgRed * 0.65 - 15))
+          : input.enemyResistances.dmgRed;
+      const effEnemyRed = Math.max(0, brokenEnemyRed - hero.stats.armorPen);
+      const shatterPct =
+        hero.stats.armorPen > brokenEnemyRed
+          ? Math.min(35, (hero.stats.armorPen - brokenEnemyRed) * 0.35)
+          : 0;
+      const defPenBucket = Math.max(0.25, 1 - Math.min(75, effEnemyRed) / 100) * (1 + shatterPct / 100);
+
+      // Bucket 6: Reaksi Qi
+      const reactionBucket = reactionMult;
+
+      // Bucket 7: Final DMG (Burst Window + Bind + Role Matchup + Sect Legion)
+      const burstPct = burstWindowUntil >= t ? burstWindowBonusPct : 0;
+      const finalDmgBucket =
+        input.matchupMult * (1 + (burstPct + legion.finalDmgPct) / 100);
+
+      const finalDamage = Math.max(
+        1,
+        Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * reactionBucket * finalDmgBucket),
+      );
+
+      // Apply damage against enemy shield then HP
+      let rem = finalDamage;
+      if (enemyShield > 0) {
+        const abs = Math.min(enemyShield, rem);
+        enemyShield -= abs;
+        rem -= abs;
+      }
+      enemyHp = Math.max(0, enemyHp - rem);
+      hero.totalDamage += finalDamage;
+
+      // Lifesteal sustain (vs Enemy Anti-Heal & Formation Anti-Heal Resist)
+      const effAntiHeal = Math.max(
+        0,
+        Math.round(input.enemyResistances.antiHeal * (1 - input.formationAntiHealResistPct / 100)),
+      );
+      const netLifesteal = Math.max(0, hero.stats.lifesteal - effAntiHeal);
+      if (netLifesteal > 0) {
+        const leach = Math.round((finalDamage * Math.min(40, netLifesteal)) / 320);
+        hero.hp = Math.min(hero.maxHp, hero.hp + leach);
+      }
+
+      if (triggeredReaction) {
+        const rDef = QI_REACTIONS[triggeredReaction];
+        pushEvent({
+          timeSec: t,
+          kind: 'reaction',
+          actorName: hero.name,
+          reactionId: triggeredReaction,
+          damage: finalDamage,
+          text: `[${rDef.name}!] ${hero.name} memicu ${rDef.elementsLabel} (${finalDamage.toLocaleString('id-ID')} DMG)!`,
+          vfxKey: skill.vfxKey,
+          animKey: skill.animKey,
+        });
+      } else if (slotIdx === 2) {
+        pushEvent({
+          timeSec: t,
+          kind: 'ultimate',
+          actorName: hero.name,
+          damage: finalDamage,
+          text: `[ULT] ${hero.name} melepaskan ${skill.name}${skill.effect === 'team_heal' ? ' (Heal Regu!)' : ` (${finalDamage.toLocaleString('id-ID')} DMG)`}!`,
+          vfxKey: skill.vfxKey,
+          animKey: skill.animKey,
+        });
+      }
+
+      // Check wave clear
+      if (enemyHp <= 0) {
+        if (input.mode === 'boss') {
+          victory = true;
+          endTime = t;
+          break;
+        }
+        if (waveIdx + 1 < activeWaves.length) {
+          waveIdx += 1;
+          const nextW = activeWaves[waveIdx];
+          enemyHp = nextW.hp;
+          enemyMaxHp = nextW.hp;
+          enemyShield = nextW.shield ?? 0;
+          enemyAura = null;
+          pushEvent({
+            timeSec: t,
+            kind: 'wave',
+            actorName: nextW.enemyName,
+            text: `${nextW.label}: ${nextW.enemyName} memasuki arena!`,
+          });
+        } else {
+          victory = true;
+          endTime = t;
+          break;
+        }
+      }
+    }
+
+    if (victory) break;
+
+    // Enemy retaliation (paused while Bound/Stunned!)
+    if (bindUntil < t && enemyHp > 0) {
+      enemyAttackTimer -= dt;
+      if (enemyAttackTimer <= 0) {
+        enemyAttackTimer = curWave.isBoss ? 2.0 : 2.5;
+        // Prefer attacking front-line Tank/Fighter first
+        const frontTargets = aliveHeroes.filter((h) => h.roleId === 'tank' || h.roleId === 'fighter');
+        const pool = frontTargets.length > 0 ? frontTargets : aliveHeroes;
+        const target = pool[Math.floor(rng() * pool.length)];
+        if (target) {
+          const effEva = Math.min(75, target.stats.eva);
+          const dodged = rng() * 100 < effEva * 0.65;
+          if (!dodged) {
+            const effRed = Math.min(75, target.stats.dmgRed);
+            const exposureMult = 1 + input.formationDmgTakenPenaltyPct / 100;
+            const rawIn = curWave.atk * (1 - effRed / 100) * exposureMult;
+            const defMit = 100 / (100 + target.stats.def * 0.25);
+            let dmgIn = Math.max(1, Math.round(rawIn * defMit));
+            if (target.shield > 0) {
+              const abs = Math.min(target.shield, dmgIn);
+              target.shield -= abs;
+              dmgIn -= abs;
+            }
+            target.hp = Math.max(0, target.hp - dmgIn);
+          }
+        }
+      }
+    }
+  }
+
+  const totalDamage = squad.reduce((sum, h) => sum + h.totalDamage, 0);
+  const heroSummaries: BattleHeroSummary[] = squad
+    .map((h) => ({
+      heroId: h.heroId,
+      name: h.name,
+      roleId: h.roleId,
+      qiElement: h.qiElement,
+      totalDamage: h.totalDamage,
+      totalHeal: h.totalHeal,
+      ultimatesCast: h.ultimatesCast,
+      reactionsTriggered: h.reactionsTriggered,
+      survived: h.hp > 0,
+    }))
+    .sort((a, b) => b.totalDamage - a.totalDamage);
+
+  const mvpHeroId = heroSummaries[0]?.heroId ?? input.heroIds[0] ?? 'kael';
+
+  pushEvent({
+    timeSec: endTime,
+    kind: 'result',
+    actorName: input.title,
+    text:
+      input.mode === 'boss'
+        ? `Serangan selesai (${endTime.toFixed(1)}d) — Total ${totalDamage.toLocaleString('id-ID')} DMG · ${totalReactions} Reaksi Qi!`
+        : victory
+          ? `VICTORY dalam ${endTime.toFixed(1)}d — Total ${totalDamage.toLocaleString('id-ID')} DMG · ${totalReactions} Reaksi Qi!`
+          : `DEFEAT (${endTime.toFixed(1)}d) — Total ${totalDamage.toLocaleString('id-ID')} DMG · Tingkatkan jurus/gear!`,
+  });
+
+  return {
+    mode: input.mode,
+    title: input.title,
+    victory,
+    durationSec: Number(endTime.toFixed(1)),
+    totalDamage,
+    mvpHeroId,
+    formationName: input.formationName,
+    reactionsTriggered: totalReactions,
+    reactionBreakdown,
+    heroSummaries,
+    timelineEvents: timeline,
+  };
+}

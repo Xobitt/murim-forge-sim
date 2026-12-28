@@ -33,6 +33,7 @@ import {
   SLOT_ORDER,
   createDefaultAutomation,
   createDefaultAwakening,
+  createDefaultHeroSkillLevels,
   createDefaultSquads,
   createWelcomeMail,
   getActiveBuffEffects,
@@ -428,7 +429,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 8,
+    version: 9,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -522,6 +523,9 @@ export function createInitialState(): GameState {
     activeBuffs: {},
     gems: [createGem('ruby', 1), createGem('ruby', 1), createGem('ruby', 1)],
     heroAwakening: createDefaultAwakening(),
+    heroSkillLevels: createDefaultHeroSkillLevels(),
+    skillBooks: 0,
+    lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },
     inbox: [createWelcomeMail()],
     redeemedCodes: [],

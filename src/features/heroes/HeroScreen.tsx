@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BookOpen,
   CheckCircle2,
+  Flame,
   Gem,
   Gift,
   Hammer,
@@ -11,6 +13,7 @@ import {
   Swords,
   Trash2,
   Unlock,
+  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -20,24 +23,33 @@ import {
   GEM_META,
   HEROES,
   HERO_MAP,
+  ITEM_ICONS,
+  MAX_SKILL_LEVEL,
+  QI_ELEMENT_META,
+  QI_REACTIONS,
   RARITY_META,
   SET_MAP,
+  SKILL_KIT_MAP,
   SLOT_LABELS,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   SUBSTAT_GRADE_META,
+  calcSectLegionBonus,
   canUnlockSquad,
   computeHeroStats,
   evaluateSquadFormation,
   getAwakeningStatMultiplier,
   getGemStatLabel,
   getHeroAwakeningInfo,
+  getHeroSkillLevels,
   getItemEffectiveStats,
   getItemMaxEnhance,
   getItemPowerScore,
+  getSkillEffectiveValues,
+  getSkillUpgradeCost,
   inferSubStatGrade,
 } from '../../core/engine';
-import type { CraftedItem, SlotId, SquadId } from '../../core/types';
+import type { CraftedItem, QiReactionId, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -51,6 +63,7 @@ export const HeroScreen: React.FC = () => {
 
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
+  const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'legion'>('gear');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
 
   useEffect(() => {
@@ -78,6 +91,10 @@ export const HeroScreen: React.FC = () => {
     squadHeroes.find((h) => h.id === selectedHeroId) ?? squadHeroes[0] ?? HEROES[0];
   const heroStats = computeHeroStats(state, selectedHero.id);
   const heroAwk = getHeroAwakeningInfo(state, selectedHero.id);
+  const heroSkillKit = SKILL_KIT_MAP[selectedHero.id];
+  const heroSkillLevels = getHeroSkillLevels(state, selectedHero.id);
+  const heroQiMeta = QI_ELEMENT_META[selectedHero.qiElement ?? 'bara'];
+  const sectLegion = useMemo(() => calcSectLegionBonus(state), [state]);
   const canAwaken = heroAwk.stars < 5 && heroAwk.shards >= heroAwk.costNext;
   const heroLoadout = state.heroLoadouts[selectedHero.id] ?? {};
   const equippedItemCount = SLOT_ORDER.filter((s) => !!heroLoadout[s]).length;
@@ -210,6 +227,13 @@ export const HeroScreen: React.FC = () => {
                       <div className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1">
                         <RoleBadge roleId={hero.roleId} showPosition compact />
+                        <span
+                          className={`rounded border px-1 py-0.2 text-[8px] font-bold ${
+                            QI_ELEMENT_META[hero.qiElement ?? 'bara'].bgCls
+                          }`}
+                        >
+                          {QI_ELEMENT_META[hero.qiElement ?? 'bara'].name}
+                        </span>
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
                         <span className="font-bold text-amber-300">CP {st.cp.toLocaleString('id-ID')}</span>
@@ -260,6 +284,12 @@ export const HeroScreen: React.FC = () => {
                     {selectedHero.name}
                   </h2>
                   <RoleBadge roleId={selectedHero.roleId} showPosition />
+                  <span
+                    title={heroQiMeta.desc}
+                    className={`rounded-md border px-1.5 py-0.5 text-[9px] font-bold ${heroQiMeta.bgCls}`}
+                  >
+                    Qi {heroQiMeta.name}
+                  </span>
                   <span className="rounded-md border border-amber-400/40 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
                     Regu {selectedHero.squadId ?? 1}
                   </span>
@@ -368,6 +398,51 @@ export const HeroScreen: React.FC = () => {
             </div>
           </div>
 
+          {/* Clean Sub-Panel Switcher: Gear & Stat | 4 Jurus & Aliran Qi | Formasi Sekte */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setDetailTab('gear')}
+              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+                detailTab === 'gear'
+                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                  : 'btn-murim-obsidian text-zinc-400'
+              }`}
+            >
+              <Shield className="h-3.5 w-3.5" />
+              <span>Stat &amp; Awakening</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDetailTab('skills')}
+              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+                detailTab === 'skills'
+                  ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                  : 'btn-murim-obsidian text-zinc-400'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>4 Jurus &amp; Qi</span>
+              <span className="rounded bg-black/70 px-1 text-[9px] text-amber-300">
+                {state.skillBooks ?? 0}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDetailTab('legion')}
+              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+                detailTab === 'legion'
+                  ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                  : 'btn-murim-obsidian text-zinc-400'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" />
+              <span>Formasi Sekte ({sectLegion.activeHeroes}/12)</span>
+            </button>
+          </div>
+
+          {detailTab === 'gear' && (
+            <>
           {/* Middle Row: Grouped RPG Stats (Serangan vs Pertahanan & Utilitas) + Active Set Bonuses */}
           <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.95fr]">
             <div className="rounded-2xl border border-zinc-800 bg-black/50 p-3 space-y-2.5">
@@ -543,6 +618,261 @@ export const HeroScreen: React.FC = () => {
               })}
             </div>
           </div>
+            </>
+          )}
+
+          {/* SUB-PANEL 2: 4 JURUS (S1–S4) & ALIRAN QI */}
+          {detailTab === 'skills' && heroSkillKit && (
+            <div className="space-y-2.5">
+              {/* Skill Books Header Banner */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-500/35 bg-black/55 px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <img
+                    src={ITEM_ICONS.skill_book}
+                    alt="Kitab Jurus"
+                    className="h-9 w-9 rounded-xl border border-amber-400/50 bg-black/70 p-1 object-contain"
+                  />
+                  <div>
+                    <div className="font-display text-xs font-bold text-amber-200">
+                      Kitab Jurus Murim: <span className="text-sky-300">{(state.skillBooks ?? 0).toLocaleString('id-ID')}</span>
+                    </div>
+                    <div className="text-[9px] text-zinc-400">
+                      Drop dari Dungeon T2–T5, Menara Abyss, Hadiah World Boss, &amp; Toko Giok Abadi. CD -1d di Lv.5 &amp; Lv.10!
+                    </div>
+                  </div>
+                </div>
+                <span className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${heroQiMeta.bgCls}`}>
+                  Aliran Qi {heroQiMeta.name} · {heroQiMeta.desc}
+                </span>
+              </div>
+
+              {/* 4 Skill Cards (S1, S2, S3, S4) */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {heroSkillKit.skills.map((sk, idx) => {
+                  const isPassive = sk.slot === 's4';
+                  const slotIndex = idx as 0 | 1 | 2;
+                  const lv = isPassive ? heroAwk.stars : heroSkillLevels[slotIndex];
+                  const eff = isPassive
+                    ? { multPct: sk.baseMultPct, cooldownSec: 0, effectValue: sk.effectValue ?? 0 }
+                    : getSkillEffectiveValues(sk, lv);
+                  const cost = isPassive ? null : getSkillUpgradeCost(lv);
+                  const canUpgrade =
+                    !isPassive &&
+                    cost !== null &&
+                    !cost.maxed &&
+                    (state.skillBooks ?? 0) >= cost.books &&
+                    state.gold >= cost.gold;
+
+                  const slotLabel =
+                    sk.slot === 's1'
+                      ? 'S1 • Jurus Dasar'
+                      : sk.slot === 's2'
+                        ? 'S2 • Jurus Aktif'
+                        : sk.slot === 's3'
+                          ? 'S3 • Pamungkas (100 Qi)'
+                          : 'S4 • Pasif Kultivasi';
+                  const slotCls =
+                    sk.slot === 's1'
+                      ? 'border-zinc-500/60 bg-zinc-900/80 text-zinc-200'
+                      : sk.slot === 's2'
+                        ? 'border-sky-400/60 bg-sky-950/70 text-sky-200'
+                        : sk.slot === 's3'
+                          ? 'border-amber-400/70 bg-amber-950/70 text-amber-200'
+                          : 'border-emerald-400/60 bg-emerald-950/70 text-emerald-200';
+
+                  return (
+                    <div
+                      key={`${selectedHero.id}_${sk.slot}`}
+                      className="flex flex-col justify-between gap-2 rounded-2xl border border-zinc-800 bg-black/55 p-3"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className={`rounded border px-1.5 py-0.2 text-[8px] font-black uppercase ${slotCls}`}>
+                                {slotLabel}
+                              </span>
+                              <span className={`rounded border px-1 py-0.2 text-[8px] font-bold ${heroQiMeta.bgCls}`}>
+                                {heroQiMeta.name}
+                              </span>
+                            </div>
+                            <h4 className="mt-1 font-display text-xs font-bold text-[#f2ece1] truncate">
+                              {sk.name}
+                            </h4>
+                          </div>
+                          <span className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-950/50 px-1.5 py-0.5 font-mono text-[10px] font-black text-amber-300">
+                            {isPassive ? `★${heroAwk.stars}` : `Lv.${lv}/${MAX_SKILL_LEVEL}`}
+                          </span>
+                        </div>
+
+                        <p className="text-[10px] text-zinc-300 leading-snug">{sk.desc}</p>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[9px]">
+                          {eff.multPct > 0 && (
+                            <span className="rounded border border-rose-500/35 bg-rose-950/40 px-1.5 py-0.5 font-bold text-rose-200">
+                              Skala: {eff.multPct}% {sk.scalingStat.toUpperCase()}
+                            </span>
+                          )}
+                          {sk.qiGain > 0 && (
+                            <span className="rounded border border-emerald-500/35 bg-emerald-950/40 px-1.5 py-0.5 font-bold text-emerald-200">
+                              +{sk.qiGain} Qi
+                            </span>
+                          )}
+                          {sk.qiCost > 0 && (
+                            <span className="rounded border border-amber-500/35 bg-amber-950/40 px-1.5 py-0.5 font-bold text-amber-200">
+                              Biaya {sk.qiCost} Qi
+                            </span>
+                          )}
+                          {sk.cooldownSec > 0 && (
+                            <span className="rounded border border-sky-500/35 bg-sky-950/40 px-1.5 py-0.5 font-bold text-sky-200">
+                              CD {eff.cooldownSec}d{eff.cooldownSec < sk.cooldownSec ? ` (asal ${sk.cooldownSec}d)` : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {!isPassive && cost ? (
+                        <div className="flex items-center justify-between gap-2 border-t border-zinc-800/80 pt-2">
+                          {cost.maxed ? (
+                            <span className="text-[10px] font-bold text-amber-300">
+                              ★ Jurus Puncak (Lv.10 MAX)
+                            </span>
+                          ) : (
+                            <>
+                              <div className="text-[9px] text-zinc-300">
+                                Biaya:{' '}
+                                <strong className={(state.skillBooks ?? 0) >= cost.books ? 'text-sky-300' : 'text-rose-400'}>
+                                  {cost.books} Kitab
+                                </strong>{' '}
+                                ·{' '}
+                                <strong className={state.gold >= cost.gold ? 'text-amber-300' : 'text-rose-400'}>
+                                  {cost.gold.toLocaleString('id-ID')}g
+                                </strong>
+                              </div>
+                              <HoldRepeatButton
+                                disabled={!canUpgrade}
+                                onAction={() => g.handleUpgradeHeroSkill(selectedHero.id, slotIndex, { silent: false })}
+                                className="btn-murim-gold inline-flex min-h-[32px] items-center gap-1 rounded-lg px-3 text-[10px] font-bold disabled:opacity-40"
+                              >
+                                <Flame className="h-3 w-3" />
+                                <span>Naik Lv.{lv + 1}</span>
+                              </HoldRepeatButton>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="border-t border-zinc-800/80 pt-2 text-[9px] text-emerald-300">
+                          {heroAwk.passiveActive
+                            ? `Aktif (Awakening ★${heroAwk.stars}): ${heroAwk.passiveLabel}`
+                            : `Terbuka otomatis saat Hero mencapai Awakening ★2`}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* 5 Qi Reactions Reference Strip */}
+              <div className="rounded-2xl border border-purple-500/30 bg-black/50 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-xs font-bold text-purple-200 flex items-center gap-1">
+                    <Sparkles className="h-3.5 w-3.5 text-purple-300" /> 5 Reaksi Aliran Qi (Cooldown Reaksi 2,5d)
+                  </span>
+                  <span className="text-[9px] text-zinc-400">Aktif otomatis di Simulasi Pertarungan</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {(Object.keys(QI_REACTIONS) as QiReactionId[]).map((rid) => {
+                    const r = QI_REACTIONS[rid];
+                    return (
+                      <div
+                        key={rid}
+                        className="rounded-xl border border-zinc-800 bg-black/60 px-2 py-1.5 text-[9px]"
+                      >
+                        <div className="flex items-center justify-between font-bold" style={{ color: r.color }}>
+                          <span>{r.name}</span>
+                          <span className="text-[8px] text-zinc-400">{r.elementsLabel}</span>
+                        </div>
+                        <div className="mt-0.5 text-zinc-300 leading-tight">{r.desc}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* SUB-PANEL 3: FORMASI SEKTE (12-HERO GLOBAL LEGION BONUS) */}
+          {detailTab === 'legion' && (
+            <div className="space-y-2.5">
+              <div className="rounded-2xl border border-emerald-500/40 bg-black/55 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-emerald-200">
+                      Bonus Formasi Sekte Global (12 Hero)
+                    </h3>
+                    <p className="text-[10px] text-zinc-400">
+                      Setiap Hero di Regu 1, 2, &amp; 3 yang mencapai Awakening ★3 atau ★5 menyumbang bonus permanen ke SELURUH regu!
+                    </p>
+                  </div>
+                  <span className="rounded-xl border border-emerald-400/50 bg-emerald-950/50 px-2.5 py-1 font-display text-xs font-black text-emerald-200">
+                    {sectLegion.activeHeroes} / 12 Aktif
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                  <StatPill label="HP Global" value={`+${sectLegion.hpPct}%`} color="#34d399" />
+                  <StatPill label="ATK Global" value={`+${sectLegion.atkPct}%`} color="#fb7185" />
+                  <StatPill label="Crit DMG" value={`+${sectLegion.critDmgPct}%`} color="#f97316" />
+                  <StatPill label="Final DMG" value={`+${sectLegion.finalDmgPct}%`} color="#fbbf24" />
+                  <StatPill label="Isi Qi+" value={`+${sectLegion.qiGainPct}%`} color="#38bdf8" />
+                  <StatPill label="Reduksi" value={`+${sectLegion.dmgRedPct}%`} color="#22d3ee" />
+                  <StatPill label="Penetrasi" value={`+${sectLegion.armorPenPct}%`} color="#fb923c" />
+                  <StatPill label="Akurasi" value={`+${sectLegion.accPct}%`} color="#60a5fa" />
+                  <StatPill label="CRIT" value={`+${sectLegion.critPct}%`} color="#fde047" />
+                  <StatPill label="Lifesteal" value={`+${sectLegion.lifestealPct}%`} color="#f472b6" />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                {sectLegion.contributors.map((c) => {
+                  const h = HERO_MAP[c.heroId];
+                  return (
+                    <div
+                      key={c.heroId}
+                      className={`flex items-center gap-2 rounded-xl border p-2 text-[10px] ${
+                        c.tier === 5
+                          ? 'border-amber-400/70 bg-amber-950/35'
+                          : c.tier === 3
+                            ? 'border-emerald-400/50 bg-emerald-950/25'
+                            : 'border-zinc-800 bg-black/50 opacity-75'
+                      }`}
+                    >
+                      {h && (
+                        <img
+                          src={h.portrait}
+                          alt={c.name}
+                          className="h-9 w-9 shrink-0 rounded-lg border border-amber-400/40 object-cover object-top"
+                        />
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate font-bold text-[#f2ece1]">{c.name}</span>
+                          <span className="shrink-0 text-[9px] font-bold text-amber-300">★{c.stars}</span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1">
+                          <RoleBadge roleId={c.roleId} compact />
+                          <span className="text-[8px] text-zinc-400">R{h?.squadId ?? 1}</span>
+                        </div>
+                        <div className={`mt-0.5 text-[9px] font-semibold ${c.tier > 0 ? 'text-emerald-300' : 'text-zinc-500'}`}>
+                          {c.bonusLabel}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       </section>
 

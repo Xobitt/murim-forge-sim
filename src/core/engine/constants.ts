@@ -49,7 +49,8 @@ export const SAVE_V4_BACKUP_KEY = 'murim_forge_save_v4_backup';
 export const SAVE_V5_BACKUP_KEY = 'murim_forge_save_v5_backup';
 export const SAVE_V6_BACKUP_KEY = 'murim_forge_save_v6_backup';
 export const SAVE_V7_BACKUP_KEY = 'murim_forge_save_v7_backup';
-export const CURRENT_SCHEMA_VERSION = 8;
+export const SAVE_V8_BACKUP_KEY = 'murim_forge_save_v8_backup';
+export const CURRENT_SCHEMA_VERSION = 9;
 
 /** Normalize legacy persisted .png asset paths to .webp */
 export function toWebpPath(path: string): string {
@@ -64,6 +65,7 @@ export const ITEM_ICONS = {
   stabilizer: '/assets/icons/items/item_stabilizer.webp',
   star_seal: '/assets/icons/items/item_stabilizer.webp',
   relic_chest: '/assets/icons/items/item_relic_chest.webp',
+  skill_book: '/assets/icons/skill_book.webp',
 } as const;
 
 export function uid(prefix: string): string {
@@ -641,6 +643,14 @@ export function createDefaultAwakening(): Record<string, HeroAwakeningEntry> {
   const out: Record<string, HeroAwakeningEntry> = {};
   HEROES.forEach((h) => {
     out[h.id] = { stars: 1, shards: h.squadId === 1 ? 5 : 3 };
+  });
+  return out;
+}
+
+export function createDefaultHeroSkillLevels(): Record<string, [number, number, number]> {
+  const out: Record<string, [number, number, number]> = {};
+  HEROES.forEach((h) => {
+    out[h.id] = [1, 1, 1];
   });
   return out;
 }

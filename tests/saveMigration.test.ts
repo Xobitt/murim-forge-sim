@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BLUEPRINT_MAP,
   CURRENT_SCHEMA_VERSION,
+  HEROES,
   createCraftedItem,
   createGem,
   createInitialState,
@@ -13,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v7 -> v8)', () => {
+describe('saveMigration (v1–v8 -> v9)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -69,7 +70,7 @@ describe('saveMigration (v1–v7 -> v8)', () => {
     expect(migrated.dailyTopUpClaims.purchasedProductIds).toEqual([]);
   });
 
-  it('migrates v7 save seamlessly to v8 initializing Giok Abadi and daily top-up fields', () => {
+  it('migrates v7 and v8 saves seamlessly to v9 initializing heroSkillLevels and skillBooks without losing progress', () => {
     const base = createInitialState();
     const v7 = {
       ...base,
@@ -80,15 +81,37 @@ describe('saveMigration (v1–v7 -> v8)', () => {
       monthlyPassDaysLeft: undefined,
       dailyTopUpClaims: undefined,
       topUpHistory: undefined,
+      heroSkillLevels: undefined,
+      skillBooks: undefined,
     };
-    const migrated = migrateSaveData(v7);
-    expect(migrated.schemaVersion).toBe(8);
-    expect(migrated.gold).toBe(42000);
-    expect(migrated.jadeCurrency).toBe(0);
-    expect(migrated.vipPoints).toBe(0);
-    expect(migrated.monthlyPassDaysLeft).toBe(0);
-    expect(migrated.topUpHistory).toEqual([]);
-    expect(migrated.dailyTopUpClaims.purchasedProductIds).toEqual([]);
+    const migratedV7 = migrateSaveData(v7);
+    expect(migratedV7.schemaVersion).toBe(9);
+    expect(migratedV7.gold).toBe(42000);
+    expect(migratedV7.jadeCurrency).toBe(0);
+    expect(migratedV7.vipPoints).toBe(0);
+    expect(migratedV7.monthlyPassDaysLeft).toBe(0);
+    expect(migratedV7.topUpHistory).toEqual([]);
+    expect(migratedV7.dailyTopUpClaims.purchasedProductIds).toEqual([]);
+    expect(migratedV7.skillBooks).toBe(0);
+    expect(Object.keys(migratedV7.heroSkillLevels)).toHaveLength(HEROES.length);
+    HEROES.forEach((h) => {
+      expect(migratedV7.heroSkillLevels[h.id]).toEqual([1, 1, 1]);
+    });
+
+    const v8 = {
+      ...base,
+      schemaVersion: 8,
+      gold: 77777,
+      jadeCurrency: 450,
+      heroSkillLevels: undefined,
+      skillBooks: undefined,
+    };
+    const migratedV8 = migrateSaveData(v8);
+    expect(migratedV8.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(migratedV8.gold).toBe(77777);
+    expect(migratedV8.jadeCurrency).toBe(450);
+    expect(migratedV8.skillBooks).toBe(0);
+    expect(migratedV8.heroSkillLevels.kael).toEqual([1, 1, 1]);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

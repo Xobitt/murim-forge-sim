@@ -13,6 +13,7 @@ import {
   getHeroAwakeningInfo,
   getItemPowerScore,
   runAbyssBattle,
+  upgradeHeroSkillPure,
 } from '../engine';
 import { services } from '../../services';
 import type { GameState, MaterialId, SlotId, SquadId, SquadState } from '../types';
@@ -122,6 +123,22 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
+  const handleUpgradeHeroSkill = useCallback(
+    (heroId: string, slotIndex: 0 | 1 | 2, opts?: { silent?: boolean }): boolean => {
+      const res = upgradeHeroSkillPure(stateRef.current, heroId, slotIndex);
+      if (!res.ok) {
+        if (!opts?.silent) pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      playRepeatSfx('gong');
+      if (!opts?.silent) pushToast(`${res.skillName} naik ke Lv.${res.newLevel}!`, 'jade');
+      return true;
+    },
+    [playRepeatSfx, pushToast, setState, stateRef],
+  );
+
   const handleStartExpedition = useCallback((dungeonId: string, heroIds: string[], squadId: SquadId = 1) => {
     setState((prev) => {
       let useQi = false;
@@ -156,6 +173,8 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       let next: GameState = {
         ...prev,
         gold: prev.gold + (exp.rewardGold ?? 0),
+        skillBooks: (prev.skillBooks ?? 0) + (exp.rewardSkillBooks ?? 0),
+        lastBattleReport: exp.battleReport ?? prev.lastBattleReport,
         materials: nextMats,
         heroAwakening: nextAwk,
         gems: [...(exp.rewardGems ?? []), ...prev.gems],
@@ -191,6 +210,8 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       let next: GameState = {
         ...prev,
         gold: prev.gold + res.rewardGold,
+        skillBooks: (prev.skillBooks ?? 0) + res.rewardSkillBooks,
+        lastBattleReport: res.battleReport,
         potions: nextPotions,
         materials: nextMats,
         heroAwakening: nextAwk,
@@ -220,17 +241,18 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   const handleAttackBoss = useCallback((heroIds: string[]) => {
     setState((prev) => {
       if (prev.worldBoss.attacksLeft <= 0 || prev.worldBoss.currentHp <= 0) return prev;
-      const { damage: dmg, counter } = calcWorldBossDamage(prev, heroIds);
+      const { damage: dmg, battleReport } = calcWorldBossDamage(prev, heroIds);
       const res = services.worldBoss.submitDamage(prev.worldBoss, prev.workshopName, dmg);
       services.worldFeed.broadcastEvent({
         tag: 'Boss',
         text: `${prev.workshopName} mencatat ${dmg.toLocaleString('id-ID')} damage ke ${prev.worldBoss.name}!`,
         color: '#f97316',
       });
-      pushToast(`Serangan Boss: ${dmg.toLocaleString('id-ID')} DMG! (${counter.summaryLog})`, 'amber');
+      pushToast(`Serangan Boss: ${dmg.toLocaleString('id-ID')} DMG (${battleReport.reactionsTriggered} Reaksi Qi)!`, 'amber');
       return addForgePassXp(
         {
           ...prev,
+          lastBattleReport: battleReport,
           worldBoss: res.boss,
           stats: { ...prev.stats, totalBossDamage: prev.stats.totalBossDamage + dmg },
         },
@@ -259,6 +281,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
             rewardTickets: 1,
             rewardStabilizer: reward.stabilizer,
             rewardStarSeal: reward.starSeal,
+            rewardSkillBooks: reward.skillBooks,
             rewardMaterials: { demon_core: reward.demonCores, phoenix_ingot: reward.phoenix },
           },
           ...prev.inbox,
@@ -276,6 +299,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     handleAutoEquipHero,
     handleUnequipAllHero,
     handleAwakenHero,
+    handleUpgradeHeroSkill,
     handleStartExpedition,
     handleClaimExpedition,
     handleChallengeAbyss,

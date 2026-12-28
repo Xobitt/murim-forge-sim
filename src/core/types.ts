@@ -95,6 +95,120 @@ export interface RelicPullResult {
   kind: 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material' | 'star_seal';
 }
 
+export type QiReactionId =
+  | 'uap_meleleh'
+  | 'pecah_zirah'
+  | 'guntur_murka'
+  | 'api_neraka'
+  | 'resonansi_giok';
+
+export type SkillSlot = 's1' | 's2' | 's3' | 's4';
+export type SkillScalingStat = 'atk' | 'def' | 'hp';
+export type SkillEffectKind =
+  | 'armor_break'
+  | 'team_shield'
+  | 'atk_buff'
+  | 'crit_buff'
+  | 'bind'
+  | 'anti_heal'
+  | 'aoe_sweep'
+  | 'team_heal'
+  | 'burst_window'
+  | 'execute'
+  | 'none';
+
+export interface HeroSkillDef {
+  slot: SkillSlot;
+  name: string;
+  desc: string;
+  scalingStat: SkillScalingStat;
+  baseMultPct: number;
+  qiGain: number;
+  cooldownSec: number;
+  qiCost: number;
+  appliesQi: boolean;
+  effect: SkillEffectKind;
+  effectValue?: number;
+  effectLabel: string;
+  animKey?: string;
+  vfxKey?: string;
+}
+
+export interface HeroSkillKit {
+  heroId: string;
+  qiElement: QiElement;
+  skills: [HeroSkillDef, HeroSkillDef, HeroSkillDef, HeroSkillDef];
+}
+
+export interface QiReactionDef {
+  id: QiReactionId;
+  name: string;
+  elementsLabel: string;
+  color: string;
+  desc: string;
+  damageMult: number;
+}
+
+export interface SectLegionBonus {
+  activeHeroes: number;
+  totalHeroes: number;
+  hpPct: number;
+  atkPct: number;
+  critPct: number;
+  critDmgPct: number;
+  dmgRedPct: number;
+  armorPenPct: number;
+  accPct: number;
+  lifestealPct: number;
+  finalDmgPct: number;
+  qiGainPct: number;
+  contributors: {
+    heroId: string;
+    name: string;
+    roleId: HeroRoleId;
+    stars: number;
+    tier: 0 | 3 | 5;
+    bonusLabel: string;
+  }[];
+}
+
+export interface BattleTimelineEvent {
+  timeSec: number;
+  kind: 'skill' | 'ultimate' | 'reaction' | 'bind' | 'wave' | 'result';
+  actorName: string;
+  text: string;
+  damage?: number;
+  reactionId?: QiReactionId;
+  vfxKey?: string;
+  animKey?: string;
+}
+
+export interface BattleHeroSummary {
+  heroId: string;
+  name: string;
+  roleId: HeroRoleId;
+  qiElement: QiElement;
+  totalDamage: number;
+  totalHeal: number;
+  ultimatesCast: number;
+  reactionsTriggered: number;
+  survived: boolean;
+}
+
+export interface BattleSimReport {
+  mode: 'dungeon' | 'abyss' | 'boss';
+  title: string;
+  victory: boolean;
+  durationSec: number;
+  totalDamage: number;
+  mvpHeroId: string;
+  formationName: string;
+  reactionsTriggered: number;
+  reactionBreakdown: Partial<Record<QiReactionId, number>>;
+  heroSummaries: BattleHeroSummary[];
+  timelineEvents: BattleTimelineEvent[];
+}
+
 export interface InboxMail {
   id: string;
   title: string;
@@ -111,6 +225,7 @@ export interface InboxMail {
   rewardReforge?: number;
   rewardStarSeal?: number;
   rewardJade?: number;
+  rewardSkillBooks?: number;
 }
 
 export interface AutomationSettings {
@@ -431,6 +546,8 @@ export interface ActiveExpedition {
   rewardShards?: { heroId: string; amount: number }[];
   rewardGems?: SpiritGem[];
   rewardTickets?: number;
+  rewardSkillBooks?: number;
+  battleReport?: BattleSimReport | null;
   logs: ExpeditionLogEntry[];
 }
 
@@ -686,7 +803,7 @@ export interface JadeShopItemDef {
   icon: string;
   tintStarSeal?: boolean;
   dailyLimit?: number;
-  kind: 'star_seal' | 'tickets_10' | 'stabilizers_5' | 'elixirs' | 'bm_reset' | 'hero_shard_choice';
+  kind: 'star_seal' | 'tickets_10' | 'stabilizers_5' | 'elixirs' | 'bm_reset' | 'hero_shard_choice' | 'skill_books_5';
 }
 
 export interface VipTierInfo {
@@ -765,6 +882,9 @@ export interface GameState {
   activeBuffs: Partial<Record<BuffPotionId, number>>;
   gems: SpiritGem[];
   heroAwakening: Record<string, HeroAwakeningEntry>;
+  heroSkillLevels: Record<string, [number, number, number]>;
+  skillBooks: number;
+  lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
   inbox: InboxMail[];
   redeemedCodes: string[];

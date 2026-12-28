@@ -8,9 +8,11 @@ import {
   SAVE_V5_BACKUP_KEY,
   SAVE_V6_BACKUP_KEY,
   SAVE_V7_BACKUP_KEY,
+  SAVE_V8_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
+  createDefaultHeroSkillLevels,
   createDefaultSquads,
   createInitialState,
   createInitialWorldBoss,
@@ -97,7 +99,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 8,
+    version: 9,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -228,6 +230,25 @@ export function migrateSaveData(raw: unknown): GameState {
       ...createDefaultAwakening(),
       ...(src.heroAwakening ?? {}),
     },
+    heroSkillLevels: (() => {
+      const base = createDefaultHeroSkillLevels();
+      const incoming = src.heroSkillLevels ?? {};
+      Object.entries(incoming).forEach(([hid, arr]) => {
+        if (Array.isArray(arr) && arr.length === 3) {
+          base[hid] = [
+            Math.max(1, Math.min(10, Math.floor(Number(arr[0]) || 1))),
+            Math.max(1, Math.min(10, Math.floor(Number(arr[1]) || 1))),
+            Math.max(1, Math.min(10, Math.floor(Number(arr[2]) || 1))),
+          ];
+        }
+      });
+      return base;
+    })(),
+    skillBooks:
+      typeof src.skillBooks === 'number' && Number.isFinite(src.skillBooks) && src.skillBooks >= 0
+        ? Math.floor(src.skillBooks)
+        : 0,
+    lastBattleReport: src.lastBattleReport ?? null,
     relicChest: {
       ...defaults.relicChest,
       ...(src.relicChest ?? {}),
@@ -321,7 +342,9 @@ export function loadAndMigrateFromStorage(): {
                   ? SAVE_V5_BACKUP_KEY
                   : oldSchema === 6
                     ? SAVE_V6_BACKUP_KEY
-                    : SAVE_V7_BACKUP_KEY;
+                    : oldSchema === 7
+                      ? SAVE_V7_BACKUP_KEY
+                      : SAVE_V8_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

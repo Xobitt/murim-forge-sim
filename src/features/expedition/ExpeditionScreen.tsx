@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  BarChart3,
+  BookOpen,
   Bot,
   CheckCircle2,
   ChevronRight,
@@ -25,6 +27,7 @@ import {
   ENEMY_CASTE_META,
   ENEMY_MAP,
   HEROES,
+  ITEM_ICONS,
   MATERIAL_MAP,
   ROLE_MAP,
   SQUAD_UNLOCK_CONFIG,
@@ -39,6 +42,7 @@ import {
 } from '../../core/engine';
 import { services } from '../../services';
 import type { AutomationSettings, EnemyResistances, GameState, MaterialId, SquadId, SquadState } from '../../core/types';
+import { BattleReportModal } from '../../components/BattleReportModal';
 import { EnemyPortrait, FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 
 const EnemyResistanceBadges: React.FC<{ res: EnemyResistances }> = ({ res }) => {
@@ -94,6 +98,7 @@ export const ExpeditionTab: React.FC<Props> = ({
   const { nowTs: now } = useTick();
   const [mode, setMode] = useState<ExpMode>('dungeons');
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
+  const [showReport, setShowReport] = useState(false);
 
   const repLv = getReputationLevel(state.reputation);
   const squads = state.squads ?? [];
@@ -163,6 +168,16 @@ export const ExpeditionTab: React.FC<Props> = ({
             <p className="text-[9px] text-zinc-400">Ketuk avatar untuk mengatur formasi 2+2 regu</p>
           </div>
           <div className="flex items-center gap-1.5">
+            {state.lastBattleReport && (
+              <button
+                type="button"
+                onClick={() => setShowReport(true)}
+                className="btn-murim-jade inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[10px] font-bold"
+              >
+                <BarChart3 className="h-3 w-3" />
+                <span>Laporan</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenHeroes}
@@ -541,6 +556,12 @@ export const ExpeditionTab: React.FC<Props> = ({
                           <span className="rounded border border-purple-500/30 bg-purple-950/35 px-1.5 py-0.5 text-[9px] text-purple-200">
                             +Shard &amp; Gem{d.tier >= 5 ? ' T3–4' : d.tier === 4 ? ' T2–3' : ''}
                           </span>
+                          {d.tier >= 2 && (
+                            <span className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-950/35 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200">
+                              <img src={ITEM_ICONS.skill_book} alt="Kitab Jurus" className="h-3 w-3 object-contain" />
+                              +Kitab Jurus
+                            </span>
+                          )}
                         </div>
 
                         <EnemyResistanceBadges res={getEnemyResistances({ kind: 'dungeon', tier: d.tier })} />
@@ -697,7 +718,18 @@ export const ExpeditionTab: React.FC<Props> = ({
 
               {state.abyssTower.lastRunLog.length > 0 && (
                 <div className="rounded-xl border border-zinc-800 bg-black/60 p-2.5 text-[10px] space-y-1">
-                  <div className="font-bold text-purple-300">Log Pertarungan Terakhir:</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-purple-300">Log Pertarungan Terakhir:</span>
+                    {state.lastBattleReport && (
+                      <button
+                        type="button"
+                        onClick={() => setShowReport(true)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-950/50 px-2 py-0.5 text-[9px] font-bold text-sky-200 hover:bg-sky-900/60"
+                      >
+                        <BarChart3 className="h-3 w-3" /> Laporan &amp; Cuplikan DPS
+                      </button>
+                    )}
+                  </div>
                   {state.abyssTower.lastRunLog.map((line, i) => (
                     <div key={i} className={line.startsWith('VICTORY') ? 'text-emerald-300 font-bold' : line.startsWith('DEFEAT') ? 'text-rose-400 font-bold' : 'text-zinc-300'}>
                       • {line}
@@ -784,12 +816,24 @@ export const ExpeditionTab: React.FC<Props> = ({
               </div>
 
               <div className="rounded-xl border border-zinc-800 bg-black/55 p-2.5 space-y-1">
-                <div className="flex justify-between text-[10px] font-bold text-amber-300 mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold text-amber-300 mb-1">
                   <span>Peringkat Kerusakan ({bossReward.label})</span>
-                  <span>
-                    {bossReward.gold}g · {bossReward.demonCores} Inti
-                    {bossReward.starSeal > 0 ? ` · ${bossReward.starSeal} Segel` : ''}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span>
+                      {bossReward.gold}g · {bossReward.demonCores} Inti
+                      {bossReward.skillBooks > 0 ? ` · ${bossReward.skillBooks} Kitab` : ''}
+                      {bossReward.starSeal > 0 ? ` · ${bossReward.starSeal} Segel` : ''}
+                    </span>
+                    {state.lastBattleReport && (
+                      <button
+                        type="button"
+                        onClick={() => setShowReport(true)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-950/60 px-2 py-0.5 text-[9px] font-bold text-sky-200 hover:bg-sky-900/70"
+                      >
+                        <BookOpen className="h-3 w-3" /> Laporan DPS
+                      </button>
+                    )}
+                  </div>
                 </div>
                 {bossRankings.map((r, i) => (
                   <div
@@ -807,6 +851,10 @@ export const ExpeditionTab: React.FC<Props> = ({
           )}
         </div>
       </aside>
+
+      {showReport && state.lastBattleReport && (
+        <BattleReportModal report={state.lastBattleReport} onClose={() => setShowReport(false)} />
+      )}
     </div>
   );
 };

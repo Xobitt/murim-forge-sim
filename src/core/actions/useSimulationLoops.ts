@@ -64,6 +64,8 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
             const nextAwk = { ...next.heroAwakening };
             let nextGems = [...next.gems];
             let nextTickets = next.relicChest.tickets;
+            let skillBookSum = 0;
+            let lastReport = next.lastBattleReport;
             let goldSum = 0;
             let matCount = 0;
             let shardCount = 0;
@@ -86,11 +88,15 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
                 gemCount += exp.rewardGems.length;
               }
               nextTickets += exp.rewardTickets ?? 0;
+              skillBookSum += exp.rewardSkillBooks ?? 0;
+              if (exp.battleReport) lastReport = exp.battleReport;
             });
 
             next = {
               ...next,
               gold: next.gold + goldSum,
+              skillBooks: (next.skillBooks ?? 0) + skillBookSum,
+              lastBattleReport: lastReport,
               materials: nextMats,
               clearedDungeons: nextCleared,
               heroAwakening: nextAwk,
@@ -358,6 +364,8 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
         let next: GameState = {
           ...prev,
           gold: nextGold + res.rewardGold,
+          skillBooks: (prev.skillBooks ?? 0) + res.rewardSkillBooks,
+          lastBattleReport: res.battleReport,
           potions: nextPotions,
           materials: nextMats,
           heroAwakening: nextAwk,

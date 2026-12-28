@@ -114,6 +114,7 @@ export interface IWorldBossService {
     phoenix: number;
     stabilizer: number;
     starSeal: number;
+    skillBooks: number;
   };
 }
 

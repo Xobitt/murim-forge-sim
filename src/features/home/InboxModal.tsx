@@ -121,6 +121,11 @@ export const InboxModal: React.FC<Props> = ({ state, onClaimMail, onClaimAllMail
                         +{m.rewardStarSeal} Segel Bintang
                       </span>
                     ) : null}
+                    {m.rewardSkillBooks ? (
+                      <span className="rounded border border-sky-400/50 bg-sky-950/60 px-1.5 py-0.5 font-bold text-sky-200">
+                        +{m.rewardSkillBooks} Kitab Jurus
+                      </span>
+                    ) : null}
                     {m.rewardPotions &&
                       Object.entries(m.rewardPotions).map(([k, v]) => (
                         <span key={k} className="rounded bg-black/60 px-1.5 py-0.5">

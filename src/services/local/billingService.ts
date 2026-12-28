@@ -143,6 +143,15 @@ export const JADE_SHOP_CATALOG: JadeShopItemDef[] = [
     icon: ITEM_ICONS.luck_elixir,
     kind: 'hero_shard_choice',
   },
+  {
+    id: 'js_skill_books_5',
+    title: '5× Kitab Jurus Murim',
+    desc: 'Tingkatkan level Jurus S1–S3 Hero hingga Lv.10.',
+    costJade: 100,
+    icon: ITEM_ICONS.skill_book,
+    dailyLimit: 3,
+    kind: 'skill_books_5',
+  },
 ];
 
 export const localBillingService: IBillingService = {
@@ -301,6 +310,8 @@ export const localBillingService: IBillingService = {
         ...next,
         heroAwakening: { ...next.heroAwakening, [hid]: { ...cur, shards: cur.shards + 10 } },
       };
+    } else if (def.kind === 'skill_books_5') {
+      next = { ...next, skillBooks: (next.skillBooks ?? 0) + 5 };
     }
 
     return { ok: true, state: next, item: def };
