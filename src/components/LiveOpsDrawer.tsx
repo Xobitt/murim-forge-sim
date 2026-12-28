@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, CalendarCheck, CheckCircle2, Flame, ScrollText, Trophy, X } from 'lucide-react';
+import { Award, CalendarCheck, CheckCheck, CheckCircle2, Flame, ScrollText, Trophy, X } from 'lucide-react';
 import {
   ACHIEVEMENTS,
   FORGE_PASS_MAX_LEVEL,
@@ -20,6 +20,8 @@ interface Props {
   onClaimLogin: (dayIndex: number) => void;
   onClaimPassLevel: (level: number) => void;
   onClaimAchievement: (achId: string) => void;
+  onClaimAllRewards: () => void;
+  onToggleAutoClaim: () => void;
   onSelectTitle: (titleId: string | null) => void;
 }
 
@@ -30,6 +32,8 @@ export const LiveOpsDrawer: React.FC<Props> = ({
   onClaimLogin,
   onClaimPassLevel,
   onClaimAchievement,
+  onClaimAllRewards,
+  onToggleAutoClaim,
   onSelectTitle,
 }) => {
   const [tab, setTab] = useState<DrawerTab>('missions');
@@ -60,6 +64,27 @@ export const LiveOpsDrawer: React.FC<Props> = ({
         </div>
 
         {/* Sub-tabs */}
+        <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 bg-black/50 px-3 py-1.5">
+          <button
+            type="button"
+            onClick={onToggleAutoClaim}
+            className={`min-h-[30px] rounded-lg border px-2.5 text-[10px] font-bold transition-all ${
+              state.automation.autoClaim
+                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+            }`}
+          >
+            Auto-Claim: {state.automation.autoClaim ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            onClick={onClaimAllRewards}
+            className="inline-flex min-h-[30px] items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-600 to-amber-500 px-3 text-[10px] font-bold text-black hover:brightness-110"
+          >
+            <CheckCheck className="h-3.5 w-3.5" />
+            Klaim Semua
+          </button>
+        </div>
         <div className="grid grid-cols-4 gap-1 border-b border-zinc-800/80 bg-black/35 p-2">
           <TabPill active={tab === 'missions'} label="Misi" icon={<ScrollText className="h-3.5 w-3.5" />} onClick={() => setTab('missions')} />
           <TabPill active={tab === 'login'} label="7 Hari" icon={<CalendarCheck className="h-3.5 w-3.5" />} dot={canClaimLoginToday} onClick={() => setTab('login')} />

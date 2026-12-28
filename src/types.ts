@@ -18,6 +18,92 @@ export type WorkshopKey = 'furnace' | 'anvil' | 'rack' | 'apprentice';
 
 export type MissionKind = 'forge' | 'sell' | 'enhance' | 'expedition' | 'abyss' | 'auction';
 
+export type PotionId = 'qi_pill' | 'dragon_elixir' | 'luck_elixir' | 'merchant_elixir' | 'stabilizer';
+export type BuffPotionId = 'dragon_elixir' | 'luck_elixir' | 'merchant_elixir';
+export type GemKind = 'ruby' | 'sapphire' | 'jade' | 'onyx';
+export type AutoShopStrategy = 'fast' | 'safe_surcharge' | 'reputation';
+
+export interface PotionDef {
+  id: PotionId;
+  name: string;
+  shortName: string;
+  kind: 'raid' | 'buff' | 'enhance';
+  color: string;
+  durationSec: number;
+  effectLabel: string;
+  description: string;
+  buyPrice: number;
+  craftMaterials: Partial<Record<MaterialId, number>>;
+}
+
+export interface SpiritGem {
+  id: string;
+  kind: GemKind;
+  tier: number; // 1..5
+}
+
+export interface HeroAwakeningEntry {
+  stars: number; // 1..5
+  shards: number;
+}
+
+export interface RelicChestState {
+  tickets: number;
+  pity: number; // 0..10
+  totalPulls: number;
+}
+
+export interface RelicPullResult {
+  id: string;
+  label: string;
+  subLabel: string;
+  rarity: RarityId;
+  kind: 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material';
+}
+
+export interface InboxMail {
+  id: string;
+  title: string;
+  sender: string;
+  body: string;
+  createdAt: number;
+  claimed: boolean;
+  rewardGold?: number;
+  rewardStones?: number;
+  rewardTickets?: number;
+  rewardMaterials?: Partial<Record<MaterialId, number>>;
+  rewardPotions?: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
+  rewardStabilizer?: number;
+  rewardReforge?: number;
+}
+
+export interface AutomationSettings {
+  autoClaim: boolean;
+  autoForge: boolean;
+  autoForgeBlueprintId: string;
+  autoShop: boolean;
+  autoShopStrategy: AutoShopStrategy;
+  autoShopMaxRarity: 'common' | 'rare' | 'epic';
+  autoRaid: boolean;
+  autoRaidDungeonId: string;
+  autoRaidHeroIds: string[];
+  autoClimbAbyss: boolean;
+  raidSpeed: 1 | 2;
+  autoPotionQi: boolean;
+  autoPotionElixirs: Record<BuffPotionId, boolean>;
+  autoRestockPotions: boolean;
+  autoSalvage: boolean;
+}
+
+export interface RaidSessionStats {
+  dungeonId: string | null;
+  runs: number;
+  totalGold: number;
+  totalMats: number;
+  totalShards: number;
+  totalGems: number;
+}
+
 export interface MaterialDef {
   id: MaterialId;
   name: string;
@@ -106,6 +192,8 @@ export interface CraftedItem {
   locked: boolean;
   equippedBy: string | null;
   createdAt: number;
+  gems?: SpiritGem[];
+  pendingReforge?: SubStat[] | null;
 }
 
 export interface HeroDef {
@@ -188,8 +276,12 @@ export interface ActiveExpedition {
   durationMs: number;
   completed: boolean;
   won?: boolean;
+  usedQiPill?: boolean;
   rewardGold?: number;
   rewardMaterials?: Partial<Record<MaterialId, number>>;
+  rewardShards?: { heroId: string; amount: number }[];
+  rewardGems?: SpiritGem[];
+  rewardTickets?: number;
   logs: ExpeditionLogEntry[];
 }
 
@@ -408,6 +500,15 @@ export interface GameState {
   uiPrefs: {
     showTicker: boolean;
   };
+  potions: Record<Exclude<PotionId, 'stabilizer'>, number>;
+  activeBuffs: Partial<Record<BuffPotionId, number>>;
+  gems: SpiritGem[];
+  heroAwakening: Record<string, HeroAwakeningEntry>;
+  relicChest: RelicChestState;
+  inbox: InboxMail[];
+  redeemedCodes: string[];
+  automation: AutomationSettings;
+  raidSession: RaidSessionStats;
   stats: {
     totalForged: number;
     totalSold: number;

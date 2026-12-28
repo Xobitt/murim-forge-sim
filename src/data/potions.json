@@ -1,0 +1,62 @@
+[
+  {
+    "id": "qi_pill",
+    "name": "Pil Pemulih Qi",
+    "shortName": "Pil Qi",
+    "kind": "raid",
+    "color": "#38bdf8",
+    "durationSec": 0,
+    "effectLabel": "+20% CP efektif, +25% peluang menang & perisai kekalahan (1 pil/raid).",
+    "description": "Pil pemulih tenaga dalam yang dikonsumsi otomatis saat Raid, Menara Abyss, atau World Boss.",
+    "buyPrice": 80,
+    "craftMaterials": { "iron_ore": 2, "enhance_stone": 1 }
+  },
+  {
+    "id": "dragon_elixir",
+    "name": "Elixir Api Naga",
+    "shortName": "Api Naga",
+    "kind": "buff",
+    "color": "#f97316",
+    "durationSec": 300,
+    "effectLabel": "+20% Great Success & +15% bobot rarity Epic/Legendary/Mythic (5 menit).",
+    "description": "Membakar bara tungku dengan panas naga kuno untuk kualitas tempa luar biasa.",
+    "buyPrice": 160,
+    "craftMaterials": { "jade_crystal": 2, "iron_ore": 1 }
+  },
+  {
+    "id": "luck_elixir",
+    "name": "Elixir Hoki Murim",
+    "shortName": "Hoki",
+    "kind": "buff",
+    "color": "#10b981",
+    "durationSec": 300,
+    "effectLabel": "+40% drop material & peluang ekstra Hero Shard / Batu Roh (5 menit).",
+    "description": "Menarik keberuntungan alam saat regu menjelajah Dungeon & Menara Abyss.",
+    "buyPrice": 180,
+    "craftMaterials": { "jade_crystal": 2, "enhance_stone": 1 }
+  },
+  {
+    "id": "merchant_elixir",
+    "name": "Elixir Saudagar Emas",
+    "shortName": "Saudagar",
+    "kind": "buff",
+    "color": "#fbbf24",
+    "durationSec": 300,
+    "effectLabel": "+30% harga jual Toko & Rumah Lelang (5 menit).",
+    "description": "Menajamkan wibawa dan naluri dagang di hadapan bangsawan serta kolektor.",
+    "buyPrice": 150,
+    "craftMaterials": { "jade_crystal": 1, "iron_ore": 2 }
+  },
+  {
+    "id": "stabilizer",
+    "name": "Batu Stabilizer",
+    "shortName": "Stabilizer",
+    "kind": "enhance",
+    "color": "#c084fc",
+    "durationSec": 0,
+    "effectLabel": "+20% peluang sukses penguatan tingkat tinggi (+10 s/d +15).",
+    "description": "Segel pengaman energi untuk menembus batas +10 hingga +15 dengan lebih yakin.",
+    "buyPrice": 320,
+    "craftMaterials": { "enhance_stone": 3, "jade_crystal": 1 }
+  }
+]

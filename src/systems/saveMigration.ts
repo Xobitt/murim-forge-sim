@@ -2,9 +2,13 @@ import {
   CURRENT_SCHEMA_VERSION,
   SAVE_BACKUP_KEY,
   SAVE_KEY,
+  SAVE_V2_BACKUP_KEY,
   createDailyMissions,
+  createDefaultAutomation,
+  createDefaultAwakening,
   createInitialState,
   createInitialWorldBoss,
+  createWelcomeMail,
   generateBlackMarketOffers,
   generateCustomer,
   getTodayKey,
@@ -62,7 +66,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 2,
+    version: 3,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -107,6 +111,34 @@ export function migrateSaveData(raw: unknown): GameState {
         : { nextRestockAt: Date.now() + 3 * 60 * 1000, offers: generateBlackMarketOffers(src.day ?? 1) },
     uiPrefs: {
       showTicker: typeof src.uiPrefs?.showTicker === 'boolean' ? src.uiPrefs.showTicker : true,
+    },
+    potions: {
+      ...defaults.potions,
+      ...(src.potions ?? {}),
+    },
+    activeBuffs: { ...(src.activeBuffs ?? {}) },
+    gems: Array.isArray(src.gems) ? src.gems : defaults.gems,
+    heroAwakening: {
+      ...createDefaultAwakening(),
+      ...(src.heroAwakening ?? {}),
+    },
+    relicChest: {
+      ...defaults.relicChest,
+      ...(src.relicChest ?? {}),
+    },
+    inbox: Array.isArray(src.inbox) ? src.inbox : [createWelcomeMail()],
+    redeemedCodes: Array.isArray(src.redeemedCodes) ? src.redeemedCodes : [],
+    automation: {
+      ...createDefaultAutomation(),
+      ...(src.automation ?? {}),
+      autoPotionElixirs: {
+        ...createDefaultAutomation().autoPotionElixirs,
+        ...(src.automation?.autoPotionElixirs ?? {}),
+      },
+    },
+    raidSession: {
+      ...defaults.raidSession,
+      ...(src.raidSession ?? {}),
     },
     stats: {
       ...defaults.stats,
@@ -155,7 +187,7 @@ export function loadAndMigrateFromStorage(): {
     const migratedFromV1 = oldSchema < CURRENT_SCHEMA_VERSION;
     if (migratedFromV1) {
       try {
-        localStorage.setItem(SAVE_BACKUP_KEY, rawStr);
+        localStorage.setItem(oldSchema <= 1 ? SAVE_BACKUP_KEY : SAVE_V2_BACKUP_KEY, rawStr);
       } catch {
         // Ignore backup quota issues
       }

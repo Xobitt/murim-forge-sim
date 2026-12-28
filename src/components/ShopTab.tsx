@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Bot,
   Clock,
   Coins,
+  FlaskConical,
   Gavel,
   Handshake,
   ShieldAlert,
@@ -21,7 +23,15 @@ import {
   SLOT_LABELS,
   getShopOfferPrice,
 } from '../game/engine';
-import type { BlackMarketOffer, CraftedItem, Customer, GameState, MaterialId } from '../types';
+import type {
+  AutomationSettings,
+  AutoShopStrategy,
+  BlackMarketOffer,
+  CraftedItem,
+  Customer,
+  GameState,
+  MaterialId,
+} from '../types';
 import { ItemCard, ItemIcon } from './ItemCard';
 
 type ShopMode = 'counter' | 'auction' | 'blackmarket';
@@ -34,6 +44,8 @@ interface Props {
   onListAuction: (itemId: string, startPrice: number) => void;
   onClaimAuction: (listingId: string) => void;
   onBuyBlackMarket: (offer: BlackMarketOffer) => void;
+  onPatchAutomation: (patch: Partial<AutomationSettings>) => void;
+  onOpenAlchemy: () => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
@@ -45,6 +57,8 @@ export const ShopTab: React.FC<Props> = ({
   onListAuction,
   onClaimAuction,
   onBuyBlackMarket,
+  onPatchAutomation,
+  onOpenAlchemy,
   onToast,
 }) => {
   const [mode, setMode] = useState<ShopMode>('counter');
@@ -129,7 +143,8 @@ export const ShopTab: React.FC<Props> = ({
   return (
     <div className="relative flex h-full flex-col gap-2 overflow-hidden min-h-0">
       {/* Compact Shop Sub-Tabs */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={() => setMode('counter')}
@@ -170,6 +185,50 @@ export const ShopTab: React.FC<Props> = ({
           Black Market
           <span className="text-[10px] text-zinc-400 ml-0.5">{restockLabel}</span>
         </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onPatchAutomation({ autoShop: !state.automation.autoShop })}
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+              state.automation.autoShop
+                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                : 'border-zinc-700 bg-black/50 text-zinc-400'
+            }`}
+          >
+            <Bot className="h-3 w-3" />
+            Auto-Shop: {state.automation.autoShop ? 'ON' : 'OFF'}
+          </button>
+          <select
+            value={state.automation.autoShopStrategy}
+            onChange={(e) => onPatchAutomation({ autoShopStrategy: e.target.value as AutoShopStrategy })}
+            className="min-h-[34px] rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-[10px] text-zinc-200 outline-none"
+          >
+            <option value="fast">Jual Cepat</option>
+            <option value="safe_surcharge">Tawar Aman</option>
+            <option value="reputation">Kejar Rep</option>
+          </select>
+          <select
+            value={state.automation.autoShopMaxRarity}
+            onChange={(e) =>
+              onPatchAutomation({ autoShopMaxRarity: e.target.value as 'common' | 'rare' | 'epic' })
+            }
+            className="min-h-[34px] rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-[10px] text-zinc-200 outline-none"
+          >
+            <option value="common">≤ Common</option>
+            <option value="rare">≤ Rare</option>
+            <option value="epic">≤ Epic</option>
+          </select>
+          <button
+            type="button"
+            onClick={onOpenAlchemy}
+            className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-amber-500/45 bg-amber-950/40 px-2 text-[10px] font-bold text-amber-200 hover:bg-amber-900/60"
+          >
+            <FlaskConical className="h-3 w-3" />
+            Alkimia
+          </button>
+        </div>
       </div>
 
       {/* Mode 1: Counter (Brighter lanterns/counter bg + larger expressive portraits) */}

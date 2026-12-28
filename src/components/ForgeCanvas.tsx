@@ -47,6 +47,7 @@ interface Props {
   state: GameState;
   onStartForge: (blueprint: BlueprintDef) => boolean;
   onCompleteForge: (blueprint: BlueprintDef, qualityScore: number) => CraftedItem;
+  onPatchAutomation: (patch: { autoForge?: boolean; autoForgeBlueprintId?: string }) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
@@ -58,14 +59,27 @@ function vibrate(ms: number) {
   }
 }
 
-export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteForge, onToast }) => {
+export const ForgeCanvas: React.FC<Props> = ({
+  state,
+  onStartForge,
+  onCompleteForge,
+  onPatchAutomation,
+  onToast,
+}) => {
   const [selectedSet, setSelectedSet] = useState<SetId>('ironwolf');
-  const [selectedBpId, setSelectedBpId] = useState<string>('iw_weapon');
+  const [selectedBpId, setSelectedBpId] = useState<string>(state.automation.autoForgeBlueprintId || 'iw_weapon');
   const [phase, setPhase] = useState<ForgePhase>('idle');
   const [heatValue, setHeatValue] = useState(0);
   const [hammerHits, setHammerHits] = useState(0);
   const [revealedItem, setRevealedItem] = useState<CraftedItem | null>(null);
-  const [autoForge, setAutoForge] = useState(false);
+  const autoForge = state.automation.autoForge;
+  const setAutoForge = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const val = typeof next === 'function' ? next(state.automation.autoForge) : next;
+      onPatchAutomation({ autoForge: val, autoForgeBlueprintId: selectedBpId });
+    },
+    [onPatchAutomation, selectedBpId, state.automation.autoForge],
+  );
   const [autoProgress, setAutoProgress] = useState(0);
   const [isTouch] = useState(() =>
     typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,

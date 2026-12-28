@@ -3,10 +3,12 @@ import dungeonsData from '../data/dungeons.json';
 import eventsData from '../data/events.json';
 import heroesData from '../data/heroes.json';
 import materialsData from '../data/materials.json';
+import potionsData from '../data/potions.json';
 import setsData from '../data/sets.json';
 import type {
   AchievementDef,
   ActiveExpedition,
+  AutomationSettings,
   BlackMarketOffer,
   BlueprintDef,
   CraftedItem,
@@ -16,16 +18,23 @@ import type {
   DungeonDef,
   ExpeditionLogEntry,
   GameState,
+  GemKind,
+  HeroAwakeningEntry,
   HeroComputedStats,
   HeroDef,
+  InboxMail,
   MarketEventDef,
   MaterialDef,
   MaterialId,
   MissionKind,
+  PotionDef,
+  PotionId,
   RarityId,
+  RelicPullResult,
   SetDef,
   SetId,
   SlotId,
+  SpiritGem,
   Stats,
   SubStat,
   TitleDef,
@@ -35,9 +44,11 @@ import type {
 
 export const SAVE_KEY = 'murim_forge_save_v1';
 export const SAVE_BACKUP_KEY = 'murim_forge_save_v1_backup';
-export const CURRENT_SCHEMA_VERSION = 2;
+export const SAVE_V2_BACKUP_KEY = 'murim_forge_save_v2_backup';
+export const CURRENT_SCHEMA_VERSION = 3;
 
 export const MATERIALS = materialsData as MaterialDef[];
+export const POTIONS = potionsData as PotionDef[];
 export const SETS = setsData as SetDef[];
 export const BLUEPRINTS = blueprintsData as BlueprintDef[];
 export const HEROES = heroesData as HeroDef[];
@@ -45,6 +56,7 @@ export const DUNGEONS = dungeonsData as DungeonDef[];
 export const MARKET_EVENTS = eventsData as MarketEventDef[];
 
 export const MATERIAL_MAP = Object.fromEntries(MATERIALS.map((m) => [m.id, m])) as Record<MaterialId, MaterialDef>;
+export const POTION_MAP = Object.fromEntries(POTIONS.map((p) => [p.id, p])) as Record<PotionId, PotionDef>;
 export const SET_MAP = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
 export const BLUEPRINT_MAP = Object.fromEntries(BLUEPRINTS.map((b) => [b.id, b])) as Record<string, BlueprintDef>;
 export const HERO_MAP = Object.fromEntries(HEROES.map((h) => [h.id, h])) as Record<string, HeroDef>;
@@ -374,7 +386,279 @@ export function rollSubStats(tier: number, rarity: RarityId): SubStat[] {
 }
 
 export function reforgeItemSubStats(item: CraftedItem): CraftedItem {
-  return { ...item, subStats: rollSubStats(item.tier, item.rarity) };
+  return { ...item, subStats: rollSubStats(item.tier, item.rarity), pendingReforge: null };
+}
+
+export function rollReforgeCandidate(item: CraftedItem): SubStat[] {
+  return rollSubStats(item.tier, item.rarity);
+}
+
+// === SPIRIT GEMS (Socket & 3->1 Fusion) ===
+export const GEM_META: Record<
+  GemKind,
+  { name: string; color: string; bg: string; statLabel: (tier: number) => string; stats: (tier: number) => Stats }
+> = {
+  ruby: {
+    name: 'Ruby',
+    color: '#fb7185',
+    bg: 'rgba(244,63,94,0.18)',
+    statLabel: (t) => `ATK +${t * 14}`,
+    stats: (t) => ({ atk: t * 14 }),
+  },
+  sapphire: {
+    name: 'Sapphire',
+    color: '#38bdf8',
+    bg: 'rgba(56,189,248,0.18)',
+    statLabel: (t) => `DEF +${t * 9}, HP +${t * 55}`,
+    stats: (t) => ({ def: t * 9, hp: t * 55 }),
+  },
+  jade: {
+    name: 'Jade',
+    color: '#34d399',
+    bg: 'rgba(16,185,129,0.18)',
+    statLabel: (t) => `CRIT +${t * 3}%`,
+    stats: (t) => ({ crit: t * 3 }),
+  },
+  onyx: {
+    name: 'Onyx',
+    color: '#c084fc',
+    bg: 'rgba(192,132,252,0.18)',
+    statLabel: (t) => `Lifesteal +${t * 2}%`,
+    stats: (t) => ({ lifesteal: t * 2 }),
+  },
+};
+
+export const GEM_KINDS: GemKind[] = ['ruby', 'sapphire', 'jade', 'onyx'];
+
+export function createGem(kind: GemKind, tier = 1): SpiritGem {
+  return { id: uid('gem'), kind, tier: Math.max(1, Math.min(5, tier)) };
+}
+
+export function getItemMaxSockets(rarity: RarityId): number {
+  if (rarity === 'mythic' || rarity === 'legendary') return 2;
+  if (rarity === 'epic') return 1;
+  return 0;
+}
+
+export function fuseThreeGems(
+  gems: SpiritGem[],
+  kind: GemKind,
+  tier: number,
+): { gems: SpiritGem[]; fused: SpiritGem } | null {
+  if (tier >= 5) return null;
+  const matching = gems.filter((g) => g.kind === kind && g.tier === tier);
+  if (matching.length < 3) return null;
+  const removeIds = new Set(matching.slice(0, 3).map((g) => g.id));
+  const fused = createGem(kind, tier + 1);
+  return { gems: [fused, ...gems.filter((g) => !removeIds.has(g.id))], fused };
+}
+
+// === HERO AWAKENING (★1–★5) ===
+export function getHeroAwakeningCost(stars: number): number {
+  const table: Record<number, number> = { 1: 10, 2: 20, 3: 35, 4: 60 };
+  return table[stars] ?? 999;
+}
+
+export function getHeroAwakeningInfo(state: GameState, heroId: string): {
+  stars: number;
+  shards: number;
+  costNext: number;
+  statMult: number;
+  passiveLabel: string;
+  passiveActive: boolean;
+  raidSpeedPct: number;
+  rareDropPct: number;
+  abyssCpPct: number;
+  bossDmgPct: number;
+} {
+  const entry = state.heroAwakening?.[heroId] ?? { stars: 1, shards: 0 };
+  const stars = Math.max(1, Math.min(5, entry.stars));
+  const statMult = 1 + (stars - 1) * 0.18;
+  const active = stars >= 2;
+  const bonusScale = stars - 1; // 1..4 when active
+
+  const passiveMap: Record<string, { label: string; raidSpeedPct?: number; rareDropPct?: number; abyssCpPct?: number; bossDmgPct?: number }> = {
+    kael: { label: `Durasi Raid -${active ? 12 + bonusScale * 3 : 15}%`, raidSpeedPct: active ? 12 + bonusScale * 3 : 0 },
+    vex: { label: `Drop Langka +${active ? 15 + bonusScale * 5 : 20}%`, rareDropPct: active ? 15 + bonusScale * 5 : 0 },
+    lyra: { label: `CP Menara +${active ? 10 + bonusScale * 5 : 15}%`, abyssCpPct: active ? 10 + bonusScale * 5 : 0 },
+    aurelia: { label: `DMG World Boss +${active ? 14 + bonusScale * 6 : 20}%`, bossDmgPct: active ? 14 + bonusScale * 6 : 0 },
+  };
+  const p = passiveMap[heroId] ?? { label: '—' };
+  return {
+    stars,
+    shards: entry.shards,
+    costNext: getHeroAwakeningCost(stars),
+    statMult,
+    passiveLabel: p.label,
+    passiveActive: active,
+    raidSpeedPct: p.raidSpeedPct ?? 0,
+    rareDropPct: p.rareDropPct ?? 0,
+    abyssCpPct: p.abyssCpPct ?? 0,
+    bossDmgPct: p.bossDmgPct ?? 0,
+  };
+}
+
+// === ACTIVE POTION BUFFS ===
+export function getActiveBuffEffects(state: GameState, now = Date.now()): {
+  dragonActive: boolean;
+  luckActive: boolean;
+  merchantActive: boolean;
+  forgeQualityBonus: number;
+  forgeRarityBonus: number;
+  lootMult: number;
+  shopPriceMult: number;
+} {
+  const dragonActive = (state.activeBuffs?.dragon_elixir ?? 0) > now;
+  const luckActive = (state.activeBuffs?.luck_elixir ?? 0) > now;
+  const merchantActive = (state.activeBuffs?.merchant_elixir ?? 0) > now;
+  return {
+    dragonActive,
+    luckActive,
+    merchantActive,
+    forgeQualityBonus: dragonActive ? 20 : 0,
+    forgeRarityBonus: dragonActive ? 15 : 0,
+    lootMult: luckActive ? 1.4 : 1.0,
+    shopPriceMult: merchantActive ? 1.3 : 1.0,
+  };
+}
+
+// === RELIC CHEST GACHA ===
+export function rollRelicChestPull(count: 1 | 10, startPity: number): {
+  results: RelicPullResult[];
+  newPity: number;
+  goldBonus: number;
+  mats: Partial<Record<MaterialId, number>>;
+  potions: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
+  stabilizers: number;
+  reforgeCrystals: number;
+  shards: { heroId: string; amount: number }[];
+  gems: SpiritGem[];
+} {
+  const results: RelicPullResult[] = [];
+  const mats: Partial<Record<MaterialId, number>> = {};
+  const potions: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>> = {};
+  const shards: { heroId: string; amount: number }[] = [];
+  const gems: SpiritGem[] = [];
+  let stabilizers = 0;
+  let reforgeCrystals = 0;
+  let goldBonus = 0;
+  let pity = startPity;
+
+  for (let i = 0; i < count; i++) {
+    pity += 1;
+    const isPityJackpot = pity >= 10;
+    const r = Math.random() * 100;
+    if (isPityJackpot || r < 7) {
+      pity = 0;
+      if (Math.random() < 0.5) {
+        const hid = HEROES[randInt(0, HEROES.length - 1)].id;
+        shards.push({ heroId: hid, amount: 8 });
+        results.push({ id: uid('rp'), label: `8× Shard ${HERO_MAP[hid].name}`, subLabel: 'Jackpot Pity!', rarity: 'legendary', kind: 'shard' });
+      } else {
+        const g = createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.random() < 0.3 ? 3 : 2);
+        gems.push(g);
+        results.push({ id: uid('rp'), label: `${GEM_META[g.kind].name} T${g.tier}`, subLabel: GEM_META[g.kind].statLabel(g.tier), rarity: g.tier >= 3 ? 'mythic' : 'legendary', kind: 'gem' });
+      }
+    } else if (r < 22) {
+      stabilizers += 1;
+      results.push({ id: uid('rp'), label: '1× Batu Stabilizer', subLabel: '+20% Enhance +10..+15', rarity: 'epic', kind: 'stabilizer' });
+    } else if (r < 37) {
+      reforgeCrystals += 1;
+      results.push({ id: uid('rp'), label: '1× Reforge Essence', subLabel: 'Acak ulang sub-stat', rarity: 'epic', kind: 'reforge' });
+    } else if (r < 57) {
+      const hid = HEROES[randInt(0, HEROES.length - 1)].id;
+      const amt = randInt(2, 4);
+      shards.push({ heroId: hid, amount: amt });
+      results.push({ id: uid('rp'), label: `${amt}× Shard ${HERO_MAP[hid].name}`, subLabel: 'Awakening Hero', rarity: 'rare', kind: 'shard' });
+    } else if (r < 75) {
+      const g = createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], 1);
+      gems.push(g);
+      results.push({ id: uid('rp'), label: `${GEM_META[g.kind].name} T1`, subLabel: GEM_META[g.kind].statLabel(1), rarity: 'rare', kind: 'gem' });
+    } else if (r < 90) {
+      const pids: Exclude<PotionId, 'stabilizer'>[] = ['qi_pill', 'dragon_elixir', 'luck_elixir', 'merchant_elixir'];
+      const pid = pids[randInt(0, pids.length - 1)];
+      potions[pid] = (potions[pid] ?? 0) + 1;
+      results.push({ id: uid('rp'), label: `1× ${POTION_MAP[pid].shortName}`, subLabel: 'Ramuan Alkimia', rarity: 'rare', kind: 'potion' });
+    } else {
+      const matPool: MaterialId[] = ['jade_crystal', 'enhance_stone', 'demon_core', 'phoenix_ingot'];
+      const mid = matPool[randInt(0, matPool.length - 1)];
+      const qty = mid === 'enhance_stone' ? 3 : 2;
+      mats[mid] = (mats[mid] ?? 0) + qty;
+      goldBonus += 60;
+      results.push({ id: uid('rp'), label: `${qty}× ${MATERIAL_MAP[mid].shortName}`, subLabel: '+60g bonus', rarity: mid === 'phoenix_ingot' ? 'epic' : 'common', kind: 'material' });
+    }
+  }
+
+  return { results, newPity: pity, goldBonus, mats, potions, stabilizers, reforgeCrystals, shards, gems };
+}
+
+// === REDEEM CODES (5 active, 1x per save) ===
+export const REDEEM_CODES: Record<
+  string,
+  {
+    label: string;
+    gold: number;
+    stones?: number;
+    tickets?: number;
+    stabilizer?: number;
+    reforge?: number;
+    mats?: Partial<Record<MaterialId, number>>;
+    potions?: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
+  }
+> = {
+  MURIM2026: { label: '500g + 3 Tiket Relik + 2 Pil Qi', gold: 500, tickets: 3, potions: { qi_pill: 2 } },
+  ASURA888: { label: '888g + 2 Inti Iblis + 1 Phoenix', gold: 888, mats: { demon_core: 2, phoenix_ingot: 1 } },
+  FORGEVIP: { label: '600g + 2 Stabilizer + 2 Reforge', gold: 600, stabilizer: 2, reforge: 2 },
+  JADEBLADE: { label: '450g + 5 Kristal Giok + 1 Api Naga', gold: 450, mats: { jade_crystal: 5 }, potions: { dragon_elixir: 1 } },
+  BLACKSMITH: { label: '400g + 6 Batu+ + 2 Tiket Relik', gold: 400, stones: 6, tickets: 2 },
+};
+
+export function createWelcomeMail(): InboxMail {
+  return {
+    id: 'mail_welcome_v21',
+    title: 'Salam Pembuka Murim Forge v2.1',
+    sender: 'Dewan Murim',
+    body: 'Nikmati Auto Hub, Ramuan Alkimia, Batu Roh, Hero Awakening & Peti Relik! Gunakan juga kode redeem MURIM2026.',
+    createdAt: Date.now(),
+    claimed: false,
+    rewardGold: 300,
+    rewardTickets: 2,
+    rewardStones: 4,
+    rewardPotions: { qi_pill: 2, luck_elixir: 1 },
+  };
+}
+
+export function createDefaultAutomation(): AutomationSettings {
+  return {
+    autoClaim: false,
+    autoForge: false,
+    autoForgeBlueprintId: 'iw_weapon',
+    autoShop: false,
+    autoShopStrategy: 'safe_surcharge',
+    autoShopMaxRarity: 'rare',
+    autoRaid: false,
+    autoRaidDungeonId: 'crypt_iron',
+    autoRaidHeroIds: ['kael', 'vex'],
+    autoClimbAbyss: false,
+    raidSpeed: 1,
+    autoPotionQi: true,
+    autoPotionElixirs: {
+      dragon_elixir: false,
+      luck_elixir: false,
+      merchant_elixir: false,
+    },
+    autoRestockPotions: false,
+    autoSalvage: false,
+  };
+}
+
+export function createDefaultAwakening(): Record<string, HeroAwakeningEntry> {
+  return {
+    kael: { stars: 1, shards: 5 },
+    vex: { stars: 1, shards: 5 },
+    lyra: { stars: 1, shards: 5 },
+    aurelia: { stars: 1, shards: 5 },
+  };
 }
 
 export function getEnhanceMultiplier(level: number): number {
@@ -393,6 +677,13 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
   });
   (item.subStats ?? []).forEach((s) => {
     out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05));
+  });
+  (item.gems ?? []).forEach((g) => {
+    const gs = GEM_META[g.kind]?.stats(g.tier);
+    if (!gs) return;
+    (Object.entries(gs) as [keyof Stats, number][]).forEach(([k, v]) => {
+      out[k] += v;
+    });
   });
   return out;
 }
@@ -426,7 +717,7 @@ export function getEnhanceInfo(
     baseChance = table[nextLevel] ?? 18;
   }
   const stabilizerAllowed = nextLevel >= 10;
-  const stabBonus = useStabilizer && stabilizerAllowed ? 18 : 0;
+  const stabBonus = useStabilizer && stabilizerAllowed ? 20 : 0;
   const effectiveChance = Math.min(100, baseChance + (item.enhancePity ?? 0) + stabBonus);
   const isMilestone = nextLevel === 5 || nextLevel === 10 || nextLevel === 15;
   return { nextLevel, goldCost, stoneCost, baseChance, effectiveChance, stabilizerAllowed, isMilestone };
@@ -446,15 +737,16 @@ export function getSalvageYield(item: CraftedItem, event: MarketEventDef): Parti
 
 export function computeHeroStats(state: GameState, heroId: string): HeroComputedStats {
   const hero = HERO_MAP[heroId];
+  const awk = getHeroAwakeningInfo(state, heroId);
   const loadout = state.heroLoadouts[heroId] ?? {};
   const itemById = new Map(state.inventory.map((it) => [it.id, it]));
 
-  let atk = hero.baseStats.atk;
-  let def = hero.baseStats.def;
-  let hp = hero.baseStats.hp;
+  let atk = Math.round(hero.baseStats.atk * awk.statMult);
+  let def = Math.round(hero.baseStats.def * awk.statMult);
+  let hp = Math.round(hero.baseStats.hp * awk.statMult);
   let crit = hero.baseStats.crit;
   let spd = hero.baseStats.spd;
-  let bossDmg = 0;
+  let bossDmg = awk.bossDmgPct;
   let lifesteal = 0;
 
   const setCounts: Record<SetId, number> = { ironwolf: 0, jadesovereign: 0, crimsonasura: 0 };
@@ -477,8 +769,8 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
 
   let atkPct = 0;
   let defPct = 0;
-  let expeditionSpeedPct = 0;
-  let rareDropPct = 0;
+  let expeditionSpeedPct = awk.raidSpeedPct;
+  let rareDropPct = awk.rareDropPct;
   const activeSets: HeroComputedStats['activeSets'] = [];
 
   SETS.forEach((setDef) => {
@@ -525,6 +817,7 @@ export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: 
   price *= 1 + (state.upgrades.rack - 1) * 0.08;
   price *= 1 + Math.min(0.35, state.reputation / 400);
   price *= 1 + (getActiveTitle(state)?.goldPct ?? 0) / 100;
+  price *= getActiveBuffEffects(state).shopPriceMult;
 
   if (event.slotPriceMult?.[item.slot]) price *= event.slotPriceMult[item.slot]!;
   if (event.highTierMult && item.tier >= 2) price *= event.highTierMult;
@@ -595,7 +888,7 @@ export function generateCustomer(state: GameState, existingCustomers: Customer[]
   };
 }
 
-export function buildExpedition(state: GameState, dungeonId: string, heroIds: string[]): ActiveExpedition {
+export function buildExpedition(state: GameState, dungeonId: string, heroIds: string[], useQiPill = false): ActiveExpedition {
   const dungeon = DUNGEON_MAP[dungeonId];
   let teamCp = 0;
   let speedBonus = 0;
@@ -604,12 +897,19 @@ export function buildExpedition(state: GameState, dungeonId: string, heroIds: st
     teamCp += st.cp;
     speedBonus += st.expeditionSpeedPct;
   });
-  const ratio = teamCp / Math.max(1, dungeon.recommendedCp);
-  const winChance = Math.max(20, Math.min(99, Math.round(ratio >= 1 ? 78 + (ratio - 1) * 32 : 25 + ratio * 53)));
-  const durationSec = Math.max(15, Math.round(dungeon.durationSec * (1 - Math.min(0.45, speedBonus / 100))));
+  const effectiveCp = Math.round(teamCp * (useQiPill ? 1.2 : 1));
+  const ratio = effectiveCp / Math.max(1, dungeon.recommendedCp);
+  const baseChance = ratio >= 1 ? 78 + (ratio - 1) * 32 : 25 + ratio * 53;
+  const winChance = Math.max(20, Math.min(99, Math.round(baseChance + (useQiPill ? 25 : 0))));
+  const speedMult = state.automation?.raidSpeed === 2 ? 0.5 : 1;
+  const durationSec = Math.max(8, Math.round(dungeon.durationSec * (1 - Math.min(0.45, speedBonus / 100)) * speedMult));
 
   const logs: ExpeditionLogEntry[] = [
-    { atProgress: 5, text: `Regu (${heroIds.map((h) => HERO_MAP[h].name).join(', ')}) memasuki ${dungeon.name}.`, kind: 'info' },
+    {
+      atProgress: 5,
+      text: `Regu (${heroIds.map((h) => HERO_MAP[h].name).join(', ')}) memasuki ${dungeon.name}${useQiPill ? ' [Pil Qi +20% CP]' : ''}.`,
+      kind: 'info',
+    },
     { atProgress: 28, text: dungeon.waves[0], kind: 'info' },
     { atProgress: 56, text: dungeon.waves[1], kind: 'crit' },
     { atProgress: 84, text: dungeon.waves[2], kind: 'boss' },
@@ -619,11 +919,12 @@ export function buildExpedition(state: GameState, dungeonId: string, heroIds: st
     id: uid('exp'),
     dungeonId,
     heroIds,
-    teamCp,
+    teamCp: effectiveCp,
     winChance,
     startedAt: Date.now(),
     durationMs: durationSec * 1000,
     completed: false,
+    usedQiPill: useQiPill,
     logs,
   };
 }
@@ -632,13 +933,17 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   if (exp.completed) return exp;
   const dungeon = DUNGEON_MAP[exp.dungeonId];
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
-  let rareDropPct = event.rareDropBonusPct ?? 0;
+  const buffs = getActiveBuffEffects(state);
+  let rareDropPct = (event.rareDropBonusPct ?? 0) + (buffs.luckActive ? 30 : 0);
   exp.heroIds.forEach((hid) => {
     rareDropPct += computeHeroStats(state, hid).rareDropPct;
   });
 
-  const won = Math.random() * 100 <= exp.winChance;
-  const rewardMult = won ? 1 : 0.4;
+  // Qi Pill defeat shield turns borderline losses into victory
+  let won = Math.random() * 100 <= exp.winChance;
+  if (!won && exp.usedQiPill && exp.winChance >= 60) won = true;
+
+  const rewardMult = (won ? 1 : 0.4) * buffs.lootMult;
   const rewardGold = Math.round(randInt(dungeon.goldMin, dungeon.goldMax) * rewardMult);
   const rewardMaterials: Partial<Record<MaterialId, number>> = {};
 
@@ -649,12 +954,34 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     }
   });
 
+  // Bonus Hero Shards, Spirit Gems & Relic Ticket from cleared raids
+  const rewardShards: { heroId: string; amount: number }[] = [];
+  const rewardGems: SpiritGem[] = [];
+  let rewardTickets = 0;
+  if (won) {
+    const shardChance = Math.min(0.95, 0.35 + dungeon.tier * 0.14 + (buffs.luckActive ? 0.25 : 0));
+    if (Math.random() <= shardChance) {
+      const hid = exp.heroIds[randInt(0, exp.heroIds.length - 1)] ?? HEROES[0].id;
+      rewardShards.push({ heroId: hid, amount: randInt(1, 1 + dungeon.tier) });
+    }
+    const gemChance = Math.min(0.9, 0.22 + dungeon.tier * 0.12 + (buffs.luckActive ? 0.25 : 0));
+    if (Math.random() <= gemChance) {
+      rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], dungeon.tier >= 3 ? 2 : 1));
+    }
+    if (Math.random() <= (buffs.luckActive ? 0.4 : 0.2)) {
+      rewardTickets = 1;
+    }
+  }
+
   return {
     ...exp,
     completed: true,
     won,
     rewardGold,
     rewardMaterials,
+    rewardShards,
+    rewardGems,
+    rewardTickets,
     logs: [
       ...exp.logs,
       {
@@ -705,6 +1032,7 @@ export function runAbyssBattle(
   state: GameState,
   floor: number,
   heroIds: string[],
+  useQiPill = false,
 ): {
   won: boolean;
   isFirstClear: boolean;
@@ -715,39 +1043,56 @@ export function runAbyssBattle(
   rewardStabilizer: number;
   rareMat?: MaterialId;
   rareQty?: number;
+  rewardShards: { heroId: string; amount: number }[];
+  rewardTicket: number;
 } {
   const info = getAbyssFloorInfo(floor);
   let teamCp = 0;
   let teamBossDmg = 0;
   let teamLifesteal = 0;
+  let abyssPassivePct = 0;
   heroIds.forEach((hid) => {
     const s = computeHeroStats(state, hid);
+    const awk = getHeroAwakeningInfo(state, hid);
     teamCp += s.cp;
     teamBossDmg += s.bossDmg;
     teamLifesteal += s.lifesteal;
+    abyssPassivePct += awk.abyssCpPct;
   });
 
   const effectiveTeamCp = Math.round(
-    teamCp * (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1) * (1 + Math.min(0.35, teamLifesteal / 100)),
+    teamCp *
+      (1 + abyssPassivePct / 100) *
+      (useQiPill ? 1.2 : 1) *
+      (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1) *
+      (1 + Math.min(0.35, teamLifesteal / 100)),
   );
   const ratio = effectiveTeamCp / Math.max(1, info.enemyCp);
-  const winChance = ratio >= 1.1 ? 99 : ratio >= 0.9 ? 78 : ratio >= 0.7 ? 45 : 15;
-  const won = Math.random() * 100 <= winChance;
+  const baseChance = ratio >= 1.1 ? 99 : ratio >= 0.9 ? 78 : ratio >= 0.7 ? 45 : 15;
+  const winChance = Math.min(99, baseChance + (useQiPill ? 25 : 0));
+  let won = Math.random() * 100 <= winChance;
+  if (!won && useQiPill && winChance >= 65) won = true;
   const isFirstClear = won && floor > state.abyssTower.highestFloor;
+
+  const rewardShards: { heroId: string; amount: number }[] = [];
+  if (won && (info.isBoss || isFirstClear)) {
+    const hid = heroIds[randInt(0, heroIds.length - 1)] ?? HEROES[0].id;
+    rewardShards.push({ heroId: hid, amount: info.isBoss ? 4 : 1 });
+  }
 
   const names = heroIds.map((h) => HERO_MAP[h].name).join(', ');
   const logs = [
-    `[${info.enemyName}] Regu (${names}) — CP Efektif ${effectiveTeamCp.toLocaleString('id-ID')} vs ${info.enemyCp.toLocaleString('id-ID')}.`,
+    `[${info.enemyName}] Regu (${names})${useQiPill ? ' [Pil Qi]' : ''} — CP Efektif ${effectiveTeamCp.toLocaleString('id-ID')} vs ${info.enemyCp.toLocaleString('id-ID')}.`,
     `Ronde 1: Gelombang qi bertabrakan! ${heroIds.map((h) => HERO_MAP[h].name)[0]} membuka serangan.`,
     info.isBoss
       ? `Ronde 2: ${info.enemyName} melepaskan aura merah (Boss DMG +${teamBossDmg}%, Lifesteal +${teamLifesteal}%).`
       : `Ronde 2: Regu menekan pertahanan lawan dengan kombo cepat.`,
     won
       ? `VICTORY! ${info.enemyName} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}`
-      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Perkuat gear +15 atau susun Set Bonus!`,
+      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Perkuat gear +15 atau gunakan Pil Qi!`,
   ];
 
-  const mult = isFirstClear ? 1.6 : won ? 0.55 : 0;
+  const mult = (isFirstClear ? 1.6 : won ? 0.55 : 0) * getActiveBuffEffects(state).lootMult;
   return {
     won,
     isFirstClear,
@@ -758,6 +1103,8 @@ export function runAbyssBattle(
     rewardStabilizer: isFirstClear ? info.rewardStabilizer : 0,
     rareMat: isFirstClear ? info.rareMat : undefined,
     rareQty: isFirstClear ? info.rareQty : 0,
+    rewardShards,
+    rewardTicket: isFirstClear && info.isBoss ? 1 : 0,
   };
 }
 
@@ -921,6 +1268,8 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     locked: Boolean(raw.locked),
     equippedBy: typeof raw.equippedBy === 'string' ? raw.equippedBy : null,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
+    gems: Array.isArray(raw.gems) ? raw.gems.filter((g) => g && GEM_META[g.kind]) : [],
+    pendingReforge: Array.isArray(raw.pendingReforge) ? raw.pendingReforge : null,
   };
 }
 
@@ -931,7 +1280,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 2,
+    version: 3,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -996,6 +1345,20 @@ export function createInitialState(): GameState {
     uiPrefs: {
       showTicker: true,
     },
+    potions: {
+      qi_pill: 3,
+      dragon_elixir: 1,
+      luck_elixir: 1,
+      merchant_elixir: 1,
+    },
+    activeBuffs: {},
+    gems: [createGem('ruby', 1), createGem('ruby', 1), createGem('ruby', 1)],
+    heroAwakening: createDefaultAwakening(),
+    relicChest: { tickets: 3, pity: 0, totalPulls: 0 },
+    inbox: [createWelcomeMail()],
+    redeemedCodes: [],
+    automation: createDefaultAutomation(),
+    raidSession: { dungeonId: null, runs: 0, totalGold: 0, totalMats: 0, totalShards: 0, totalGems: 0 },
     stats: {
       totalForged: 1,
       totalSold: 0,
