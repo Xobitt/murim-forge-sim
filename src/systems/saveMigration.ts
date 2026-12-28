@@ -1,0 +1,258 @@
+import {
+  CURRENT_SCHEMA_VERSION,
+  SAVE_BACKUP_KEY,
+  SAVE_KEY,
+  createDailyMissions,
+  createInitialState,
+  createInitialWorldBoss,
+  generateBlackMarketOffers,
+  generateCustomer,
+  getTodayKey,
+  sanitizeItem,
+} from '../game/engine';
+import type { GameState, OfflineReward, SaveImportPreview } from '../types';
+
+/** Lightweight deterministic FNV-1a 32-bit checksum for save validation */
+export function computeChecksum(payload: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < payload.length; i++) {
+    hash ^= payload.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+function encodeBase64Utf8(str: string): string {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin);
+}
+
+function decodeBase64Utf8(b64: string): string {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Safe v1 -> v2 (and future) migration using deep-merge over fresh v2 defaults.
+ * Never deletes player gold, reputation, inventory, heroes, materials, or mastery.
+ */
+export function migrateSaveData(raw: unknown): GameState {
+  const defaults = createInitialState();
+  if (!raw || typeof raw !== 'object') return defaults;
+  const src = raw as Partial<GameState>;
+
+  const inventory = Array.isArray(src.inventory)
+    ? src.inventory.map((it) => sanitizeItem(it))
+    : defaults.inventory;
+
+  const today = getTodayKey();
+  const dailyMissions =
+    src.dailyMissions && src.dailyMissions.resetKey === today && Array.isArray(src.dailyMissions.missions)
+      ? src.dailyMissions
+      : { resetKey: today, missions: createDailyMissions(today) };
+
+  const migrated: GameState = {
+    ...defaults,
+    ...src,
+    version: 2,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
+    lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
+    workshopName: typeof src.workshopName === 'string' && src.workshopName.trim() ? src.workshopName : defaults.workshopName,
+    activeTitleId: typeof src.activeTitleId === 'string' ? src.activeTitleId : null,
+    gold: typeof src.gold === 'number' && Number.isFinite(src.gold) ? src.gold : defaults.gold,
+    reputation: typeof src.reputation === 'number' && Number.isFinite(src.reputation) ? src.reputation : defaults.reputation,
+    day: typeof src.day === 'number' && src.day >= 1 ? src.day : defaults.day,
+    salesToday: typeof src.salesToday === 'number' ? src.salesToday : 0,
+    materials: { ...defaults.materials, ...(src.materials ?? {}) },
+    consumables: { ...defaults.consumables, ...(src.consumables ?? {}) },
+    inventory,
+    mastery: { ...(src.mastery ?? {}) },
+    clearedDungeons: { ...(src.clearedDungeons ?? {}) },
+    heroLoadouts: { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) },
+    expeditions: Array.isArray(src.expeditions) ? src.expeditions : [],
+    upgrades: { ...defaults.upgrades, ...(src.upgrades ?? {}) },
+    audio: { ...defaults.audio, ...(src.audio ?? {}) },
+    dailyMissions,
+    loginStreak: { ...defaults.loginStreak, ...(src.loginStreak ?? {}) },
+    forgePass: { ...defaults.forgePass, ...(src.forgePass ?? {}) },
+    achievements: {
+      unlockedIds: Array.isArray(src.achievements?.unlockedIds) ? src.achievements.unlockedIds : [],
+      claimedIds: Array.isArray(src.achievements?.claimedIds) ? src.achievements.claimedIds : [],
+    },
+    abyssTower: {
+      ...defaults.abyssTower,
+      ...(src.abyssTower ?? {}),
+      lastRunLog: Array.isArray(src.abyssTower?.lastRunLog) ? src.abyssTower.lastRunLog : [],
+    },
+    worldBoss:
+      src.worldBoss && typeof src.worldBoss.maxHp === 'number'
+        ? { ...createInitialWorldBoss(src.worldBoss.cycleId ?? 1), ...src.worldBoss }
+        : defaults.worldBoss,
+    auction: {
+      listings: Array.isArray(src.auction?.listings) ? src.auction.listings : [],
+      history: Array.isArray(src.auction?.history) ? src.auction.history : [],
+    },
+    blackMarket:
+      src.blackMarket && Array.isArray(src.blackMarket.offers) && src.blackMarket.offers.length > 0
+        ? src.blackMarket
+        : { nextRestockAt: Date.now() + 3 * 60 * 1000, offers: generateBlackMarketOffers(src.day ?? 1) },
+    uiPrefs: {
+      showTicker: typeof src.uiPrefs?.showTicker === 'boolean' ? src.uiPrefs.showTicker : true,
+    },
+    stats: {
+      ...defaults.stats,
+      ...(src.stats ?? {}),
+    },
+    customers: Array.isArray(src.customers) && src.customers.length > 0 ? src.customers : defaults.customers,
+  };
+
+  // Deduplicate active customer names & portraits if a v1 save had duplicates
+  if (migrated.customers.length > 0) {
+    const seenNames = new Set<string>();
+    const seenPortraits = new Set<string>();
+    const out: typeof migrated.customers = [];
+    for (const c of migrated.customers) {
+      const dupName = seenNames.has(c.name);
+      const dupPortrait = seenPortraits.has(c.portrait) && seenPortraits.size < 4;
+      if (dupName || dupPortrait) {
+        const fresh = generateCustomer(migrated, out);
+        seenNames.add(fresh.name);
+        seenPortraits.add(fresh.portrait);
+        out.push(fresh);
+      } else {
+        seenNames.add(c.name);
+        seenPortraits.add(c.portrait);
+        out.push(c);
+      }
+    }
+    migrated.customers = out;
+  }
+
+  return migrated;
+}
+
+export function loadAndMigrateFromStorage(): {
+  state: GameState;
+  offlineReward: OfflineReward | null;
+  migratedFromV1: boolean;
+} {
+  try {
+    const rawStr = localStorage.getItem(SAVE_KEY);
+    if (!rawStr) {
+      return { state: createInitialState(), offlineReward: null, migratedFromV1: false };
+    }
+    const parsed = JSON.parse(rawStr) as Record<string, unknown>;
+    const oldSchema = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
+    const migratedFromV1 = oldSchema < CURRENT_SCHEMA_VERSION;
+    if (migratedFromV1) {
+      try {
+        localStorage.setItem(SAVE_BACKUP_KEY, rawStr);
+      } catch {
+        // Ignore backup quota issues
+      }
+    }
+    const state = migrateSaveData(parsed);
+
+    const elapsedSec = Math.floor((Date.now() - (state.savedAt || state.lastSavedAt || Date.now())) / 1000);
+    let offlineReward: OfflineReward | null = null;
+    if (elapsedSec >= 60) {
+      const cappedSec = Math.min(elapsedSec, 8 * 3600);
+      const mins = cappedSec / 60;
+      const appLv = state.upgrades.apprentice;
+      const gold = Math.round(mins * (4 + appLv * 3.5));
+      const iron = Math.max(1, Math.round(mins * (0.35 + appLv * 0.2)));
+      const stone = Math.floor(mins / (appLv >= 3 ? 6 : 10));
+      const mats: OfflineReward['materials'] = { iron_ore: iron };
+      if (stone > 0) mats.enhance_stone = stone;
+      offlineReward = { secondsAway: cappedSec, gold, materials: mats };
+    }
+    return { state, offlineReward, migratedFromV1 };
+  } catch {
+    return { state: createInitialState(), offlineReward: null, migratedFromV1: false };
+  }
+}
+
+export function buildSaveEnvelope(state: GameState): {
+  app: 'murim-forge';
+  schemaVersion: number;
+  exportedAt: number;
+  checksum: string;
+  data: GameState;
+} {
+  const stamped: GameState = { ...state, schemaVersion: CURRENT_SCHEMA_VERSION, savedAt: Date.now(), lastSavedAt: Date.now() };
+  const body = JSON.stringify(stamped);
+  return {
+    app: 'murim-forge',
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    exportedAt: stamped.savedAt,
+    checksum: computeChecksum(body),
+    data: stamped,
+  };
+}
+
+export function exportSaveJson(state: GameState): string {
+  return JSON.stringify(buildSaveEnvelope(state), null, 2);
+}
+
+export function exportSaveCode(state: GameState): string {
+  return `MF2:${encodeBase64Utf8(JSON.stringify(buildSaveEnvelope(state)))}`;
+}
+
+export function parseAndValidateImport(
+  rawInput: string,
+): { ok: true; state: GameState; preview: SaveImportPreview } | { ok: false; error: string } {
+  const trimmed = rawInput.trim();
+  if (!trimmed) return { ok: false, error: 'Data save kosong.' };
+
+  let jsonText = trimmed;
+  if (trimmed.startsWith('MF2:')) {
+    try {
+      jsonText = decodeBase64Utf8(trimmed.slice(4));
+    } catch {
+      return { ok: false, error: 'Kode Save Base64 tidak valid atau rusak.' };
+    }
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    parsed = JSON.parse(jsonText) as Record<string, unknown>;
+  } catch {
+    return { ok: false, error: 'Format JSON tidak dapat dibaca.' };
+  }
+
+  let rawData: unknown = parsed;
+  let checksumValid = true;
+  let schemaVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
+
+  if (parsed.app === 'murim-forge' && parsed.data && typeof parsed.data === 'object') {
+    rawData = parsed.data;
+    if (typeof parsed.checksum === 'string') {
+      checksumValid = computeChecksum(JSON.stringify(parsed.data)) === parsed.checksum;
+    }
+  } else if (typeof parsed.gold !== 'number') {
+    return { ok: false, error: 'File ini bukan data save Murim Forge yang valid.' };
+  }
+
+  const migrated = migrateSaveData(rawData);
+  const preview: SaveImportPreview = {
+    workshopName: migrated.workshopName,
+    schemaVersion,
+    day: migrated.day,
+    gold: migrated.gold,
+    reputation: migrated.reputation,
+    itemCount: migrated.inventory.length,
+    highestFloor: migrated.abyssTower.highestFloor,
+    savedAt: migrated.savedAt,
+    checksumValid,
+  };
+  return { ok: true, state: migrated, preview };
+}

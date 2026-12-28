@@ -16,6 +16,8 @@ export type TabId = 'forge' | 'shop' | 'inventory' | 'expedition';
 
 export type WorkshopKey = 'furnace' | 'anvil' | 'rack' | 'apprentice';
 
+export type MissionKind = 'forge' | 'sell' | 'enhance' | 'expedition' | 'abyss' | 'auction';
+
 export interface MaterialDef {
   id: MaterialId;
   name: string;
@@ -210,26 +212,209 @@ export interface OfflineReward {
   materials: Partial<Record<MaterialId, number>>;
 }
 
+export interface Consumables {
+  stabilizer: number;
+  reforgeCrystal: number;
+}
+
+export interface DailyMission {
+  id: string;
+  kind: MissionKind;
+  title: string;
+  target: number;
+  progress: number;
+  claimed: boolean;
+  rewardGold: number;
+  rewardStones: number;
+  rewardPassXp: number;
+}
+
+export interface LoginStreakState {
+  lastClaimDate: string | null;
+  dayIndex: number; // 0..6 (next day to claim)
+  claimedDays: number[];
+}
+
+export interface ForgePassState {
+  xp: number;
+  level: number;
+  claimedLevels: number[];
+}
+
+export interface TitleDef {
+  id: string;
+  name: string;
+  bonusLabel: string;
+  goldPct?: number;
+  craftLuckPct?: number;
+  cpPct?: number;
+  color: string;
+}
+
+export interface AchievementDef {
+  id: string;
+  name: string;
+  desc: string;
+  titleId: string;
+  rewardGold: number;
+  target: number;
+  metric: 'forged' | 'sold' | 'enhance' | 'expeditions' | 'abyss' | 'reputation' | 'bossDamage';
+}
+
+export interface AchievementsState {
+  unlockedIds: string[];
+  claimedIds: string[];
+}
+
+export interface AbyssTowerState {
+  highestFloor: number;
+  currentFloor: number;
+  lastRunLog: string[];
+}
+
+export interface WorldBossRivalDamage {
+  name: string;
+  sect: string;
+  damage: number;
+  isPlayer?: boolean;
+}
+
+export interface WorldBossState {
+  cycleId: number;
+  name: string;
+  title: string;
+  maxHp: number;
+  currentHp: number;
+  endsAt: number;
+  attacksLeft: number;
+  maxAttacks: number;
+  playerDamage: number;
+  claimedCycle: boolean;
+  rivalDamages: WorldBossRivalDamage[];
+}
+
+export interface AuctionBid {
+  bidder: string;
+  amount: number;
+  at: number;
+}
+
+export interface AuctionListing {
+  id: string;
+  item: CraftedItem;
+  startPrice: number;
+  currentBid: number;
+  highestBidder: string;
+  startedAt: number;
+  endsAt: number;
+  settled: boolean;
+  claimed: boolean;
+  bids: AuctionBid[];
+}
+
+export interface AuctionHistoryItem {
+  id: string;
+  itemName: string;
+  soldPrice: number;
+  winner: string;
+  at: number;
+}
+
+export interface AuctionState {
+  listings: AuctionListing[];
+  history: AuctionHistoryItem[];
+}
+
+export interface BlackMarketOffer {
+  id: string;
+  label: string;
+  desc: string;
+  icon: string;
+  kind: 'material' | 'stabilizer' | 'reforge' | 'chest';
+  materialId?: MaterialId;
+  qty: number;
+  price: number;
+  stock: number;
+  badge?: string;
+}
+
+export interface BlackMarketState {
+  nextRestockAt: number;
+  offers: BlackMarketOffer[];
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  name: string;
+  sect: string;
+  score: number;
+  power: number;
+  title?: string;
+  isPlayer?: boolean;
+}
+
+export interface WorldFeedItem {
+  id: string;
+  tag: 'Dunia' | 'Bursa' | 'Lelang' | 'Boss' | 'Bengkel';
+  text: string;
+  color: string;
+  at: number;
+}
+
+export interface SaveImportPreview {
+  workshopName: string;
+  schemaVersion: number;
+  day: number;
+  gold: number;
+  reputation: number;
+  itemCount: number;
+  highestFloor: number;
+  savedAt: number;
+  checksumValid: boolean;
+}
+
 export interface GameState {
   version: number;
+  schemaVersion: number;
+  savedAt: number;
+  workshopName: string;
+  activeTitleId: string | null;
   gold: number;
   reputation: number;
   day: number;
   salesToday: number;
   eventId: string;
   materials: Record<MaterialId, number>;
+  consumables: Consumables;
   inventory: CraftedItem[];
   mastery: Record<string, number>;
+  clearedDungeons: Record<string, number>;
   customers: Customer[];
   heroLoadouts: Record<string, Partial<Record<SlotId, string>>>;
   expeditions: ActiveExpedition[];
   upgrades: WorkshopUpgrades;
   audio: AudioSettings;
+  dailyMissions: {
+    resetKey: string;
+    missions: DailyMission[];
+  };
+  loginStreak: LoginStreakState;
+  forgePass: ForgePassState;
+  achievements: AchievementsState;
+  abyssTower: AbyssTowerState;
+  worldBoss: WorldBossState;
+  auction: AuctionState;
+  blackMarket: BlackMarketState;
+  uiPrefs: {
+    showTicker: boolean;
+  };
   stats: {
     totalForged: number;
     totalSold: number;
     totalExpeditions: number;
     highestEnhance: number;
+    totalBossDamage: number;
+    auctionsWon: number;
   };
   lastSavedAt: number;
 }

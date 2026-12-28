@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause } from 'lucide-react';
+import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause, Lock } from 'lucide-react';
 import { audioEngine } from '../game/audio';
 import {
   BLUEPRINTS,
@@ -9,6 +9,7 @@ import {
   SETS,
   SLOT_LABELS,
   canAffordMaterials,
+  isTierUnlocked,
 } from '../game/engine';
 import type { BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../types';
 import { ItemIcon } from './ItemCard';
@@ -49,6 +50,14 @@ interface Props {
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
+function vibrate(ms: number) {
+  try {
+    navigator.vibrate?.(ms);
+  } catch {
+    // ignore unsupported
+  }
+}
+
 export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteForge, onToast }) => {
   const [selectedSet, setSelectedSet] = useState<SetId>('ironwolf');
   const [selectedBpId, setSelectedBpId] = useState<string>('iw_weapon');
@@ -58,11 +67,14 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
   const [revealedItem, setRevealedItem] = useState<CraftedItem | null>(null);
   const [autoForge, setAutoForge] = useState(false);
   const [autoProgress, setAutoProgress] = useState(0);
+  const [isTouch] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,
+  );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
+  const quenchStartYRef = useRef<number | null>(null);
 
-  // Refs for smooth 60fps simulation without React re-render overhead
   const phaseRef = useRef<ForgePhase>('idle');
   const bpRef = useRef<BlueprintDef>(BLUEPRINTS[0]);
   const heatRef = useRef(0);
@@ -80,11 +92,11 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
 
   const selectedBp = BLUEPRINTS.find((b) => b.id === selectedBpId) ?? BLUEPRINTS[0];
   const filteredBps = BLUEPRINTS.filter((b) => b.setId === selectedSet);
+  const tierStatus = isTierUnlocked(state, selectedBp.tier);
   const currentMastery = state.mastery[selectedBp.id] ?? 0;
   const isMastered = currentMastery >= selectedBp.masteryRequired;
-  const canCraft = canAffordMaterials(state.materials, selectedBp.materials);
+  const canCraft = tierStatus.unlocked && canAffordMaterials(state.materials, selectedBp.materials);
 
-  // Golden zone widens with Furnace level
   const goldenMin = Math.max(54, 68 - (state.upgrades.furnace - 1) * 3.5);
   const goldenMax = Math.min(92, 82 + (state.upgrades.furnace - 1) * 2.5);
   const goldenMinRef = useRef(goldenMin);
@@ -102,7 +114,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     };
   }, []);
 
-  // Spawn ambient embers & render 60fps Canvas
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
@@ -132,11 +143,10 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         return;
       }
       const w = rect.width || 800;
-      const h = rect.height || 440;
+      const h = rect.height || 360;
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      // Update heating physics
       if (phaseRef.current === 'heat') {
         if (heatingHeldRef.current) {
           heatRef.current = Math.min(100, heatRef.current + dt * 58);
@@ -144,7 +154,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
             audioEngine.playBellows();
             lastBellowsSfxRef.current = now;
           }
-          // extra furnace sparks
           if (Math.random() < 0.65) {
             particlesRef.current.push({
               x: w * 0.18 + (Math.random() - 0.5) * 80,
@@ -165,13 +174,12 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
       }
 
       if (phaseRef.current === 'hammer') {
-        pulseRef.current += dt * (3.1 + bpRef.current.difficulty * 0.45);
+        pulseRef.current += dt * (3.0 + bpRef.current.difficulty * 0.4);
       }
 
       shakeRef.current = Math.max(0, shakeRef.current - dt * 28);
       anvilBounceRef.current = Math.max(0, anvilBounceRef.current - dt * 22);
 
-      // Screen shake
       if (shakeRef.current > 0.1) {
         ctx.translate(
           (Math.random() - 0.5) * shakeRef.current * 1.8,
@@ -179,7 +187,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         );
       }
 
-      // Draw background cover
       const bg = bgImgRef.current;
       if (bg) {
         const scale = Math.max(w / bg.width, h / bg.height);
@@ -191,23 +198,20 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         ctx.fillRect(0, 0, w, h);
       }
 
-      // Subtle atmospheric vignette for readability
       const grad = ctx.createRadialGradient(w * 0.5, h * 0.55, w * 0.1, w * 0.5, h * 0.5, w * 0.75);
-      grad.addColorStop(0, 'rgba(11,11,15,0.12)');
-      grad.addColorStop(1, 'rgba(5,5,8,0.72)');
+      grad.addColorStop(0, 'rgba(11,11,15,0.08)');
+      grad.addColorStop(1, 'rgba(5,5,8,0.68)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);
 
-      // Warm furnace glow on left reacting to heat
-      const glowAlpha = 0.14 + (phaseRef.current === 'heat' ? (heatRef.current / 100) * 0.32 : 0.08);
+      const glowAlpha = 0.14 + (phaseRef.current === 'heat' ? (heatRef.current / 100) * 0.34 : 0.08);
       const fGrad = ctx.createRadialGradient(w * 0.22, h * 0.54, 15, w * 0.22, h * 0.54, w * 0.38);
       fGrad.addColorStop(0, `rgba(251, 146, 60, ${glowAlpha})`);
       fGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
       ctx.fillStyle = fGrad;
       ctx.fillRect(0, 0, w, h);
 
-      // Ambient floating embers
-      if (particlesRef.current.length < 180 && Math.random() < 0.28) {
+      if (particlesRef.current.length < 180 && Math.random() < 0.25) {
         particlesRef.current.push({
           x: Math.random() * w * 0.9,
           y: h * (0.62 + Math.random() * 0.38),
@@ -221,17 +225,15 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         });
       }
 
-      // Central interactive billet / anvil workspace during active phases
       const cx = w * 0.5;
-      const cy = h * 0.56 + anvilBounceRef.current * 1.1;
+      const cy = h * 0.5 + anvilBounceRef.current * 1.1;
 
       if (phaseRef.current !== 'idle' && phaseRef.current !== 'reveal') {
-        const barW = Math.min(380, w * 0.58);
-        const barH = 38;
+        const barW = Math.min(380, w * 0.64);
+        const barH = Math.min(40, Math.max(28, h * 0.1));
         const bx = cx - barW / 2;
         const by = cy - barH / 2;
 
-        // Metal temperature color interpolation (gray -> red -> amber -> white-hot)
         const t = phaseRef.current === 'quench' ? 0.85 : Math.max(0.08, heatRef.current / 100);
         const metalColor =
           t < 0.35
@@ -240,13 +242,11 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
               ? `rgb(${Math.round(167 + (t - 0.35) * 230)}, ${Math.round(88 + (t - 0.35) * 260)}, ${Math.round(45 + (t - 0.35) * 80)})`
               : `rgb(255, ${Math.round(186 + (t - 0.72) * 240)}, ${Math.round(75 + (t - 0.72) * 580)})`;
 
-        // Soft drop shadow on anvil
         ctx.fillStyle = 'rgba(0,0,0,0.55)';
         ctx.beginPath();
         ctx.roundRect(bx - 6, by + 10, barW + 12, barH + 4, 14);
         ctx.fill();
 
-        // Heated blade glow halo
         ctx.save();
         ctx.shadowBlur = 24 + t * 32;
         ctx.shadowColor = t > 0.72 ? 'rgba(255, 224, 140, 0.85)' : 'rgba(234, 88, 12, 0.75)';
@@ -261,7 +261,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         ctx.fill();
         ctx.restore();
 
-        // Crisp bevel highlight
         ctx.strokeStyle = 'rgba(255, 245, 220, 0.45)';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -269,7 +268,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         ctx.lineTo(bx + barW - 12, by + barH * 0.5);
         ctx.stroke();
 
-        // Draw hammering hotspots & timing ring
         if (phaseRef.current === 'hammer') {
           const idx = hammerHitsRef.current;
           hotspotsRef.current.forEach((hs, i) => {
@@ -290,8 +288,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
               ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
               ctx.stroke();
 
-              // Target sweet-spot ring
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
               ctx.lineWidth = 1.5;
               ctx.setLineDash([4, 3]);
               ctx.beginPath();
@@ -301,7 +298,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
 
               ctx.fillStyle = '#fff7ed';
               ctx.beginPath();
-              ctx.arc(hx, hy, 8, 0, Math.PI * 2);
+              ctx.arc(hx, hy, 10, 0, Math.PI * 2);
               ctx.fill();
             } else {
               ctx.strokeStyle = 'rgba(251, 146, 60, 0.35)';
@@ -314,12 +311,11 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         }
       }
 
-      // Heat bar directly on canvas during Heat phase
       if (phaseRef.current === 'heat') {
-        const mw = Math.min(420, w * 0.65);
+        const mw = Math.min(420, w * 0.7);
         const mh = 18;
         const mx = cx - mw / 2;
-        const my = h * 0.74;
+        const my = h * 0.69;
 
         ctx.fillStyle = 'rgba(10, 9, 14, 0.88)';
         ctx.beginPath();
@@ -336,7 +332,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         ctx.roundRect(mx, my, (mw * heatRef.current) / 100, mh, 7);
         ctx.fill();
 
-        // Golden zone overlay
         const gStart = mx + (mw * goldenMinRef.current) / 100;
         const gWidth = (mw * (goldenMaxRef.current - goldenMinRef.current)) / 100;
         ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
@@ -345,22 +340,19 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
         ctx.lineWidth = 2;
         ctx.strokeRect(gStart, my - 2, gWidth, mh + 4);
 
-        // Needle
         const nx = mx + (mw * heatRef.current) / 100;
         ctx.fillStyle = '#fff';
         ctx.fillRect(nx - 2, my - 5, 4, mh + 10);
       }
 
-      // Particles update & draw
       const nextParticles: Particle[] = [];
       for (const p of particlesRef.current) {
         p.life += dt;
         if (p.life >= p.maxLife) continue;
         p.x += p.vx * dt;
         p.y += p.vy * dt;
-        if (p.kind === 'spark') {
-          p.vy += 320 * dt;
-        } else if (p.kind === 'steam') {
+        if (p.kind === 'spark') p.vy += 320 * dt;
+        else if (p.kind === 'steam') {
           p.vx += (Math.random() - 0.5) * 35 * dt;
           p.size += dt * 22;
         }
@@ -375,10 +367,9 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
       ctx.globalAlpha = 1;
       particlesRef.current = nextParticles;
 
-      // Floating callout texts
       const nextTexts: FloatingText[] = [];
       ctx.textAlign = 'center';
-      ctx.font = 'bold 18px Georgia, serif';
+      ctx.font = 'bold 17px Georgia, serif';
       for (const ft of textsRef.current) {
         ft.life += dt;
         if (ft.life >= ft.maxLife) continue;
@@ -404,10 +395,10 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
   const spawnSparks = (xNorm: number, count: number, color: string) => {
     const rect = canvasRef.current?.getBoundingClientRect();
     const w = rect?.width || 800;
-    const h = rect?.height || 440;
-    const barW = Math.min(380, w * 0.58);
+    const h = rect?.height || 360;
+    const barW = Math.min(380, w * 0.64);
     const sx = w * 0.5 - barW / 2 + barW * xNorm;
-    const sy = h * 0.56;
+    const sy = h * 0.5;
     for (let i = 0; i < count; i++) {
       const ang = -Math.PI + Math.random() * Math.PI * 2;
       const spd = 85 + Math.random() * 260;
@@ -428,11 +419,11 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
   const spawnSteam = () => {
     const rect = canvasRef.current?.getBoundingClientRect();
     const w = rect?.width || 800;
-    const h = rect?.height || 440;
+    const h = rect?.height || 360;
     for (let i = 0; i < 42; i++) {
       particlesRef.current.push({
-        x: w * 0.5 + (Math.random() - 0.5) * 260,
-        y: h * 0.58 + (Math.random() - 0.5) * 20,
+        x: w * 0.5 + (Math.random() - 0.5) * 240,
+        y: h * 0.52 + (Math.random() - 0.5) * 20,
         vx: (Math.random() - 0.5) * 45,
         vy: -40 - Math.random() * 95,
         life: 0,
@@ -446,10 +437,15 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
 
   const beginForge = useCallback(() => {
     audioEngine.unlock();
+    if (!tierStatus.unlocked) {
+      onToast(tierStatus.reason, 'crimson');
+      return;
+    }
     if (!onStartForge(selectedBp)) {
       onToast('Material tidak cukup untuk menempa resep ini!', 'crimson');
       return;
     }
+    vibrate(15);
     setRevealedItem(null);
     heatRef.current = 12;
     setHeatValue(12);
@@ -464,11 +460,12 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     ];
     setPhase('heat');
     phaseRef.current = 'heat';
-  }, [onStartForge, onToast, selectedBp]);
+  }, [onStartForge, onToast, selectedBp, tierStatus.reason, tierStatus.unlocked]);
 
   const lockHeat = useCallback(() => {
     if (phaseRef.current !== 'heat') return;
     heatingHeldRef.current = false;
+    vibrate(18);
     const v = heatRef.current;
     const gMin = goldenMinRef.current;
     const gMax = goldenMaxRef.current;
@@ -492,7 +489,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     const rect = canvasRef.current?.getBoundingClientRect();
     textsRef.current.push({
       x: (rect?.width || 800) * 0.5,
-      y: (rect?.height || 440) * 0.43,
+      y: (rect?.height || 360) * 0.36,
       text: label,
       color,
       life: 0,
@@ -503,7 +500,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     phaseRef.current = 'hammer';
   }, []);
 
-  const performHammerHit = useCallback(() => {
+  const performHammerHit = useCallback((clientX?: number, clientY?: number) => {
     if (phaseRef.current !== 'hammer') return;
     const idx = hammerHitsRef.current;
     const hs = hotspotsRef.current[idx];
@@ -516,13 +513,26 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     let quality: 0 | 1 | 2 = 0;
     let label = 'GOOD';
     let color = '#94a3b8';
-    if (dist < 6) {
+
+    // Direct touch accuracy bonus when tapping right on the glowing hotspot
+    let directTapBonus = 0;
+    if (clientX !== undefined && clientY !== undefined && canvasRef.current) {
+      const rect = canvasRef.current.getBoundingClientRect();
+      const barW = Math.min(380, rect.width * 0.64);
+      const hx = rect.left + rect.width * 0.5 - barW / 2 + barW * hs.xNorm;
+      const hy = rect.top + rect.height * 0.5 + hs.yOffset;
+      if (Math.hypot(clientX - hx, clientY - hy) < 42) {
+        directTapBonus = 10;
+      }
+    }
+
+    if (dist < 6 || directTapBonus > 0 && dist < 11) {
       score = 100;
       quality = 2;
       label = 'PERFECT!';
       color = '#fbbf24';
-    } else if (dist < 13) {
-      score = 80;
+    } else if (dist < 14) {
+      score = Math.min(95, 80 + directTapBonus);
       quality = 1;
       label = 'GREAT';
       color = '#38bdf8';
@@ -534,17 +544,18 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     setHammerHits(idx + 1);
     shakeRef.current = quality === 2 ? 9 : 5;
     anvilBounceRef.current = 7;
+    vibrate(quality === 2 ? 26 : 16);
 
     audioEngine.playAnvilClang(quality);
     spawnSparks(hs.xNorm, quality === 2 ? 32 : 18, quality === 2 ? '#fbbf24' : '#f97316');
 
     const rect = canvasRef.current?.getBoundingClientRect();
     const w = rect?.width || 800;
-    const h = rect?.height || 440;
-    const barW = Math.min(380, w * 0.58);
+    const h = rect?.height || 360;
+    const barW = Math.min(380, w * 0.64);
     textsRef.current.push({
       x: w * 0.5 - barW / 2 + barW * hs.xNorm,
-      y: h * 0.44,
+      y: h * 0.36,
       text: label,
       color,
       life: 0,
@@ -555,13 +566,14 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
       window.setTimeout(() => {
         setPhase('quench');
         phaseRef.current = 'quench';
-      }, 260);
+      }, 240);
     }
   }, []);
 
   const performQuench = useCallback(() => {
     if (phaseRef.current !== 'quench') return;
     audioEngine.playQuench();
+    vibrate(30);
     spawnSteam();
     const avgHammer = hammerQualitySumRef.current / 3;
     const finalQuality = Math.min(
@@ -575,10 +587,10 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     audioEngine.playReveal(item.rarity);
   }, [onCompleteForge, selectedBp, state.upgrades.anvil]);
 
-  // Keyboard shortcuts (Space)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code !== 'Space' || e.repeat) return;
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (phaseRef.current === 'heat') {
         e.preventDefault();
         heatingHeldRef.current = true;
@@ -608,7 +620,6 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     };
   }, [beginForge, canCraft, lockHeat, performHammerHit, performQuench]);
 
-  // Auto-Forge loop for Mastered recipes
   useEffect(() => {
     if (!autoForge) {
       setAutoProgress(0);
@@ -633,7 +644,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
           onToast('Auto-Forge berhenti: material habis.', 'amber');
           return;
         }
-        const autoQ = Math.min(96, 70 + state.upgrades.apprentice * 4 + state.upgrades.anvil * 2 + Math.random() * 12);
+        const autoQ = Math.min(96, 68 + state.upgrades.apprentice * 4 + state.upgrades.anvil * 2 + Math.random() * 12);
         const item = onCompleteForge(selectedBp, autoQ);
         setRevealedItem(item);
         audioEngine.playAnvilClang(1);
@@ -643,46 +654,74 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
     return () => window.clearInterval(timer);
   }, [autoForge, canCraft, isMastered, onCompleteForge, onStartForge, onToast, selectedBp, state.upgrades.anvil, state.upgrades.apprentice]);
 
-  const handleCanvasClick = () => {
-    if (phase === 'hammer') performHammerHit();
-    else if (phase === 'quench') performQuench();
+  const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (phase === 'heat') {
+      heatingHeldRef.current = true;
+    } else if (phase === 'hammer') {
+      performHammerHit(e.clientX, e.clientY);
+    } else if (phase === 'quench') {
+      quenchStartYRef.current = e.clientY;
+    }
+  };
+
+  const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (phase === 'heat' && heatingHeldRef.current) {
+      lockHeat();
+    } else if (phase === 'quench') {
+      const startY = quenchStartYRef.current;
+      quenchStartYRef.current = null;
+      if (startY === null || e.clientY - startY >= -10) {
+        performQuench();
+      }
+    }
   };
 
   return (
-    <div className="grid h-full grid-cols-1 gap-3 lg:grid-cols-[310px_1fr] min-h-0">
+    <div className="grid h-full grid-cols-1 gap-2.5 md:grid-cols-[235px_1fr] lg:grid-cols-[305px_1fr] min-h-0">
       {/* Left: Blueprint Selector */}
-      <aside className="obsidian-glass flex flex-col rounded-2xl border border-amber-500/20 p-3 min-h-0 overflow-hidden">
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="font-display text-sm font-bold tracking-wide text-amber-300">Cetak Biru Tempa</h2>
-          <span className="text-[10px] text-zinc-400">Mastery 3x → Auto</span>
+      <aside className="obsidian-glass flex flex-col rounded-2xl border border-amber-500/20 p-2.5 min-h-0 overflow-hidden">
+        <div className="mb-1.5 flex items-center justify-between">
+          <h2 className="font-display text-xs lg:text-sm font-bold tracking-wide text-amber-300">Cetak Biru</h2>
+          <span className="text-[9px] text-zinc-400">3× → Auto</span>
         </div>
 
-        {/* Set tabs */}
-        <div className="mb-2.5 grid grid-cols-3 gap-1">
-          {SETS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => {
-                setSelectedSet(s.id);
-                const first = BLUEPRINTS.find((b) => b.setId === s.id);
-                if (first) setSelectedBpId(first.id);
-                setAutoForge(false);
-              }}
-              className={`rounded-lg border px-1.5 py-1.5 text-[10px] font-semibold transition-all ${
-                selectedSet === s.id
-                  ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
-                  : 'border-zinc-700/60 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <div>{s.id === 'ironwolf' ? 'Iron Wolf' : s.id === 'jadesovereign' ? 'Jade' : 'Asura'}</div>
-              <div className="text-[9px] opacity-75">Tier {s.tier}</div>
-            </button>
-          ))}
+        <div className="mb-2 grid grid-cols-3 gap-1">
+          {SETS.map((s) => {
+            const st = isTierUnlocked(state, s.tier);
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => {
+                  setSelectedSet(s.id);
+                  const first = BLUEPRINTS.find((b) => b.setId === s.id);
+                  if (first) setSelectedBpId(first.id);
+                  setAutoForge(false);
+                }}
+                className={`relative rounded-lg border px-1 py-1 text-[10px] font-semibold transition-all ${
+                  selectedSet === s.id
+                    ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
+                    : 'border-zinc-700/60 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <div className="truncate flex items-center justify-center gap-0.5">
+                  {!st.unlocked && <Lock className="h-2.5 w-2.5 text-rose-400" />}
+                  {s.id === 'ironwolf' ? 'Iron' : s.id === 'jadesovereign' ? 'Jade' : 'Asura'}
+                </div>
+                <div className="text-[9px] opacity-75">T{s.tier}</div>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Recipe list */}
-        <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
+        {!tierStatus.unlocked && (
+          <div className="mb-1.5 rounded-lg border border-rose-500/40 bg-rose-950/35 px-2 py-1 text-[10px] text-rose-200">
+            <Lock className="inline h-3 w-3 mr-1" />
+            {tierStatus.reason}
+          </div>
+        )}
+
+        <div className="flex-1 space-y-1 overflow-y-auto pr-1 min-h-0">
           {filteredBps.map((bp) => {
             const m = state.mastery[bp.id] ?? 0;
             const mastered = m >= bp.masteryRequired;
@@ -697,49 +736,47 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
                   setSelectedBpId(bp.id);
                   setAutoForge(false);
                 }}
-                className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                className={`flex w-full items-center gap-2 rounded-xl border p-1.5 text-left transition-all ${
                   active
                     ? 'border-amber-400/80 bg-amber-950/35'
                     : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600'
-                } ${!afford ? 'opacity-65' : ''}`}
+                } ${!afford || !tierStatus.unlocked ? 'opacity-65' : ''}`}
               >
-                <div className="relative h-11 w-11 shrink-0 rounded-lg bg-black/50 p-1 border border-zinc-800">
+                <div className="relative h-9 w-9 lg:h-10 lg:w-10 shrink-0 rounded-lg bg-black/50 p-0.5 border border-zinc-800">
                   <ItemIcon icon={bp.icon} tint={bp.tint} alt={bp.name} className="h-full w-full" />
                   {bp.tint === 'jade' && (
-                    <span className="absolute -bottom-0.5 -right-0.5 rounded bg-emerald-950 px-1 text-[8px] font-bold text-emerald-300 border border-emerald-400/50">
+                    <span className="absolute -bottom-0.5 -right-0.5 rounded bg-emerald-950 px-1 text-[7px] font-bold text-emerald-300 border border-emerald-400/50">
                       II
                     </span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-xs font-semibold text-[#f2ece1]">{bp.name}</span>
+                    <span className="truncate text-[11px] font-semibold text-[#f2ece1]">{bp.name}</span>
                     {mastered ? (
-                      <span className="shrink-0 rounded bg-emerald-900/70 px-1 py-0.5 text-[9px] font-bold text-emerald-300">
-                        <CheckCircle2 className="inline h-2.5 w-2.5 mr-0.5" />
-                        Auto
+                      <span className="shrink-0 rounded bg-emerald-900/70 px-1 py-0.2 text-[8px] font-bold text-emerald-300">
+                        <CheckCircle2 className="inline h-2.5 w-2.5" />
                       </span>
                     ) : (
                       <span className="shrink-0 text-[9px] text-amber-300/80">{m}/{bp.masteryRequired}</span>
                     )}
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1">
                     {(Object.entries(bp.materials) as [MaterialId, number][]).map(([mid, qty]) => {
                       const mat = MATERIAL_MAP[mid];
                       const have = state.materials[mid] ?? 0;
                       return (
                         <span
                           key={mid}
-                          className={`inline-flex items-center gap-0.5 rounded bg-black/40 px-1 py-0.5 text-[10px] ${
+                          className={`inline-flex items-center gap-0.5 rounded bg-black/40 px-1 py-0.2 text-[9px] ${
                             have >= qty ? 'text-zinc-200' : 'text-rose-400'
                           }`}
                         >
-                          <img src={mat.icon} alt={mat.shortName} className="h-3.5 w-3.5 object-contain" />
+                          <img src={mat.icon} alt={mat.shortName} className="h-3 w-3 object-contain" />
                           {qty}
                         </span>
                       );
                     })}
-                    <span className="ml-auto text-[10px] text-zinc-500">{SLOT_LABELS[bp.slot]}</span>
                   </div>
                 </div>
               </button>
@@ -747,31 +784,30 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
           })}
         </div>
 
-        {/* Auto-Forge Control */}
-        <div className="mt-2.5 rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
-              <Bot className="h-4 w-4" />
-              Auto-Forge
+        <div className="mt-1.5 rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-2">
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+              <Bot className="h-3.5 w-3.5" />
+              Auto
             </div>
             <button
               type="button"
               disabled={!isMastered || (!canCraft && !autoForge) || (phase !== 'idle' && phase !== 'reveal')}
               onClick={() => setAutoForge((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+              className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[10px] font-bold transition-all ${
                 autoForge
-                  ? 'bg-rose-600 text-white hover:bg-rose-500'
+                  ? 'bg-rose-600 text-white'
                   : isMastered && canCraft
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
-                    : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-zinc-800 text-zinc-500'
               }`}
             >
               {autoForge ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-              {autoForge ? 'Stop' : isMastered ? 'Aktifkan' : `Kunci (${currentMastery}/3)`}
+              {autoForge ? 'Stop' : isMastered ? 'Aktif' : `${currentMastery}/3`}
             </button>
           </div>
           {autoForge && (
-            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
               <div
                 className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-100"
                 style={{ width: `${autoProgress}%` }}
@@ -782,32 +818,36 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
       </aside>
 
       {/* Right: Interactive 2D Canvas Stage */}
-      <section className="relative flex flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-[#0c0b10] min-h-[340px]">
+      <section className="relative flex flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-[#0c0b10] min-h-[220px]">
         <canvas
           ref={canvasRef}
-          onClick={handleCanvasClick}
-          className={`h-full w-full flex-1 ${phase === 'hammer' || phase === 'quench' ? 'cursor-crosshair' : 'cursor-default'}`}
+          onPointerDown={handleCanvasPointerDown}
+          onPointerUp={handleCanvasPointerUp}
+          onPointerCancel={() => {
+            if (phase === 'heat' && heatingHeldRef.current) lockHeat();
+          }}
+          className={`h-full w-full flex-1 ${phase === 'hammer' || phase === 'quench' ? 'cursor-crosshair' : 'cursor-pointer'}`}
         />
 
         {/* Top floating blueprint badge */}
-        <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-3 rounded-xl border border-amber-400/30 bg-black/65 px-3 py-2 backdrop-blur-md">
-          <div className="h-10 w-10">
+        <div className="pointer-events-none absolute left-2.5 top-2.5 flex items-center gap-2 rounded-xl border border-amber-400/30 bg-black/65 px-2.5 py-1.5 backdrop-blur-md">
+          <div className="h-8 w-8 lg:h-10 lg:w-10">
             <ItemIcon icon={selectedBp.icon} tint={selectedBp.tint} alt={selectedBp.name} className="h-full w-full" />
           </div>
           <div>
-            <div className="font-display text-sm font-bold text-amber-200">{selectedBp.name}</div>
-            <div className="flex items-center gap-2 text-[11px] text-zinc-300">
+            <div className="font-display text-xs lg:text-sm font-bold text-amber-200 leading-tight">{selectedBp.name}</div>
+            <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
               <span style={{ color: SET_MAP[selectedBp.setId].color }}>{SET_MAP[selectedBp.setId].name}</span>
               <span>·</span>
               <span>{SLOT_LABELS[selectedBp.slot]}</span>
               <span>·</span>
-              <span className="text-amber-300">Mastery {Math.min(currentMastery, 3)}/3</span>
+              <span className="text-amber-300">{Math.min(currentMastery, 3)}/3</span>
             </div>
           </div>
         </div>
 
         {/* Phase indicator */}
-        <div className="pointer-events-none absolute right-4 top-4 flex items-center gap-1.5 rounded-xl border border-zinc-700/70 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
+        <div className="pointer-events-none absolute right-2.5 top-2.5 hidden items-center gap-1 rounded-xl border border-zinc-700/70 bg-black/65 px-2.5 py-1 text-[10px] backdrop-blur-md sm:flex">
           <span className={phase === 'heat' ? 'font-bold text-amber-300' : 'text-zinc-500'}>1. Heat</span>
           <span className="text-zinc-600">→</span>
           <span className={phase === 'hammer' ? 'font-bold text-orange-300' : 'text-zinc-500'}>
@@ -819,13 +859,13 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
 
         {/* Reveal Overlay */}
         {phase === 'reveal' && revealedItem && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-4">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-3">
             <div
-              className={`obsidian-glass w-full max-w-sm rounded-2xl border-2 p-5 text-center shadow-2xl ${RARITY_META[revealedItem.rarity].border}`}
+              className={`obsidian-glass w-full max-w-xs lg:max-w-sm rounded-2xl border-2 p-4 text-center shadow-2xl ${RARITY_META[revealedItem.rarity].border}`}
               style={{ boxShadow: `0 0 42px ${RARITY_META[revealedItem.rarity].color}40` }}
             >
               <div
-                className="mx-auto inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-widest"
+                className="mx-auto inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[11px] font-bold uppercase tracking-widest"
                 style={{
                   color: RARITY_META[revealedItem.rarity].color,
                   backgroundColor: 'rgba(0,0,0,0.6)',
@@ -836,7 +876,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
                 {RARITY_META[revealedItem.rarity].label}
               </div>
 
-              <div className="relative mx-auto my-3 h-28 w-28">
+              <div className="relative mx-auto my-2 h-20 w-20 lg:h-24 lg:w-24">
                 <ItemIcon
                   icon={revealedItem.icon}
                   tint={revealedItem.tint}
@@ -845,13 +885,13 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
                 />
               </div>
 
-              <h3 className="font-display text-lg font-bold text-[#f2ece1]">{revealedItem.name}</h3>
-              <p className="text-xs text-zinc-400">
-                Kualitas Tempa: <span className="font-bold text-amber-300">{revealedItem.qualityScore}%</span> · Nilai{' '}
+              <h3 className="font-display text-base font-bold text-[#f2ece1]">{revealedItem.name}</h3>
+              <p className="text-[11px] text-zinc-400">
+                Kualitas: <span className="font-bold text-amber-300">{revealedItem.qualityScore}%</span> ·{' '}
                 <span className="font-bold text-amber-300">{revealedItem.baseValue}g</span>
               </p>
 
-              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-black/45 p-2.5 text-xs">
+              <div className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-black/45 p-2 text-[11px]">
                 {Object.entries(revealedItem.baseStats).map(([k, v]) => (
                   <div key={k} className="flex justify-between px-1">
                     <span className="uppercase text-zinc-400">{k}</span>
@@ -866,7 +906,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
                 ))}
               </div>
 
-              <div className="mt-4 flex gap-2">
+              <div className="mt-3 flex gap-2">
                 <button
                   type="button"
                   onClick={() => {
@@ -874,7 +914,7 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
                     phaseRef.current = 'idle';
                     setRevealedItem(null);
                   }}
-                  className="flex-1 rounded-xl border border-zinc-600 bg-zinc-800/80 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
+                  className="min-h-[44px] flex-1 rounded-xl border border-zinc-600 bg-zinc-800/80 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
                 >
                   Tutup
                 </button>
@@ -882,10 +922,10 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
                   type="button"
                   disabled={!canCraft}
                   onClick={beginForge}
-                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition-all ${
+                  className={`min-h-[44px] flex-1 rounded-xl text-xs font-bold ${
                     canCraft
                       ? 'bg-gradient-to-r from-amber-600 to-orange-500 text-black hover:brightness-110'
-                      : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                      : 'bg-zinc-800 text-zinc-500'
                   }`}
                 >
                   Tempa Lagi
@@ -895,57 +935,63 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
           </div>
         )}
 
-        {/* Bottom Primary Action Control */}
-        <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3">
+        {/* Bottom Primary Touch-First Action Control (min 44px height) */}
+        <div className="absolute bottom-3 left-1/2 flex w-[calc(100%-24px)] max-w-md -translate-x-1/2 justify-center">
           {phase === 'idle' && (
             <button
               type="button"
               disabled={!canCraft || autoForge}
               onClick={beginForge}
-              className={`inline-flex items-center gap-2 rounded-2xl px-7 py-3 font-display text-sm font-bold shadow-xl transition-all ${
+              className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-2xl px-6 font-display text-xs lg:text-sm font-bold shadow-xl transition-all ${
                 canCraft && !autoForge
-                  ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 text-black hover:scale-105 hover:brightness-110 ring-2 ring-amber-300/60'
-                  : 'bg-zinc-800/90 text-zinc-500 border border-zinc-700 cursor-not-allowed'
+                  ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 text-black hover:brightness-110 ring-2 ring-amber-300/60'
+                  : 'bg-zinc-800/90 text-zinc-500 border border-zinc-700'
               }`}
             >
               <Flame className="h-4 w-4" />
-              {autoForge ? 'Auto-Forge Aktif...' : canCraft ? 'Mulai Tempa (Space)' : 'Material Kurang'}
+              {autoForge
+                ? 'Auto-Forge Aktif...'
+                : !tierStatus.unlocked
+                  ? 'Resep Terkunci'
+                  : canCraft
+                    ? `Mulai Tempa${isTouch ? '' : ' (Space)'}`
+                    : 'Material Kurang'}
             </button>
           )}
 
           {phase === 'heat' && (
             <button
               type="button"
-              onMouseDown={() => {
-                heatingHeldRef.current = true;
-              }}
-              onMouseUp={lockHeat}
-              onMouseLeave={() => {
-                if (heatingHeldRef.current) lockHeat();
-              }}
-              onTouchStart={(e) => {
+              onPointerDown={(e) => {
                 e.preventDefault();
                 heatingHeldRef.current = true;
               }}
-              onTouchEnd={(e) => {
+              onPointerUp={(e) => {
                 e.preventDefault();
                 lockHeat();
               }}
-              className="inline-flex select-none items-center gap-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-red-700 via-orange-600 to-amber-500 px-7 py-3 font-display text-sm font-bold text-white shadow-[0_0_25px_rgba(245,158,11,0.5)] active:scale-95"
+              onPointerCancel={lockHeat}
+              onPointerLeave={() => {
+                if (heatingHeldRef.current) lockHeat();
+              }}
+              className="inline-flex min-h-[46px] select-none items-center justify-center gap-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-red-700 via-orange-600 to-amber-500 px-5 font-display text-xs lg:text-sm font-bold text-white shadow-[0_0_25px_rgba(245,158,11,0.5)] active:scale-95"
             >
-              <Flame className="h-4 w-4" />
-              Tahan Bara ({heatValue}%) → Lepas di Zona Emas ({goldenMin}–{goldenMax}%)
+              <Flame className="h-4 w-4 shrink-0" />
+              Tahan ({heatValue}%) → Zona Emas {goldenMin}–{goldenMax}%
             </button>
           )}
 
           {phase === 'hammer' && (
             <button
               type="button"
-              onClick={performHammerHit}
-              className="inline-flex items-center gap-2 rounded-2xl border-2 border-orange-300 bg-gradient-to-r from-amber-600 to-orange-500 px-7 py-3 font-display text-sm font-bold text-black shadow-[0_0_25px_rgba(249,115,22,0.5)] active:scale-95"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                performHammerHit();
+              }}
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border-2 border-orange-300 bg-gradient-to-r from-amber-600 to-orange-500 px-6 font-display text-xs lg:text-sm font-bold text-black shadow-[0_0_25px_rgba(249,115,22,0.5)] active:scale-95"
             >
-              <Hammer className="h-4 w-4" />
-              Pukul Bilah ({hammerHits}/3) · Klik / Space
+              <Hammer className="h-4 w-4 shrink-0" />
+              Pukul Bilah ({hammerHits}/3) · Ketuk Titik Pijar
             </button>
           )}
 
@@ -953,10 +999,10 @@ export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteFo
             <button
               type="button"
               onClick={performQuench}
-              className="inline-flex items-center gap-2 rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-600 to-cyan-500 px-7 py-3 font-display text-sm font-bold text-black shadow-[0_0_25px_rgba(56,189,248,0.55)] active:scale-95"
+              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-600 to-cyan-500 px-6 font-display text-xs lg:text-sm font-bold text-black shadow-[0_0_25px_rgba(56,189,248,0.55)] active:scale-95"
             >
-              <Droplets className="h-4 w-4" />
-              Celup ke Air (Quench!) · Space
+              <Droplets className="h-4 w-4 shrink-0" />
+              Celup ke Air (Quench!){isTouch ? '' : ' · Space'}
             </button>
           )}
         </div>
