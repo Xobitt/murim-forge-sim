@@ -5,6 +5,7 @@
     "title": "Pendekar Pedang Obsidian",
     "portrait": "/assets/portraits/char_swordsman.png",
     "role": "Vanguard",
+    "squadId": 1,
     "baseStats": { "atk": 55, "def": 32, "hp": 360, "crit": 10, "spd": 18 },
     "bio": "Mantel merahnya ternoda ratusan duel sekte. Andal memecah barisan musuh."
   },
@@ -14,6 +15,7 @@
     "title": "Pembunuh Bayangan Giok",
     "portrait": "/assets/portraits/char_assassin.png",
     "role": "Striker",
+    "squadId": 1,
     "baseStats": { "atk": 68, "def": 20, "hp": 265, "crit": 20, "spd": 32 },
     "bio": "Bertopeng iblis dengan anting giok menyala. Ahli serangan kritis cepat."
   },
@@ -23,6 +25,7 @@
     "title": "Kultivator Kabut Zamrud",
     "portrait": "/assets/portraits/char_cultivator.png",
     "role": "Mystic",
+    "squadId": 1,
     "baseStats": { "atk": 58, "def": 26, "hp": 310, "crit": 15, "spd": 26 },
     "bio": "Memadukan teknik qi kuno dan senjata roh untuk menembus pertahanan abyss."
   },
@@ -32,7 +35,88 @@
     "title": "Jenderal Kekaisaran Phoenix",
     "portrait": "/assets/portraits/char_general.png",
     "role": "Warlord",
+    "squadId": 1,
     "baseStats": { "atk": 62, "def": 44, "hp": 460, "crit": 12, "spd": 20 },
     "bio": "Berzirah emas kusam dan merah tua. Benteng hidup melawan monster bos."
+  },
+  {
+    "id": "shen_lei",
+    "name": "Shen Lei",
+    "title": "Empu Tombak Baja",
+    "portrait": "/assets/portraits/char_spearmaster.png",
+    "role": "Lancer",
+    "squadId": 2,
+    "baseStats": { "atk": 84, "def": 46, "hp": 490, "crit": 14, "spd": 24 },
+    "bio": "Master tombak veteran berjanggut perak. Tusukannya menembus zirah naga."
+  },
+  {
+    "id": "yue_ying",
+    "name": "Yue Ying",
+    "title": "Pengintai Belati Ganda",
+    "portrait": "/assets/portraits/char_rogue.png",
+    "role": "Assassin",
+    "squadId": 2,
+    "baseStats": { "atk": 96, "def": 30, "hp": 370, "crit": 26, "spd": 42 },
+    "bio": "Pita merah berkibar dalam gelap. Menghabisi musuh sebelum sempat bereaksi."
+  },
+  {
+    "id": "qing_yun",
+    "name": "Qing Yun",
+    "title": "Pendeta Petir Tao",
+    "portrait": "/assets/portraits/char_taoist.png",
+    "role": "Sage",
+    "squadId": 2,
+    "baseStats": { "atk": 88, "def": 36, "hp": 430, "crit": 18, "spd": 30 },
+    "bio": "Menguasai jimat petir kuno yang memanggil badai biru dari langit."
+  },
+  {
+    "id": "tie_shan",
+    "name": "Tie Shan",
+    "title": "Benteng Perisai Obsidian",
+    "portrait": "/assets/portraits/char_guardian.png",
+    "role": "Guardian",
+    "squadId": 2,
+    "baseStats": { "atk": 72, "def": 72, "hp": 720, "crit": 8, "spd": 16 },
+    "bio": "Raksasa berzirah kuningan-obsidian yang tak pernah mundur selangkah pun."
+  },
+  {
+    "id": "xue_ling",
+    "name": "Xue Ling",
+    "title": "Permaisuri Pedang Bulan Darah",
+    "portrait": "/assets/portraits/char_empress.png",
+    "role": "Empress",
+    "squadId": 3,
+    "baseStats": { "atk": 135, "def": 56, "hp": 620, "crit": 24, "spd": 36 },
+    "bio": "Penguasa sekte terlarang berjubah hitam-merah. Setiap tebasan membelah bulan."
+  },
+  {
+    "id": "mo_yan",
+    "name": "Mo Yan",
+    "title": "Pemanah Hampa Bertopeng",
+    "portrait": "/assets/portraits/char_archer.png",
+    "role": "Phantom",
+    "squadId": 3,
+    "baseStats": { "atk": 148, "def": 42, "hp": 510, "crit": 32, "spd": 48 },
+    "bio": "Mata ungu menyala dari balik tudung obsidian. Panahnya tak pernah meleset."
+  },
+  {
+    "id": "bing_xin",
+    "name": "Bing Xin",
+    "title": "Grandmaster Giok Beku",
+    "portrait": "/assets/portraits/char_grandmaster.png",
+    "role": "Archmage",
+    "squadId": 3,
+    "baseStats": { "atk": 128, "def": 62, "hp": 690, "crit": 22, "spd": 32 },
+    "bio": "Tetua bijak berambut putih yang membekukan gelombang iblis dengan kristal sian."
+  },
+  {
+    "id": "long_di",
+    "name": "Long Di",
+    "title": "Panglima Raja Naga",
+    "portrait": "/assets/portraits/char_dragonking.png",
+    "role": "Sovereign",
+    "squadId": 3,
+    "baseStats": { "atk": 152, "def": 88, "hp": 960, "crit": 20, "spd": 28 },
+    "bio": "Berzirah emas kaisar dengan mata bara amber. Aura rajanya menggetarkan dunia."
   }
 ]

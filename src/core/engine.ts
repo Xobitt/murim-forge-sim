@@ -9,6 +9,7 @@ import type {
   AchievementDef,
   ActiveExpedition,
   AutomationSettings,
+  BatchForgeSummary,
   BlackMarketOffer,
   BlueprintDef,
   CraftedItem,
@@ -35,6 +36,8 @@ import type {
   SetId,
   SlotId,
   SpiritGem,
+  SquadId,
+  SquadState,
   Stats,
   SubStat,
   TitleDef,
@@ -47,7 +50,8 @@ export const SAVE_BACKUP_KEY = 'murim_forge_save_v1_backup';
 export const SAVE_V2_BACKUP_KEY = 'murim_forge_save_v2_backup';
 export const SAVE_V3_BACKUP_KEY = 'murim_forge_save_v3_backup';
 export const SAVE_V4_BACKUP_KEY = 'murim_forge_save_v4_backup';
-export const CURRENT_SCHEMA_VERSION = 5;
+export const SAVE_V5_BACKUP_KEY = 'murim_forge_save_v5_backup';
+export const CURRENT_SCHEMA_VERSION = 6;
 
 export const ITEM_ICONS = {
   qi_pill: '/assets/icons/items/item_qi_pill.png',
@@ -90,6 +94,8 @@ export const MATERIAL_SOURCES: Record<MaterialId, { source: string; targetTab: '
   enhance_stone: { source: 'Beli di Toko Bahan / Semua Dungeon & Misi', targetTab: 'shop' },
   blueprint_scroll: { source: 'Beli di Toko Bahan / Drop Dungeon & Black Market', targetTab: 'shop' },
   phoenix_ingot: { source: 'Drop Asura Abyss, World Boss & Black Market', targetTab: 'expedition' },
+  dragon_scale: { source: 'Drop Dragon Sanctum (T4) & Pasar Lelang', targetTab: 'expedition' },
+  celestial_essence: { source: 'Drop Sovereign Void (T5) & Pasar Lelang', targetTab: 'expedition' },
 };
 export const POTION_MAP = Object.fromEntries(POTIONS.map((p) => [p.id, p])) as Record<PotionId, PotionDef>;
 export const SET_MAP = Object.fromEntries(SETS.map((s) => [s.id, s])) as Record<SetId, SetDef>;
@@ -284,6 +290,13 @@ export function getTodayKey(): string {
 }
 
 export function getReputationLevel(rep: number): number {
+  if (rep >= 2600) return 15;
+  if (rep >= 2200) return 14;
+  if (rep >= 1800) return 13;
+  if (rep >= 1450) return 12;
+  if (rep >= 1200) return 11;
+  if (rep >= 980) return 10;
+  if (rep >= 780) return 9;
   if (rep >= 600) return 8;
   if (rep >= 420) return 7;
   if (rep >= 280) return 6;
@@ -297,7 +310,6 @@ export function getReputationLevel(rep: number): number {
 export function isTierUnlocked(state: GameState, tier: number): { unlocked: boolean; reason: string } {
   if (tier <= 1) return { unlocked: true, reason: '' };
   const repLv = getReputationLevel(state.reputation);
-  // Preserve legacy access if a migrated v1 player already owns/mastered higher-tier items
   const hasLegacyItem = state.inventory.some((it) => it.tier >= tier);
   const hasLegacyMastery = BLUEPRINTS.some((bp) => bp.tier >= tier && (state.mastery[bp.id] ?? 0) > 0);
   if (tier === 2) {
@@ -306,10 +318,190 @@ export function isTierUnlocked(state: GameState, tier: number): { unlocked: bool
     }
     return { unlocked: false, reason: 'Butuh Rep Lv.3 (65 Rep) atau taklukkan Crypt of Iron' };
   }
-  if (repLv >= 6 || (state.clearedDungeons.jade_pagoda ?? 0) > 0 || hasLegacyItem || hasLegacyMastery) {
+  if (tier === 3) {
+    if (repLv >= 6 || (state.clearedDungeons.jade_pagoda ?? 0) > 0 || hasLegacyItem || hasLegacyMastery) {
+      return { unlocked: true, reason: '' };
+    }
+    return { unlocked: false, reason: 'Butuh Rep Lv.6 (280 Rep) atau taklukkan Jade Pagoda' };
+  }
+  if (tier === 4) {
+    if (repLv >= 7 || state.abyssTower.highestFloor >= 30 || hasLegacyItem || hasLegacyMastery) {
+      return { unlocked: true, reason: '' };
+    }
+    return { unlocked: false, reason: 'Butuh Rep Lv.7 (420 Rep) atau Abyss Lt.30' };
+  }
+  if (repLv >= 12 || state.abyssTower.highestFloor >= 60 || hasLegacyItem || hasLegacyMastery) {
     return { unlocked: true, reason: '' };
   }
-  return { unlocked: false, reason: 'Butuh Rep Lv.6 (280 Rep) atau taklukkan Jade Pagoda' };
+  return { unlocked: false, reason: 'Butuh Rep Lv.12 (1.450 Rep) atau Abyss Lt.60' };
+}
+
+// === MULTI-SQUAD (REGU 1–3, 12 HEROES) ===
+export const SQUAD_UNLOCK_CONFIG: Record<
+  SquadId,
+  { name: string; reqRepLv: number; reqFloor: number; goldCost: number; defaultHeroIds: string[] }
+> = {
+  1: {
+    name: 'Regu 1',
+    reqRepLv: 1,
+    reqFloor: 0,
+    goldCost: 0,
+    defaultHeroIds: ['kael', 'vex', 'lyra', 'aurelia'],
+  },
+  2: {
+    name: 'Regu 2',
+    reqRepLv: 5,
+    reqFloor: 20,
+    goldCost: 25000,
+    defaultHeroIds: ['shen_lei', 'yue_ying', 'qing_yun', 'tie_shan'],
+  },
+  3: {
+    name: 'Regu 3',
+    reqRepLv: 10,
+    reqFloor: 50,
+    goldCost: 150000,
+    defaultHeroIds: ['xue_ling', 'mo_yan', 'bing_xin', 'long_di'],
+  },
+};
+
+export function createDefaultSquads(seedAutoRaid = false, seedDungeonId = 'crypt_iron'): SquadState[] {
+  return [
+    {
+      id: 1,
+      name: 'Regu 1',
+      unlocked: true,
+      heroIds: [...SQUAD_UNLOCK_CONFIG[1].defaultHeroIds],
+      autoRaid: seedAutoRaid,
+      autoRaidDungeonId: seedDungeonId,
+    },
+    {
+      id: 2,
+      name: 'Regu 2',
+      unlocked: false,
+      heroIds: [...SQUAD_UNLOCK_CONFIG[2].defaultHeroIds],
+      autoRaid: false,
+      autoRaidDungeonId: 'jade_pagoda',
+    },
+    {
+      id: 3,
+      name: 'Regu 3',
+      unlocked: false,
+      heroIds: [...SQUAD_UNLOCK_CONFIG[3].defaultHeroIds],
+      autoRaid: false,
+      autoRaidDungeonId: 'dragon_sanctum',
+    },
+  ];
+}
+
+export function canUnlockSquad(state: GameState, squadId: 2 | 3): { ok: boolean; reason: string } {
+  const cfg = SQUAD_UNLOCK_CONFIG[squadId];
+  const repLv = getReputationLevel(state.reputation);
+  const reqMet = repLv >= cfg.reqRepLv || state.abyssTower.highestFloor >= cfg.reqFloor;
+  if (!reqMet) {
+    return { ok: false, reason: `Butuh Rep Lv.${cfg.reqRepLv} atau Abyss Lt.${cfg.reqFloor}` };
+  }
+  if (state.gold < cfg.goldCost) {
+    return { ok: false, reason: `Butuh ${cfg.goldCost.toLocaleString('id-ID')}g` };
+  }
+  return { ok: true, reason: '' };
+}
+
+export function getMaxBatchCraftCount(
+  materials: Record<MaterialId, number>,
+  blueprint: BlueprintDef,
+  cap = 100,
+): number {
+  let max = cap;
+  (Object.entries(blueprint.materials) as [MaterialId, number][]).forEach(([mid, amt]) => {
+    if (amt <= 0) return;
+    const have = Math.floor(materials[mid] ?? 0);
+    max = Math.min(max, Math.floor(have / amt));
+  });
+  return Math.max(0, Math.min(cap, max));
+}
+
+export function batchForgePure(
+  state: GameState,
+  blueprint: BlueprintDef,
+  requestedCount: number,
+): { ok: false; error: string } | { ok: true; state: GameState; summary: BatchForgeSummary } {
+  const tierStatus = isTierUnlocked(state, blueprint.tier);
+  if (!tierStatus.unlocked) return { ok: false, error: tierStatus.reason };
+  const mastery = state.mastery[blueprint.id] ?? 0;
+  if (mastery < blueprint.masteryRequired) {
+    return { ok: false, error: `Butuh Mastery ${blueprint.masteryRequired}/${blueprint.masteryRequired} untuk Tempa Massal.` };
+  }
+  const available = getMaxBatchCraftCount(state.materials, blueprint, 100);
+  const count = Math.min(Math.max(0, Math.floor(requestedCount)), available);
+  if (count <= 0) return { ok: false, error: 'Material tidak cukup untuk Tempa Massal.' };
+
+  const nextMats = { ...state.materials };
+  (Object.entries(blueprint.materials) as [MaterialId, number][]).forEach(([mid, amt]) => {
+    nextMats[mid] = Math.max(0, (nextMats[mid] ?? 0) - amt * count);
+  });
+
+  const buffs = getActiveBuffEffects(state);
+  const titleLuck = getActiveTitle(state)?.craftLuckPct ?? 0;
+  const luckBonus = buffs.forgeRarityBonus + titleLuck;
+  const ev = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
+
+  const byRarity: Record<RarityId, number> = { common: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 };
+  const salvagedMats: Partial<Record<MaterialId, number>> = {};
+  const kept: CraftedItem[] = [];
+  const highlights: CraftedItem[] = [];
+  let salvagedCount = 0;
+
+  for (let i = 0; i < count; i++) {
+    const q = Math.min(
+      100,
+      Math.round(
+        70 +
+          state.upgrades.apprentice * 3.5 +
+          state.upgrades.furnace * 2 +
+          state.upgrades.anvil * 2 +
+          buffs.forgeQualityBonus * 0.4 +
+          Math.random() * 16,
+      ),
+    );
+    const item = createCraftedItem(blueprint, q, state.upgrades.anvil, undefined, state.upgrades.furnace, luckBonus);
+    byRarity[item.rarity] += 1;
+
+    if (state.automation.autoSalvage && (item.rarity === 'common' || item.rarity === 'rare')) {
+      salvagedCount += 1;
+      (Object.entries(getSalvageYield(item, ev)) as [MaterialId, number][]).forEach(([k, v]) => {
+        nextMats[k] = (nextMats[k] ?? 0) + v;
+        salvagedMats[k] = (salvagedMats[k] ?? 0) + v;
+      });
+    } else {
+      kept.push(item);
+      if (item.rarity === 'mythic' || item.rarity === 'legendary') {
+        highlights.push(item);
+      }
+    }
+  }
+
+  let nextState: GameState = {
+    ...state,
+    materials: nextMats,
+    inventory: [...kept, ...state.inventory],
+    mastery: { ...state.mastery, [blueprint.id]: mastery + count },
+    stats: { ...state.stats, totalForged: state.stats.totalForged + count },
+  };
+  nextState = advanceDailyMission(nextState, 'forge', count);
+  nextState = addForgePassXp(nextState, Math.min(400, count * 6));
+
+  return {
+    ok: true,
+    state: nextState,
+    summary: {
+      blueprintName: blueprint.name,
+      count,
+      byRarity,
+      salvagedCount,
+      salvagedMats,
+      highlights: highlights.slice(0, 12),
+    },
+  };
 }
 
 function uid(prefix: string): string {
@@ -661,6 +853,14 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
     vex: { label: `Drop Langka +${active ? 15 + bonusScale * 5 : 20}%`, rareDropPct: active ? 15 + bonusScale * 5 : 0 },
     lyra: { label: `CP Menara +${active ? 10 + bonusScale * 5 : 15}%`, abyssCpPct: active ? 10 + bonusScale * 5 : 0 },
     aurelia: { label: `DMG World Boss +${active ? 14 + bonusScale * 6 : 20}%`, bossDmgPct: active ? 14 + bonusScale * 6 : 0 },
+    shen_lei: { label: `DMG World Boss +${active ? 16 + bonusScale * 6 : 22}%`, bossDmgPct: active ? 16 + bonusScale * 6 : 0 },
+    yue_ying: { label: `Drop Langka +${active ? 18 + bonusScale * 6 : 24}%`, rareDropPct: active ? 18 + bonusScale * 6 : 0 },
+    qing_yun: { label: `Durasi Raid -${active ? 14 + bonusScale * 3 : 17}%`, raidSpeedPct: active ? 14 + bonusScale * 3 : 0 },
+    tie_shan: { label: `CP Menara +${active ? 14 + bonusScale * 5 : 19}%`, abyssCpPct: active ? 14 + bonusScale * 5 : 0 },
+    xue_ling: { label: `DMG World Boss +${active ? 22 + bonusScale * 8 : 30}%`, bossDmgPct: active ? 22 + bonusScale * 8 : 0 },
+    mo_yan: { label: `Durasi Raid -${active ? 18 + bonusScale * 4 : 22}%`, raidSpeedPct: active ? 18 + bonusScale * 4 : 0 },
+    bing_xin: { label: `Drop Langka +${active ? 24 + bonusScale * 8 : 32}%`, rareDropPct: active ? 24 + bonusScale * 8 : 0 },
+    long_di: { label: `CP Menara +${active ? 20 + bonusScale * 7 : 27}%`, abyssCpPct: active ? 20 + bonusScale * 7 : 0 },
   };
   const p = passiveMap[heroId] ?? { label: '—' };
   return {
@@ -832,12 +1032,11 @@ export function createDefaultAutomation(): AutomationSettings {
 }
 
 export function createDefaultAwakening(): Record<string, HeroAwakeningEntry> {
-  return {
-    kael: { stars: 1, shards: 5 },
-    vex: { stars: 1, shards: 5 },
-    lyra: { stars: 1, shards: 5 },
-    aurelia: { stars: 1, shards: 5 },
-  };
+  const out: Record<string, HeroAwakeningEntry> = {};
+  HEROES.forEach((h) => {
+    out[h.id] = { stars: 1, shards: h.squadId === 1 ? 5 : 3 };
+  });
+  return out;
 }
 
 export const STAR_STAT_MULTIPLIERS = [1, 1.25, 1.6, 2.05, 2.65, 3.5] as const;
@@ -1179,7 +1378,14 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   let bossDmg = awk.bossDmgPct;
   let lifesteal = 0;
 
-  const setCounts: Record<SetId, number> = { ironwolf: 0, jadesovereign: 0, crimsonasura: 0 };
+  const setCounts: Record<SetId, number> = {
+    ironwolf: 0,
+    jadesovereign: 0,
+    crimsonasura: 0,
+    celestialdragon: 0,
+    voidphantom: 0,
+    primordial: 0,
+  };
 
   SLOT_ORDER.forEach((slot) => {
     const id = loadout[slot];
@@ -1194,29 +1400,42 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     spd += s.spd;
     bossDmg += s.bossDmg;
     lifesteal += s.lifesteal;
-    setCounts[item.setId] += 1;
+    setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
   let atkPct = 0;
   let defPct = 0;
+  let hpPct = 0;
+  let spdPct = 0;
+  let critDmgPct = 0;
+  let cpMultPct = 0;
   let expeditionSpeedPct = awk.raidSpeedPct;
   let rareDropPct = awk.rareDropPct;
   const activeSets: HeroComputedStats['activeSets'] = [];
 
   SETS.forEach((setDef) => {
-    const count = setCounts[setDef.id];
+    const count = setCounts[setDef.id] ?? 0;
     if (count <= 0) return;
     const unlockedBonuses = setDef.bonuses.filter((b) => count >= b.pieces);
     unlockedBonuses.forEach((b) => {
+      if (b.allStatPct) {
+        atkPct += b.allStatPct;
+        defPct += b.allStatPct;
+        hpPct += b.allStatPct;
+        spdPct += b.allStatPct;
+      }
       atkPct += b.atkPct ?? 0;
       defPct += b.defPct ?? 0;
+      hpPct += b.hpPct ?? 0;
       hp += b.hpFlat ?? 0;
       crit += b.critPct ?? 0;
+      critDmgPct += b.critDmgPct ?? 0;
       spd += b.spdPct ?? 0;
       bossDmg += b.bossDmgPct ?? 0;
       lifesteal += b.lifestealPct ?? 0;
       expeditionSpeedPct += b.expeditionSpeedPct ?? 0;
       rareDropPct += b.rareDropPct ?? 0;
+      cpMultPct += b.cpMultPct ?? 0;
     });
     activeSets.push({
       setId: setDef.id,
@@ -1230,8 +1449,11 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   const titleCpPct = getActiveTitle(state)?.cpPct ?? 0;
   atk = Math.round(atk * (1 + atkPct / 100));
   def = Math.round(def * (1 + defPct / 100));
-  const rawCp = atk * 3.1 + def * 2.4 + hp * 0.48 + crit * 6.5 + spd * 2.6 + bossDmg * 5.2 + lifesteal * 7.5;
-  const cp = Math.round(rawCp * (1 + titleCpPct / 100));
+  hp = Math.round(hp * (1 + hpPct / 100));
+  spd = Math.round(spd * (1 + spdPct / 100));
+  const rawCp =
+    atk * 3.1 + def * 2.4 + hp * 0.48 + crit * 6.5 + critDmgPct * 8 + spd * 2.6 + bossDmg * 5.2 + lifesteal * 7.5;
+  const cp = Math.round(rawCp * (1 + (titleCpPct + cpMultPct) / 100));
 
   return { atk, def, hp, crit, spd, bossDmg, lifesteal, expeditionSpeedPct, rareDropPct, cp, activeSets };
 }
@@ -1318,7 +1540,13 @@ export function generateCustomer(state: GameState, existingCustomers: Customer[]
   };
 }
 
-export function buildExpedition(state: GameState, dungeonId: string, heroIds: string[], useQiPill = false): ActiveExpedition {
+export function buildExpedition(
+  state: GameState,
+  dungeonId: string,
+  heroIds: string[],
+  useQiPill = false,
+  squadId: SquadId = 1,
+): ActiveExpedition {
   const dungeon = DUNGEON_MAP[dungeonId];
   let teamCp = 0;
   let speedBonus = 0;
@@ -1348,6 +1576,7 @@ export function buildExpedition(state: GameState, dungeonId: string, heroIds: st
   return {
     id: uid('exp'),
     dungeonId,
+    squadId,
     heroIds,
     teamCp: effectiveCp,
     winChance,
@@ -1719,7 +1948,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 5,
+    version: 6,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1736,6 +1965,8 @@ export function createInitialState(): GameState {
       enhance_stone: 10,
       blueprint_scroll: 2,
       phoenix_ingot: 0,
+      dragon_scale: 0,
+      celestial_essence: 0,
     },
     consumables: {
       stabilizer: 1,
@@ -1745,7 +1976,8 @@ export function createInitialState(): GameState {
     mastery: {},
     clearedDungeons: {},
     customers: [],
-    heroLoadouts: { kael: {}, vex: {}, lyra: {}, aurelia: {} },
+    heroLoadouts: Object.fromEntries(HEROES.map((h) => [h.id, {}])),
+    squads: createDefaultSquads(),
     expeditions: [],
     upgrades: { furnace: 1, anvil: 1, rack: 1, apprentice: 1 },
     audio: { bgmVolume: 0.35, sfxVolume: 0.65, muted: false },
@@ -1775,6 +2007,8 @@ export function createInitialState(): GameState {
     worldBoss: createInitialWorldBoss(1),
     auction: {
       listings: [],
+      marketListings: [],
+      marketNextRefreshAt: now + 3 * 60 * 1000,
       history: [],
     },
     blackMarket: {

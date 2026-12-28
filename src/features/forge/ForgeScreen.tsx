@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause, Lock, ShoppingBag } from 'lucide-react';
+import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause, Lock, ShoppingBag, X } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   BLUEPRINTS,
@@ -10,9 +10,10 @@ import {
   SETS,
   SLOT_LABELS,
   canAffordMaterials,
+  getMaxBatchCraftCount,
   isTierUnlocked,
 } from '../../core/engine';
-import type { BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../../core/types';
+import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../../core/types';
 import { ItemIcon } from '../../components/ItemCard';
 
 type ForgePhase = 'idle' | 'heat' | 'hammer' | 'quench' | 'reveal';
@@ -48,6 +49,7 @@ interface Props {
   state: GameState;
   onStartForge: (blueprint: BlueprintDef) => boolean;
   onCompleteForge: (blueprint: BlueprintDef, qualityScore: number) => CraftedItem;
+  onBatchForge: (blueprint: BlueprintDef, count: number) => BatchForgeSummary | null;
   onPatchAutomation: (patch: { autoForge?: boolean; autoForgeBlueprintId?: string }) => void;
   onFindMaterials: (targetTab: 'shop' | 'expedition', missingName: string) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
@@ -65,6 +67,7 @@ export const ForgeCanvas: React.FC<Props> = ({
   state,
   onStartForge,
   onCompleteForge,
+  onBatchForge,
   onPatchAutomation,
   onFindMaterials,
   onToast,
@@ -77,6 +80,7 @@ export const ForgeCanvas: React.FC<Props> = ({
   const [heatValue, setHeatValue] = useState(0);
   const [hammerHits, setHammerHits] = useState(0);
   const [revealedItem, setRevealedItem] = useState<CraftedItem | null>(null);
+  const [batchSummary, setBatchSummary] = useState<BatchForgeSummary | null>(null);
   const autoForge = state.automation.autoForge;
   const setAutoForge = useCallback(
     (next: boolean | ((prev: boolean) => boolean)) => {
@@ -122,6 +126,7 @@ export const ForgeCanvas: React.FC<Props> = ({
   const currentMastery = state.mastery[selectedBp.id] ?? 0;
   const isMastered = currentMastery >= selectedBp.masteryRequired;
   const canCraft = tierStatus.unlocked && canAffordMaterials(state.materials, selectedBp.materials);
+  const maxBatch = tierStatus.unlocked ? getMaxBatchCraftCount(state.materials, selectedBp, 100) : 0;
   const missingEntry = (Object.entries(selectedBp.materials) as [MaterialId, number][]).find(
     ([mid, qty]) => (state.materials[mid] ?? 0) < qty,
   );
@@ -756,6 +761,14 @@ export const ForgeCanvas: React.FC<Props> = ({
         <div className="mb-2 grid grid-cols-3 gap-1">
           {SETS.map((s) => {
             const st = isTierUnlocked(state, s.tier);
+            const shortName: Record<SetId, string> = {
+              ironwolf: 'Iron',
+              jadesovereign: 'Jade',
+              crimsonasura: 'Asura',
+              celestialdragon: 'Dragon',
+              voidphantom: 'Phantom',
+              primordial: 'Sovereign',
+            };
             return (
               <button
                 key={s.id}
@@ -766,17 +779,17 @@ export const ForgeCanvas: React.FC<Props> = ({
                   if (first) setSelectedBpId(first.id);
                   setAutoForge(false);
                 }}
-                className={`relative rounded-lg border px-1 py-1 text-[10px] font-semibold transition-all ${
+                className={`relative rounded-lg border px-1 py-1 text-[9px] font-semibold transition-all ${
                   selectedSet === s.id
-                    ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
+                    ? 'border-amber-400/85 bg-amber-500/20 text-amber-200'
                     : 'border-zinc-700/60 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <div className="truncate flex items-center justify-center gap-0.5">
-                  {!st.unlocked && <Lock className="h-2.5 w-2.5 text-rose-400" />}
-                  {s.id === 'ironwolf' ? 'Iron' : s.id === 'jadesovereign' ? 'Jade' : 'Asura'}
+                  {!st.unlocked && <Lock className="h-2.5 w-2.5 text-rose-400 shrink-0" />}
+                  <span className="truncate">{shortName[s.id]}</span>
                 </div>
-                <div className="text-[9px] opacity-75">T{s.tier}</div>
+                <div className="text-[8px] opacity-75">T{s.tier}</div>
               </button>
             );
           })}
@@ -855,17 +868,46 @@ export const ForgeCanvas: React.FC<Props> = ({
           })}
         </div>
 
-        <div className="mt-1.5 rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-2">
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-300">
+        {/* Tempa Massal Instan (10x / 50x / 100x / Max) + Auto-Forge */}
+        <div className="mt-1.5 space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-2">
+          <div className="flex items-center justify-between gap-1 text-[9px] font-bold text-amber-200">
+            <span>Tempa Massal Instan</span>
+            <span className="text-zinc-400">{isMastered ? `Maks: ${maxBatch}×` : `Mastery ${currentMastery}/3`}</span>
+          </div>
+          <div className="grid grid-cols-4 gap-1">
+            {([10, 50, 100, 'max'] as const).map((opt) => {
+              const targetCount = opt === 'max' ? maxBatch : opt;
+              const enabled = isMastered && tierStatus.unlocked && targetCount > 0 && maxBatch >= (opt === 'max' ? 1 : opt) && (phase === 'idle' || phase === 'reveal');
+              return (
+                <button
+                  key={String(opt)}
+                  type="button"
+                  disabled={!enabled}
+                  onClick={() => {
+                    const summary = onBatchForge(selectedBp, targetCount);
+                    if (summary) setBatchSummary(summary);
+                  }}
+                  className={`min-h-[26px] rounded-md border text-[9px] font-bold transition-all ${
+                    enabled
+                      ? 'border-amber-400/70 bg-amber-950/60 text-amber-200 hover:bg-amber-600 hover:text-black'
+                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-500 cursor-not-allowed'
+                  }`}
+                >
+                  {opt === 'max' ? `Max` : `${opt}×`}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-emerald-500/15">
+            <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
               <Bot className="h-3.5 w-3.5" />
-              Auto
+              Auto-Forge
             </div>
             <button
               type="button"
               disabled={!isMastered || (!canCraft && !autoForge) || (phase !== 'idle' && phase !== 'reveal')}
               onClick={() => setAutoForge((v) => !v)}
-              className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2 text-[10px] font-bold transition-all ${
+              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2 text-[10px] font-bold transition-all ${
                 autoForge
                   ? 'bg-rose-600 text-white'
                   : isMastered && canCraft
@@ -878,7 +920,7 @@ export const ForgeCanvas: React.FC<Props> = ({
             </button>
           </div>
           {autoForge && (
-            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/50">
               <div
                 className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-100"
                 style={{ width: `${autoProgress}%` }}
@@ -1123,6 +1165,81 @@ export const ForgeCanvas: React.FC<Props> = ({
           )}
         </div>
       </section>
+
+      {/* Modal Ringkasan Tempa Massal */}
+      {batchSummary && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4 backdrop-blur-sm">
+          <div className="obsidian-glass murim-ornate w-full max-w-lg rounded-2xl border border-amber-400/60 p-4 shadow-2xl space-y-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold text-amber-200">
+                  Ringkasan Tempa Massal ({batchSummary.count}×)
+                </h3>
+                <p className="text-[11px] text-zinc-400">{batchSummary.blueprintName}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBatchSummary(null)}
+                className="btn-murim-obsidian flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-5 gap-1.5 text-center">
+              {(['mythic', 'legendary', 'epic', 'rare', 'common'] as const).map((r) => (
+                <div key={r} className={`rounded-xl border p-2 ${RARITY_META[r].bg} ${RARITY_META[r].border}`}>
+                  <div className="text-[8px] font-bold uppercase" style={{ color: RARITY_META[r].color }}>
+                    {RARITY_META[r].label}
+                  </div>
+                  <div className="font-display text-lg font-black text-[#f2ece1]">{batchSummary.byRarity[r]}</div>
+                </div>
+              ))}
+            </div>
+
+            {batchSummary.salvagedCount > 0 && (
+              <div className="rounded-xl border border-rose-500/35 bg-rose-950/25 px-3 py-2 text-[11px] text-rose-100">
+                <strong>Auto-Salvage:</strong> {batchSummary.salvagedCount} item Common/Rare dilebur menjadi{' '}
+                {(Object.entries(batchSummary.salvagedMats) as [MaterialId, number][])
+                  .map(([k, v]) => `+${v} ${MATERIAL_MAP[k].shortName}`)
+                  .join(' · ')}
+              </div>
+            )}
+
+            {batchSummary.highlights.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase text-amber-300">
+                  Hasil Mythic / Legendary ({batchSummary.highlights.length})
+                </div>
+                <div className="grid max-h-36 grid-cols-2 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-3">
+                  {batchSummary.highlights.map((it) => (
+                    <div
+                      key={it.id}
+                      className={`flex items-center gap-2 rounded-xl border p-1.5 ${RARITY_META[it.rarity].bg} ${RARITY_META[it.rarity].border}`}
+                    >
+                      <ItemIcon icon={it.icon} tint={it.tint} alt={it.name} className="h-8 w-8 shrink-0" />
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[9px] font-bold uppercase" style={{ color: RARITY_META[it.rarity].color }}>
+                          {RARITY_META[it.rarity].label}
+                        </div>
+                        <div className="truncate text-[10px] text-zinc-100">Q{it.qualityScore}%</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setBatchSummary(null)}
+              className="btn-murim-gold min-h-[40px] w-full rounded-xl text-xs font-bold"
+            >
+              Selesai
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -5,9 +5,11 @@ import {
   SAVE_V2_BACKUP_KEY,
   SAVE_V3_BACKUP_KEY,
   SAVE_V4_BACKUP_KEY,
+  SAVE_V5_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
+  createDefaultSquads,
   createInitialState,
   createInitialWorldBoss,
   createWelcomeMail,
@@ -66,10 +68,24 @@ export function migrateSaveData(raw: unknown): GameState {
       ? src.dailyMissions
       : { resetKey: today, missions: createDailyMissions(today) };
 
+  const heroLoadouts = { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) };
+  const autoSrc = src.automation ?? defaults.automation;
+  const squads =
+    Array.isArray(src.squads) && src.squads.length === 3
+      ? src.squads.map((sq, idx) => {
+          const fallback = createDefaultSquads()[idx];
+          return {
+            ...fallback,
+            ...sq,
+            heroIds: Array.isArray(sq.heroIds) && sq.heroIds.length > 0 ? sq.heroIds : fallback.heroIds,
+          };
+        })
+      : createDefaultSquads(Boolean(autoSrc.autoRaid), autoSrc.autoRaidDungeonId || 'crypt_iron');
+
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 5,
+    version: 6,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -84,7 +100,8 @@ export function migrateSaveData(raw: unknown): GameState {
     inventory,
     mastery: { ...(src.mastery ?? {}) },
     clearedDungeons: { ...(src.clearedDungeons ?? {}) },
-    heroLoadouts: { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) },
+    heroLoadouts,
+    squads,
     expeditions: Array.isArray(src.expeditions) ? src.expeditions : [],
     upgrades: { ...defaults.upgrades, ...(src.upgrades ?? {}) },
     audio: { ...defaults.audio, ...(src.audio ?? {}) },
@@ -105,7 +122,21 @@ export function migrateSaveData(raw: unknown): GameState {
         ? { ...createInitialWorldBoss(src.worldBoss.cycleId ?? 1), ...src.worldBoss }
         : defaults.worldBoss,
     auction: {
-      listings: Array.isArray(src.auction?.listings) ? src.auction.listings : [],
+      listings: Array.isArray(src.auction?.listings)
+        ? src.auction.listings.map((l) => ({
+            ...l,
+            assetKind: l.assetKind ?? 'equipment',
+            title: l.title ?? l.item?.name ?? 'Item Lelang',
+            icon: l.icon ?? l.item?.icon ?? '/assets/icons/ironwolf_weapon.png',
+            rarity: l.rarity ?? l.item?.rarity ?? 'rare',
+            sold: typeof l.sold === 'boolean' ? l.sold : l.settled ? true : undefined,
+          }))
+        : [],
+      marketListings: Array.isArray(src.auction?.marketListings) ? src.auction.marketListings : [],
+      marketNextRefreshAt:
+        typeof src.auction?.marketNextRefreshAt === 'number'
+          ? src.auction.marketNextRefreshAt
+          : Date.now() + 3 * 60 * 1000,
       history: Array.isArray(src.auction?.history) ? src.auction.history : [],
     },
     blackMarket:
@@ -199,7 +230,9 @@ export function loadAndMigrateFromStorage(): {
               ? SAVE_V2_BACKUP_KEY
               : oldSchema === 3
                 ? SAVE_V3_BACKUP_KEY
-                : SAVE_V4_BACKUP_KEY;
+                : oldSchema === 4
+                  ? SAVE_V4_BACKUP_KEY
+                  : SAVE_V5_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

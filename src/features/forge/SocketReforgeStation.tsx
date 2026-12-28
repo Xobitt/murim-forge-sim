@@ -14,6 +14,11 @@ import {
 import type { CraftedItem, GameState, GemKind } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon } from '../../components/ItemCard';
+import {
+  EquipmentBadgeRow,
+  EquipmentFilterTabs,
+  type EquipOwnershipFilter,
+} from '../../components/EquipmentMeta';
 
 interface Props {
   state: GameState;
@@ -51,15 +56,22 @@ export const SocketReforgeStation: React.FC<Props> = ({
   onToast,
 }) => {
   const [shatterMsg, setShatterMsg] = useState<string | null>(null);
+  const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
+
+  const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
+  const freeCount = state.inventory.length - equippedCount;
 
   const sortedItems = useMemo(
     () =>
-      [...state.inventory].sort(
-        (a, b) =>
-          getItemMaxSockets(b.rarity) - getItemMaxSockets(a.rarity) ||
-          getItemPowerScore(b) - getItemPowerScore(a),
-      ),
-    [state.inventory],
+      state.inventory
+        .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
+        .sort(
+          (a, b) =>
+            (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
+            getItemMaxSockets(b.rarity) - getItemMaxSockets(a.rarity) ||
+            getItemPowerScore(b) - getItemPowerScore(a),
+        ),
+    [ownerFilter, state.inventory],
   );
   const selected: CraftedItem | undefined = sortedItems.find((i) => i.id === selectedItemId) ?? sortedItems[0];
   const maxSockets = selected ? getItemMaxSockets(selected.rarity) : 0;
@@ -93,32 +105,38 @@ export const SocketReforgeStation: React.FC<Props> = ({
           <h3 className="font-display text-xs font-bold text-emerald-200">Pilih Equipment</h3>
           <span className="text-[10px] text-zinc-400">Epic+ punya socket</span>
         </div>
+        <EquipmentFilterTabs
+          value={ownerFilter}
+          onChange={setOwnerFilter}
+          totalCount={state.inventory.length}
+          equippedCount={equippedCount}
+          freeCount={freeCount}
+        />
         <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
           {sortedItems.map((it) => {
             const active = selected?.id === it.id;
-            const ms = getItemMaxSockets(it.rarity);
             return (
               <button
                 key={it.id}
                 type="button"
                 onClick={() => onSelectItemId(it.id)}
-                className={`flex w-full items-center gap-2 rounded-xl border p-2 text-left transition-all ${
+                className={`flex w-full items-start gap-2 rounded-xl border p-2 text-left transition-all ${
                   active
                     ? 'border-emerald-400 bg-emerald-950/35'
                     : 'border-zinc-800/90 bg-black/45 hover:border-emerald-500/40'
                 }`}
               >
-                <div className={`h-9 w-9 shrink-0 rounded-lg border bg-black/70 p-0.5 ${RARITY_META[it.rarity].border}`}>
+                <div className={`relative h-9 w-9 shrink-0 rounded-lg border bg-black/70 p-0.5 ${RARITY_META[it.rarity].border}`}>
                   <ItemIcon icon={it.icon} tint={it.tint} alt={it.name} className="h-full w-full" />
+                  {it.enhanceLevel > 0 && (
+                    <span className="absolute -right-1 -top-1 rounded bg-black px-0.5 text-[7px] font-bold text-amber-300 border border-amber-500/40">
+                      +{it.enhanceLevel}
+                    </span>
+                  )}
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[10px] font-bold text-[#f2ece1]">
-                    {it.name} {it.enhanceLevel > 0 ? `+${it.enhanceLevel}` : ''}
-                  </div>
-                  <div className="flex items-center justify-between text-[9px] text-zinc-400">
-                    <span style={{ color: RARITY_META[it.rarity].color }}>{RARITY_META[it.rarity].label}</span>
-                    <span>{ms > 0 ? `Socket ${it.gems?.length ?? 0}/${ms}` : 'No Socket'}</span>
-                  </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="truncate text-[10px] font-bold text-[#f2ece1]">{it.name}</div>
+                  <EquipmentBadgeRow item={it} />
                 </div>
               </button>
             );

@@ -25,13 +25,16 @@ import {
   RARITY_META,
   SLOT_LABELS,
   SLOT_ORDER,
+  SQUAD_UNLOCK_CONFIG,
+  canUnlockSquad,
   computeHeroStats,
   getAbyssFloorInfo,
   getHeroAwakeningInfo,
   getItemPowerScore,
+  getReputationLevel,
 } from '../../core/engine';
 import { services } from '../../services';
-import type { AutomationSettings, GameState, MaterialId, SlotId } from '../../core/types';
+import type { AutomationSettings, GameState, MaterialId, SlotId, SquadId, SquadState } from '../../core/types';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 
@@ -42,12 +45,14 @@ interface Props {
   onEquipItem: (heroId: string, slot: SlotId, itemId: string | null) => void;
   onAutoEquipHero: (heroId: string) => void;
   onAwakenHero: (heroId: string, opts?: { silent?: boolean }) => boolean;
-  onStartExpedition: (dungeonId: string, heroIds: string[]) => void;
+  onStartExpedition: (dungeonId: string, heroIds: string[], squadId?: SquadId) => void;
   onClaimExpedition: (expeditionId: string) => void;
   onChallengeAbyss: (floor: number, heroIds: string[]) => void;
   onAttackBoss: (heroIds: string[]) => void;
   onClaimBossReward: () => void;
   onPatchAutomation: (patch: Partial<AutomationSettings>) => void;
+  onPatchSquad: (squadId: SquadId, patch: Partial<SquadState>) => void;
+  onUnlockSquad: (squadId: 2 | 3) => boolean;
   onOpenRelicChest: () => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
@@ -63,11 +68,13 @@ export const ExpeditionTab: React.FC<Props> = ({
   onAttackBoss,
   onClaimBossReward,
   onPatchAutomation,
+  onPatchSquad,
+  onUnlockSquad,
   onOpenRelicChest,
   onToast,
 }) => {
   const [mode, setMode] = useState<ExpMode>('dungeons');
-  const [selectedParty, setSelectedParty] = useState<string[]>(state.automation.autoRaidHeroIds?.length ? state.automation.autoRaidHeroIds : ['kael', 'vex']);
+  const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [equipModal, setEquipModal] = useState<{ heroId: string; slot: SlotId } | null>(null);
   const [now, setNow] = useState(Date.now());
 
@@ -76,29 +83,39 @@ export const ExpeditionTab: React.FC<Props> = ({
     return () => window.clearInterval(id);
   }, []);
 
+  const repLv = getReputationLevel(state.reputation);
+  const squads = state.squads ?? [];
+  const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
+  const squadHeroes = HEROES.filter((h) => (h.squadId ?? 1) === activeSquadId);
+  const selectedParty = activeSquad?.heroIds ?? squadHeroes.map((h) => h.id);
   const busyHeroIds = new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
 
   const toggleHero = (heroId: string) => {
-    if (busyHeroIds.has(heroId)) return;
-    setSelectedParty((prev) => {
-      const next = prev.includes(heroId) ? prev.filter((id) => id !== heroId) : prev.length < 4 ? [...prev, heroId] : prev;
-      if (next.length > 0) onPatchAutomation({ autoRaidHeroIds: next });
-      return next;
-    });
+    if (!activeSquad?.unlocked || busyHeroIds.has(heroId)) return;
+    const next = selectedParty.includes(heroId)
+      ? selectedParty.filter((id) => id !== heroId)
+      : selectedParty.length < 4
+        ? [...selectedParty, heroId]
+        : selectedParty;
+    onPatchSquad(activeSquadId, { heroIds: next });
   };
 
   const availableParty = selectedParty.filter((id) => !busyHeroIds.has(id));
   const partyCp = availableParty.reduce((sum, id) => sum + computeHeroStats(state, id).cp, 0);
 
   const handleLaunch = (dungeonId: string) => {
+    if (!activeSquad?.unlocked) {
+      onToast(`Buka Regu ${activeSquadId} terlebih dahulu!`, 'crimson');
+      return;
+    }
     if (availableParty.length === 0) {
-      onToast('Pilih minimal 1 Hero yang tidak sedang ekspedisi!', 'crimson');
+      onToast(`Semua Hero Regu ${activeSquadId} sedang ekspedisi!`, 'crimson');
       return;
     }
     audioEngine.playGong('medium');
-    onPatchAutomation({ autoRaidDungeonId: dungeonId, autoRaidHeroIds: availableParty });
-    onStartExpedition(dungeonId, availableParty);
-    onToast(`Ekspedisi ${DUNGEON_MAP[dungeonId].name} dimulai!`, 'jade');
+    onPatchSquad(activeSquadId, { autoRaidDungeonId: dungeonId });
+    onStartExpedition(dungeonId, availableParty, activeSquadId);
+    onToast(`Regu ${activeSquadId} berangkat ke ${DUNGEON_MAP[dungeonId].name}!`, 'jade');
   };
 
   const modalItems = equipModal
@@ -123,12 +140,61 @@ export const ExpeditionTab: React.FC<Props> = ({
 
   return (
     <div className="grid h-full grid-cols-1 gap-2.5 md:grid-cols-[1.12fr_1fr] min-h-0">
-      {/* Left: 4 Heroes, Awakening (★1–★5) & 6-Slot Gear */}
-      <section className="obsidian-glass flex flex-col rounded-2xl border border-amber-500/20 p-2.5 min-h-0 overflow-hidden">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+      {/* Left: Multi-Squad Tabs (Regu 1-3) + 4 Heroes per Squad */}
+      <section className="obsidian-glass murim-ornate flex flex-col gap-2 rounded-2xl border border-amber-500/25 p-2.5 min-h-0 overflow-hidden">
+        {/* 3 Independent Squad Selector Tabs */}
+        <div className="grid grid-cols-3 gap-1.5 shrink-0">
+          {([1, 2, 3] as SquadId[]).map((sid) => {
+            const sq = squads.find((s) => s.id === sid);
+            const cfg = SQUAD_UNLOCK_CONFIG[sid];
+            const unlocked = Boolean(sq?.unlocked);
+            const hasExp = state.expeditions.some((e) => !e.completed && (e.squadId ?? 1) === sid);
+            const statusText = !unlocked
+              ? `Rep Lv.${cfg.reqRepLv}`
+              : sq?.autoRaid
+                ? 'Auto-Raid'
+                : hasExp
+                  ? 'Ekspedisi'
+                  : 'Siaga';
+            const active = activeSquadId === sid;
+            return (
+              <button
+                key={sid}
+                type="button"
+                onClick={() => setActiveSquadId(sid)}
+                className={`flex flex-col items-center justify-center rounded-xl border px-1.5 py-1.5 text-[10px] font-bold transition-all ${
+                  active
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : unlocked
+                      ? 'btn-murim-obsidian text-zinc-300'
+                      : 'border-zinc-800 bg-black/50 text-zinc-500'
+                }`}
+              >
+                <span>Regu {sid}</span>
+                <span
+                  className={`text-[8px] font-semibold ${
+                    !unlocked
+                      ? 'text-rose-400'
+                      : sq?.autoRaid
+                        ? 'text-emerald-300'
+                        : hasExp
+                          ? 'text-sky-300'
+                          : 'text-zinc-400'
+                  }`}
+                >
+                  [{statusText}]
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
           <div>
-            <h2 className="font-display text-xs lg:text-sm font-bold text-amber-300">Regu Hero & Awakening ★1–★5</h2>
-            <p className="hidden text-[10px] text-zinc-400 sm:block">Ketuk Hero pilih regu · Ketuk slot pasang gear</p>
+            <h2 className="font-display text-xs lg:text-sm font-bold text-amber-300">
+              Regu {activeSquadId} · 4 Hero &amp; Awakening
+            </h2>
+            <p className="hidden text-[9px] text-zinc-400 sm:block">3 regu berjalan paralel tanpa saling mengunci!</p>
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -145,8 +211,28 @@ export const ExpeditionTab: React.FC<Props> = ({
           </div>
         </div>
 
+        {!activeSquad?.unlocked && activeSquadId !== 1 ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-amber-500/40 bg-black/55 p-4 text-center">
+            <div className="font-display text-base font-bold text-amber-200">Regu {activeSquadId} Terkunci</div>
+            <div className="text-xs text-zinc-300">
+              Syarat: <strong>Reputasi Lv.{SQUAD_UNLOCK_CONFIG[activeSquadId].reqRepLv}</strong> (saat ini Lv.{repLv}){' '}
+              atau <strong>Abyss Lt.{SQUAD_UNLOCK_CONFIG[activeSquadId].reqFloor}</strong> (rekor Lt.{state.abyssTower.highestFloor})
+            </div>
+            <div className="text-xs text-amber-300 font-bold">
+              Biaya Buka: {SQUAD_UNLOCK_CONFIG[activeSquadId].goldCost.toLocaleString('id-ID')}g
+            </div>
+            <button
+              type="button"
+              disabled={!canUnlockSquad(state, activeSquadId as 2 | 3).ok}
+              onClick={() => onUnlockSquad(activeSquadId as 2 | 3)}
+              className="btn-murim-gold min-h-[42px] rounded-xl px-5 text-xs font-bold disabled:opacity-40"
+            >
+              Buka Regu {activeSquadId} &amp; 4 Hero Baru
+            </button>
+          </div>
+        ) : (
         <div className="grid flex-1 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 min-h-0 content-start">
-          {HEROES.map((hero) => {
+          {squadHeroes.map((hero) => {
             const stats = computeHeroStats(state, hero.id);
             const awk = getHeroAwakeningInfo(state, hero.id);
             const canAwaken = awk.stars < 5 && awk.shards >= awk.costNext;
@@ -297,6 +383,7 @@ export const ExpeditionTab: React.FC<Props> = ({
             );
           })}
         </div>
+        )}
       </section>
 
       {/* Right: Mode Switcher (Dungeons | Abyss Tower | World Boss) */}
@@ -339,12 +426,13 @@ export const ExpeditionTab: React.FC<Props> = ({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => onPatchAutomation({ autoRaid: !state.automation.autoRaid })}
+                    disabled={!activeSquad?.unlocked}
+                    onClick={() => onPatchSquad(activeSquadId, { autoRaid: !activeSquad?.autoRaid })}
                     className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg border px-2 font-bold ${
-                      state.automation.autoRaid ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200' : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                      activeSquad?.autoRaid ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200' : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                     }`}
                   >
-                    <Bot className="h-3 w-3" /> Auto-Raid: {state.automation.autoRaid ? 'ON' : 'OFF'}
+                    <Bot className="h-3 w-3" /> Auto Regu {activeSquadId}: {activeSquad?.autoRaid ? 'ON' : 'OFF'}
                   </button>
                   <button
                     type="button"
@@ -387,7 +475,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                       <div key={exp.id} className="rounded-xl border border-zinc-700/80 bg-black/50 p-2">
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-bold" style={{ color: dungeon.accentColor }}>
-                            {dungeon.name} {exp.usedQiPill ? '· [Qi]' : ''}
+                            [Regu {exp.squadId ?? 1}] {dungeon.name} {exp.usedQiPill ? '· [Qi]' : ''}
                           </span>
                           <span className="inline-flex items-center gap-1 text-zinc-300">
                             {exp.completed ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" /> : <Clock className="h-3.5 w-3.5 text-sky-300" />}

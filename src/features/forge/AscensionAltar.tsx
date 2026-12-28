@@ -18,6 +18,12 @@ import {
 } from '../../core/engine';
 import type { CraftedItem, GameState, GemKind, SpiritGem } from '../../core/types';
 import { ItemIcon } from '../../components/ItemCard';
+import {
+  EquipmentBadgeRow,
+  EquipmentFilterTabs,
+  OwnershipBadge,
+  type EquipOwnershipFilter,
+} from '../../components/EquipmentMeta';
 
 interface Props {
   state: GameState;
@@ -47,6 +53,7 @@ export const AscensionAltar: React.FC<Props> = ({
   onToast,
 }) => {
   const [mode, setMode] = useState<'equipment' | 'gem'>(initialGemId && !initialItemId ? 'gem' : 'equipment');
+  const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(initialItemId ?? state.inventory[0]?.id ?? null);
   const [selectedFodderId, setSelectedFodderId] = useState<string | null>(null);
   const [selectedGemId, setSelectedGemId] = useState<string | null>(initialGemId);
@@ -76,13 +83,21 @@ export const AscensionAltar: React.FC<Props> = ({
     return () => window.clearTimeout(t);
   }, [drama]);
 
-  // Equipment list sorted by stars desc, CP desc
+  const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
+  const freeCount = state.inventory.length - equippedCount;
+
+  // Equipment list sorted by equipped -> stars desc -> CP desc
   const equipList = useMemo(
     () =>
-      [...state.inventory].sort(
-        (a, b) => (b.stars ?? 0) - (a.stars ?? 0) || getItemPowerScore(b) - getItemPowerScore(a),
-      ),
-    [state.inventory],
+      state.inventory
+        .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
+        .sort(
+          (a, b) =>
+            (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
+            (b.stars ?? 0) - (a.stars ?? 0) ||
+            getItemPowerScore(b) - getItemPowerScore(a),
+        ),
+    [ownerFilter, state.inventory],
   );
   const mainItem: CraftedItem | undefined =
     equipList.find((i) => i.id === selectedItemId) ?? equipList[0];
@@ -234,6 +249,16 @@ export const AscensionAltar: React.FC<Props> = ({
           </button>
         </div>
 
+        {mode === 'equipment' && (
+          <EquipmentFilterTabs
+            value={ownerFilter}
+            onChange={setOwnerFilter}
+            totalCount={state.inventory.length}
+            equippedCount={equippedCount}
+            freeCount={freeCount}
+          />
+        )}
+
         <div className="text-[9px] text-amber-300/85 px-0.5 leading-snug">
           Piramida Bintang Sama: <strong>★N → ★N+1</strong> wajib <strong>1 tumbal ★N</strong>.
         </div>
@@ -241,7 +266,6 @@ export const AscensionAltar: React.FC<Props> = ({
         <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
           {mode === 'equipment'
             ? equipList.map((it) => {
-                const st = it.stars ?? 0;
                 const avail = getEligibleAscensionSacrifices(state.inventory, it).length;
                 const active = mainItem?.id === it.id;
                 return (
@@ -249,27 +273,28 @@ export const AscensionAltar: React.FC<Props> = ({
                     key={it.id}
                     type="button"
                     onClick={() => setSelectedItemId(it.id)}
-                    className={`flex w-full items-center gap-2 rounded-xl border p-1.5 text-left transition-all ${
+                    className={`flex w-full items-start gap-2 rounded-xl border p-1.5 text-left transition-all ${
                       active
                         ? 'border-amber-400 bg-amber-950/45'
                         : 'border-zinc-800/90 bg-black/50 hover:border-amber-500/40'
                     }`}
                   >
-                    <div className={`h-9 w-9 shrink-0 rounded-lg border bg-black/70 p-0.5 ${RARITY_META[it.rarity].border}`}>
+                    <div className={`relative h-9 w-9 shrink-0 rounded-lg border bg-black/70 p-0.5 ${RARITY_META[it.rarity].border}`}>
                       <ItemIcon icon={it.icon} tint={it.tint} alt={it.name} className="h-full w-full" />
+                      {it.enhanceLevel > 0 && (
+                        <span className="absolute -right-1 -top-1 rounded bg-black px-0.5 text-[7px] font-bold text-amber-300 border border-amber-500/40">
+                          +{it.enhanceLevel}
+                        </span>
+                      )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[10px] font-bold text-[#f2ece1]">
-                        {it.name} {it.enhanceLevel > 0 ? `+${it.enhanceLevel}` : ''}
-                      </div>
-                      <div className="flex items-center justify-between text-[9px]">
-                        <span className={st >= 4 ? 'text-rose-300 font-bold' : 'text-amber-300 font-bold'}>
-                          ★{st} {st < 5 ? `→ ★${st + 1}` : 'MAX'}
-                        </span>
-                        <span className={avail > 0 ? 'text-emerald-300 font-bold' : 'text-zinc-500'}>
-                          Tumbal: {avail}
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-[#f2ece1]">
+                        <span className="truncate">{it.name}</span>
+                        <span className={`shrink-0 text-[9px] font-bold ${avail > 0 ? 'text-emerald-300' : 'text-zinc-500'}`}>
+                          Tmb:{avail}
                         </span>
                       </div>
+                      <EquipmentBadgeRow item={it} />
                     </div>
                   </button>
                 );
@@ -322,8 +347,9 @@ export const AscensionAltar: React.FC<Props> = ({
               <span className="rounded-full border border-amber-400/50 bg-amber-950/60 px-3 py-0.5 text-[9px] font-bold uppercase tracking-widest text-amber-300">
                 Altar Ascension Equipment · Piramida Bintang Sama
               </span>
-              <h2 className="mt-1 font-display text-base lg:text-lg font-bold text-[#f2ece1]">
-                {mainItem.name} {mainItem.enhanceLevel > 0 ? `+${mainItem.enhanceLevel}` : ''}
+              <h2 className="mt-1 flex flex-wrap items-center justify-center gap-1.5 font-display text-base lg:text-lg font-bold text-[#f2ece1]">
+                <span>{mainItem.name} {mainItem.enhanceLevel > 0 ? `+${mainItem.enhanceLevel}` : ''}</span>
+                <OwnershipBadge item={mainItem} />
               </h2>
             </div>
 

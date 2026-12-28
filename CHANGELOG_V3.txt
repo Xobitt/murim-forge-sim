@@ -1,0 +1,108 @@
+================================================================================
+MURIM FORGE v3.0 — MAJOR OVERHAUL (CHANGELOG & PANDUAN SINGKAT)
+================================================================================
+Tanggal Rilis  : 28 Desember 2026
+Schema Save    : v5 (Migrasi otomatis & anti-reset dari save v1 - v4)
+Repository     : https://github.com/Xobitt/murim-forge-sim
+Commit v3.0    : dc81e49
+
+--------------------------------------------------------------------------------
+1. SISTEM ASCENSION PIRAMIDA BINTANG SAMA (★0 -> ★5, MAX +90)
+--------------------------------------------------------------------------------
+Berlaku untuk Equipment DAN Batu Roh Tier 5 (T5):
+- Aturan wajib bintang sama (fodder.stars === target.stars):
+  * ★0 -> ★1 : butuh 1 tumbal ★0
+  * ★1 -> ★2 : butuh 1 tumbal ★1 (item ★0 tidak bisa dipakai!)
+  * ★2 -> ★3 : butuh 1 tumbal ★2
+  * ★3 -> ★4 : butuh 1 tumbal ★3
+  * ★4 -> ★5 : butuh 1 tumbal ★4
+- Syarat tambahan: tumbal harus tidak terkunci (unlocked), tidak sedang dipakai
+  Hero, serta memiliki slot & rarity sama (Equipment) atau jenis & T5 sama (Batu).
+- Peluang & Risiko:
+  * Equipment : 75% / 60% / 45% / 30% / 18%
+  * Batu T5   : 70% / 55% / 40% / 25% / 15%
+  * RISIKO HANCUR PERMANEN: Jika gagal, item/batu utama + tumbal + batu yang
+    terpasang pada item akan hancur permanen (slot Hero otomatis dilepas aman).
+- Bonus Equipment:
+  * Batas Enhance dinamis: ★0 (+15), ★1 (+30), ★2 (+45), ★3 (+60), ★4 (+75), ★5 (+90).
+  * Pengali stat: ★1 (+25%), ★2 (+60%), ★3 (+105%), ★4 (+165%), ★5 (+250%).
+- Bonus Batu Roh T5:
+  * Pengali stat +35% per bintang.
+
+--------------------------------------------------------------------------------
+2. SISTEM GLOBAL TEKAN-TAHAN (HOLD-TO-REPEAT)
+--------------------------------------------------------------------------------
+Mendukung mouse PC maupun sentuhan layar Android (anti accidental select):
+- Klik 1x = 1 aksi; tahan >300ms = auto-repeat makin cepat hingga ~60ms/aksi,
+  dilengkapi indikator angka melayang (+N / xN) dan berhenti otomatis saat
+  Gold/Material/Stok habis atau mencapai batas maksimum.
+- Aktif di:
+  * Alkimia (Racik, Beli, Minum semua Potion/Elixir/Stabilizer)
+  * Tas Inventori -> Ramuan & Lain (Minum Elixir langsung)
+  * Bengkel Tempa -> Penguatan (+90) (Perkuat +1)
+  * Toko -> Restok Bahan Baku (+1 / +5) & Black Market (Beli)
+  * Socket & Reforge -> Fuse aman T1 -> T2 (100%)
+  * Upgrade Bengkel, Peti Relik (1x), dan Awaken Hero
+- PENGAMAN KRITIS (TIDAK mendukung tekan-tahan):
+  Ascension Equipment/Batu T5, Fuse berisiko T2+, Lebur item, dan Reset Save.
+
+--------------------------------------------------------------------------------
+3. RESTRUKTURISASI MENU ALA RPG (BENGKEL TEMPA vs INVENTORI)
+--------------------------------------------------------------------------------
+A. Tab "Bengkel Tempa" — Pusat Pengrajin (4 Sub-Tab):
+   1. Tempa Baru       : Mini-game 2D Canvas (Heat / Hammer / Quench) & Auto-Forge.
+   2. Penguatan (+90)  : Perkuat equipment dengan preview Sebelum -> Sesudah
+                         stat & CP, Batu Stabilizer (+20%), dan Hold-to-Repeat.
+   3. Ascension (★0-5) : Altar Ascension khusus (latar bg_altar.png) dengan slot
+                         visual Utama ★N + Tumbal ★N -> Hasil ★N+1 untuk
+                         Equipment maupun Batu Roh T5.
+   4. Socket & Reforge : Pasang/lepas Batu Roh, Fuse aman T1->T2 & Fuse berisiko
+                         T2+ (85%/65%/45% Risiko Pecah), serta Meja Reforge
+                         Sub-Stat (perbandingan Lama vs Baru).
+
+B. Tab "Inventori" — Tas RPG Universal (4 Kategori):
+   1. Equipment        : Grid item dengan filter Rarity/Set, Sort (CP, Rarity,
+                         Bintang, Set), Lock/Lebur, dan tombol pintas
+                         "Bawa ke Bengkel" (langsung ke Perkuat/Ascension/Socket).
+   2. Batu Roh         : Koleksi gem bertumpuk (jenis, tier, bintang) + pintasan
+                         ke Meja Socket/Fuse dan Altar Ascension T5.
+   3. Material         : Kartu 6 bahan tempa + lore + pintasan lokasi farming/beli.
+   4. Ramuan & Lain    : Semua Potion, Elixir, Stabilizer, Reforge Essence,
+                         Tiket Relik, dan Hero Shard (bisa langsung Minum).
+
+--------------------------------------------------------------------------------
+4. UPGRADE VISUAL TEMA MURIM & ASET 2D BARU (GOOGLE FLOW — NANO BANANA 3)
+--------------------------------------------------------------------------------
+- Tema visual "Lacquered Obsidian" khas Eastern Dark Fantasy:
+  * Font display klasik Cinzel, panel obsidian bergradasi + ornamen sudut
+    perunggu/emas (.murim-ornate), tombol aksi bevel berdimensi (.btn-murim-*),
+    serta animasi tab, kilau tempa, dan getaran hancur (shatter shake).
+- Aset 2D baru hasil generate Google Flow (Nano Banana 3):
+  * public/assets/icons/items/item_qi_pill.png          (Pil Pemulih Qi)
+  * public/assets/icons/items/item_dragon_elixir.png    (Elixir Api Naga)
+  * public/assets/icons/items/item_luck_elixir.png      (Elixir Hoki Murim)
+  * public/assets/icons/items/item_merchant_elixir.png  (Elixir Saudagar Emas)
+  * public/assets/icons/items/item_stabilizer.png       (Batu Stabilizer)
+  * public/assets/icons/items/item_relic_chest.png      (Peti / Tiket Relik)
+  * public/assets/bg/bg_altar.png                       (Latar Altar Ascension)
+
+--------------------------------------------------------------------------------
+5. PERBAIKAN HASIL AUDIT & REBALANCE ENDGAME
+--------------------------------------------------------------------------------
+- Format durasi buff Elixir ringkas: 1j 5m / 50m 00d / 38d (tidak lagi 154:27).
+- Harga jual Toko (getShopOfferPrice) kini ikut menghitung pengali Bintang (★).
+- HP World Boss & hadiah peringkat terskala mengikuti siklus & kekuatan regu.
+- Hadiah Gold & Batu Penguatan Menara Abyss lantai tinggi ditingkatkan agar
+  seimbang dengan biaya penguatan +30 hingga +90.
+- Seluruh deskripsi material, potion, dan Black Market diperbarui ke batas +90.
+- Responsif dan rapi di Desktop (1280x720) maupun Mobile Landscape (844x390).
+
+--------------------------------------------------------------------------------
+6. KODE REDEEM AKTIF (1x KLAIM PER SAVE — MENU BERANDA -> KOTAK SURAT)
+--------------------------------------------------------------------------------
+- MURIM2026  : 500g + 3 Tiket Relik + 2 Pil Qi
+- ASURA888   : 888g + 2 Inti Iblis + 1 Bara Phoenix
+- FORGEVIP   : 600g + 2 Stabilizer + 2 Reforge Essence
+- JADEBLADE  : 450g + 5 Kristal Giok + 1 Elixir Api Naga
+- BLACKSMITH : 400g + 6 Batu Penguatan + 2 Tiket Relik
+================================================================================

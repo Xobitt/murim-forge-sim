@@ -24,6 +24,7 @@ import {
   getShopOfferPrice,
 } from '../../core/engine';
 import type {
+  AuctionAssetKind,
   AutomationSettings,
   AutoShopStrategy,
   BlackMarketOffer,
@@ -34,6 +35,7 @@ import type {
 } from '../../core/types';
 import { ItemCard, ItemIcon } from '../../components/ItemCard';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
+import { AuctionHousePanel } from './AuctionHousePanel';
 
 type ShopMode = 'counter' | 'auction' | 'blackmarket';
 
@@ -43,7 +45,21 @@ interface Props {
   onNegotiate: (customerId: string, action: 'surcharge' | 'discount' | 'decline') => void;
   onBuyMaterial: (materialId: MaterialId, qty: number, opts?: { silent?: boolean }) => boolean;
   onListAuction: (itemId: string, startPrice: number) => void;
+  onCreatePlayerAuction: (payload: {
+    assetKind: AuctionAssetKind;
+    itemId?: string;
+    gemId?: string;
+    materialId?: MaterialId;
+    materialQty?: number;
+    startPrice: number;
+    buyoutPrice: number;
+    durationSec: 60 | 120 | 180;
+  }) => boolean;
   onClaimAuction: (listingId: string) => void;
+  onBidMarketAuction: (listingId: string) => boolean;
+  onBuyoutMarketAuction: (listingId: string) => boolean;
+  onClaimWonMarketAuction: (listingId: string) => void;
+  onRefreshMarketAuctions: () => void;
   onBuyBlackMarket: (offer: BlackMarketOffer, opts?: { silent?: boolean }) => boolean;
   onPatchAutomation: (patch: Partial<AutomationSettings>) => void;
   onOpenAlchemy: () => void;
@@ -55,8 +71,12 @@ export const ShopTab: React.FC<Props> = ({
   onSellItem,
   onNegotiate,
   onBuyMaterial,
-  onListAuction,
+  onCreatePlayerAuction,
   onClaimAuction,
+  onBidMarketAuction,
+  onBuyoutMarketAuction,
+  onClaimWonMarketAuction,
+  onRefreshMarketAuctions,
   onBuyBlackMarket,
   onPatchAutomation,
   onOpenAlchemy,
@@ -93,17 +113,6 @@ export const ShopTab: React.FC<Props> = ({
     [activeCustomer, state.inventory],
   );
 
-  const auctionCandidates = useMemo(
-    () =>
-      state.inventory.filter(
-        (it) =>
-          !it.locked &&
-          !it.equippedBy &&
-          (it.rarity === 'epic' || it.rarity === 'legendary' || it.rarity === 'mythic'),
-      ),
-    [state.inventory],
-  );
-
   const chosenItem: CraftedItem | undefined =
     sellableItems.find((i) => i.id === selectedItemId) ?? sellableItems[0];
 
@@ -118,8 +127,11 @@ export const ShopTab: React.FC<Props> = ({
 
   const restockSec = Math.max(0, Math.ceil((state.blackMarket.nextRestockAt - now) / 1000));
   const restockLabel = `${Math.floor(restockSec / 60)}:${String(restockSec % 60).padStart(2, '0')}`;
-  const unsettledAuctions = state.auction.listings.filter((l) => !l.claimed);
   const settledUnclaimedCount = state.auction.listings.filter((l) => l.settled && !l.claimed).length;
+  const wonMarketCount = (state.auction.marketListings ?? []).filter(
+    (m) => m.settled && !m.claimed && m.highestBidder === state.workshopName,
+  ).length;
+  const auctionBadge = settledUnclaimedCount + wonMarketCount;
 
   const handleSell = () => {
     if (!activeCustomer || !chosenItem) return;
@@ -147,7 +159,7 @@ export const ShopTab: React.FC<Props> = ({
           }`}
         >
           <Store className="h-3.5 w-3.5" />
-          Meja Kasir
+          Toko Bawaan
         </button>
         <button
           type="button"
@@ -159,9 +171,9 @@ export const ShopTab: React.FC<Props> = ({
           }`}
         >
           <Gavel className="h-3.5 w-3.5" />
-          Rumah Lelang
-          {settledUnclaimedCount > 0 && (
-            <span className="rounded-full bg-emerald-500 px-1.5 text-[10px] text-black">{settledUnclaimedCount}</span>
+          Pasar Lelang Murim
+          {auctionBadge > 0 && (
+            <span className="rounded-full bg-emerald-500 px-1.5 text-[10px] text-black">{auctionBadge}</span>
           )}
         </button>
         <button
@@ -487,109 +499,18 @@ export const ShopTab: React.FC<Props> = ({
         </div>
       )}
 
-      {/* Mode 2: Rumah Lelang Murim (45s Real-Time AI Bidding War) */}
+      {/* Mode 2: MMO-Style Auction House (Sell 6 Slots / Buy from Bots / History) */}
       {mode === 'auction' && (
-        <div className="grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-[1fr_1fr] min-h-0 overflow-hidden">
-          <section className="obsidian-glass flex flex-col rounded-2xl border border-purple-500/30 p-3 min-h-0 overflow-hidden">
-            <div className="mb-2 flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-sm font-bold text-purple-200">Titipkan Item (Epic / Legendary / Mythic)</h3>
-                <p className="text-[10px] text-zinc-400">Kolektor AI bersaing 45 detik (hasil 1.5×–2.5× harga toko!)</p>
-              </div>
-            </div>
-            <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
-              {auctionCandidates.length > 0 ? (
-                auctionCandidates.map((it) => {
-                  const startPrice = Math.round(it.baseValue * (1 + it.enhanceLevel * 0.18));
-                  return (
-                    <div key={it.id} className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/50 p-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ItemIcon icon={it.icon} tint={it.tint} alt={it.name} className="h-10 w-10 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-bold text-[#f2ece1]">
-                            {it.name} {it.enhanceLevel > 0 ? `+${it.enhanceLevel}` : ''}
-                          </div>
-                          <div className="text-[10px]" style={{ color: RARITY_META[it.rarity].color }}>
-                            {RARITY_META[it.rarity].label} · Mulai {startPrice}g
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          audioEngine.playGong('medium');
-                          onListAuction(it.id, startPrice);
-                        }}
-                        className="min-h-[38px] shrink-0 rounded-xl bg-purple-600 px-3 text-xs font-bold text-white hover:bg-purple-500"
-                      >
-                        Lelang 45d
-                      </button>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="rounded-xl border border-dashed border-zinc-700 bg-black/35 p-6 text-center text-xs text-zinc-400">
-                  Belum ada item <strong className="text-purple-300">Epic+</strong> bebas di inventori. Tempa atau buka Peti Relik di Black Market!
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section className="obsidian-glass flex flex-col rounded-2xl border border-amber-500/30 p-3 min-h-0 overflow-hidden">
-            <h3 className="mb-2 font-display text-sm font-bold text-amber-200">
-              Lelang Aktif ({unsettledAuctions.length})
-            </h3>
-            <div className="flex-1 space-y-2 overflow-y-auto pr-1 min-h-0">
-              {unsettledAuctions.map((auc) => {
-                const remainSec = Math.max(0, Math.ceil((auc.endsAt - now) / 1000));
-                return (
-                  <div key={auc.id} className="rounded-xl border border-amber-500/35 bg-black/50 p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <ItemIcon icon={auc.item.icon} tint={auc.item.tint} alt={auc.item.name} className="h-9 w-9 shrink-0" />
-                        <div className="min-w-0">
-                          <div className="truncate text-xs font-bold text-[#f2ece1]">{auc.item.name}</div>
-                          <div className="text-[10px] text-amber-300 font-bold">
-                            Bid Tertinggi: {auc.currentBid}g ({auc.highestBidder})
-                          </div>
-                        </div>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-zinc-900 px-2 py-1 text-[11px] font-bold text-sky-300">
-                        <Clock className="h-3 w-3" />
-                        {auc.settled ? 'Selesai!' : `${remainSec}d`}
-                      </span>
-                    </div>
-                    <div className="max-h-16 overflow-y-auto rounded bg-black/60 p-1.5 text-[10px] space-y-0.5 text-zinc-300">
-                      {auc.bids.slice(0, 4).map((b, i) => (
-                        <div key={i}>
-                          • <strong className="text-purple-300">{b.bidder}</strong> menawar{' '}
-                          <strong className="text-amber-300">{b.amount}g</strong>
-                        </div>
-                      ))}
-                    </div>
-                    {auc.settled && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          audioEngine.playCoins();
-                          onClaimAuction(auc.id);
-                        }}
-                        className="min-h-[40px] w-full rounded-xl bg-gradient-to-r from-emerald-600 to-amber-500 text-xs font-bold text-black hover:brightness-110"
-                      >
-                        Klaim Hasil Lelang ({auc.currentBid}g)
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-              {unsettledAuctions.length === 0 && (
-                <div className="py-8 text-center text-xs text-zinc-500">
-                  Belum ada lelang aktif saat ini.
-                </div>
-              )}
-            </div>
-          </section>
-        </div>
+        <AuctionHousePanel
+          state={state}
+          now={now}
+          onCreatePlayerAuction={onCreatePlayerAuction}
+          onClaimAuction={onClaimAuction}
+          onBidMarketAuction={onBidMarketAuction}
+          onBuyoutMarketAuction={onBuyoutMarketAuction}
+          onClaimWonMarketAuction={onClaimWonMarketAuction}
+          onRefreshMarketAuctions={onRefreshMarketAuctions}
+        />
       )}
 
       {/* Mode 3: Black Market */}

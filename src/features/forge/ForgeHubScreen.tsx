@@ -68,6 +68,7 @@ export const ForgeHubScreen: React.FC = () => {
             state={g.state}
             onStartForge={g.handleStartForge}
             onCompleteForge={g.handleCompleteForge}
+            onBatchForge={g.handleBatchForge}
             onPatchAutomation={g.handlePatchAutomation}
             onFindMaterials={(tab, matName) => {
               g.setActiveTab(tab);

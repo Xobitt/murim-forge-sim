@@ -1,6 +1,6 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
-import { RARITY_META, SET_MAP, SLOT_LABELS } from '../core/engine';
+import { HERO_MAP, RARITY_META, SET_MAP, SLOT_LABELS, getItemMaxSockets } from '../core/engine';
 import type { CraftedItem } from '../core/types';
 
 export function getEnhanceGlowClass(level: number): string {
@@ -105,11 +105,22 @@ export const ItemCard: React.FC<{
           <span>{SLOT_LABELS[item.slot]}</span>
         </div>
       </div>
-      {item.equippedBy && (
-        <span className="mt-1 rounded bg-sky-900/60 px-1.5 py-0.5 text-[9px] font-semibold uppercase text-sky-200 border border-sky-400/30">
-          Dipakai
-        </span>
-      )}
+      <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-1">
+        {item.equippedBy ? (
+          <span className="rounded border border-cyan-400/70 bg-cyan-950/85 px-1.5 py-0.2 text-[8px] font-bold uppercase text-cyan-200">
+            DIPAKAI: {HERO_MAP[item.equippedBy]?.name ?? item.equippedBy}
+          </span>
+        ) : (
+          <span className="rounded border border-zinc-700/80 bg-zinc-900/70 px-1.5 py-0.2 text-[8px] font-semibold uppercase text-zinc-400">
+            BEBAS
+          </span>
+        )}
+        {getItemMaxSockets(item.rarity) > 0 && (
+          <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-1 py-0.2 text-[8px] font-bold text-emerald-300">
+            {item.gems?.length ?? 0}/{getItemMaxSockets(item.rarity)}
+          </span>
+        )}
+      </div>
       {footer}
     </button>
   );

@@ -1,6 +1,12 @@
 export type SlotId = 'weapon' | 'helm' | 'armor' | 'boots' | 'ring' | 'amulet';
 
-export type SetId = 'ironwolf' | 'jadesovereign' | 'crimsonasura';
+export type SetId =
+  | 'ironwolf'
+  | 'jadesovereign'
+  | 'crimsonasura'
+  | 'celestialdragon'
+  | 'voidphantom'
+  | 'primordial';
 
 export type RarityId = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';
 
@@ -10,7 +16,29 @@ export type MaterialId =
   | 'demon_core'
   | 'enhance_stone'
   | 'blueprint_scroll'
-  | 'phoenix_ingot';
+  | 'phoenix_ingot'
+  | 'dragon_scale'
+  | 'celestial_essence';
+
+export type SquadId = 1 | 2 | 3;
+
+export interface SquadState {
+  id: SquadId;
+  name: string;
+  unlocked: boolean;
+  heroIds: string[];
+  autoRaid: boolean;
+  autoRaidDungeonId: string;
+}
+
+export interface BatchForgeSummary {
+  blueprintName: string;
+  count: number;
+  byRarity: Record<RarityId, number>;
+  salvagedCount: number;
+  salvagedMats: Partial<Record<MaterialId, number>>;
+  highlights: CraftedItem[];
+}
 
 export type TabId = 'home' | 'forge' | 'shop' | 'inventory' | 'expedition';
 
@@ -128,12 +156,16 @@ export interface SetBonusDef {
   atkPct?: number;
   defPct?: number;
   hpFlat?: number;
+  hpPct?: number;
   critPct?: number;
+  critDmgPct?: number;
   spdPct?: number;
   bossDmgPct?: number;
   lifestealPct?: number;
   expeditionSpeedPct?: number;
   rareDropPct?: number;
+  cpMultPct?: number;
+  allStatPct?: number;
 }
 
 export interface SetDef {
@@ -209,6 +241,7 @@ export interface HeroDef {
   title: string;
   portrait: string;
   role: string;
+  squadId?: SquadId;
   baseStats: Required<Pick<Stats, 'atk' | 'def' | 'hp' | 'crit' | 'spd'>>;
   bio: string;
 }
@@ -276,6 +309,7 @@ export interface ExpeditionLogEntry {
 export interface ActiveExpedition {
   id: string;
   dungeonId: string;
+  squadId?: SquadId;
   heroIds: string[];
   teamCp: number;
   winChance: number;
@@ -398,12 +432,51 @@ export interface AuctionBid {
   at: number;
 }
 
+export type AuctionAssetKind = 'equipment' | 'gem' | 'material';
+export type MarketCategory = 'equipment' | 'gem' | 'material' | 'potion' | 'shard';
+
 export interface AuctionListing {
   id: string;
-  item: CraftedItem;
+  assetKind?: AuctionAssetKind;
+  title?: string;
+  icon?: string;
+  tint?: 'none' | 'jade';
+  rarity?: RarityId;
+  item?: CraftedItem;
+  gem?: SpiritGem;
+  materialBundle?: { materialId: MaterialId; qty: number };
   startPrice: number;
+  buyoutPrice?: number;
   currentBid: number;
   highestBidder: string;
+  startedAt: number;
+  endsAt: number;
+  settled: boolean;
+  sold?: boolean;
+  boughtOut?: boolean;
+  claimed: boolean;
+  bids: AuctionBid[];
+}
+
+export interface MarketAuctionListing {
+  id: string;
+  seller: string;
+  category: MarketCategory;
+  title: string;
+  subtitle: string;
+  icon: string;
+  tint?: 'none' | 'jade';
+  rarity: RarityId;
+  item?: CraftedItem;
+  gem?: SpiritGem;
+  materialBundle?: { materialId: MaterialId; qty: number };
+  potionBundle?: { potionId: Exclude<PotionId, 'stabilizer'>; qty: number };
+  shardBundle?: { heroId: string; qty: number };
+  startPrice: number;
+  currentBid: number;
+  buyoutPrice: number;
+  highestBidder: string;
+  playerBidAmount: number;
   startedAt: number;
   endsAt: number;
   settled: boolean;
@@ -416,11 +489,15 @@ export interface AuctionHistoryItem {
   itemName: string;
   soldPrice: number;
   winner: string;
+  direction?: 'sell' | 'buy';
+  taxPaid?: number;
   at: number;
 }
 
 export interface AuctionState {
   listings: AuctionListing[];
+  marketListings?: MarketAuctionListing[];
+  marketNextRefreshAt?: number;
   history: AuctionHistoryItem[];
 }
 
@@ -490,6 +567,7 @@ export interface GameState {
   clearedDungeons: Record<string, number>;
   customers: Customer[];
   heroLoadouts: Record<string, Partial<Record<SlotId, string>>>;
+  squads: SquadState[];
   expeditions: ActiveExpedition[];
   upgrades: WorkshopUpgrades;
   audio: AudioSettings;

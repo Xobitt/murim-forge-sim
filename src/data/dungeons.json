@@ -64,7 +64,53 @@
       { "materialId": "phoenix_ingot", "min": 2, "max": 5, "chance": 0.92 },
       { "materialId": "enhance_stone", "min": 6, "max": 11, "chance": 1.0 },
       { "materialId": "blueprint_scroll", "min": 1, "max": 3, "chance": 0.72 },
-      { "materialId": "jade_crystal", "min": 4, "max": 7, "chance": 0.8 }
+      { "materialId": "dragon_scale", "min": 1, "max": 1, "chance": 0.22 }
+    ]
+  },
+  {
+    "id": "dragon_sanctum",
+    "name": "Dragon Sanctum",
+    "subtitle": "Kuil Petir Naga Langit",
+    "tier": 4,
+    "durationSec": 110,
+    "recommendedCp": 12000,
+    "goldMin": 2400,
+    "goldMax": 3900,
+    "accentColor": "#38bdf8",
+    "waves": [
+      "Awan petir biru menyambar pilar perunggu raksasa di gerbang kuil.",
+      "Pengawal Sisik Naga menyerbu dengan kilat tanpa ampun.",
+      "Naga Langit Azure bangkit menjaga Sisik Suci!"
+    ],
+    "drops": [
+      { "materialId": "dragon_scale", "min": 3, "max": 6, "chance": 1.0 },
+      { "materialId": "phoenix_ingot", "min": 3, "max": 6, "chance": 0.95 },
+      { "materialId": "demon_core", "min": 3, "max": 6, "chance": 0.9 },
+      { "materialId": "enhance_stone", "min": 9, "max": 16, "chance": 1.0 },
+      { "materialId": "celestial_essence", "min": 1, "max": 1, "chance": 0.25 }
+    ]
+  },
+  {
+    "id": "sovereign_void",
+    "name": "Sovereign Void",
+    "subtitle": "Singgasana Kaisar Hampa",
+    "tier": 5,
+    "durationSec": 140,
+    "recommendedCp": 48000,
+    "goldMin": 6800,
+    "goldMax": 11200,
+    "accentColor": "#fbbf24",
+    "waves": [
+      "Ruang hampa bergetar oleh nyala api giok putih-emas.",
+      "Bayangan Kaisar Abadi menguji puncak kekuatan regu.",
+      "Avatar Primordial Sovereign runtuh meninggalkan Esensi Langit!"
+    ],
+    "drops": [
+      { "materialId": "celestial_essence", "min": 2, "max": 5, "chance": 1.0 },
+      { "materialId": "dragon_scale", "min": 4, "max": 8, "chance": 1.0 },
+      { "materialId": "phoenix_ingot", "min": 4, "max": 7, "chance": 0.95 },
+      { "materialId": "enhance_stone", "min": 14, "max": 24, "chance": 1.0 },
+      { "materialId": "blueprint_scroll", "min": 2, "max": 4, "chance": 0.85 }
     ]
   }
 ]

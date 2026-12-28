@@ -15,6 +15,11 @@ import {
 import type { CraftedItem, GameState } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import {
+  EquipmentBadgeRow,
+  EquipmentFilterTabs,
+  type EquipOwnershipFilter,
+} from '../../components/EquipmentMeta';
 
 interface Props {
   state: GameState;
@@ -34,17 +39,23 @@ export const EnhanceStation: React.FC<Props> = ({
   onToast,
 }) => {
   const [useStabilizer, setUseStabilizer] = useState(false);
+  const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
   const [strikeKey, setStrikeKey] = useState(0);
   const [lastResult, setLastResult] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
+  const freeCount = state.inventory.length - equippedCount;
+
   const sortedItems = useMemo(
     () =>
-      [...state.inventory].sort(
-        (a, b) =>
-          (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
-          getItemPowerScore(b) - getItemPowerScore(a),
-      ),
-    [state.inventory],
+      state.inventory
+        .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
+        .sort(
+          (a, b) =>
+            (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
+            getItemPowerScore(b) - getItemPowerScore(a),
+        ),
+    [ownerFilter, state.inventory],
   );
 
   const selected: CraftedItem | undefined =
@@ -103,6 +114,13 @@ export const EnhanceStation: React.FC<Props> = ({
           <h3 className="font-display text-xs font-bold text-amber-200">Pilih Equipment</h3>
           <span className="text-[10px] text-zinc-400">{sortedItems.length} item</span>
         </div>
+        <EquipmentFilterTabs
+          value={ownerFilter}
+          onChange={setOwnerFilter}
+          totalCount={state.inventory.length}
+          equippedCount={equippedCount}
+          freeCount={freeCount}
+        />
         <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
           {sortedItems.map((it) => {
             const active = selected?.id === it.id;
@@ -116,7 +134,7 @@ export const EnhanceStation: React.FC<Props> = ({
                   onSelectItemId(it.id);
                   setLastResult(null);
                 }}
-                className={`flex w-full items-center gap-2 rounded-xl border p-2 text-left transition-all ${
+                className={`flex w-full items-start gap-2 rounded-xl border p-2 text-left transition-all ${
                   active
                     ? 'border-amber-400 bg-amber-950/35 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
                     : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/40'
@@ -124,19 +142,18 @@ export const EnhanceStation: React.FC<Props> = ({
               >
                 <div className={`relative h-10 w-10 shrink-0 rounded-lg border bg-black/65 p-0.5 ${RARITY_META[it.rarity].border}`}>
                   <ItemIcon icon={it.icon} tint={it.tint} alt={it.name} className="h-full w-full" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1 truncate text-[11px] font-bold text-[#f2ece1]">
-                    <span className="truncate">{it.name}</span>
-                    {it.enhanceLevel > 0 && <span className="shrink-0 text-amber-300">+{it.enhanceLevel}</span>}
-                  </div>
-                  <div className="flex items-center justify-between gap-1 text-[9px] text-zinc-400">
-                    <span>
-                      {st > 0 && <span className={st >= 4 ? 'text-rose-300 font-bold mr-1' : 'text-amber-300 font-bold mr-1'}>{'★'.repeat(st)}</span>}
-                      {it.enhanceLevel}/{cap}
+                  {it.enhanceLevel > 0 && (
+                    <span className="absolute -right-1 -top-1 rounded bg-black/95 px-1 text-[8px] font-bold text-amber-300 border border-amber-500/50">
+                      +{it.enhanceLevel}
                     </span>
-                    <span className="font-semibold text-amber-300/90">CP {getItemPowerScore(it)}</span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[#f2ece1]">
+                    <span className="truncate">{it.name}</span>
+                    <span className="shrink-0 text-[9px] text-zinc-400">{it.enhanceLevel}/{cap}</span>
                   </div>
+                  <EquipmentBadgeRow item={it} />
                 </div>
               </button>
             );

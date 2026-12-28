@@ -64,5 +64,27 @@
     "sellPrice": 160,
     "rarity": "legendary",
     "buyable": false
+  },
+  {
+    "id": "dragon_scale",
+    "name": "Sisik Naga Langit",
+    "shortName": "Sisik",
+    "icon": "/assets/icons/mat_dragon_scale.png",
+    "description": "Sisik baja biru-emas penahan petir dari Dragon Sanctum, bahan utama Set Tier 4.",
+    "buyPrice": 680,
+    "sellPrice": 340,
+    "rarity": "epic",
+    "buyable": false
+  },
+  {
+    "id": "celestial_essence",
+    "name": "Esensi Kaisar Langit",
+    "shortName": "Esensi",
+    "icon": "/assets/icons/mat_celestial_essence.png",
+    "description": "Sari cahaya abadi dari Sovereign Void, bahan puncak penempaan Set Tier 5.",
+    "buyPrice": 1450,
+    "sellPrice": 725,
+    "rarity": "mythic",
+    "buyable": false
   }
 ]

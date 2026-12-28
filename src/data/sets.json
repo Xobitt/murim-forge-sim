@@ -40,5 +40,47 @@
       { "pieces": 4, "label": "Lifesteal +12%, ATK +20%", "lifestealPct": 12, "atkPct": 20 },
       { "pieces": 6, "label": "Boss DMG +35%, Lifesteal +18%, Rare Drop +20%", "bossDmgPct": 35, "lifestealPct": 18, "rareDropPct": 20 }
     ]
+  },
+  {
+    "id": "celestialdragon",
+    "name": "Celestial Dragon",
+    "tier": 4,
+    "tierLabel": "Tier IV · Naga",
+    "color": "#38bdf8",
+    "accentClass": "text-sky-300 border-sky-400/65 bg-sky-950/50",
+    "description": "Baja biru-emas naga langit yang memanggil petir. Dominan melawan World Boss.",
+    "bonuses": [
+      { "pieces": 2, "label": "ATK +25%", "atkPct": 25 },
+      { "pieces": 4, "label": "Boss DMG +35%, CRIT +12%", "bossDmgPct": 35, "critPct": 12 },
+      { "pieces": 6, "label": "CP Regu +25%, World Boss +40%", "cpMultPct": 25, "bossDmgPct": 40 }
+    ]
+  },
+  {
+    "id": "voidphantom",
+    "name": "Void Phantom",
+    "tier": 4,
+    "tierLabel": "Tier IV · Hampa",
+    "color": "#a855f7",
+    "accentClass": "text-purple-300 border-purple-400/65 bg-purple-950/50",
+    "description": "Perak kelam & aura ungu bayangan. Dirancang untuk kecepatan raid & drop langka.",
+    "bonuses": [
+      { "pieces": 2, "label": "SPD +30%, CRIT +15%", "spdPct": 30, "critPct": 15 },
+      { "pieces": 4, "label": "Durasi Raid -20%, Rare Drop +35%", "expeditionSpeedPct": 20, "rareDropPct": 35 },
+      { "pieces": 6, "label": "Crit DMG +45%, Lifesteal +15%", "critDmgPct": 45, "lifestealPct": 15 }
+    ]
+  },
+  {
+    "id": "primordial",
+    "name": "Primordial Sovereign",
+    "tier": 5,
+    "tierLabel": "Tier V · Kaisar",
+    "color": "#fbbf24",
+    "accentClass": "text-amber-200 border-amber-400/75 bg-amber-950/50",
+    "description": "Zirah kaisar abadi putih-emas & api giok purba. Puncak tertinggi seni tempa Murim.",
+    "bonuses": [
+      { "pieces": 2, "label": "All Stat +30%", "allStatPct": 30 },
+      { "pieces": 4, "label": "ATK/DEF/HP +45%, Boss DMG +40%", "atkPct": 45, "defPct": 45, "hpPct": 45, "bossDmgPct": 40 },
+      { "pieces": 6, "label": "CP Total +40%, Lifesteal +20%, Rare Drop +50%", "cpMultPct": 40, "lifestealPct": 20, "rareDropPct": 50 }
+    ]
   }
 ]

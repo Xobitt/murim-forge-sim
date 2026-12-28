@@ -19,8 +19,10 @@ import {
   advanceDailyMission,
   ascendGemPure,
   ascendItemPure,
+  batchForgePure,
   buildExpedition,
   canAffordMaterials,
+  canUnlockSquad,
   computeHeroStats,
   createCraftedItem,
   createInitialState,
@@ -46,10 +48,21 @@ import {
   rollReforgeCandidate,
   rollRelicChestPull,
   runAbyssBattle,
+  SQUAD_UNLOCK_CONFIG,
 } from './engine';
 import { services } from '../services';
+import {
+  AUCTION_TAX_RATE,
+  MARKET_REFRESH_MS,
+  MAX_PLAYER_AUCTION_SLOTS,
+  createPlayerAuctionListing,
+  generateMarketListings,
+  tickMarketListings,
+} from '../services/local/auctionService';
 import type {
+  AuctionAssetKind,
   AutomationSettings,
+  BatchForgeSummary,
   BlackMarketOffer,
   BlueprintDef,
   BuffPotionId,
@@ -57,11 +70,14 @@ import type {
   ForgeSubTab,
   GameState,
   GemKind,
+  MarketAuctionListing,
   MaterialId,
   OfflineReward,
   PotionId,
   RelicPullResult,
   SlotId,
+  SquadId,
+  SquadState,
   TabId,
   WorkshopKey,
   WorldFeedItem,
@@ -296,8 +312,10 @@ function useGameController() {
           };
         }
 
-        if (next.automation.autoRaid) {
-          const completed = next.expeditions.filter((e) => e.completed);
+        // Parallel Multi-Squad Auto-Raid Loop
+        next.squads.forEach((sq) => {
+          if (!sq.unlocked || !sq.autoRaid) return;
+          const completed = next.expeditions.filter((e) => e.completed && (e.squadId ?? 1) === sq.id);
           if (completed.length > 0) {
             changed = true;
             const nextMats = { ...next.materials };
@@ -337,9 +355,9 @@ function useGameController() {
               heroAwakening: nextAwk,
               gems: nextGems,
               relicChest: { ...next.relicChest, tickets: nextTickets },
-              expeditions: next.expeditions.filter((e) => !e.completed),
+              expeditions: next.expeditions.filter((e) => !(e.completed && (e.squadId ?? 1) === sq.id)),
               raidSession: {
-                dungeonId: next.automation.autoRaidDungeonId,
+                dungeonId: sq.autoRaidDungeonId,
                 runs: next.raidSession.runs + completed.length,
                 totalGold: next.raidSession.totalGold + goldSum,
                 totalMats: next.raidSession.totalMats + matCount,
@@ -352,8 +370,9 @@ function useGameController() {
             next = addForgePassXp(next, 28 * completed.length);
           }
 
-          if (next.expeditions.length === 0) {
-            const heroIds = next.automation.autoRaidHeroIds.length > 0 ? next.automation.autoRaidHeroIds : ['kael', 'vex'];
+          const hasActiveForSquad = next.expeditions.some((e) => !e.completed && (e.squadId ?? 1) === sq.id);
+          if (!hasActiveForSquad) {
+            const heroIds = sq.heroIds.length > 0 ? sq.heroIds : ['kael', 'vex'];
             let useQi = false;
             const nextPotions = { ...next.potions };
             if (next.automation.autoPotionQi) {
@@ -366,9 +385,13 @@ function useGameController() {
               }
             }
             changed = true;
-            next = { ...next, potions: nextPotions, expeditions: [buildExpedition(next, next.automation.autoRaidDungeonId, heroIds, useQi)] };
+            next = {
+              ...next,
+              potions: nextPotions,
+              expeditions: [buildExpedition(next, sq.autoRaidDungeonId, heroIds, useQi, sq.id), ...next.expeditions],
+            };
           }
-        }
+        });
 
         if (next.automation.autoClaim) {
           const res = claimAllInternal(next);
@@ -405,12 +428,50 @@ function useGameController() {
             changed = true;
             next = { ...next, auction: { ...next.auction, listings: ticked.listings } };
             ticked.newlySettled.forEach((auc) => {
-              services.worldFeed.broadcastEvent({
-                tag: 'Lelang',
-                text: `${auc.highestBidder} memenangkan ${auc.item.name} milik ${prev.workshopName} (${auc.currentBid}g)!`,
-                color: '#c084fc',
-              });
+              const nm = auc.title ?? auc.item?.name ?? 'Item';
+              if (auc.sold !== false) {
+                services.worldFeed.broadcastEvent({
+                  tag: 'Lelang',
+                  text: `${auc.highestBidder} ${auc.boughtOut ? 'membeli instan' : 'memenangkan'} ${nm} milik ${prev.workshopName} (${auc.currentBid}g)!`,
+                  color: '#c084fc',
+                });
+              }
             });
+          }
+        }
+
+        // Seed / refresh Bot Market Listings & simulate counter-bids with 100% outbid refund
+        const currentMarket = next.auction.marketListings ?? [];
+        const marketRefreshAt = next.auction.marketNextRefreshAt ?? 0;
+        if (currentMarket.length === 0 || now >= marketRefreshAt) {
+          // Keep any active player-bid or unclaimed won listings when refreshing
+          const keep = currentMarket.filter((m) => (!m.settled && m.playerBidAmount > 0) || (m.settled && !m.claimed && m.highestBidder === next.workshopName));
+          const fresh = generateMarketListings(next, Math.max(6, 10 - keep.length), now);
+          changed = true;
+          next = {
+            ...next,
+            auction: {
+              ...next.auction,
+              marketListings: [...keep, ...fresh],
+              marketNextRefreshAt: now + MARKET_REFRESH_MS,
+            },
+          };
+        } else if (currentMarket.some((m) => !m.settled)) {
+          const mt = tickMarketListings(currentMarket, next.workshopName, now);
+          let refundSum = 0;
+          mt.refunds.forEach((r) => {
+            refundSum += r.amount;
+          });
+          if (refundSum > 0 || mt.wonByPlayer.length > 0 || mt.listings.some((m, idx) => m !== currentMarket[idx])) {
+            changed = true;
+            next = {
+              ...next,
+              gold: next.gold + refundSum,
+              auction: { ...next.auction, marketListings: mt.listings },
+            };
+            if (refundSum > 0) {
+              batchToastMsg = `Kalah bid! ${refundSum.toLocaleString('id-ID')}g dikembalikan 100%.`;
+            }
           }
         }
 
@@ -605,8 +666,75 @@ function useGameController() {
 
   // Action handlers
   const handlePatchAutomation = useCallback((patch: Partial<AutomationSettings>) => {
-    setState((prev) => ({ ...prev, automation: { ...prev.automation, ...patch } }));
+    setState((prev) => {
+      const nextAuto = { ...prev.automation, ...patch };
+      // Mirror autoRaid / dungeon changes to Squad 1 for backwards compatibility with AutoHub
+      const nextSquads =
+        patch.autoRaid !== undefined || patch.autoRaidDungeonId !== undefined
+          ? prev.squads.map((sq) =>
+              sq.id === 1
+                ? {
+                    ...sq,
+                    autoRaid: patch.autoRaid ?? sq.autoRaid,
+                    autoRaidDungeonId: patch.autoRaidDungeonId ?? sq.autoRaidDungeonId,
+                  }
+                : sq,
+            )
+          : prev.squads;
+      return { ...prev, automation: nextAuto, squads: nextSquads };
+    });
   }, []);
+
+  const handlePatchSquad = useCallback((squadId: SquadId, patch: Partial<SquadState>) => {
+    setState((prev) => ({
+      ...prev,
+      squads: prev.squads.map((sq) => (sq.id === squadId ? { ...sq, ...patch } : sq)),
+      automation:
+        squadId === 1 && (patch.autoRaid !== undefined || patch.autoRaidDungeonId !== undefined)
+          ? {
+              ...prev.automation,
+              autoRaid: patch.autoRaid ?? prev.automation.autoRaid,
+              autoRaidDungeonId: patch.autoRaidDungeonId ?? prev.automation.autoRaidDungeonId,
+            }
+          : prev.automation,
+    }));
+  }, []);
+
+  const handleUnlockSquad = useCallback((squadId: 2 | 3): boolean => {
+    const check = canUnlockSquad(stateRef.current, squadId);
+    if (!check.ok) {
+      pushToast(check.reason, 'crimson');
+      return false;
+    }
+    const cost = SQUAD_UNLOCK_CONFIG[squadId].goldCost;
+    audioEngine.playGong('grand');
+    setState((prev) => ({
+      ...prev,
+      gold: prev.gold - cost,
+      squads: prev.squads.map((sq) => (sq.id === squadId ? { ...sq, unlocked: true } : sq)),
+    }));
+    pushToast(`Regu ${squadId} & 4 Hero baru resmi dibuka!`, 'amber');
+    return true;
+  }, [pushToast]);
+
+  const handleBatchForge = useCallback((blueprint: BlueprintDef, count: number): BatchForgeSummary | null => {
+    const res = batchForgePure(stateRef.current, blueprint, count);
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return null;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playGong(res.summary.byRarity.mythic > 0 ? 'grand' : 'medium');
+    if (res.summary.byRarity.mythic > 0) {
+      services.worldFeed.broadcastEvent({
+        tag: 'Dunia',
+        text: `${res.state.workshopName} menempa massal ${res.summary.count}× ${blueprint.name} (${res.summary.byRarity.mythic} MYTHIC)!`,
+        color: '#fb7185',
+      });
+    }
+    return res.summary;
+  }, [pushToast]);
 
   const handleStartForge = useCallback((blueprint: BlueprintDef): boolean => {
     // Synchronous validation & eager ref update (avoids React 18/19 async setState updater lag)
@@ -758,6 +886,8 @@ function useGameController() {
 
   const handleListAuction = useCallback((itemId: string, startPrice: number) => {
     setState((prev) => {
+      const activeCount = prev.auction.listings.filter((l) => !l.claimed).length;
+      if (activeCount >= MAX_PLAYER_AUCTION_SLOTS) return prev;
       const item = prev.inventory.find((i) => i.id === itemId && !i.locked && !i.equippedBy);
       if (!item) return prev;
       const listing = services.auction.createListing(item, Math.round(startPrice * getActiveBuffEffects(prev).shopPriceMult));
@@ -767,24 +897,277 @@ function useGameController() {
         auction: { ...prev.auction, listings: [listing, ...prev.auction.listings] },
       };
     });
-    pushToast('Item dititipkan di Rumah Lelang (45 detik)!', 'jade');
+    pushToast('Item dititipkan di Pasar Lelang Murim!', 'jade');
   }, [pushToast]);
+
+  const handleCreatePlayerAuction = useCallback(
+    (payload: {
+      assetKind: AuctionAssetKind;
+      itemId?: string;
+      gemId?: string;
+      materialId?: MaterialId;
+      materialQty?: number;
+      startPrice: number;
+      buyoutPrice: number;
+      durationSec: 60 | 120 | 180;
+    }): boolean => {
+      const cur = stateRef.current;
+      const activeCount = cur.auction.listings.filter((l) => !l.claimed).length;
+      if (activeCount >= MAX_PLAYER_AUCTION_SLOTS) {
+        pushToast(`Maksimal ${MAX_PLAYER_AUCTION_SLOTS} slot lelang aktif!`, 'crimson');
+        return false;
+      }
+
+      let nextInv = cur.inventory;
+      let nextGems = cur.gems;
+      let nextMats = cur.materials;
+      let listing;
+
+      if (payload.assetKind === 'equipment' && payload.itemId) {
+        const item = cur.inventory.find((i) => i.id === payload.itemId && !i.locked && !i.equippedBy);
+        if (!item) return false;
+        nextInv = cur.inventory.filter((i) => i.id !== item.id);
+        listing = createPlayerAuctionListing({
+          assetKind: 'equipment',
+          title: `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${(item.stars ?? 0) > 0 ? ` ★${item.stars}` : ''}`,
+          icon: item.icon,
+          tint: item.tint,
+          rarity: item.rarity,
+          item,
+          startPrice: payload.startPrice,
+          buyoutPrice: payload.buyoutPrice,
+          durationSec: payload.durationSec,
+        });
+      } else if (payload.assetKind === 'gem' && payload.gemId) {
+        const gem = cur.gems.find((g) => g.id === payload.gemId);
+        if (!gem) return false;
+        nextGems = cur.gems.filter((g) => g.id !== gem.id);
+        listing = createPlayerAuctionListing({
+          assetKind: 'gem',
+          title: `Batu ${gem.kind.toUpperCase()} T${gem.tier}${(gem.stars ?? 0) > 0 ? ` ★${gem.stars}` : ''}`,
+          icon: `/assets/icons/gems/gem_${gem.kind}.png`,
+          rarity: gem.tier === 5 ? 'mythic' : gem.tier === 4 ? 'legendary' : 'epic',
+          gem,
+          startPrice: payload.startPrice,
+          buyoutPrice: payload.buyoutPrice,
+          durationSec: payload.durationSec,
+        });
+      } else if (payload.assetKind === 'material' && payload.materialId && payload.materialQty) {
+        const qty = Math.max(1, payload.materialQty);
+        if ((cur.materials[payload.materialId] ?? 0) < qty) return false;
+        const mat = MATERIAL_MAP[payload.materialId];
+        nextMats = { ...cur.materials, [payload.materialId]: (cur.materials[payload.materialId] ?? 0) - qty };
+        listing = createPlayerAuctionListing({
+          assetKind: 'material',
+          title: `${mat.name} ×${qty}`,
+          icon: mat.icon,
+          rarity: mat.rarity,
+          materialBundle: { materialId: payload.materialId, qty },
+          startPrice: payload.startPrice,
+          buyoutPrice: payload.buyoutPrice,
+          durationSec: payload.durationSec,
+        });
+      } else {
+        return false;
+      }
+
+      const updated: GameState = {
+        ...cur,
+        inventory: nextInv,
+        gems: nextGems,
+        materials: nextMats,
+        auction: { ...cur.auction, listings: [listing, ...cur.auction.listings] },
+      };
+      stateRef.current = updated;
+      setState(updated);
+      audioEngine.playGong('medium');
+      pushToast(`Listing "${listing.title}" dibuka (${payload.durationSec}d)!`, 'jade');
+      return true;
+    },
+    [pushToast],
+  );
 
   const handleClaimAuction = useCallback((listingId: string) => {
     setState((prev) => {
-      const res = services.auction.claimSold(prev, listingId);
-      if (!res) return prev;
+      const target = prev.auction.listings.find((l) => l.id === listingId && l.settled && !l.claimed);
+      if (!target) return prev;
+      const itemName = target.title ?? target.item?.name ?? 'Item';
+      if (target.sold === false) {
+        // Safely return unsold item back to player!
+        let nextInv = prev.inventory;
+        let nextGems = prev.gems;
+        let nextMats = prev.materials;
+        if ((target.assetKind ?? 'equipment') === 'equipment' && target.item) nextInv = [target.item, ...nextInv];
+        else if (target.assetKind === 'gem' && target.gem) nextGems = [target.gem, ...nextGems];
+        else if (target.assetKind === 'material' && target.materialBundle) {
+          nextMats = {
+            ...nextMats,
+            [target.materialBundle.materialId]: (nextMats[target.materialBundle.materialId] ?? 0) + target.materialBundle.qty,
+          };
+        }
+        pushToast(`"${itemName}" tidak terjual dan dikembalikan aman ke Tas.`, 'amber');
+        return {
+          ...prev,
+          inventory: nextInv,
+          gems: nextGems,
+          materials: nextMats,
+          auction: { ...prev.auction, listings: prev.auction.listings.filter((l) => l.id !== listingId) },
+        };
+      }
+      const tax = Math.round(target.currentBid * AUCTION_TAX_RATE);
+      const net = Math.max(0, target.currentBid - tax);
+      pushToast(`Laku! +${net.toLocaleString('id-ID')}g (pajak 5%: ${tax.toLocaleString('id-ID')}g)`, 'amber');
       return {
         ...prev,
-        gold: prev.gold + res.goldGained,
+        gold: prev.gold + net,
         auction: {
+          ...prev.auction,
           listings: prev.auction.listings.filter((l) => l.id !== listingId),
-          history: [{ id: listingId, itemName: res.itemName, soldPrice: res.goldGained, winner: res.winner, at: Date.now() }, ...prev.auction.history.slice(0, 15)],
+          history: [
+            { id: listingId, itemName, soldPrice: net, winner: target.highestBidder, direction: 'sell', taxPaid: tax, at: Date.now() },
+            ...prev.auction.history.slice(0, 25),
+          ],
         },
         stats: { ...prev.stats, auctionsWon: prev.stats.auctionsWon + 1 },
       };
     });
-    pushToast('Hasil lelang berhasil diklaim!', 'amber');
+  }, [pushToast]);
+
+  const grantMarketReward = (state: GameState, m: MarketAuctionListing): GameState => {
+    let nextInv = state.inventory;
+    let nextGems = state.gems;
+    let nextMats = state.materials;
+    let nextPotions = state.potions;
+    let nextAwk = state.heroAwakening;
+    if (m.category === 'equipment' && m.item) nextInv = [m.item, ...nextInv];
+    else if (m.category === 'gem' && m.gem) nextGems = [m.gem, ...nextGems];
+    else if (m.category === 'material' && m.materialBundle) {
+      nextMats = { ...nextMats, [m.materialBundle.materialId]: (nextMats[m.materialBundle.materialId] ?? 0) + m.materialBundle.qty };
+    } else if (m.category === 'potion' && m.potionBundle) {
+      nextPotions = { ...nextPotions, [m.potionBundle.potionId]: (nextPotions[m.potionBundle.potionId] ?? 0) + m.potionBundle.qty };
+    } else if (m.category === 'shard' && m.shardBundle) {
+      const cur = nextAwk[m.shardBundle.heroId] ?? { stars: 1, shards: 0 };
+      nextAwk = { ...nextAwk, [m.shardBundle.heroId]: { ...cur, shards: cur.shards + m.shardBundle.qty } };
+    }
+    return { ...state, inventory: nextInv, gems: nextGems, materials: nextMats, potions: nextPotions, heroAwakening: nextAwk };
+  };
+
+  const handleBidMarketAuction = useCallback((listingId: string): boolean => {
+    const cur = stateRef.current;
+    const market = cur.auction.marketListings ?? [];
+    const target = market.find((m) => m.id === listingId && !m.settled);
+    if (!target) return false;
+    const inc = Math.max(25, Math.round(target.startPrice * 0.1));
+    const newBid = Math.min(target.buyoutPrice, target.currentBid + inc);
+    const needPay = newBid - (target.highestBidder === cur.workshopName ? target.playerBidAmount : 0);
+    if (cur.gold < needPay) {
+      pushToast('Gold tidak cukup untuk menawar!', 'crimson');
+      return false;
+    }
+    const updated: GameState = {
+      ...cur,
+      gold: cur.gold - needPay,
+      auction: {
+        ...cur.auction,
+        marketListings: market.map((m) =>
+          m.id === listingId
+            ? {
+                ...m,
+                currentBid: newBid,
+                highestBidder: cur.workshopName,
+                playerBidAmount: newBid,
+                bids: [{ bidder: cur.workshopName, amount: newBid, at: Date.now() }, ...m.bids.slice(0, 12)],
+              }
+            : m,
+        ),
+      },
+    };
+    stateRef.current = updated;
+    setState(updated);
+    audioEngine.playCoins();
+    pushToast(`Penawaran ${newBid.toLocaleString('id-ID')}g ditempatkan pada "${target.title}"!`, 'jade');
+    return true;
+  }, [pushToast]);
+
+  const handleBuyoutMarketAuction = useCallback((listingId: string): boolean => {
+    const cur = stateRef.current;
+    const market = cur.auction.marketListings ?? [];
+    const target = market.find((m) => m.id === listingId && !m.settled);
+    if (!target) return false;
+    const alreadyPaid = target.highestBidder === cur.workshopName ? target.playerBidAmount : 0;
+    const needPay = Math.max(0, target.buyoutPrice - alreadyPaid);
+    if (cur.gold < needPay) {
+      pushToast('Gold tidak cukup untuk Buyout!', 'crimson');
+      return false;
+    }
+    let next: GameState = {
+      ...cur,
+      gold: cur.gold - needPay,
+      auction: {
+        ...cur.auction,
+        marketListings: market.filter((m) => m.id !== listingId),
+        history: [
+          { id: listingId, itemName: target.title, soldPrice: target.buyoutPrice, winner: cur.workshopName, direction: 'buy', at: Date.now() },
+          ...cur.auction.history.slice(0, 25),
+        ],
+      },
+      stats: { ...cur.stats, auctionsWon: cur.stats.auctionsWon + 1 },
+    };
+    next = grantMarketReward(next, target);
+    stateRef.current = next;
+    setState(next);
+    audioEngine.playGong('medium');
+    pushToast(`Berhasil Buyout "${target.title}"! Masuk ke Tas.`, 'amber');
+    return true;
+  }, [pushToast]);
+
+  const handleClaimWonMarketAuction = useCallback((listingId: string) => {
+    setState((prev) => {
+      const market = prev.auction.marketListings ?? [];
+      const target = market.find((m) => m.id === listingId && m.settled && !m.claimed && m.highestBidder === prev.workshopName);
+      if (!target) return prev;
+      let next: GameState = {
+        ...prev,
+        auction: {
+          ...prev.auction,
+          marketListings: market.filter((m) => m.id !== listingId),
+          history: [
+            { id: listingId, itemName: target.title, soldPrice: target.currentBid, winner: prev.workshopName, direction: 'buy', at: Date.now() },
+            ...prev.auction.history.slice(0, 25),
+          ],
+        },
+        stats: { ...prev.stats, auctionsWon: prev.stats.auctionsWon + 1 },
+      };
+      next = grantMarketReward(next, target);
+      return next;
+    });
+    audioEngine.playCoins();
+    pushToast('Barang kemenangan lelang diambil!', 'jade');
+  }, [pushToast]);
+
+  const handleRefreshMarketAuctions = useCallback(() => {
+    setState((prev) => {
+      const cost = 150;
+      if (prev.gold < cost) {
+        pushToast('Butuh 150g untuk menyegarkan Bursa Lelang.', 'crimson');
+        return prev;
+      }
+      const keep = (prev.auction.marketListings ?? []).filter(
+        (m) => (!m.settled && m.playerBidAmount > 0) || (m.settled && !m.claimed && m.highestBidder === prev.workshopName),
+      );
+      const fresh = generateMarketListings(prev, Math.max(6, 10 - keep.length), Date.now());
+      return {
+        ...prev,
+        gold: prev.gold - cost,
+        auction: {
+          ...prev.auction,
+          marketListings: [...keep, ...fresh],
+          marketNextRefreshAt: Date.now() + MARKET_REFRESH_MS,
+        },
+      };
+    });
+    audioEngine.playCoins();
+    pushToast('Bursa Lelang diperbarui!', 'jade');
   }, [pushToast]);
 
   const handleBuyBlackMarket = useCallback((offer: BlackMarketOffer, opts?: { silent?: boolean }): boolean => {
@@ -1091,7 +1474,7 @@ function useGameController() {
     return true;
   }, [playRepeatSfx, pushToast]);
 
-  const handleStartExpedition = useCallback((dungeonId: string, heroIds: string[]) => {
+  const handleStartExpedition = useCallback((dungeonId: string, heroIds: string[], squadId: SquadId = 1) => {
     setState((prev) => {
       let useQi = false;
       const nextPotions = { ...prev.potions };
@@ -1099,7 +1482,11 @@ function useGameController() {
         nextPotions.qi_pill -= 1;
         useQi = true;
       }
-      return { ...prev, potions: nextPotions, expeditions: [buildExpedition(prev, dungeonId, heroIds, useQi), ...prev.expeditions] };
+      return {
+        ...prev,
+        potions: nextPotions,
+        expeditions: [buildExpedition(prev, dungeonId, heroIds, useQi, squadId), ...prev.expeditions],
+      };
     });
   }, []);
 
@@ -1604,6 +1991,9 @@ function useGameController() {
     pushToast,
     persistNow,
     handlePatchAutomation,
+    handlePatchSquad,
+    handleUnlockSquad,
+    handleBatchForge,
     handleToggleElixirAuto,
     handleToggleTicker,
     handleAudioChange,
@@ -1615,7 +2005,12 @@ function useGameController() {
     handleNegotiate,
     handleBuyMaterial,
     handleListAuction,
+    handleCreatePlayerAuction,
     handleClaimAuction,
+    handleBidMarketAuction,
+    handleBuyoutMarketAuction,
+    handleClaimWonMarketAuction,
+    handleRefreshMarketAuctions,
     handleBuyBlackMarket,
     handleToggleLock,
     handleEnhance,

@@ -44,7 +44,12 @@ export function App() {
             onNegotiate={g.handleNegotiate}
             onBuyMaterial={g.handleBuyMaterial}
             onListAuction={g.handleListAuction}
+            onCreatePlayerAuction={g.handleCreatePlayerAuction}
             onClaimAuction={g.handleClaimAuction}
+            onBidMarketAuction={g.handleBidMarketAuction}
+            onBuyoutMarketAuction={g.handleBuyoutMarketAuction}
+            onClaimWonMarketAuction={g.handleClaimWonMarketAuction}
+            onRefreshMarketAuctions={g.handleRefreshMarketAuctions}
             onBuyBlackMarket={g.handleBuyBlackMarket}
             onPatchAutomation={g.handlePatchAutomation}
             onOpenAlchemy={() => g.setModal('alchemy', true)}
@@ -64,6 +69,8 @@ export function App() {
             onAttackBoss={g.handleAttackBoss}
             onClaimBossReward={g.handleClaimBossReward}
             onPatchAutomation={g.handlePatchAutomation}
+            onPatchSquad={g.handlePatchSquad}
+            onUnlockSquad={g.handleUnlockSquad}
             onOpenRelicChest={() => g.setModal('relic', true)}
             onToast={g.pushToast}
           />

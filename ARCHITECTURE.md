@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 5`, v3.0 offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 6`, v3.1 offline-first & online-ready). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`), `Cinzel` display font, and app entry.
@@ -10,29 +10,29 @@ Compact feature-sliced layout (`schemaVersion: 5`, v3.0 offline-first & online-r
 - `src/index.css` — Custom Murim dark-lacquer theme, `.murim-ornate` brackets, sculpted bevel buttons, animations.
 
 ## `src/core/` & `src/hooks/` (Shared State, Logic, Save, Audio & Hooks)
-- `src/core/types.ts` — All TypeScript domain models (`GameState`, `CraftedItem`, `ForgeSubTab`, `InventorySubTab`, etc.).
-- `src/core/engine.ts` — Pure game rules: pyramid same-star Ascension (`★0–★5`, max `+90`), risky gem fuse, Abyss/Boss scaling, `ITEM_ICONS`, `formatDurationCompact`.
-- `src/core/saveMigration.ts` — `v1/v2/v3/v4 → v5` deep-merge migration, FNV-1a checksum, `MF2:` Base64 export/import.
-- `src/core/audio.ts` — Hybrid Flow Music BGM (`public/assets/audio/bgm_forge.mp3`) + Web Audio metallic SFX & `playShatter`.
-- `src/core/GameContext.tsx` — Global `GameProvider` & `useGame()`: sync ref-backed repeatable handlers, cross-tab Forge routing, automation loops.
-- `src/hooks/useHoldRepeat.ts` — Universal progressive Hold-to-Repeat pointer hook (PC + touch, safe auto-stop).
+- `src/core/types.ts` — Domain models (`GameState`, `SquadState`, `MarketAuctionListing`, `BatchForgeSummary`, `ForgeSubTab`, `InventorySubTab`).
+- `src/core/engine.ts` — Pure rules: 6 sets (T1–T5), 12 heroes / 3 squads, `batchForgePure` (100×), pyramid Ascension (`★0–★5`, max `+90`), Abyss/Boss scaling.
+- `src/core/saveMigration.ts` — `v1–v5 → v6` deep-merge migration, FNV-1a checksum, `MF2:` Base64 export/import.
+- `src/core/audio.ts` — Hybrid Flow Music BGM + Web Audio metallic SFX & `playShatter`.
+- `src/core/GameContext.tsx` — Global `GameProvider` & `useGame()`: parallel multi-squad auto-raids, MMO auction ticks/refunds, batch forge, hold-repeat handlers.
+- `src/hooks/useHoldRepeat.ts` — Universal progressive Hold-to-Repeat pointer hook.
 
 ## `src/data/` (Data-Driven JSON Tables)
-- `blueprints.json`, `sets.json`, `materials.json`, `potions.json`, `heroes.json`, `dungeons.json`, `events.json`.
+- `blueprints.json` (36 blueprints, T1–T5), `sets.json` (6 sets), `materials.json` (8 materials), `potions.json`, `heroes.json` (12 heroes / 3 squads), `dungeons.json` (5 dungeons), `events.json`.
 
 ## `src/services/` (Offline-First → Online-Ready Layer)
-- `types.ts`, `index.ts`, `local/` (`save`, `leaderboard`, `auction`, `worldFeed`, `worldBoss`), `remote/README.md`.
+- `types.ts`, `index.ts`, `local/` (`save`, `leaderboard`, `auction` [MMO bot sell/buyout/market/outbid refund], `worldFeed`, `worldBoss`), `remote/README.md`.
 
 ## `src/components/` (Shared Chrome & Primitives)
-- `Header.tsx`, `MaterialBar.tsx`, `BottomNav.tsx`, `WorldFeedTicker.tsx`, `AutoHubModal.tsx`, `UpgradeModal.tsx`, `OfflineRewardModal.tsx`, `ToastStack.tsx`, `ItemCard.tsx`, `HoldRepeatButton.tsx`.
+- `Header.tsx`, `MaterialBar.tsx` (8 materials), `BottomNav.tsx`, `WorldFeedTicker.tsx`, `AutoHubModal.tsx`, `UpgradeModal.tsx`, `OfflineRewardModal.tsx`, `ToastStack.tsx` (top-right, non-blocking), `ItemCard.tsx`, `EquipmentMeta.tsx` (`DIPAKAI: <Hero>`, `BEBAS`, filter tabs), `HoldRepeatButton.tsx`.
 
 ## `src/features/` (Self-Contained Feature Modules)
-- `home/` — `HomeScreen.tsx` (Balai Murim lobby), `LiveOpsDrawer.tsx`, `LeaderboardModal.tsx`, `RelicChestModal.tsx`, `InboxModal.tsx`, `SettingsModal.tsx`.
-- `forge/` — `ForgeHubScreen.tsx` (4 sub-tabs): `ForgeScreen.tsx` (Tempa Baru 2D Canvas), `EnhanceStation.tsx` (`+90` Hold-to-Repeat), `AscensionAltar.tsx` (Pyramid ★0–★5 Equipment & T5 Gem), `SocketReforgeStation.tsx` (Socket, Safe/Risky Fuse, Reforge).
-- `shop/` — `ShopScreen.tsx` (Counter, 24 customers, Lelang 45s, Black Market, Hold-to-Repeat restok).
-- `inventory/` — `InventoryScreen.tsx` (4-category RPG Bag: `Equipment | Batu Roh | Material | Ramuan & Lain` with Workshop shortcuts & direct Drink).
-- `expedition/` — `ExpeditionScreen.tsx` (Hero Awakening ★1–★5, Dungeons, Auto-Raid `1x/2x`, Abyss Tower, World Boss).
-- `alchemy/` — `AlchemyModal.tsx` (Hold-to-Repeat Racik/Beli/Minum + Flow PNG icons) & `ActiveBuffBar.tsx` (compact formatted timers).
+- `home/` — `HomeScreen.tsx`, `LiveOpsDrawer.tsx`, `LeaderboardModal.tsx`, `RelicChestModal.tsx`, `InboxModal.tsx`, `SettingsModal.tsx`.
+- `forge/` — `ForgeHubScreen.tsx`: `ForgeScreen.tsx` (6 sets + 100× Batch Forge), `EnhanceStation.tsx`, `AscensionAltar.tsx`, `SocketReforgeStation.tsx`.
+- `shop/` — `ShopScreen.tsx` (Toko Bawaan, Black Market) & `AuctionHousePanel.tsx` (MMO Bot Auction House: Jual 6 Slot / Bursa Lelang / Riwayat).
+- `inventory/` — `InventoryScreen.tsx` (4-category RPG Bag with Workshop shortcuts & clarity badges).
+- `expedition/` — `ExpeditionScreen.tsx` (3 Independent Squads, 12 Heroes, 5 Dungeons, Abyss Tower, World Boss).
+- `alchemy/` — `AlchemyModal.tsx` & `ActiveBuffBar.tsx`.
 
-## `public/assets/` (Preserved & Generated Media)
-- `bg/` (`bg_forge.png`, `bg_shop.png`, `bg_altar.png`), `portraits/` (4 heroes), `icons/` (18 equipment/mat PNGs), `icons/gems/` (4 gem PNGs), `icons/items/` (6 alchemy/relic/stabilizer PNGs), `audio/bgm_forge.mp3`.
+## `public/assets/` (Media Assets)
+- `bg/` (`bg_forge.png`, `bg_shop.png`, `bg_altar.png`), `portraits/` (12 hero portraits), `icons/` (equipment + 8 mat PNGs), `icons/sets/` (18 T4/T5 set PNGs), `icons/gems/` (4 gems), `icons/items/` (6 alchemy/relic PNGs), `audio/bgm_forge.mp3`.
