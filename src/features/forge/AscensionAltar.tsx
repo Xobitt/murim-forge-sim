@@ -7,7 +7,6 @@ import {
   ITEM_ICONS,
   MATERIAL_MAP,
   RARITY_META,
-  SLOT_LABELS,
   getEligibleAscensionSacrifices,
   getEligibleGemAscensionSacrifices,
   getGemAscensionInfo,
@@ -509,7 +508,7 @@ export const AscensionAltar: React.FC<Props> = ({
                   <div className="flex items-start gap-2 rounded-xl border border-rose-500/80 bg-rose-950/75 px-3 py-1.5 text-[10px] font-semibold text-rose-100">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
                     <span>
-                      Syarat: <strong>{SLOT_LABELS[mainItem.slot]} {RARITY_META[mainItem.rarity].label} ★{itemInfo.requiredFodderStars}</strong>.
+                      Syarat: <strong>{mainItem.name} [{RARITY_META[mainItem.rarity].label}] ★{itemInfo.requiredFodderStars}</strong> (blueprint, rarity &amp; bintang sama).
                       Tanpa Segel, gagal = <strong>HANCUR PERMANEN!</strong>
                       {estRefundStones > 0 && (
                         <span className="text-amber-200"> (Refund 65%: +{estRefundStones} Batu+ dikembalikan.)</span>

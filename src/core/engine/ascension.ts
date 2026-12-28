@@ -52,7 +52,7 @@ export function getEligibleAscensionSacrifices(inventory: CraftedItem[], mainIte
         it.id !== mainItem.id &&
         !it.locked &&
         !it.equippedBy &&
-        it.slot === mainItem.slot &&
+        it.blueprintId === mainItem.blueprintId &&
         it.rarity === mainItem.rarity &&
         Math.max(0, Math.min(5, Math.floor(it.stars ?? 0))) === mainStars,
     )
@@ -153,8 +153,8 @@ export function ascendItemPure(
   const mainStars = Math.max(0, Math.min(5, Math.floor(mainItem.stars ?? 0)));
   for (const s of sacItems) {
     if (s.locked || s.equippedBy) return { ok: false, error: 'Tumbal tidak boleh terkunci atau sedang dipakai Hero.' };
-    if (s.slot !== mainItem.slot || s.rarity !== mainItem.rarity) {
-      return { ok: false, error: 'Tumbal harus memiliki slot dan rarity yang sama.' };
+    if (s.blueprintId !== mainItem.blueprintId || s.rarity !== mainItem.rarity) {
+      return { ok: false, error: 'Tumbal wajib item blueprint (set & tipe) dan rarity yang sama!' };
     }
     if (Math.max(0, Math.min(5, Math.floor(s.stars ?? 0))) !== mainStars) {
       return { ok: false, error: `Tumbal wajib berbintang sama (★${mainStars})!` };

@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BLUEPRINT_MAP,
+  CURRENT_SCHEMA_VERSION,
+  createCraftedItem,
+  createGem,
+  createInitialState,
+} from '../src/core/engine';
+import {
+  exportSaveCode,
+  exportSaveJson,
+  migrateSaveData,
+  parseAndValidateImport,
+} from '../src/core/saveMigration';
+
+describe('saveMigration (v1–v6 -> v7)', () => {
+  it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
+    const legacyV1 = {
+      version: 1,
+      gold: 12345,
+      reputation: 340,
+      day: 9,
+      materials: { iron_ore: 99, enhance_stone: 44 },
+      mastery: { iw_weapon: 12 },
+      inventory: [
+        {
+          id: 'old_itm_1',
+          blueprintId: 'iw_weapon',
+          name: 'Iron Wolf Broadsword',
+          setId: 'ironwolf',
+          slot: 'weapon',
+          tier: 1,
+          icon: '/assets/icons/ironwolf_weapon.png',
+          tint: 'none',
+          rarity: 'legendary',
+          enhanceLevel: 10,
+          qualityScore: 95,
+          baseStats: { atk: 40 },
+          subStats: [],
+          baseValue: 500,
+          locked: true,
+          equippedBy: 'kael',
+          createdAt: 1000,
+        },
+      ],
+      heroLoadouts: { kael: { weapon: 'old_itm_1' } },
+    };
+
+    const migrated = migrateSaveData(legacyV1);
+    expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(migrated.gold).toBe(12345);
+    expect(migrated.reputation).toBe(340);
+    expect(migrated.day).toBe(9);
+    expect(migrated.materials.iron_ore).toBe(99);
+    expect(migrated.materials.enhance_stone).toBe(44);
+    expect(migrated.mastery.iw_weapon).toBe(12);
+    expect(migrated.inventory).toHaveLength(1);
+    expect(migrated.inventory[0].enhanceLevel).toBe(10);
+    expect(migrated.inventory[0].stars).toBe(0);
+    expect(migrated.inventory[0].locked).toBe(true);
+    expect(migrated.inventory[0].icon).toBe('/assets/icons/ironwolf_weapon.webp');
+    expect(migrated.heroLoadouts.kael?.weapon).toBe('old_itm_1');
+    expect(migrated.squads).toHaveLength(3);
+    expect(migrated.consumables.starSeal).toBe(1);
+  });
+
+  it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {
+    const base = createInitialState();
+    const t5Sword = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 96, 5, 'mythic');
+    t5Sword.enhanceLevel = 30;
+    t5Sword.stars = 1;
+    t5Sword.icon = '/assets/icons/sets/primordial_weapon.png';
+
+    const v6 = {
+      ...base,
+      schemaVersion: 6,
+      gold: 88888,
+      consumables: { stabilizer: 5, reforgeCrystal: 3 },
+      inventory: [t5Sword],
+      gems: [createGem('ruby', 5, 2)],
+      customers: [
+        {
+          id: 'cust_1',
+          name: 'Wei Long',
+          title: 'Pengawal',
+          portrait: '/assets/portraits/char_swordsman.png',
+          archetype: 'Bangsawan Royal',
+          requestedSlot: 'weapon',
+          requestedSetId: null,
+          minTier: 1,
+          priceMult: 1.28,
+          patience: 100,
+          maxPatience: 100,
+          dialogue: 'Salam',
+          surcharged: false,
+          discounted: false,
+        },
+      ],
+      blackMarket: {
+        nextRestockAt: Date.now() + 60_000,
+        offers: [
+          {
+            id: 'bm_test',
+            label: 'Stabilizer',
+            desc: 'Test',
+            icon: '/assets/icons/items/item_stabilizer.png',
+            kind: 'stabilizer',
+            qty: 1,
+            price: 300,
+            stock: 1,
+          },
+        ],
+      },
+      auction: {
+        listings: [
+          {
+            id: 'auc_1',
+            assetKind: 'equipment',
+            title: 'Legacy Sword',
+            icon: '/assets/icons/crimsonasura_weapon.png',
+            item: { ...t5Sword, id: 'auc_itm', icon: '/assets/icons/crimsonasura_weapon.png' },
+            startPrice: 1000,
+            currentBid: 1000,
+            highestBidder: 'Belum ada penawar',
+            startedAt: Date.now(),
+            endsAt: Date.now() + 60_000,
+            settled: false,
+            claimed: false,
+            bids: [],
+          },
+        ],
+        marketListings: [
+          {
+            id: 'mkt_1',
+            seller: 'Sekte Kunlun',
+            category: 'material',
+            title: 'Sisik Naga',
+            subtitle: 'Test',
+            icon: '/assets/icons/mat_dragon_scale.png',
+            rarity: 'legendary',
+            startPrice: 500,
+            currentBid: 500,
+            buyoutPrice: 800,
+            highestBidder: 'Belum ada penawar',
+            playerBidAmount: 0,
+            startedAt: Date.now(),
+            endsAt: Date.now() + 60_000,
+            settled: false,
+            claimed: false,
+            bids: [],
+          },
+        ],
+        history: [],
+      },
+    };
+
+    const migrated = migrateSaveData(v6);
+    expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(migrated.gold).toBe(88888);
+    expect(migrated.inventory[0].stars).toBe(1);
+    expect(migrated.inventory[0].enhanceLevel).toBe(30);
+    expect(migrated.inventory[0].icon).toBe('/assets/icons/sets/primordial_weapon.webp');
+    expect(migrated.gems[0].stars).toBe(2);
+    expect(migrated.consumables.stabilizer).toBe(5);
+    expect(migrated.consumables.reforgeCrystal).toBe(3);
+    expect(migrated.consumables.starSeal).toBe(1);
+    expect(migrated.customers[0].portrait).toBe('/assets/portraits/char_swordsman.webp');
+    expect(migrated.blackMarket.offers[0].icon).toBe('/assets/icons/items/item_stabilizer.webp');
+    expect(migrated.auction.listings[0].icon).toBe('/assets/icons/crimsonasura_weapon.webp');
+    expect(migrated.auction.listings[0].item?.icon).toBe('/assets/icons/crimsonasura_weapon.webp');
+    expect(migrated.auction.marketListings?.[0].icon).toBe('/assets/icons/mat_dragon_scale.webp');
+  });
+
+  it('round-trips MF2 Base64 export/import and detects tampered checksum', () => {
+    const state = createInitialState();
+    state.gold = 55555;
+    state.workshopName = 'Padepokan Bintang';
+
+    const code = exportSaveCode(state);
+    expect(code.startsWith('MF2:')).toBe(true);
+    const okRes = parseAndValidateImport(code);
+    expect(okRes.ok).toBe(true);
+    if (okRes.ok) {
+      expect(okRes.preview.checksumValid).toBe(true);
+      expect(okRes.state.gold).toBe(55555);
+      expect(okRes.state.workshopName).toBe('Padepokan Bintang');
+    }
+
+    const envelope = JSON.parse(exportSaveJson(state));
+    envelope.data.gold = 9999999; // tamper payload without recomputing checksum
+    const tampered = parseAndValidateImport(JSON.stringify(envelope));
+    expect(tampered.ok).toBe(true);
+    if (tampered.ok) {
+      expect(tampered.preview.checksumValid).toBe(false);
+    }
+  });
+});
