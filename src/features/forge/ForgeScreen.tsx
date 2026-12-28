@@ -152,7 +152,7 @@ export const ForgeCanvas: React.FC<Props> = ({
 
   useEffect(() => {
     const img = new Image();
-    img.src = '/assets/bg/bg_forge.png';
+    img.src = '/assets/bg/bg_forge.webp';
     img.onload = () => {
       bgImgRef.current = img;
     };

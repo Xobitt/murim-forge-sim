@@ -1,35 +1,37 @@
 import React from 'react';
 import { ChevronDown, ChevronUp, Radio } from 'lucide-react';
-import type { WorldFeedItem } from '../core/types';
+import { useTick } from '../core/TickContext';
 
 interface Props {
-  items: WorldFeedItem[];
   visible: boolean;
   onToggle: () => void;
 }
 
-export const WorldFeedTicker: React.FC<Props> = ({ items, visible, onToggle }) => {
+/** Ultra-thin translucent collapsible World Feed ribbon (~20px open, compact pill closed) */
+export const WorldFeedTicker: React.FC<Props> = ({ visible, onToggle }) => {
+  const { worldFeed } = useTick();
+
   if (!visible) {
     return (
-      <div className="flex items-center justify-end border-b border-zinc-800/70 bg-black/50 px-3 py-0.5">
+      <div className="pointer-events-none flex h-0 justify-end px-2.5 z-20 relative">
         <button
           type="button"
           onClick={onToggle}
-          className="inline-flex items-center gap-1 text-[10px] font-semibold text-zinc-400 hover:text-amber-300"
+          className="pointer-events-auto mt-1 inline-flex items-center gap-1 rounded-full border border-zinc-700/70 bg-black/70 px-2 py-0.5 text-[9px] font-semibold text-zinc-300 backdrop-blur hover:border-amber-400/50 hover:text-amber-200"
         >
-          <Radio className="h-3 w-3 text-emerald-400" />
-          Tampilkan Kabar Dunia
-          <ChevronDown className="h-3 w-3" />
+          <Radio className="h-2.5 w-2.5 text-emerald-400" />
+          <span>Kabar Dunia</span>
+          <ChevronDown className="h-2.5 w-2.5" />
         </button>
       </div>
     );
   }
 
-  const doubled = items.length > 0 ? [...items, ...items] : [];
+  const doubled = worldFeed.length > 0 ? [...worldFeed, ...worldFeed] : [];
 
   return (
-    <div className="compact-ticker flex h-7 items-center gap-2 border-b border-amber-500/20 bg-gradient-to-r from-[#0e0c14] via-[#171321] to-[#0e0c14] px-2 text-[11px] overflow-hidden shrink-0">
-      <div className="inline-flex shrink-0 items-center gap-1 rounded bg-emerald-950/80 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-emerald-300 border border-emerald-500/40">
+    <div className="compact-ticker flex h-5 shrink-0 items-center gap-2 overflow-hidden border-b border-amber-500/15 bg-black/55 px-2 text-[10px] backdrop-blur-sm">
+      <div className="inline-flex shrink-0 items-center gap-1 text-[8px] font-bold uppercase tracking-wider text-emerald-300">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
         Live
       </div>
@@ -37,9 +39,9 @@ export const WorldFeedTicker: React.FC<Props> = ({ items, visible, onToggle }) =
       <div className="relative flex-1 overflow-hidden">
         <div className="ticker-track items-center gap-8">
           {doubled.map((it, idx) => (
-            <span key={`${it.id}_${idx}`} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <span key={`${it.id}_${idx}`} className="inline-flex items-center gap-1 whitespace-nowrap">
               <strong style={{ color: it.color }}>[{it.tag}]</strong>
-              <span className="text-zinc-200">{it.text}</span>
+              <span className="text-zinc-300">{it.text}</span>
             </span>
           ))}
         </div>
@@ -48,10 +50,10 @@ export const WorldFeedTicker: React.FC<Props> = ({ items, visible, onToggle }) =
       <button
         type="button"
         onClick={onToggle}
-        title="Sembunyikan Kabar Dunia"
+        title="Lipat Kabar Dunia"
         className="shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
       >
-        <ChevronUp className="h-3.5 w-3.5" />
+        <ChevronUp className="h-3 w-3" />
       </button>
     </div>
   );

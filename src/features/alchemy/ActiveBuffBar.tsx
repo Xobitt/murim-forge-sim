@@ -1,10 +1,12 @@
 import React from 'react';
 import { useGame } from '../../core/GameContext';
+import { useTick } from '../../core/TickContext';
 import { POTION_MAP, formatDurationCompact } from '../../core/engine';
 import type { BuffPotionId } from '../../core/types';
 
 export const ActiveBuffBar: React.FC = () => {
-  const { state, nowTs, setModal } = useGame();
+  const { state, setModal } = useGame();
+  const { nowTs } = useTick();
   const activeBuffList = (['dragon_elixir', 'luck_elixir', 'merchant_elixir'] as BuffPotionId[])
     .map((id) => ({ id, expiresAt: state.activeBuffs[id] ?? 0, def: POTION_MAP[id] }))
     .filter((b) => b.expiresAt > nowTs);

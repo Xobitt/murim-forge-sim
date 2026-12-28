@@ -57,14 +57,22 @@ export interface IWorldFeedService {
 
 export interface IWorldBossService {
   getBossState(state: GameState): WorldBossState;
-  tickBoss(boss: WorldBossState, now?: number): WorldBossState;
+  tickBoss(boss: WorldBossState, now?: number, scaleCp?: number): WorldBossState;
   submitDamage(
     boss: WorldBossState,
     playerName: string,
     damage: number,
   ): { boss: WorldBossState; killed: boolean };
   getPlayerRank(boss: WorldBossState, playerName: string): number;
-  getTierReward(rank: number, cycleId?: number): { label: string; gold: number; stones: number; demonCores: number; phoenix: number; stabilizer: number };
+  getTierReward(rank: number, cycleId?: number): {
+    label: string;
+    gold: number;
+    stones: number;
+    demonCores: number;
+    phoenix: number;
+    stabilizer: number;
+    starSeal: number;
+  };
 }
 
 export interface ServiceRegistry {

@@ -7,6 +7,7 @@ import {
   POTIONS,
   createCraftedItem,
   createGem,
+  getReputationLevel,
   randInt,
 } from '../../core/engine';
 import type {
@@ -63,13 +64,54 @@ export function estimateFairValue(payload: {
 
 export function generateMarketListings(state: GameState, count = 10, now = Date.now()): MarketAuctionListing[] {
   const out: MarketAuctionListing[] = [];
-  const maxTier = Math.max(
-    2,
-    state.abyssTower.highestFloor >= 55 ? 5 : state.abyssTower.highestFloor >= 25 ? 4 : 3,
-  );
+  const repLv = getReputationLevel(state.reputation);
+  const t4Unlocked = repLv >= 7 || state.abyssTower.highestFloor >= 25;
+  const t5Unlocked = repLv >= 12 || state.abyssTower.highestFloor >= 55;
+  const maxTier = Math.max(2, t5Unlocked ? 5 : t4Unlocked ? 4 : 3);
   const availBps = BLUEPRINTS.filter((b) => b.tier <= maxTier);
 
-  for (let i = 0; i < count; i++) {
+  const makeMaterialListing = (
+    idxTag: string | number,
+    mid: MaterialId,
+    qty: number,
+  ): MarketAuctionListing => {
+    const seller = AI_COLLECTORS[randInt(0, AI_COLLECTORS.length - 1)];
+    const durMs = [60, 120, 180][randInt(0, 2)] * 1000;
+    const mat = MATERIAL_MAP[mid];
+    const fair = estimateFairValue({ assetKind: 'material', materialBundle: { materialId: mid, qty } });
+    const startPrice = Math.round(fair * 0.8);
+    const buyoutPrice = Math.round(fair * 1.28);
+    return {
+      id: `mkt_${now.toString(36)}_${idxTag}_${Math.random().toString(36).slice(2, 6)}`,
+      seller,
+      category: 'material',
+      title: `${mat.name} ×${qty}`,
+      subtitle: `Paket bahan tempa dari ${seller}`,
+      icon: mat.icon,
+      rarity: mat.rarity,
+      materialBundle: { materialId: mid, qty },
+      startPrice,
+      currentBid: startPrice,
+      buyoutPrice,
+      highestBidder: 'Belum ada penawar',
+      playerBidAmount: 0,
+      startedAt: now,
+      endsAt: now + durMs,
+      settled: false,
+      claimed: false,
+      bids: [{ bidder: seller, amount: startPrice, at: now }],
+    };
+  };
+
+  // Guarantee T3 -> T4 -> T5 progression bridge bundles in Bursa Lelang
+  if (t4Unlocked) {
+    out.push(makeMaterialListing('bridge_t4', 'dragon_scale', randInt(2, 5)));
+  }
+  if (t5Unlocked) {
+    out.push(makeMaterialListing('bridge_t5', 'celestial_essence', randInt(2, 4)));
+  }
+
+  for (let i = out.length; i < count; i++) {
     const seller = AI_COLLECTORS[randInt(0, AI_COLLECTORS.length - 1)];
     const durMs = [60, 120, 180][randInt(0, 2)] * 1000;
     const roll = Math.random();
@@ -138,33 +180,14 @@ export function generateMarketListings(state: GameState, count = 10, now = Date.
       });
     } else if (roll < 0.82) {
       // Rare Material Bundle (T3-T5)
-      const matPool: MaterialId[] = ['demon_core', 'phoenix_ingot', 'dragon_scale', 'celestial_essence', 'enhance_stone'];
+      const matPool: MaterialId[] = t5Unlocked
+        ? ['demon_core', 'phoenix_ingot', 'dragon_scale', 'celestial_essence', 'enhance_stone']
+        : t4Unlocked
+          ? ['demon_core', 'phoenix_ingot', 'dragon_scale', 'enhance_stone']
+          : ['demon_core', 'phoenix_ingot', 'enhance_stone'];
       const mid = matPool[randInt(0, matPool.length - 1)];
-      const mat = MATERIAL_MAP[mid];
       const qty = mid === 'enhance_stone' ? randInt(10, 22) : randInt(2, 5);
-      const fair = estimateFairValue({ assetKind: 'material', materialBundle: { materialId: mid, qty } });
-      const startPrice = Math.round(fair * 0.8);
-      const buyoutPrice = Math.round(fair * 1.28);
-      out.push({
-        id: `mkt_${now.toString(36)}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-        seller,
-        category: 'material',
-        title: `${mat.name} ×${qty}`,
-        subtitle: `Paket bahan tempa dari ${seller}`,
-        icon: mat.icon,
-        rarity: mat.rarity,
-        materialBundle: { materialId: mid, qty },
-        startPrice,
-        currentBid: startPrice,
-        buyoutPrice,
-        highestBidder: 'Belum ada penawar',
-        playerBidAmount: 0,
-        startedAt: now,
-        endsAt: now + durMs,
-        settled: false,
-        claimed: false,
-        bids: [{ bidder: seller, amount: startPrice, at: now }],
-      });
+      out.push(makeMaterialListing(i, mid, qty));
     } else if (roll < 0.91) {
       // Hero Shard Bundle
       const h = HEROES[randInt(0, HEROES.length - 1)];

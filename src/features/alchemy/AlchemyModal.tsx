@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Coins, FlaskConical, X } from 'lucide-react';
+import { useTick } from '../../core/TickContext';
 import { MATERIAL_MAP, POTIONS, canAffordMaterials, formatDurationCompact } from '../../core/engine';
 import type { BuffPotionId, GameState, MaterialId, PotionId } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -23,11 +24,7 @@ export const AlchemyModal: React.FC<Props> = ({
   onToggleAutoQi,
   onClose,
 }) => {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 500);
-    return () => window.clearInterval(id);
-  }, []);
+  const { nowTs: now } = useTick();
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-sm">

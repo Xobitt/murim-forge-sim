@@ -74,6 +74,12 @@
     drop-shadow(0 0 6px rgba(16, 185, 129, 0.55));
 }
 
+/* Star Protection Seal golden radiant tint */
+.icon-star-seal-tint {
+  filter: sepia(1) hue-rotate(8deg) saturate(2.8) brightness(1.18)
+    drop-shadow(0 0 8px rgba(251, 191, 36, 0.72));
+}
+
 /* Enhancement milestone glow frames (+5, +10, +15..+90) */
 @keyframes pulse-amber {
   0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.35), inset 0 0 8px rgba(245, 158, 11, 0.12); }
@@ -101,15 +107,110 @@
   animation: pulse-mythic 1.8s ease-in-out infinite;
 }
 
-/* Lacquered Obsidian Murim Panel */
+/* Lacquered Obsidian Murim Panel with subtle SVG grain texture */
 .obsidian-glass {
   background:
-    linear-gradient(168deg, rgba(29, 24, 34, 0.93) 0%, rgba(15, 13, 19, 0.96) 55%, rgba(11, 10, 14, 0.97) 100%);
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E"),
+    linear-gradient(168deg, rgba(32, 26, 38, 0.94) 0%, rgba(16, 13, 21, 0.96) 55%, rgba(10, 9, 14, 0.98) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(245, 196, 118, 0.14),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
-    0 10px 28px -12px rgba(0, 0, 0, 0.85);
+    inset 0 1px 0 rgba(245, 196, 118, 0.16),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    0 12px 30px -12px rgba(0, 0, 0, 0.88);
   backdrop-filter: blur(8px);
+}
+
+/* Recessed RPG Icon Slot (looks carved into lacquer panel) */
+.rpg-slot {
+  background:
+    radial-gradient(circle at 50% 35%, rgba(44, 36, 52, 0.85), rgba(10, 9, 14, 0.97) 75%);
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.88),
+    inset 0 -1px 0 rgba(255, 224, 178, 0.08),
+    0 1px 2px rgba(0, 0, 0, 0.65);
+}
+.rpg-slot-epic {
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.82),
+    0 0 10px -2px rgba(192, 132, 252, 0.48);
+}
+.rpg-slot-legendary {
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.82),
+    0 0 12px -2px rgba(251, 191, 36, 0.56);
+}
+.rpg-slot-mythic {
+  box-shadow:
+    inset 0 2px 8px rgba(0, 0, 0, 0.82),
+    0 0 14px -1px rgba(251, 113, 133, 0.65),
+    0 0 22px -6px rgba(251, 191, 36, 0.35);
+}
+.rpg-slot-star5 {
+  box-shadow:
+    inset 0 0 12px rgba(251, 113, 133, 0.25),
+    0 0 16px rgba(251, 191, 36, 0.72),
+    0 0 26px -4px rgba(244, 63, 94, 0.55);
+}
+
+/* Softly rotating aura/rune ring behind featured stage item */
+@keyframes rune-spin-anim {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.rune-spin {
+  animation: rune-spin-anim 24s linear infinite;
+}
+.rune-spin-reverse {
+  animation: rune-spin-anim 34s linear infinite reverse;
+}
+
+@keyframes ascend-burst-anim {
+  0% { opacity: 0.95; transform: scale(0.5); }
+  100% { opacity: 0; transform: scale(2.1); }
+}
+.ascend-burst {
+  animation: ascend-burst-anim 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes float-feedback-anim {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(0.85); }
+  18% { opacity: 1; transform: translate(-50%, -4px) scale(1.08); }
+  80% { opacity: 1; transform: translate(-50%, -26px) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -40px) scale(0.95); }
+}
+.float-feedback {
+  animation: float-feedback-anim 1200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes crack-flash-anim {
+  0% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.crack-flash {
+  animation: crack-flash-anim 550ms ease-out forwards;
+}
+
+/* Lightweight pure-CSS ambient particles */
+@keyframes ambient-rise-anim {
+  0% { transform: translateY(0) translateX(0) scale(0.9); opacity: 0; }
+  20% { opacity: 0.78; }
+  80% { opacity: 0.45; }
+  100% { transform: translateY(-160px) translateX(18px) scale(0.35); opacity: 0; }
+}
+.ambient-ember {
+  position: absolute;
+  border-radius: 9999px;
+  animation: ambient-rise-anim var(--dur, 7s) linear var(--delay, 0s) infinite;
+}
+
+@keyframes ambient-sway-anim {
+  0%, 100% { transform: translateY(0) translateX(0) scale(1); opacity: 0.22; }
+  50% { transform: translateY(-28px) translateX(16px) scale(1.22); opacity: 0.52; }
+}
+.ambient-mist {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(18px);
+  animation: ambient-sway-anim var(--dur, 9s) ease-in-out var(--delay, 0s) infinite;
 }
 
 /* Ornate Bronze/Gold Corner Brackets for hero panels, modals & Ascension Altar */
@@ -155,8 +256,8 @@
   filter: brightness(1.08);
 }
 .btn-murim-gold:active:not(:disabled) {
-  transform: translateY(1px);
-  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.45), 0 1px 0 rgba(87, 42, 6, 0.95);
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.4), 0 0 0 rgba(87, 42, 6, 0.95);
 }
 
 .btn-murim-crimson {
@@ -172,6 +273,10 @@
 .btn-murim-crimson:hover:not(:disabled) {
   filter: brightness(1.09);
 }
+.btn-murim-crimson:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 225, 0.25), 0 0 0 rgba(62, 6, 15, 0.95);
+}
 
 .btn-murim-jade {
   background: linear-gradient(180deg, #2dd4a0 0%, #0d9668 58%, #076346 100%);
@@ -185,6 +290,10 @@
 }
 .btn-murim-jade:hover:not(:disabled) {
   filter: brightness(1.08);
+}
+.btn-murim-jade:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(209, 250, 229, 0.35), 0 0 0 rgba(4, 48, 34, 0.95);
 }
 
 .btn-murim-obsidian {

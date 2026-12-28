@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Coins, Flame, Sparkles, Star, ArrowRight } from 'lucide-react';
+import { ArrowRight, Coins, Flame, Sparkles, Star } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_META,
@@ -13,11 +13,13 @@ import {
   getItemPowerScore,
 } from '../../core/engine';
 import type { CraftedItem, GameState } from '../../core/types';
+import { AmbientParticles } from '../../components/AmbientParticles';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import { ItemSlotTile } from '../../components/ItemSlotTile';
 import {
-  EquipmentBadgeRow,
   EquipmentFilterTabs,
+  OwnershipBadge,
   type EquipOwnershipFilter,
 } from '../../components/EquipmentMeta';
 
@@ -41,7 +43,7 @@ export const EnhanceStation: React.FC<Props> = ({
   const [useStabilizer, setUseStabilizer] = useState(false);
   const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
   const [strikeKey, setStrikeKey] = useState(0);
-  const [lastResult, setLastResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [floatPop, setFloatPop] = useState<{ key: number; ok: boolean; text: string } | null>(null);
 
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
@@ -74,6 +76,7 @@ export const EnhanceStation: React.FC<Props> = ({
       : null;
   const nextStats = previewItem ? getItemEffectiveStats(previewItem) : null;
   const nextCp = previewItem ? getItemPowerScore(previewItem) : currentCp;
+  const cpDelta = nextCp - currentCp;
 
   const bracketStart =
     selected && selected.enhanceLevel >= maxEnhance
@@ -82,37 +85,37 @@ export const EnhanceStation: React.FC<Props> = ({
         ? Math.floor(selected.enhanceLevel / 15) * 15
         : 0;
 
-  // Synchronous Enhance action suitable for HoldRepeatButton (auto-halts on cap / empty mats)
   const doEnhanceOnce = (): boolean => {
     if (!selected) return false;
     const res = onEnhance(selected.id, useStabilizer && canUseStab);
     if (!res) {
-      if (selected.enhanceLevel >= maxEnhance) {
-        onToast(`Batas +${maxEnhance} tercapai!`, 'amber');
-      } else {
-        onToast('Gold atau Batu Penguatan tidak cukup!', 'crimson');
-      }
+      if (selected.enhanceLevel >= maxEnhance) onToast(`Batas +${maxEnhance} tercapai!`, 'amber');
+      else onToast('Gold atau Batu Penguatan tidak cukup!', 'crimson');
       return false;
     }
+    const nextK = Date.now() + Math.random();
     setStrikeKey((k) => k + 1);
     audioEngine.playEnhance(res.success, res.milestone);
     if (res.success) {
-      setLastResult({ ok: true, text: res.milestone ? `TEROBOSAN +${res.level}!` : `Berhasil +${res.level}` });
-      // Stop smoothly when reaching maxEnhance
+      setFloatPop({
+        key: nextK,
+        ok: true,
+        text: res.milestone ? `TEROBOSAN +${res.level}! (+${cpDelta} CP)` : `+${res.level} (+${cpDelta} CP)`,
+      });
       if (res.level >= maxEnhance) return false;
     } else {
-      setLastResult({ ok: false, text: 'Gagal (+20% Pity)' });
+      setFloatPop({ key: nextK, ok: false, text: 'Gagal (+20% Pity)' });
     }
     return true;
   };
 
   return (
-    <div className="tab-enter grid h-full grid-cols-1 gap-2.5 md:grid-cols-[260px_1fr] lg:grid-cols-[310px_1fr] min-h-0 overflow-hidden">
-      {/* Left: Item Selector */}
-      <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-amber-500/30 p-2.5 min-h-0">
+    <div className="tab-enter grid h-full grid-cols-1 gap-2 md:grid-cols-[210px_1fr] lg:grid-cols-[260px_1fr] min-h-0 overflow-hidden">
+      {/* Left: Icon-First Square Grid */}
+      <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-amber-500/30 p-2 min-h-0">
         <div className="flex items-center justify-between px-0.5">
-          <h3 className="font-display text-xs font-bold text-amber-200">Pilih Equipment</h3>
-          <span className="text-[10px] text-zinc-400">{sortedItems.length} item</span>
+          <h3 className="font-display text-[11px] font-bold text-amber-200">Pilih Equipment</h3>
+          <span className="text-[9px] text-zinc-400">{sortedItems.length}</span>
         </div>
         <EquipmentFilterTabs
           value={ownerFilter}
@@ -121,58 +124,65 @@ export const EnhanceStation: React.FC<Props> = ({
           equippedCount={equippedCount}
           freeCount={freeCount}
         />
-        <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
-          {sortedItems.map((it) => {
-            const active = selected?.id === it.id;
-            const st = it.stars ?? 0;
-            const cap = getItemMaxEnhance(st);
-            return (
-              <button
+        <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
+          <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
+            {sortedItems.map((it) => (
+              <ItemSlotTile
                 key={it.id}
-                type="button"
+                item={it}
+                selected={selected?.id === it.id}
                 onClick={() => {
                   onSelectItemId(it.id);
-                  setLastResult(null);
+                  setFloatPop(null);
                 }}
-                className={`flex w-full items-start gap-2 rounded-xl border p-2 text-left transition-all ${
-                  active
-                    ? 'border-amber-400 bg-amber-950/35 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
-                    : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/40'
-                }`}
-              >
-                <div className={`relative h-10 w-10 shrink-0 rounded-lg border bg-black/65 p-0.5 ${RARITY_META[it.rarity].border}`}>
-                  <ItemIcon icon={it.icon} tint={it.tint} alt={it.name} className="h-full w-full" />
-                  {it.enhanceLevel > 0 && (
-                    <span className="absolute -right-1 -top-1 rounded bg-black/95 px-1 text-[8px] font-bold text-amber-300 border border-amber-500/50">
-                      +{it.enhanceLevel}
-                    </span>
-                  )}
-                </div>
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-[#f2ece1]">
-                    <span className="truncate">{it.name}</span>
-                    <span className="shrink-0 text-[9px] text-zinc-400">{it.enhanceLevel}/{cap}</span>
-                  </div>
-                  <EquipmentBadgeRow item={it} />
-                </div>
-              </button>
-            );
-          })}
-          {sortedItems.length === 0 && (
-            <div className="py-10 text-center text-xs text-zinc-500">Belum ada equipment di Tas.</div>
-          )}
+              />
+            ))}
+            {sortedItems.length === 0 && (
+              <div className="col-span-full py-10 text-center text-xs text-zinc-500">Belum ada equipment.</div>
+            )}
+          </div>
         </div>
       </aside>
 
-      {/* Right: Sculpted Enhancement Stage */}
-      <section className="obsidian-glass murim-ornate flex flex-col justify-between gap-3 overflow-y-auto rounded-2xl border border-amber-500/35 p-3.5 min-h-0">
+      {/* Right: Atmospheric Enhancement Stage with Rotating Rune Ring & Game Juice */}
+      <section className="obsidian-glass murim-ornate relative flex flex-col justify-between gap-2.5 overflow-y-auto rounded-2xl border border-amber-500/35 p-3.5 min-h-0">
+        <AmbientParticles variant="embers" />
+
         {selected && info && currentStats ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
+            {/* Centerpiece Stage */}
+            <div className="relative z-10 flex flex-col items-center gap-1.5 text-center">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <h2 className="font-display text-base lg:text-lg font-bold text-[#f2ece1]">
+                  {selected.name}
+                </h2>
+                {stars > 0 && (
+                  <span className={`text-xs font-bold ${stars >= 4 ? 'text-rose-300' : 'text-amber-300'}`}>
+                    {'★'.repeat(stars)}
+                  </span>
+                )}
+                <OwnershipBadge item={selected} compact />
+              </div>
+              <div className="text-[10px] text-zinc-400">
+                <span style={{ color: RARITY_META[selected.rarity].color }}>{RARITY_META[selected.rarity].label}</span>
+                {' · '}{SLOT_LABELS[selected.slot]} · T{selected.tier}
+              </div>
+
+              {/* Rotating Aura Ring + Item Pedestal + Floating Feedback */}
+              <div className="relative my-1 flex h-28 w-28 lg:h-32 lg:w-32 items-center justify-center">
+                <div
+                  className="rune-spin pointer-events-none absolute inset-0 rounded-full border-2 border-dashed opacity-50"
+                  style={{ borderColor: selected.enhanceLevel >= 15 ? '#fb7185' : selected.enhanceLevel >= 10 ? '#34d399' : '#fbbf24' }}
+                />
+                {strikeKey > 0 && floatPop?.ok && (
+                  <span
+                    key={`burst_${strikeKey}`}
+                    className="ascend-burst pointer-events-none absolute inset-4 rounded-full border-2 border-amber-300/90"
+                  />
+                )}
                 <div
                   key={strikeKey}
-                  className={`relative flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl border-2 bg-black/75 p-2 ${RARITY_META[selected.rarity].border} ${getEnhanceGlowClass(selected.enhanceLevel)} ${strikeKey > 0 ? 'strike-flash' : ''}`}
+                  className={`rpg-slot relative flex h-20 w-20 lg:h-24 lg:w-24 items-center justify-center rounded-2xl border-2 p-2 ${RARITY_META[selected.rarity].border} ${getEnhanceGlowClass(selected.enhanceLevel)} ${strikeKey > 0 ? (floatPop?.ok ? 'strike-flash' : 'shatter-shake') : ''}`}
                 >
                   <ItemIcon icon={selected.icon} tint={selected.tint} alt={selected.name} className="h-full w-full" />
                   {selected.enhanceLevel > 0 && (
@@ -181,53 +191,40 @@ export const EnhanceStation: React.FC<Props> = ({
                     </span>
                   )}
                 </div>
-                <div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <h2 className="font-display text-base lg:text-xl font-bold text-[#f2ece1]">{selected.name}</h2>
-                    {stars > 0 && (
-                      <span className={`text-xs font-bold ${stars >= 4 ? 'text-rose-300' : 'text-amber-300'}`}>
-                        {'★'.repeat(stars)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px] text-zinc-400">
-                    <span style={{ color: RARITY_META[selected.rarity].color }}>{RARITY_META[selected.rarity].label}</span>{' '}
-                    · {SLOT_LABELS[selected.slot]} · T{selected.tier}
-                    {selected.equippedBy && <span className="ml-2 text-sky-300 font-semibold">[Dipakai Hero]</span>}
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-xs">
-                    <span className="font-display font-bold text-amber-300">CP {currentCp.toLocaleString('id-ID')}</span>
-                    {nextStats && (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-950/60 border border-emerald-500/40 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                        <ArrowRight className="h-3 w-3" /> {nextCp.toLocaleString('id-ID')} (+{nextCp - currentCp})
-                      </span>
-                    )}
-                  </div>
-                </div>
+
+                {floatPop && (
+                  <span
+                    key={floatPop.key}
+                    className={`float-feedback pointer-events-none absolute left-1/2 top-0 z-20 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[10px] font-black shadow-xl ${
+                      floatPop.ok
+                        ? 'border-amber-300 bg-amber-950/95 text-amber-200'
+                        : 'border-rose-400 bg-rose-950/95 text-rose-200'
+                    }`}
+                  >
+                    {floatPop.text}
+                  </span>
+                )}
               </div>
 
-              {lastResult && (
-                <div
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                    lastResult.ok
-                      ? 'border-emerald-400/60 bg-emerald-950/55 text-emerald-200'
-                      : 'border-rose-500/60 bg-rose-950/55 text-rose-200'
-                  }`}
-                >
-                  {lastResult.text}
-                </div>
-              )}
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-display font-bold text-amber-300">CP {currentCp.toLocaleString('id-ID')}</span>
+                {nextStats && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/65 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                    <ArrowRight className="h-3 w-3" /> {nextCp.toLocaleString('id-ID')} (+{cpDelta})
+                  </span>
+                )}
+              </div>
             </div>
 
-            {/* 15-segment bracket progress bar */}
-            <div className="space-y-1.5 rounded-xl border border-amber-500/25 bg-black/50 p-3">
-              <div className="flex items-center justify-between text-xs font-bold text-amber-200">
-                <span className="inline-flex items-center gap-1.5">
-                  <Flame className="h-4 w-4 text-orange-400" />
+            {/* 15-segment bracket bar */}
+            <div className="relative z-10 space-y-1 rounded-xl border border-amber-500/25 bg-black/50 px-3 py-2">
+              <div className="flex items-center justify-between text-[11px] font-bold text-amber-200">
+                <span className="inline-flex items-center gap-1">
+                  <Flame className="h-3.5 w-3.5 text-orange-400" />
                   Penguatan ({selected.enhanceLevel}/{maxEnhance})
                 </span>
-                <span className="text-[10px] text-zinc-400">
-                  {selected.enhanceLevel < 5 ? 'Aman 100%' : 'Anti-Pecah · Pity +20% saat gagal'}
+                <span className="text-[9px] text-zinc-400">
+                  {selected.enhanceLevel < 5 ? 'Aman 100%' : `Pity +${selected.enhancePity ?? 0}%`}
                 </span>
               </div>
               <div className="flex items-center gap-1">
@@ -238,7 +235,7 @@ export const EnhanceStation: React.FC<Props> = ({
                   return (
                     <div
                       key={lv}
-                      className={`h-2.5 flex-1 rounded-sm transition-all ${
+                      className={`h-2 flex-1 rounded-sm transition-all ${
                         active
                           ? lv >= 15
                             ? 'bg-gradient-to-t from-rose-600 to-amber-400'
@@ -255,15 +252,10 @@ export const EnhanceStation: React.FC<Props> = ({
                   );
                 })}
               </div>
-              <div className="flex justify-between text-[10px] text-zinc-400">
-                <span>+{bracketStart}</span>
-                <span>Pity saat ini: <strong className="text-amber-300">+{selected.enhancePity ?? 0}%</strong></span>
-                <span>+{bracketStart + 15}</span>
-              </div>
             </div>
 
-            {/* Before -> After Stat Table */}
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 rounded-xl border border-zinc-800/90 bg-black/45 p-2.5">
+            {/* Before -> After Stat Chips */}
+            <div className="relative z-10 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
               {(['atk', 'def', 'hp', 'crit', 'spd', 'bossDmg', 'lifesteal'] as const)
                 .filter((k) => currentStats[k] > 0 || (nextStats && nextStats[k] > 0))
                 .map((k) => {
@@ -271,17 +263,11 @@ export const EnhanceStation: React.FC<Props> = ({
                   const nxt = nextStats ? nextStats[k] : cur;
                   const diff = nxt - cur;
                   const labelMap: Record<string, string> = {
-                    atk: 'ATK',
-                    def: 'DEF',
-                    hp: 'HP',
-                    crit: 'CRIT',
-                    spd: 'SPD',
-                    bossDmg: 'Boss DMG',
-                    lifesteal: 'Lifesteal',
+                    atk: 'ATK', def: 'DEF', hp: 'HP', crit: 'CRIT', spd: 'SPD', bossDmg: 'Boss DMG', lifesteal: 'Lifesteal',
                   };
                   const suf = k === 'crit' || k === 'bossDmg' || k === 'lifesteal' ? '%' : '';
                   return (
-                    <div key={k} className="flex items-center justify-between rounded-lg bg-zinc-950/80 border border-zinc-800/80 px-2.5 py-1.5 text-[11px]">
+                    <div key={k} className="flex items-center justify-between rounded-lg bg-black/55 border border-zinc-800/85 px-2.5 py-1 text-[10px]">
                       <span className="text-zinc-400 font-semibold">{labelMap[k]}</span>
                       <span className="font-bold text-zinc-100">
                         {cur}{suf}
@@ -292,24 +278,22 @@ export const EnhanceStation: React.FC<Props> = ({
                 })}
             </div>
 
-            {/* Socketed gems quick preview */}
             {(selected.gems?.length ?? 0) > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-400">
-                <span>Batu terpasang:</span>
+              <div className="relative z-10 flex flex-wrap items-center justify-center gap-1 text-[9px] text-zinc-400">
                 {selected.gems!.map((g) => (
-                  <span key={g.id} className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-black/55 px-1.5 py-0.5 text-zinc-200">
-                    <img src={GEM_META[g.kind].icon} alt={g.kind} className="h-3.5 w-3.5 object-contain" />
-                    {GEM_META[g.kind].name} T{g.tier}{(g.stars ?? 0) > 0 ? ` ★${g.stars}` : ''}
+                  <span key={g.id} className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-black/60 px-1.5 py-0.5 text-zinc-200">
+                    <img src={GEM_META[g.kind].icon} alt={g.kind} className="h-3 w-3 object-contain" />
+                    {GEM_META[g.kind].name} T{g.tier}{(g.stars ?? 0) > 0 ? `★${g.stars}` : ''}
                   </span>
                 ))}
               </div>
             )}
 
-            {/* Action Area */}
+            {/* Action Bar */}
             {selected.enhanceLevel < maxEnhance ? (
-              <div className="space-y-2">
+              <div className="relative z-10 space-y-1.5">
                 {info.stabilizerAllowed && (
-                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-purple-500/40 bg-purple-950/25 px-3 py-2 text-xs text-purple-100">
+                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-purple-500/40 bg-purple-950/25 px-3 py-1.5 text-[11px] text-purple-100">
                     <span className="inline-flex items-center gap-2">
                       <input
                         type="checkbox"
@@ -318,64 +302,61 @@ export const EnhanceStation: React.FC<Props> = ({
                         onChange={(e) => setUseStabilizer(e.target.checked)}
                         className="accent-purple-400 h-4 w-4"
                       />
-                      <img src={ITEM_ICONS.stabilizer} alt="Stabilizer" className="h-6 w-6 object-contain" />
-                      <span>Pakai Batu Stabilizer (+20% Peluang)</span>
+                      <img src={ITEM_ICONS.stabilizer} alt="Stabilizer" className="h-5 w-5 object-contain" />
+                      <span>Pakai Batu Stabilizer (+20%)</span>
                     </span>
                     <strong className="text-purple-200">Milik: {state.consumables.stabilizer ?? 0}</strong>
                   </label>
                 )}
 
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/50 px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/55 px-3 py-1.5 text-xs">
                   <div className="flex items-center gap-3">
-                    <span className="inline-flex items-center gap-1 font-bold text-amber-300">
-                      <Coins className="h-4 w-4" />
+                    <span className={`inline-flex items-center gap-1 font-bold ${state.gold >= info.goldCost ? 'text-amber-300' : 'text-rose-400'}`}>
+                      <Coins className="h-3.5 w-3.5" />
                       {info.goldCost.toLocaleString('id-ID')}g
                     </span>
-                    <span className="inline-flex items-center gap-1 font-bold text-zinc-200">
+                    <span className={`inline-flex items-center gap-1 font-bold ${(state.materials.enhance_stone ?? 0) >= info.stoneCost ? 'text-zinc-100' : 'text-rose-400'}`}>
                       <img src={MATERIAL_MAP.enhance_stone.icon} alt="Batu+" className="h-4 w-4 object-contain" />
-                      {info.stoneCost} / {state.materials.enhance_stone ?? 0}
+                      {state.materials.enhance_stone ?? 0}/{info.stoneCost}
                     </span>
                   </div>
-                  <div className="text-right">
-                    Peluang:{' '}
-                    <strong className={info.effectiveChance >= 80 ? 'text-emerald-300' : info.effectiveChance >= 45 ? 'text-amber-300' : 'text-rose-300'}>
-                      {info.effectiveChance}%
-                    </strong>
-                  </div>
+                  <strong className={info.effectiveChance >= 80 ? 'text-emerald-300' : info.effectiveChance >= 45 ? 'text-amber-300' : 'text-rose-300'}>
+                    {info.effectiveChance}%
+                  </strong>
                 </div>
 
                 <HoldRepeatButton
                   disabled={state.gold < info.goldCost || (state.materials.enhance_stone ?? 0) < info.stoneCost}
                   onAction={doEnhanceOnce}
                   repeatBadgePrefix="+"
-                  className="btn-murim-gold inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl font-display text-sm font-bold disabled:opacity-45"
+                  className="btn-murim-gold inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl font-display text-sm font-bold disabled:opacity-45"
                 >
                   <Sparkles className="h-4 w-4" />
                   <span>Perkuat ke +{info.nextLevel} (Tahan utk Cepat)</span>
                 </HoldRepeatButton>
               </div>
             ) : stars < 5 ? (
-              <div className="flex flex-col items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-950/30 p-3 text-center">
-                <div className="text-xs font-bold text-amber-200">
+              <div className="relative z-10 flex flex-col items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-950/35 p-3 text-center">
+                <div className="text-[11px] font-bold text-amber-200">
                   Batas +{maxEnhance} tercapai untuk ★{stars}! Naikkan Bintang di Altar Ascension untuk membuka +{maxEnhance + 15}.
                 </div>
                 <button
                   type="button"
                   onClick={() => onGoAscension(selected.id)}
-                  className="btn-murim-crimson inline-flex min-h-[40px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
+                  className="btn-murim-crimson inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold"
                 >
                   <Star className="h-4 w-4 fill-current" />
                   Buka Altar Ascension
                 </button>
               </div>
             ) : (
-              <div className="rounded-xl border border-amber-400/60 bg-gradient-to-r from-rose-950/60 via-amber-950/60 to-rose-950/60 py-3 text-center font-display text-sm font-bold text-amber-200">
+              <div className="relative z-10 rounded-xl border border-amber-400/60 bg-gradient-to-r from-rose-950/60 via-amber-950/60 to-rose-950/60 py-2.5 text-center font-display text-sm font-bold text-amber-200">
                 ★★★★★ LEVEL PUNCAK +90 TERCAPAI!
               </div>
             )}
           </>
         ) : (
-          <div className="flex h-full items-center justify-center text-xs text-zinc-500">Pilih equipment di kiri untuk mulai penguatan.</div>
+          <div className="flex h-full items-center justify-center text-xs text-zinc-500">Pilih equipment di kiri.</div>
         )}
       </section>
     </div>

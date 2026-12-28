@@ -1,0 +1,240 @@
+import type { CraftedItem, GemKind, RarityId, SpiritGem, Stats } from '../types';
+import { uid } from './constants';
+
+export const GEM_META: Record<
+  GemKind,
+  {
+    name: string;
+    icon: string;
+    color: string;
+    bg: string;
+    statLabel: (tier: number) => string;
+    stats: (tier: number) => Stats;
+  }
+> = {
+  ruby: {
+    name: 'Ruby',
+    icon: '/assets/icons/gems/gem_ruby.webp',
+    color: '#fb7185',
+    bg: 'rgba(244,63,94,0.18)',
+    statLabel: (t) => `ATK +${t * 14}`,
+    stats: (t) => ({ atk: t * 14 }),
+  },
+  sapphire: {
+    name: 'Sapphire',
+    icon: '/assets/icons/gems/gem_sapphire.webp',
+    color: '#38bdf8',
+    bg: 'rgba(56,189,248,0.18)',
+    statLabel: (t) => `DEF +${t * 9}, HP +${t * 55}`,
+    stats: (t) => ({ def: t * 9, hp: t * 55 }),
+  },
+  jade: {
+    name: 'Jade',
+    icon: '/assets/icons/gems/gem_jade.webp',
+    color: '#34d399',
+    bg: 'rgba(16,185,129,0.18)',
+    statLabel: (t) => `CRIT +${t * 3}%`,
+    stats: (t) => ({ crit: t * 3 }),
+  },
+  onyx: {
+    name: 'Onyx',
+    icon: '/assets/icons/gems/gem_onyx.webp',
+    color: '#c084fc',
+    bg: 'rgba(192,132,252,0.18)',
+    statLabel: (t) => `Lifesteal +${t * 2}%`,
+    stats: (t) => ({ lifesteal: t * 2 }),
+  },
+};
+
+export const GEM_KINDS: GemKind[] = ['ruby', 'sapphire', 'jade', 'onyx'];
+
+export function createGem(kind: GemKind, tier = 1, stars = 0): SpiritGem {
+  return {
+    id: uid('gem'),
+    kind,
+    tier: Math.max(1, Math.min(5, tier)),
+    stars: Math.max(0, Math.min(5, Math.floor(stars))),
+  };
+}
+
+export function sanitizeGem(raw: Partial<SpiritGem> | null | undefined): SpiritGem | null {
+  if (!raw || !raw.kind || !GEM_META[raw.kind]) return null;
+  const tier = typeof raw.tier === 'number' && Number.isFinite(raw.tier) ? Math.max(1, Math.min(5, Math.floor(raw.tier))) : 1;
+  const stars = typeof raw.stars === 'number' && Number.isFinite(raw.stars) ? Math.max(0, Math.min(5, Math.floor(raw.stars))) : 0;
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid('gem'),
+    kind: raw.kind,
+    tier,
+    stars,
+  };
+}
+
+export function getGemStarMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return 1 + s * 0.35;
+}
+
+export function getGemEffectiveStats(kind: GemKind, tier: number, stars = 0): Stats {
+  const base = GEM_META[kind]?.stats(tier) ?? {};
+  const mult = getGemStarMultiplier(stars);
+  const out: Stats = {};
+  (Object.entries(base) as [keyof Stats, number][]).forEach(([k, v]) => {
+    out[k] = Math.round(v * mult);
+  });
+  return out;
+}
+
+export function getGemStatLabel(kind: GemKind, tier: number, stars = 0): string {
+  const s = getGemEffectiveStats(kind, tier, stars);
+  const parts: string[] = [];
+  if (s.atk) parts.push(`ATK +${s.atk}`);
+  if (s.def) parts.push(`DEF +${s.def}`);
+  if (s.hp) parts.push(`HP +${s.hp}`);
+  if (s.crit) parts.push(`CRIT +${s.crit}%`);
+  if (s.lifesteal) parts.push(`Lifesteal +${s.lifesteal}%`);
+  return parts.join(', ');
+}
+
+export function getGemFuseSuccessRate(tier: number): number {
+  const table: Record<number, number> = { 1: 100, 2: 85, 3: 65, 4: 45 };
+  return table[tier] ?? 0;
+}
+
+export function getItemMaxSockets(rarity: RarityId): number {
+  if (rarity === 'mythic' || rarity === 'legendary') return 2;
+  if (rarity === 'epic') return 1;
+  return 0;
+}
+
+/** Risk-aware 3->1 Gem Fusion: T1->T2 is 100% safe, T2+ can shatter and lose all 3 gems */
+export function fuseThreeGems(
+  gems: SpiritGem[],
+  kind: GemKind,
+  tier: number,
+  roll = Math.random() * 100,
+): { gems: SpiritGem[]; success: boolean } | null {
+  if (tier >= 5) return null;
+  const matching = gems.filter((g) => g.kind === kind && g.tier === tier && (g.stars ?? 0) === 0);
+  if (matching.length < 3) return null;
+  const consumeIds = new Set(matching.slice(0, 3).map((g) => g.id));
+  const rest = gems.filter((g) => !consumeIds.has(g.id));
+  const rate = getGemFuseSuccessRate(tier);
+  const success = roll < rate;
+  if (success) {
+    return { gems: [createGem(kind, tier + 1, 0), ...rest], success: true };
+  }
+  return { gems: rest, success: false };
+}
+
+/** Fuse All is strictly limited to 100%-safe T1 -> T2 fusions to protect high-tier gems */
+export function fuseAllGems(gems: SpiritGem[]): { gems: SpiritGem[]; fusedCount: number } {
+  let current = [...gems];
+  let fusedCount = 0;
+  for (const kind of GEM_KINDS) {
+    while (true) {
+      const next = fuseThreeGems(current, kind, 1, 0);
+      if (!next) break;
+      current = next.gems;
+      fusedCount += 1;
+    }
+  }
+  return { gems: current, fusedCount };
+}
+
+export const STAR_STAT_MULTIPLIERS = [1, 1.25, 1.6, 2.05, 2.65, 3.5] as const;
+
+export function getItemMaxEnhance(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return (s + 1) * 15;
+}
+
+export function getStarStatMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return STAR_STAT_MULTIPLIERS[s];
+}
+
+export function getEnhanceMultiplier(level: number): number {
+  let mult = 1 + level * 0.12;
+  if (level >= 5) mult += 0.16;
+  if (level >= 10) mult += 0.28;
+  if (level >= 15) mult += 0.45;
+  if (level > 15) mult += (level - 15) * 0.04;
+  if (level >= 30) mult += 0.65;
+  if (level >= 45) mult += 0.85;
+  if (level >= 60) mult += 1.1;
+  if (level >= 75) mult += 1.4;
+  if (level >= 90) mult += 1.8;
+  return mult;
+}
+
+/** Cumulative Enhance Stones invested from +0 up to item.enhanceLevel (used for 65% unsealed refund) */
+export function getTotalEnhanceStonesInvested(item: CraftedItem): number {
+  let total = 0;
+  const tierBonus = item.tier >= 3 ? 2 : 1;
+  for (let lv = 0; lv < item.enhanceLevel; lv++) {
+    total += Math.max(1, Math.floor(lv / 3) + tierBonus);
+  }
+  return total;
+}
+
+export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
+  const mult = getEnhanceMultiplier(item.enhanceLevel);
+  const starMult = getStarStatMultiplier(item.stars ?? 0);
+  const out: Required<Stats> = { atk: 0, def: 0, hp: 0, crit: 0, spd: 0, bossDmg: 0, lifesteal: 0 };
+  (Object.entries(item.baseStats) as [keyof Stats, number][]).forEach(([k, v]) => {
+    out[k] += Math.round(v * mult * starMult);
+  });
+  (item.subStats ?? []).forEach((s) => {
+    out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05) * starMult);
+  });
+  (item.gems ?? []).forEach((g) => {
+    const gs = getGemEffectiveStats(g.kind, g.tier, g.stars ?? 0);
+    (Object.entries(gs) as [keyof Stats, number][]).forEach(([k, v]) => {
+      out[k] += v ?? 0;
+    });
+  });
+  return out;
+}
+
+export function getItemPowerScore(item: CraftedItem): number {
+  const s = getItemEffectiveStats(item);
+  return Math.round(s.atk * 3.1 + s.def * 2.4 + s.hp * 0.45 + s.crit * 6 + s.spd * 2.5 + s.bossDmg * 5 + s.lifesteal * 7);
+}
+
+export function getEnhanceInfo(
+  item: CraftedItem,
+  useStabilizer = false,
+): {
+  nextLevel: number;
+  maxLevel: number;
+  goldCost: number;
+  stoneCost: number;
+  baseChance: number;
+  effectiveChance: number;
+  stabilizerAllowed: boolean;
+  isMilestone: boolean;
+} {
+  const maxLevel = getItemMaxEnhance(item.stars ?? 0);
+  const nextLevel = Math.min(maxLevel, item.enhanceLevel + 1);
+  const base14 = (45 + item.tier * 35) * Math.pow(1.28, 14);
+  const goldCost =
+    item.enhanceLevel <= 14
+      ? Math.round((45 + item.tier * 35) * Math.pow(1.28, item.enhanceLevel))
+      : Math.round(base14 * Math.pow(1.075, item.enhanceLevel - 14));
+  const stoneCost = Math.max(1, Math.floor(item.enhanceLevel / 3) + (item.tier >= 3 ? 2 : 1));
+  let baseChance = 100;
+  if (nextLevel > 5 && nextLevel <= 15) {
+    const table: Record<number, number> = {
+      6: 82, 7: 72, 8: 62, 9: 52, 10: 44,
+      11: 38, 12: 32, 13: 27, 14: 22, 15: 18,
+    };
+    baseChance = table[nextLevel] ?? 18;
+  } else if (nextLevel > 15) {
+    baseChance = Math.max(6, Math.round(18 - (nextLevel - 15) * 0.18));
+  }
+  const stabilizerAllowed = nextLevel >= 10;
+  const stabBonus = useStabilizer && stabilizerAllowed ? 20 : 0;
+  const effectiveChance = Math.min(100, baseChance + (item.enhancePity ?? 0) + stabBonus);
+  const isMilestone = nextLevel === 5 || nextLevel === 10 || nextLevel % 15 === 0;
+  return { nextLevel, maxLevel, goldCost, stoneCost, baseChance, effectiveChance, stabilizerAllowed, isMilestone };
+}

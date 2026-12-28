@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import { useGame } from '../../core/GameContext';
+import { useTick } from '../../core/TickContext';
 import {
   EVENT_MAP,
   GEM_KINDS,
@@ -38,7 +39,8 @@ import {
 } from '../../core/engine';
 import type { BuffPotionId, InventorySubTab, MaterialId, RarityId, SetId } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
-import { ItemCard, ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import { ItemSlotTile } from '../../components/ItemSlotTile';
 
 type SortKey = 'cp' | 'rarity' | 'stars' | 'set';
 const RARITY_SCORE: Record<RarityId, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
@@ -46,6 +48,7 @@ const RARITY_SCORE: Record<RarityId, number> = { common: 1, rare: 2, epic: 3, le
 /** Clean Universal RPG Bag (4 Categories: Equipment | Batu Roh | Material | Ramuan & Item Lain) */
 export const InventoryTab: React.FC = () => {
   const g = useGame();
+  const { nowTs } = useTick();
   const { state } = g;
 
   const [subTab, setSubTab] = useState<InventorySubTab>('equipment');
@@ -91,6 +94,7 @@ export const InventoryTab: React.FC = () => {
     Object.values(state.potions).reduce((a, b) => a + (b ?? 0), 0) +
     (state.consumables.stabilizer ?? 0) +
     (state.consumables.reforgeCrystal ?? 0) +
+    (state.consumables.starSeal ?? 0) +
     state.relicChest.tickets;
 
   const categoryTabs: { id: InventorySubTab; label: string; count: number; icon: React.ReactNode }[] = [
@@ -189,27 +193,22 @@ export const InventoryTab: React.FC = () => {
             </div>
 
             {filtered.length > 0 ? (
-              <div className="grid flex-1 grid-cols-2 content-start gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 min-h-0">
-                {filtered.map((item) => (
-                  <ItemCard
-                    key={item.id}
-                    item={item}
-                    selected={selected?.id === item.id}
-                    onClick={() => setSelectedId(item.id)}
-                    footer={
-                      <div className="mt-1 flex items-center justify-center gap-1 text-[10px] font-semibold text-zinc-400">
-                        <span>CP <span className="text-amber-300">{getItemPowerScore(item)}</span></span>
-                        {(item.gems?.length ?? 0) > 0 && (
-                          <span className="inline-flex items-center gap-0.5">
-                            {item.gems!.slice(0, 2).map((gm) => (
-                              <img key={gm.id} src={GEM_META[gm.kind].icon} alt={gm.kind} className="h-3.5 w-3.5 object-contain" />
-                            ))}
-                          </span>
-                        )}
-                      </div>
-                    }
-                  />
-                ))}
+              <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+                <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
+                  {filtered.map((item) => (
+                    <ItemSlotTile
+                      key={item.id}
+                      item={item}
+                      selected={selected?.id === item.id}
+                      onClick={() => setSelectedId(item.id)}
+                      badgeBottom={
+                        <span className="rounded bg-black/85 px-1 text-[7px] font-bold text-amber-300">
+                          CP {getItemPowerScore(item).toLocaleString('id-ID')}
+                        </span>
+                      }
+                    />
+                  ))}
+                </div>
               </div>
             ) : (
               <div className="flex flex-1 items-center justify-center text-xs text-zinc-500">
@@ -499,7 +498,7 @@ export const InventoryTab: React.FC = () => {
             {/* Potions & Stabilizer */}
             {POTIONS.map((p) => {
               const owned = p.id === 'stabilizer' ? state.consumables.stabilizer ?? 0 : state.potions[p.id] ?? 0;
-              const remSec = p.kind === 'buff' ? Math.max(0, Math.ceil(((state.activeBuffs[p.id as BuffPotionId] ?? 0) - g.nowTs) / 1000)) : 0;
+              const remSec = p.kind === 'buff' ? Math.max(0, Math.ceil(((state.activeBuffs[p.id as BuffPotionId] ?? 0) - nowTs) / 1000)) : 0;
               return (
                 <div key={p.id} className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/55 p-3" style={{ borderColor: `${p.color}55` }}>
                   <div className="flex items-start gap-2.5">
@@ -539,6 +538,31 @@ export const InventoryTab: React.FC = () => {
                 </div>
               );
             })}
+
+            {/* Segel Pelindung Bintang (Star Protection Seal) */}
+            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-amber-400/55 bg-amber-950/25 p-3">
+              <div className="flex items-start gap-2.5">
+                <div className="rpg-slot h-12 w-12 shrink-0 rounded-xl border border-amber-400/70 p-1">
+                  <img src={ITEM_ICONS.star_seal} alt="Segel Pelindung Bintang" className="icon-star-seal-tint h-full w-full object-contain" />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-amber-200">Segel Pelindung Bintang</span>
+                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-amber-300">
+                      ×{state.consumables.starSeal ?? 0}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-zinc-300">Melindungi item/batu T5 utama dari kehancuran saat gagal Ascension.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => (g.setForgeSubTab('ascension'), g.setActiveTab('forge'))}
+                className="btn-murim-gold min-h-[32px] w-full rounded-lg text-[10px] font-bold"
+              >
+                Pakai di Altar Ascension
+              </button>
+            </div>
 
             {/* Reforge Essence */}
             <div className="flex flex-col justify-between gap-2 rounded-2xl border border-emerald-500/45 bg-black/55 p-3">

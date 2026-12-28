@@ -80,7 +80,6 @@ import type {
   SquadState,
   TabId,
   WorkshopKey,
-  WorldFeedItem,
 } from './types';
 
 export interface ToastItem {
@@ -124,13 +123,19 @@ function useGameController() {
     settings: false,
     upgrades: false,
   });
-  const [worldFeed, setWorldFeed] = useState<WorldFeedItem[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-  const [nowTs, setNowTs] = useState(Date.now());
   const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 });
 
   const setModal = useCallback((key: ModalKey, open: boolean) => {
     setModals((prev) => ({ ...prev, [key]: open }));
+  }, []);
+
+  const closeTopModal = useCallback(() => {
+    setModals((prev) => {
+      const order: ModalKey[] = ['settings', 'alchemy', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const openKey = order.find((k) => prev[k]);
+      return openKey ? { ...prev, [openKey]: false } : prev;
+    });
   }, []);
 
   const pushToast = useCallback((msg: string, tone: 'amber' | 'jade' | 'crimson' = 'amber') => {
@@ -149,18 +154,9 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.0 (Schema v5)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.2 (Schema v7)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
-
-  useEffect(() => {
-    const unsub = services.worldFeed.subscribeFeed(setWorldFeed);
-    services.worldFeed.startSimulatedTicker();
-    return () => {
-      unsub();
-      services.worldFeed.stopSimulatedTicker();
-    };
-  }, []);
 
   useEffect(() => {
     audioEngine.setSettings(state.audio);
@@ -191,14 +187,7 @@ function useGameController() {
 
   useEffect(() => {
     const iv = window.setInterval(() => persistNow(), 15_000);
-    const onHide = () => persistNow();
-    window.addEventListener('beforeunload', onHide);
-    document.addEventListener('visibilitychange', onHide);
-    return () => {
-      window.clearInterval(iv);
-      window.removeEventListener('beforeunload', onHide);
-      document.removeEventListener('visibilitychange', onHide);
-    };
+    return () => window.clearInterval(iv);
   }, [persistNow]);
 
   const claimAllInternal = useCallback((prev: GameState): { next: GameState; count: number; goldGained: number } => {
@@ -209,6 +198,7 @@ function useGameController() {
     const nextPotions = { ...prev.potions };
     let nextStab = prev.consumables.stabilizer ?? 0;
     let nextReforge = prev.consumables.reforgeCrystal ?? 0;
+    let nextStarSeal = prev.consumables.starSeal ?? 0;
     let nextTickets = prev.relicChest.tickets;
     let nextTitle = prev.activeTitleId;
 
@@ -257,6 +247,7 @@ function useGameController() {
       nextTickets += m.rewardTickets ?? 0;
       nextStab += m.rewardStabilizer ?? 0;
       nextReforge += m.rewardReforge ?? 0;
+      nextStarSeal += m.rewardStarSeal ?? 0;
       if (m.rewardMaterials) {
         (Object.entries(m.rewardMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
           nextMats[k] = (nextMats[k] ?? 0) + v;
@@ -280,7 +271,7 @@ function useGameController() {
         gold: next.gold + goldGained,
         materials: nextMats,
         potions: nextPotions,
-        consumables: { stabilizer: nextStab, reforgeCrystal: nextReforge },
+        consumables: { stabilizer: nextStab, reforgeCrystal: nextReforge, starSeal: nextStarSeal },
         relicChest: { ...next.relicChest, tickets: nextTickets },
         activeTitleId: nextTitle,
         dailyMissions: { ...next.dailyMissions, missions },
@@ -295,7 +286,6 @@ function useGameController() {
   useEffect(() => {
     const timer = window.setInterval(() => {
       const now = Date.now();
-      setNowTs(now);
       let batchToastMsg: string | null = null;
 
       setState((prev) => {
@@ -483,7 +473,7 @@ function useGameController() {
           };
         }
 
-        const tickedBoss = services.worldBoss.tickBoss(next.worldBoss, now);
+        const tickedBoss = services.worldBoss.tickBoss(next.worldBoss, now, getTotalRosterCp(next));
         if (tickedBoss !== next.worldBoss) {
           changed = true;
           next = { ...next, worldBoss: tickedBoss };
@@ -610,6 +600,7 @@ function useGameController() {
           consumables: {
             stabilizer: (prev.consumables.stabilizer ?? 0) + res.rewardStabilizer,
             reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + res.rewardReforge,
+            starSeal: (prev.consumables.starSeal ?? 0) + res.rewardStarSeal,
           },
           relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + res.rewardTicket },
           abyssTower: {
@@ -945,7 +936,7 @@ function useGameController() {
         listing = createPlayerAuctionListing({
           assetKind: 'gem',
           title: `Batu ${gem.kind.toUpperCase()} T${gem.tier}${(gem.stars ?? 0) > 0 ? ` ★${gem.stars}` : ''}`,
-          icon: `/assets/icons/gems/gem_${gem.kind}.png`,
+          icon: `/assets/icons/gems/gem_${gem.kind}.webp`,
           rarity: gem.tier === 5 ? 'mythic' : gem.tier === 4 ? 'legendary' : 'epic',
           gem,
           startPrice: payload.startPrice,
@@ -1182,6 +1173,7 @@ function useGameController() {
     if (live.kind === 'material' && live.materialId) nextMats[live.materialId] = (nextMats[live.materialId] ?? 0) + live.qty;
     else if (live.kind === 'stabilizer') nextCons.stabilizer = (nextCons.stabilizer ?? 0) + live.qty;
     else if (live.kind === 'reforge') nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + live.qty;
+    else if (live.kind === 'star_seal') nextCons.starSeal = (nextCons.starSeal ?? 0) + live.qty;
     else if (live.kind === 'chest') {
       const bp = BLUEPRINTS[Math.floor(Math.random() * BLUEPRINTS.length)];
       const rarity = Math.random() < 0.08 ? 'mythic' : Math.random() < 0.35 ? 'legendary' : 'epic';
@@ -1261,13 +1253,13 @@ function useGameController() {
     return { success, level: newLevel, milestone: info.isMilestone };
   }, []);
 
-  const handleAscendItem = useCallback((itemId: string, sacrificeIds: string[]) => {
+  const handleAscendItem = useCallback((itemId: string, sacrificeIds: string[], useStarSeal = false) => {
     const roll = Math.random() * 100;
-    const res = ascendItemPure(stateRef.current, itemId, sacrificeIds, roll);
+    const res = ascendItemPure(stateRef.current, itemId, sacrificeIds, roll, useStarSeal);
     if (!res.ok) return res;
     stateRef.current = res.state;
     setState((prev) => {
-      const r = ascendItemPure(prev, itemId, sacrificeIds, roll);
+      const r = ascendItemPure(prev, itemId, sacrificeIds, roll, useStarSeal);
       return r.ok ? r.state : prev;
     });
     if (res.success) {
@@ -1283,6 +1275,8 @@ function useGameController() {
       itemName: res.itemName,
       nextStars: res.nextStars,
       destroyedCount: res.destroyedCount,
+      protectedBySeal: res.protectedBySeal,
+      refundedStones: res.refundedStones,
     };
   }, []);
 
@@ -1346,13 +1340,13 @@ function useGameController() {
     return { ok: true, success: res.success, nextTier: tier + 1 };
   }, []);
 
-  const handleAscendGem = useCallback((gemId: string, sacrificeIds: string[]) => {
+  const handleAscendGem = useCallback((gemId: string, sacrificeIds: string[], useStarSeal = false) => {
     const roll = Math.random() * 100;
-    const res = ascendGemPure(stateRef.current, gemId, sacrificeIds, roll);
+    const res = ascendGemPure(stateRef.current, gemId, sacrificeIds, roll, useStarSeal);
     if (!res.ok) return res;
     stateRef.current = res.state;
     setState((prev) => {
-      const r = ascendGemPure(prev, gemId, sacrificeIds, roll);
+      const r = ascendGemPure(prev, gemId, sacrificeIds, roll, useStarSeal);
       return r.ok ? r.state : prev;
     });
     if (res.success && res.nextStars >= 3) {
@@ -1368,6 +1362,7 @@ function useGameController() {
       kind: res.kind,
       nextStars: res.nextStars,
       destroyedCount: res.destroyedCount,
+      protectedBySeal: res.protectedBySeal,
     };
   }, []);
 
@@ -1546,7 +1541,11 @@ function useGameController() {
         potions: nextPotions,
         materials: nextMats,
         heroAwakening: nextAwk,
-        consumables: { stabilizer: (prev.consumables.stabilizer ?? 0) + res.rewardStabilizer, reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + res.rewardReforge },
+        consumables: {
+          stabilizer: (prev.consumables.stabilizer ?? 0) + res.rewardStabilizer,
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + res.rewardReforge,
+          starSeal: (prev.consumables.starSeal ?? 0) + res.rewardStarSeal,
+        },
         relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + res.rewardTicket },
         abyssTower: {
           highestFloor: res.won ? Math.max(prev.abyssTower.highestFloor, floor) : prev.abyssTower.highestFloor,
@@ -1606,6 +1605,7 @@ function useGameController() {
             rewardStones: reward.stones,
             rewardTickets: 1,
             rewardStabilizer: reward.stabilizer,
+            rewardStarSeal: reward.starSeal,
             rewardMaterials: { demon_core: reward.demonCores, phoenix_ingot: reward.phoenix },
           },
           ...prev.inbox,
@@ -1710,7 +1710,11 @@ function useGameController() {
         potions: nextPotions,
         heroAwakening: nextAwk,
         gems: [...pull.gems, ...prev.gems],
-        consumables: { stabilizer: (prev.consumables.stabilizer ?? 0) + pull.stabilizers, reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + pull.reforgeCrystals },
+        consumables: {
+          stabilizer: (prev.consumables.stabilizer ?? 0) + pull.stabilizers,
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + pull.reforgeCrystals,
+          starSeal: (prev.consumables.starSeal ?? 0) + pull.starSeals,
+        },
         relicChest: { tickets: prev.relicChest.tickets - (useTickets ? count : 0), pity: pull.newPity, totalPulls: prev.relicChest.totalPulls + count },
       };
     });
@@ -1740,7 +1744,11 @@ function useGameController() {
         gold: prev.gold + (m.rewardGold ?? 0),
         materials: nextMats,
         potions: nextPotions,
-        consumables: { stabilizer: (prev.consumables.stabilizer ?? 0) + (m.rewardStabilizer ?? 0), reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (m.rewardReforge ?? 0) },
+        consumables: {
+          stabilizer: (prev.consumables.stabilizer ?? 0) + (m.rewardStabilizer ?? 0),
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (m.rewardReforge ?? 0),
+          starSeal: (prev.consumables.starSeal ?? 0) + (m.rewardStarSeal ?? 0),
+        },
         relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + (m.rewardTickets ?? 0) },
         inbox: prev.inbox.map((x) => (x.id === mailId ? { ...x, claimed: true } : x)),
       };
@@ -1784,7 +1792,11 @@ function useGameController() {
         gold: prev.gold + reward.gold,
         materials: nextMats,
         potions: nextPotions,
-        consumables: { stabilizer: (prev.consumables.stabilizer ?? 0) + (reward.stabilizer ?? 0), reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (reward.reforge ?? 0) },
+        consumables: {
+          stabilizer: (prev.consumables.stabilizer ?? 0) + (reward.stabilizer ?? 0),
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (reward.reforge ?? 0),
+          starSeal: (prev.consumables.starSeal ?? 0) + (reward.starSeal ?? 0),
+        },
         relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + (reward.tickets ?? 0) },
         redeemedCodes: [...prev.redeemedCodes, code],
       };
@@ -1865,7 +1877,11 @@ function useGameController() {
         gold: prev.gold + r.gold,
         materials: nextMats,
         inventory: nextInv,
-        consumables: { stabilizer: (prev.consumables.stabilizer ?? 0) + (r.stabilizer ?? 0), reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (r.reforge ?? 0) },
+        consumables: {
+          stabilizer: (prev.consumables.stabilizer ?? 0) + (r.stabilizer ?? 0),
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (r.reforge ?? 0),
+          starSeal: prev.consumables.starSeal ?? 0,
+        },
         loginStreak: { lastClaimDate: today, dayIndex: Math.min(LOGIN_REWARDS_7D.length - 1, dayIndex + 1), claimedDays: [...prev.loginStreak.claimedDays, dayIndex] },
       };
     });
@@ -1881,7 +1897,11 @@ function useGameController() {
         ...prev,
         gold: prev.gold + reward.gold,
         materials: { ...prev.materials, enhance_stone: (prev.materials.enhance_stone ?? 0) + reward.stones },
-        consumables: { stabilizer: (prev.consumables.stabilizer ?? 0) + (reward.stabilizer ?? 0), reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (reward.reforge ?? 0) },
+        consumables: {
+          stabilizer: (prev.consumables.stabilizer ?? 0) + (reward.stabilizer ?? 0),
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (reward.reforge ?? 0),
+          starSeal: prev.consumables.starSeal ?? 0,
+        },
         activeTitleId: reward.titleId ?? prev.activeTitleId,
         forgePass: { ...prev.forgePass, claimedLevels: [...prev.forgePass.claimedLevels, level] },
       };
@@ -1985,9 +2005,8 @@ function useGameController() {
     openWorkshopForGem,
     modals,
     setModal,
-    worldFeed,
+    closeTopModal,
     toasts,
-    nowTs,
     pushToast,
     persistNow,
     handlePatchAutomation,

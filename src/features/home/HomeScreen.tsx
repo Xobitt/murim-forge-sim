@@ -13,8 +13,10 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useGame } from '../../core/GameContext';
+import { useTick } from '../../core/TickContext';
 import { ITEM_ICONS, POTION_MAP, formatDurationCompact, getActiveTitle } from '../../core/engine';
 import type { BuffPotionId } from '../../core/types';
+import { AmbientParticles } from '../../components/AmbientParticles';
 
 export const HomeScreen: React.FC = () => {
   const {
@@ -25,10 +27,10 @@ export const HomeScreen: React.FC = () => {
     playerRank,
     claimableCount,
     unreadMailCount,
-    nowTs,
     setActiveTab,
     setModal,
   } = useGame();
+  const { nowTs } = useTick();
 
   const title = getActiveTitle(state);
   const activeBuffs = (['dragon_elixir', 'luck_elixir', 'merchant_elixir'] as BuffPotionId[])
@@ -106,11 +108,12 @@ export const HomeScreen: React.FC = () => {
     <div className="relative h-full overflow-hidden rounded-2xl border border-amber-500/25">
       {/* Atmospheric Lobby Background */}
       <img
-        src="/assets/bg/bg_forge.png"
+        src="/assets/bg/bg_forge.webp"
         alt="Balai Murim"
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-58"
       />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0b0b0f]/90 via-[#0b0b0f]/65 to-[#1a1109]/80" />
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-br from-[#0b0b0f]/86 via-[#0b0b0f]/58 to-[#1a1109]/76" />
+      <AmbientParticles variant="embers" />
 
       <div className="relative z-10 grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 md:grid-cols-[1.05fr_1.35fr] md:overflow-hidden min-h-0">
         {/* Left: Workshop Summary Card */}

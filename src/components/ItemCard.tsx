@@ -15,14 +15,14 @@ export const ItemIcon: React.FC<{
   tint: 'none' | 'jade';
   alt: string;
   className?: string;
-}> = ({ icon, tint, alt, className = 'w-12 h-12' }) => (
+}> = React.memo(({ icon, tint, alt, className = 'w-12 h-12' }) => (
   <img
     src={icon}
     alt={alt}
     draggable={false}
     className={`object-contain select-none ${tint === 'jade' ? 'icon-jade-tint' : ''} ${className}`}
   />
-);
+));
 
 export const ItemCard: React.FC<{
   item: CraftedItem;
@@ -30,16 +30,17 @@ export const ItemCard: React.FC<{
   compact?: boolean;
   onClick?: () => void;
   footer?: React.ReactNode;
-}> = ({ item, selected, compact, onClick, footer }) => {
+}> = React.memo(({ item, selected, compact, onClick, footer }) => {
   const rMeta = RARITY_META[item.rarity];
   const sMeta = SET_MAP[item.setId];
   const glow = getEnhanceGlowClass(item.enhanceLevel);
+  const hero = item.equippedBy ? HERO_MAP[item.equippedBy] : null;
 
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group relative flex flex-col items-center rounded-xl border p-2 text-left transition-all ${rMeta.bg} ${rMeta.border} ${glow} ${
+      className={`rpg-slot group relative flex flex-col items-center rounded-xl border p-2 text-left transition-all ${rMeta.border} ${glow} ${
         selected
           ? 'ring-2 ring-amber-400/90 scale-[1.02] bg-[#1e1b29]'
           : 'hover:border-amber-400/60 hover:bg-[#1a1724]'
@@ -106,9 +107,10 @@ export const ItemCard: React.FC<{
         </div>
       </div>
       <div className="mt-1 flex w-full flex-wrap items-center justify-center gap-1">
-        {item.equippedBy ? (
-          <span className="rounded border border-cyan-400/70 bg-cyan-950/85 px-1.5 py-0.2 text-[8px] font-bold uppercase text-cyan-200">
-            DIPAKAI: {HERO_MAP[item.equippedBy]?.name ?? item.equippedBy}
+        {hero ? (
+          <span className="inline-flex items-center gap-1 rounded border border-cyan-400/70 bg-cyan-950/85 px-1.5 py-0.2 text-[8px] font-bold uppercase text-cyan-200">
+            <img src={hero.portrait} alt={hero.name} className="h-3 w-3 rounded-full object-cover" />
+            {hero.name}
           </span>
         ) : (
           <span className="rounded border border-zinc-700/80 bg-zinc-900/70 px-1.5 py-0.2 text-[8px] font-semibold uppercase text-zinc-400">
@@ -124,4 +126,4 @@ export const ItemCard: React.FC<{
       {footer}
     </button>
   );
-};
+});

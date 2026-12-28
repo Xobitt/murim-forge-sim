@@ -92,7 +92,7 @@ export interface RelicPullResult {
   label: string;
   subLabel: string;
   rarity: RarityId;
-  kind: 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material';
+  kind: 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material' | 'star_seal';
 }
 
 export interface InboxMail {
@@ -109,6 +109,7 @@ export interface InboxMail {
   rewardPotions?: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
   rewardStabilizer?: number;
   rewardReforge?: number;
+  rewardStarSeal?: number;
 }
 
 export interface AutomationSettings {
@@ -348,6 +349,7 @@ export interface OfflineReward {
 export interface Consumables {
   stabilizer: number;
   reforgeCrystal: number;
+  starSeal: number;
 }
 
 export interface DailyMission {
@@ -506,7 +508,7 @@ export interface BlackMarketOffer {
   label: string;
   desc: string;
   icon: string;
-  kind: 'material' | 'stabilizer' | 'reforge' | 'chest';
+  kind: 'material' | 'stabilizer' | 'reforge' | 'chest' | 'star_seal';
   materialId?: MaterialId;
   qty: number;
   price: number;

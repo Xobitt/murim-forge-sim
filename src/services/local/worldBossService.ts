@@ -6,9 +6,11 @@ export const localWorldBossService: IWorldBossService = {
   getBossState(state: GameState): WorldBossState {
     return state.worldBoss;
   },
-  tickBoss(boss: WorldBossState, now = Date.now()): WorldBossState {
+  tickBoss(boss: WorldBossState, now = Date.now(), scaleCp = 0): WorldBossState {
     if (now >= boss.endsAt) {
-      return createInitialWorldBoss(boss.cycleId + 1);
+      // cycleId ONLY increments when the World Boss HP actually hits 0 (defeated).
+      const nextCycle = boss.currentHp <= 0 ? boss.cycleId + 1 : boss.cycleId;
+      return createInitialWorldBoss(nextCycle, scaleCp);
     }
     // Gentle simulated rival DPS every tick
     if (boss.currentHp > 0 && Math.random() < 0.25) {
@@ -51,6 +53,7 @@ export const localWorldBossService: IWorldBossService = {
         demonCores: 3 + Math.floor(cycleId / 2),
         phoenix: 2 + Math.floor(cycleId / 3),
         stabilizer: 1 + (cycleId >= 3 ? 1 : 0),
+        starSeal: 2,
       };
     }
     if (rank <= 2) {
@@ -61,6 +64,7 @@ export const localWorldBossService: IWorldBossService = {
         demonCores: 2,
         phoenix: 1,
         stabilizer: 1,
+        starSeal: 1,
       };
     }
     if (rank <= 3) {
@@ -71,6 +75,7 @@ export const localWorldBossService: IWorldBossService = {
         demonCores: 1,
         phoenix: 1,
         stabilizer: 0,
+        starSeal: 1,
       };
     }
     return {
@@ -80,6 +85,7 @@ export const localWorldBossService: IWorldBossService = {
       demonCores: 1,
       phoenix: 0,
       stabilizer: 0,
+      starSeal: 0,
     };
   },
 };

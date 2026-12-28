@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bot,
   CheckCircle2,
@@ -16,6 +16,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
+import { useTick } from '../../core/TickContext';
 import {
   DUNGEON_MAP,
   DUNGEONS,
@@ -73,15 +74,10 @@ export const ExpeditionTab: React.FC<Props> = ({
   onOpenRelicChest,
   onToast,
 }) => {
+  const { nowTs: now } = useTick();
   const [mode, setMode] = useState<ExpMode>('dungeons');
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [equipModal, setEquipModal] = useState<{ heroId: string; slot: SlotId } | null>(null);
-  const [now, setNow] = useState(Date.now());
-
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 300);
-    return () => window.clearInterval(id);
-  }, []);
 
   const repLv = getReputationLevel(state.reputation);
   const squads = state.squads ?? [];
@@ -603,6 +599,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                   <span>
                     <strong className="text-emerald-300">{abyssInfo.rewardGold}g</strong> · {abyssInfo.rewardStones} Batu+
                     {abyssInfo.rewardReforge > 0 ? ' · 1 Reforge' : ''}
+                    {abyssInfo.rewardStarSeal > 0 ? ' · 1 Segel ★' : ''}
                   </span>
                 </div>
               </div>

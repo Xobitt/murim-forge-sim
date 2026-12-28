@@ -6,6 +6,7 @@ import {
   SAVE_V3_BACKUP_KEY,
   SAVE_V4_BACKUP_KEY,
   SAVE_V5_BACKUP_KEY,
+  SAVE_V6_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -18,6 +19,7 @@ import {
   getTodayKey,
   sanitizeGem,
   sanitizeItem,
+  toWebpPath,
 } from './engine';
 import type { GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
 
@@ -50,8 +52,9 @@ function decodeBase64Utf8(b64: string): string {
 }
 
 /**
- * Safe v1 -> v2 (and future) migration using deep-merge over fresh v2 defaults.
+ * Safe v1–v6 -> v7 migration using deep-merge over fresh v7 defaults.
  * Never deletes player gold, reputation, inventory, heroes, materials, or mastery.
+ * Automatically rewrites legacy .png icon/portrait paths to .webp to prevent 404s.
  */
 export function migrateSaveData(raw: unknown): GameState {
   const defaults = createInitialState();
@@ -82,10 +85,17 @@ export function migrateSaveData(raw: unknown): GameState {
         })
       : createDefaultSquads(Boolean(autoSrc.autoRaid), autoSrc.autoRaidDungeonId || 'crypt_iron');
 
+  const rawCustomers =
+    Array.isArray(src.customers) && src.customers.length > 0 ? src.customers : defaults.customers;
+  const normalizedCustomers = rawCustomers.map((c) => ({
+    ...c,
+    portrait: toWebpPath(typeof c.portrait === 'string' ? c.portrait : '/assets/portraits/char_swordsman.webp'),
+  }));
+
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 6,
+    version: 7,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -96,7 +106,14 @@ export function migrateSaveData(raw: unknown): GameState {
     day: typeof src.day === 'number' && src.day >= 1 ? src.day : defaults.day,
     salesToday: typeof src.salesToday === 'number' ? src.salesToday : 0,
     materials: { ...defaults.materials, ...(src.materials ?? {}) },
-    consumables: { ...defaults.consumables, ...(src.consumables ?? {}) },
+    consumables: {
+      stabilizer: typeof src.consumables?.stabilizer === 'number' ? src.consumables.stabilizer : defaults.consumables.stabilizer,
+      reforgeCrystal:
+        typeof src.consumables?.reforgeCrystal === 'number'
+          ? src.consumables.reforgeCrystal
+          : defaults.consumables.reforgeCrystal,
+      starSeal: typeof src.consumables?.starSeal === 'number' ? src.consumables.starSeal : defaults.consumables.starSeal,
+    },
     inventory,
     mastery: { ...(src.mastery ?? {}) },
     clearedDungeons: { ...(src.clearedDungeons ?? {}) },
@@ -127,12 +144,19 @@ export function migrateSaveData(raw: unknown): GameState {
             ...l,
             assetKind: l.assetKind ?? 'equipment',
             title: l.title ?? l.item?.name ?? 'Item Lelang',
-            icon: l.icon ?? l.item?.icon ?? '/assets/icons/ironwolf_weapon.png',
+            icon: toWebpPath(l.icon ?? l.item?.icon ?? '/assets/icons/ironwolf_weapon.webp'),
+            item: l.item ? sanitizeItem(l.item) : undefined,
             rarity: l.rarity ?? l.item?.rarity ?? 'rare',
             sold: typeof l.sold === 'boolean' ? l.sold : l.settled ? true : undefined,
           }))
         : [],
-      marketListings: Array.isArray(src.auction?.marketListings) ? src.auction.marketListings : [],
+      marketListings: Array.isArray(src.auction?.marketListings)
+        ? src.auction.marketListings.map((m) => ({
+            ...m,
+            icon: toWebpPath(typeof m.icon === 'string' ? m.icon : '/assets/icons/ironwolf_weapon.webp'),
+            item: m.item ? sanitizeItem(m.item) : undefined,
+          }))
+        : [],
       marketNextRefreshAt:
         typeof src.auction?.marketNextRefreshAt === 'number'
           ? src.auction.marketNextRefreshAt
@@ -141,7 +165,13 @@ export function migrateSaveData(raw: unknown): GameState {
     },
     blackMarket:
       src.blackMarket && Array.isArray(src.blackMarket.offers) && src.blackMarket.offers.length > 0
-        ? src.blackMarket
+        ? {
+            ...src.blackMarket,
+            offers: src.blackMarket.offers.map((o) => ({
+              ...o,
+              icon: toWebpPath(typeof o.icon === 'string' ? o.icon : '/assets/icons/items/item_stabilizer.webp'),
+            })),
+          }
         : { nextRestockAt: Date.now() + 3 * 60 * 1000, offers: generateBlackMarketOffers(src.day ?? 1) },
     uiPrefs: {
       showTicker: typeof src.uiPrefs?.showTicker === 'boolean' ? src.uiPrefs.showTicker : true,
@@ -180,10 +210,10 @@ export function migrateSaveData(raw: unknown): GameState {
       ...defaults.stats,
       ...(src.stats ?? {}),
     },
-    customers: Array.isArray(src.customers) && src.customers.length > 0 ? src.customers : defaults.customers,
+    customers: normalizedCustomers,
   };
 
-  // Deduplicate active customer names & portraits if a v1 save had duplicates
+  // Deduplicate active customer names & portraits if a legacy save had duplicates
   if (migrated.customers.length > 0) {
     const seenNames = new Set<string>();
     const seenPortraits = new Set<string>();
@@ -232,7 +262,9 @@ export function loadAndMigrateFromStorage(): {
                 ? SAVE_V3_BACKUP_KEY
                 : oldSchema === 4
                   ? SAVE_V4_BACKUP_KEY
-                  : SAVE_V5_BACKUP_KEY;
+                  : oldSchema === 5
+                    ? SAVE_V5_BACKUP_KEY
+                    : SAVE_V6_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues
@@ -309,7 +341,7 @@ export function parseAndValidateImport(
 
   let rawData: unknown = parsed;
   let checksumValid = true;
-  let schemaVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
+  const schemaVersion = typeof parsed.schemaVersion === 'number' ? parsed.schemaVersion : 1;
 
   if (parsed.app === 'murim-forge' && parsed.data && typeof parsed.data === 'object') {
     rawData = parsed.data;
