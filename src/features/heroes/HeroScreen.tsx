@@ -28,6 +28,7 @@ import {
   SUBSTAT_GRADE_META,
   canUnlockSquad,
   computeHeroStats,
+  evaluateSquadFormation,
   getAwakeningStatMultiplier,
   getGemStatLabel,
   getHeroAwakeningInfo,
@@ -38,6 +39,7 @@ import {
 } from '../../core/engine';
 import type { CraftedItem, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
+import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
@@ -63,6 +65,10 @@ export const HeroScreen: React.FC = () => {
   const squads = state.squads ?? [];
   const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
   const squadHeroes = HEROES.filter((h) => (h.squadId ?? 1) === activeSquadId);
+  const squadFormation = useMemo(
+    () => evaluateSquadFormation(activeSquad?.heroIds ?? squadHeroes.map((h) => h.id)),
+    [activeSquad?.heroIds, squadHeroes],
+  );
   const busyHeroIds = useMemo(
     () => new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds)),
     [state.expeditions],
@@ -169,47 +175,52 @@ export const HeroScreen: React.FC = () => {
             </button>
           </div>
         ) : (
-          <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 min-h-0">
-            {squadHeroes.map((hero) => {
-              const st = computeHeroStats(state, hero.id);
-              const awk = getHeroAwakeningInfo(state, hero.id);
-              const readyAwk = awk.stars < 5 && awk.shards >= awk.costNext;
-              const isBusy = busyHeroIds.has(hero.id);
-              const isActive = selectedHero.id === hero.id;
-              return (
-                <button
-                  key={hero.id}
-                  type="button"
-                  onClick={() => setSelectedHeroId(hero.id)}
-                  className={`relative flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
-                    isActive
-                      ? 'border-amber-400 bg-amber-950/40 shadow-[0_0_14px_rgba(245,158,11,0.22)]'
-                      : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/45'
-                  }`}
-                >
-                  {readyAwk && (
-                    <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400 animate-ping" />
-                  )}
-                  <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-amber-400/60 bg-black">
-                    <img src={hero.portrait} alt={hero.name} className="h-full w-full object-cover object-top" />
-                    {isBusy && (
-                      <span className="absolute inset-x-0 bottom-0 bg-sky-600/90 text-center text-[7px] font-bold text-white">
-                        MISI
-                      </span>
+          <>
+            <FormationBadge formation={squadFormation} showDetail />
+            <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 min-h-0">
+              {squadHeroes.map((hero) => {
+                const st = computeHeroStats(state, hero.id);
+                const awk = getHeroAwakeningInfo(state, hero.id);
+                const readyAwk = awk.stars < 5 && awk.shards >= awk.costNext;
+                const isBusy = busyHeroIds.has(hero.id);
+                const isActive = selectedHero.id === hero.id;
+                return (
+                  <button
+                    key={hero.id}
+                    type="button"
+                    onClick={() => setSelectedHeroId(hero.id)}
+                    className={`relative flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                      isActive
+                        ? 'border-amber-400 bg-amber-950/40 shadow-[0_0_14px_rgba(245,158,11,0.22)]'
+                        : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/45'
+                    }`}
+                  >
+                    {readyAwk && (
+                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400 animate-ping" />
                     )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</div>
-                    <div className="truncate text-[9px] text-zinc-400">{hero.role}</div>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
-                      <span className="font-bold text-amber-300">CP {st.cp.toLocaleString('id-ID')}</span>
-                      <span className="text-[9px] text-amber-400">{'★'.repeat(awk.stars)}</span>
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-amber-400/60 bg-black">
+                      <img src={hero.portrait} alt={hero.name} className="h-full w-full object-cover object-top" />
+                      {isBusy && (
+                        <span className="absolute inset-x-0 bottom-0 bg-sky-600/90 text-center text-[7px] font-bold text-white">
+                          MISI
+                        </span>
+                      )}
                     </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                        <RoleBadge roleId={hero.roleId} showPosition compact />
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
+                        <span className="font-bold text-amber-300">CP {st.cp.toLocaleString('id-ID')}</span>
+                        <span className="text-[9px] text-amber-400">{'★'.repeat(awk.stars)}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </>
         )}
 
         <button
@@ -248,6 +259,7 @@ export const HeroScreen: React.FC = () => {
                   <h2 className="font-display text-base font-bold text-amber-200 sm:text-lg">
                     {selectedHero.name}
                   </h2>
+                  <RoleBadge roleId={selectedHero.roleId} showPosition />
                   <span className="rounded-md border border-amber-400/40 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
                     Regu {selectedHero.squadId ?? 1}
                   </span>

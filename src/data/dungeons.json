@@ -9,10 +9,16 @@
     "goldMin": 120,
     "goldMax": 210,
     "accentColor": "#94a3b8",
+    "bossEnemyId": "boss_crypt_iron",
     "waves": [
-      "Gerbang berkarat terbuka. Patroli Skeleton Besi menghadang.",
-      "Lorong bara dingin bergema oleh denting senjata tua.",
+      "Gerbang berkarat terbuka. Patroli Prajurit Besi menghadang.",
+      "Lorong bara dingin disergap Bayangan Kabut dan penjaga tua.",
       "Penjaga Makam Obsidian mengamuk sebelum tumbang!"
+    ],
+    "encounterWaves": [
+      { "label": "Gelombang 1", "enemies": [{ "enemyId": "mob_iron_guard", "count": 3 }] },
+      { "label": "Gelombang 2", "enemies": [{ "enemyId": "mob_iron_guard", "count": 2 }, { "enemyId": "mob_mist_assassin", "count": 1 }] },
+      { "label": "Boss Lantai", "enemies": [{ "enemyId": "boss_crypt_iron", "count": 1 }] }
     ],
     "drops": [
       { "materialId": "iron_ore", "min": 6, "max": 12, "chance": 1.0 },
@@ -31,10 +37,16 @@
     "goldMin": 340,
     "goldMax": 560,
     "accentColor": "#10b981",
+    "bossEnemyId": "boss_jade_pagoda",
     "waves": [
-      "Kabut giok menyelimuti tangga pertama pagoda.",
-      "Roh Kultivator Kuno menguji formasi dan kritik tim.",
-      "Naga Giok Penjaga segel akhirnya ditaklukkan!"
+      "Kabut giok menyelimuti tangga pertama pagoda bersama Dukun Darah.",
+      "Golem Giok Elit menjaga aula jimat di lantai tengah.",
+      "Tetua Pagoda Giok akhirnya ditaklukkan!"
+    ],
+    "encounterWaves": [
+      { "label": "Gelombang 1", "enemies": [{ "enemyId": "mob_mist_assassin", "count": 2 }, { "enemyId": "mob_blood_hexer", "count": 1 }] },
+      { "label": "Gelombang 2", "enemies": [{ "enemyId": "mob_iron_guard", "count": 2, "casteOverride": "elite" }, { "enemyId": "mob_jade_golem", "count": 1 }] },
+      { "label": "Boss Lantai", "enemies": [{ "enemyId": "boss_jade_pagoda", "count": 1 }] }
     ],
     "drops": [
       { "materialId": "jade_crystal", "min": 4, "max": 8, "chance": 1.0 },
@@ -54,10 +66,16 @@
     "goldMin": 780,
     "goldMax": 1280,
     "accentColor": "#ef4444",
+    "bossEnemyId": "boss_asura_abyss",
     "waves": [
-      "Hawa panas lava meretakkan batu obsidian di bibir abyss.",
-      "Legiun Prajurit Asura menyerang dengan aura haus darah.",
-      "Raja Iblis Crimson mengaum — pertarungan hidup mati!"
+      "Prajurit Besi & Dukun Darah menghadang di bibir jurang lava.",
+      "Bayangan Kabut Elit dan Golem Giok mengepung formasi regu.",
+      "Panglima Iblis Asura mengaum — pertarungan hidup mati!"
+    ],
+    "encounterWaves": [
+      { "label": "Gelombang 1", "enemies": [{ "enemyId": "mob_iron_guard", "count": 3 }, { "enemyId": "mob_blood_hexer", "count": 1 }] },
+      { "label": "Gelombang 2", "enemies": [{ "enemyId": "mob_mist_assassin", "count": 2, "casteOverride": "elite" }, { "enemyId": "mob_jade_golem", "count": 1 }] },
+      { "label": "Boss Lantai", "enemies": [{ "enemyId": "boss_asura_abyss", "count": 1 }] }
     ],
     "drops": [
       { "materialId": "demon_core", "min": 3, "max": 6, "chance": 1.0 },
@@ -77,10 +95,16 @@
     "goldMin": 2400,
     "goldMax": 3900,
     "accentColor": "#38bdf8",
+    "bossEnemyId": "boss_dragon_sanctum",
     "waves": [
-      "Awan petir biru menyambar pilar perunggu raksasa di gerbang kuil.",
-      "Pengawal Sisik Naga menyerbu dengan kilat tanpa ampun.",
-      "Naga Langit Azure bangkit menjaga Sisik Suci!"
+      "Golem Giok & Dukun Darah menyambar pilar perunggu di gerbang kuil.",
+      "Penjaga Hampa memimpin sergapan Bayangan Kabut Elit.",
+      "Naga Petir Langit bangkit menjaga Sisik Suci!"
+    ],
+    "encounterWaves": [
+      { "label": "Gelombang 1", "enemies": [{ "enemyId": "mob_jade_golem", "count": 2 }, { "enemyId": "mob_blood_hexer", "count": 2 }] },
+      { "label": "Gelombang 2", "enemies": [{ "enemyId": "mob_mist_assassin", "count": 2, "casteOverride": "elite" }, { "enemyId": "mob_void_warden", "count": 1 }] },
+      { "label": "Boss Lantai", "enemies": [{ "enemyId": "boss_dragon_sanctum", "count": 1 }] }
     ],
     "drops": [
       { "materialId": "dragon_scale", "min": 3, "max": 6, "chance": 1.0 },
@@ -100,10 +124,16 @@
     "goldMin": 6800,
     "goldMax": 11200,
     "accentColor": "#fbbf24",
+    "bossEnemyId": "boss_sovereign_void",
     "waves": [
-      "Ruang hampa bergetar oleh nyala api giok putih-emas.",
-      "Bayangan Kaisar Abadi menguji puncak kekuatan regu.",
-      "Avatar Primordial Sovereign runtuh meninggalkan Esensi Langit!"
+      "Barisan Golem Giok & Dukun Darah menggetarkan gerbang ruang hampa.",
+      "Dua Penjaga Hampa menguji puncak kekuatan dan formasi regu.",
+      "Kaisar Hampa Abadi runtuh meninggalkan Esensi Langit!"
+    ],
+    "encounterWaves": [
+      { "label": "Gelombang 1", "enemies": [{ "enemyId": "mob_jade_golem", "count": 2 }, { "enemyId": "mob_blood_hexer", "count": 2 }] },
+      { "label": "Gelombang 2", "enemies": [{ "enemyId": "mob_void_warden", "count": 2 }, { "enemyId": "mob_jade_golem", "count": 1 }] },
+      { "label": "Boss Lantai", "enemies": [{ "enemyId": "boss_sovereign_void", "count": 1 }] }
     ],
     "drops": [
       { "materialId": "celestial_essence", "min": 2, "max": 5, "chance": 1.0 },

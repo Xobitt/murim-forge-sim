@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 8`, v3.3.2 offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 8`, v3.4 Part 1 offline-first & online-ready). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`, `user-scalable=no`), `Cinzel` display font, obsidian theme-color.
@@ -17,7 +17,7 @@ Compact feature-sliced layout (`schemaVersion: 8`, v3.3.2 offline-first & online
   - `enhance.ts` (`+90` 3-tier stat scaling: full ATK/HP/DEF, high CritDMG, damped rates/BossDMG; `enhanceItemPure`, Spirit Gems w/ T3–T5 secondary stats)
   - `crafting.ts` (forge rolls, `batchForgePure` 100×, B–SSS Sub-Stat Gacha `rollGachaSubStatsPure` & `executeGachaReforgePure` w/ line locks, `salvageAutoPure`, `sanitizeItem`)
   - `ascension.ts` (strict `same-blueprintId + same-rarity + same-stars` pyramid `★0–★5`, **Star Protection Seal**, 65% Enhance Stone refund)
-  - `combat.ts` (Parallel Hero Awakening `1.00×..2.20×`, Hero class identities, `getEnemyResistances`, `evaluateSquadCounterStats`, `calcWorldBossDamage`, T4/T5 gem drops, Abyss Tower, linear World Boss scaling)
+  - `combat.ts` (Parallel Hero Awakening `1.00×..2.20×`, 6 Hero Roles & `evaluateSquadFormation`, `evaluateRoleMatchup`, `getAbyssFloorEncounter`, `getEnemyResistances`, `evaluateSquadCounterStats`, `calcWorldBossDamage`, linear World Boss scaling)
   - `economy.ts` (Shop prices, `applyShopSalePure`, `applyNegotiationPure`, `advanceDayPure`, `rollBlackMarketChestItem`, Relic Chest, Black Market, `createInitialState` v8)
 - `src/core/actions/` — Thin state action hooks & background loops (must call `engine/*` & `services.*` only):
   - `types.ts` (`ActionDeps`, `ModalKey` incl. `topUp`, `ToastItem`)
@@ -35,14 +35,14 @@ Compact feature-sliced layout (`schemaVersion: 8`, v3.3.2 offline-first & online
 - `src/hooks/useHoldRepeat.ts` — Universal progressive Hold-to-Repeat pointer hook.
 
 ## `src/data/` (Data-Driven JSON Tables, all `.webp`)
-- `blueprints.json` (36 T1–T5), `sets.json` (6 sets), `materials.json` (8 materials), `potions.json`, `heroes.json` (12 heroes / 3 squads), `dungeons.json` (5 dungeons), `events.json`.
+- `blueprints.json` (36 T1–T5), `sets.json` (6 sets), `materials.json` (8 materials), `potions.json`, `roles.json` (6 standard Hero Roles), `heroes.json` (12 heroes / 3 squads w/ `roleId` & `qiElement`), `enemies.json` (11 enemies across 4 castes & 5 archetypes), `dungeons.json` (5 dungeons w/ structured 3-wave encounters), `events.json`.
 
 ## `src/services/` (Offline-First → Online-Ready Layer)
 - `types.ts` (full `IAuctionService`, `IBillingService`, `ISaveService`, etc.), `index.ts`, `local/` (`saveService`, `leaderboardService`, `auctionService`, `worldFeedService`, `worldBossService`, `billingService`), `remote/README.md`.
 
 ## `src/components/` (Shared Game Chrome & Primitives)
 - `Header.tsx` (1-row slim HUD: Gold + Giok Abadi `+` pill + buff icons), `WorldFeedTicker.tsx`, `BottomNav.tsx` (6 tabs incl. Hero).
-- `ItemSlotTile.tsx` (`React.memo`), `ItemCard.tsx` (`ItemIcon` & glow helpers), `EquipmentMeta.tsx`, `AmbientParticles.tsx`, `HoldRepeatButton.tsx`, `AutoHubModal.tsx`, `UpgradeModal.tsx`, `OfflineRewardModal.tsx`, `ToastStack.tsx` (bottom-right non-blocking).
+- `ItemSlotTile.tsx` (`React.memo`), `ItemCard.tsx` (`ItemIcon` & glow helpers), `EnemyPortrait.tsx` (`EnemyPortrait` w/ SVG fallback, `RoleBadge`, `FormationBadge`), `EquipmentMeta.tsx`, `AmbientParticles.tsx`, `HoldRepeatButton.tsx`, `AutoHubModal.tsx`, `UpgradeModal.tsx`, `OfflineRewardModal.tsx`, `ToastStack.tsx` (bottom-right non-blocking).
 
 ## `src/features/` (Lazy-Loaded Feature Modules)
 - `home/` — `HomeScreen.tsx` (symmetric 4×2 8-card Balai Murim), `LiveOpsDrawer.tsx`, `LeaderboardModal.tsx`, `RelicChestModal.tsx`, `InboxModal.tsx`, `SettingsModal.tsx`.
@@ -51,11 +51,11 @@ Compact feature-sliced layout (`schemaVersion: 8`, v3.3.2 offline-first & online
 - `billing/` — `TopUpModal.tsx` (offline daily-locked Top-Up w/ Play Store confirm, Patron VIP bar, Toko Giok Abadi).
 - `shop/` — `ShopScreen.tsx` (arched blended VN portrait + Pedagang Bahan drawer) & `AuctionHousePanel.tsx` (VIP slots/tax + 5s auto-replace via `services.auction`).
 - `inventory/` — `InventoryScreen.tsx`.
-- `expedition/` — `ExpeditionScreen.tsx` (3-squad command cards, true CP, `Regu Sedang Misi`, enemy counter-stat badges).
+- `expedition/` — `ExpeditionScreen.tsx` (3-squad command w/ Formation badges, Boss/Wave encounter cards, Abyss Guardian & World Boss stages, counter-stat badges).
 - `alchemy/` — `AlchemyModal.tsx` & `ActiveBuffBar.tsx`.
 
 ## `tests/` (Vitest Core Regression & Purity Suite — `npm test`)
 - `enginePurity.test.ts` (0 React/DOM/browser/local-service leaks), `saveMigration.test.ts` (v1–v7 → v8), `ascension.test.ts` (strict blueprint + Seal + 65% refund), `economyAndCombat.test.ts` (batch forge, auction, boss, billing, Parallel Awakening, 4 counter-stats, VIP Offline Gold).
 
-## `public/assets/` (Compressed WebP Media + BGM — 1.42 MB vs 12.58 MB PNG, -88.7%)
-- `bg/` (`.webp`), `portraits/` (12 `.webp`), `icons/` (equip + 8 mat `.webp`), `icons/sets/` (18 `.webp`), `icons/gems/` (4 `.webp`), `icons/items/` (6 `.webp`), `audio/bgm_forge.mp3`.
+## `public/assets/` (Compressed WebP Media + BGM)
+- `bg/` (`.webp`), `portraits/` (12 `.webp`), `enemies/` (11 `.webp`), `icons/` (equip, 8 mat, `skill_book.webp`), `icons/sets/` (18 `.webp`), `icons/gems/` (4 `.webp`), `icons/items/` (6 `.webp`), `audio/bgm_forge.mp3`.

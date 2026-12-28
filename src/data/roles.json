@@ -1,0 +1,56 @@
+[
+  {
+    "id": "tank",
+    "name": "Pelindung",
+    "position": "front",
+    "color": "#38bdf8",
+    "iconKey": "shield",
+    "primaryStats": ["HP", "DEF", "Reduksi DMG"],
+    "description": "Garis depan penahan serangan berat dan perisai hidup bagi baris belakang."
+  },
+  {
+    "id": "fighter",
+    "name": "Pendekar",
+    "position": "front",
+    "color": "#f97316",
+    "iconKey": "swords",
+    "primaryStats": ["ATK", "HP", "Lifesteal", "Penetrasi"],
+    "description": "Petarung garis depan dengan keseimbangan daya gempur, sustain, dan penetrasi zirah."
+  },
+  {
+    "id": "assassin",
+    "name": "Pembunuh",
+    "position": "back",
+    "color": "#c084fc",
+    "iconKey": "zap",
+    "primaryStats": ["CRIT", "CRIT DMG", "SPD", "Hindaran"],
+    "description": "Eksekutor kritis berkecepatan tinggi yang melumpuhkan Dukun & target rentan."
+  },
+  {
+    "id": "breaker",
+    "name": "Penghancur",
+    "position": "back",
+    "color": "#fb7185",
+    "iconKey": "flame",
+    "primaryStats": ["ATK", "Boss DMG", "Penetrasi", "Akurasi"],
+    "description": "Pemecah zirah musuh keras, pembersih gelombang kroco, dan spesialis Boss."
+  },
+  {
+    "id": "controller",
+    "name": "Pengendali",
+    "position": "back",
+    "color": "#2dd4bf",
+    "iconKey": "sparkles",
+    "primaryStats": ["Akurasi", "SPD", "Debuff"],
+    "description": "Pengacau barisan lawan yang mematahkan penjaga baja dan menekan akurasi musuh."
+  },
+  {
+    "id": "support",
+    "name": "Tabib & Penopang",
+    "position": "back",
+    "color": "#34d399",
+    "iconKey": "heart",
+    "primaryStats": ["HP", "DEF", "Heal/Shield", "Isi Qi"],
+    "description": "Menjaga ketahanan regu, menangkis Anti-Heal, dan mengalirkan energi Qi."
+  }
+]

@@ -271,12 +271,82 @@ export interface CraftedItem {
   pendingReforge?: SubStat[] | null;
 }
 
+export type HeroRoleId = 'tank' | 'fighter' | 'assassin' | 'breaker' | 'controller' | 'support';
+export type RolePosition = 'front' | 'back';
+export type QiElement = 'bara' | 'embun' | 'guntur' | 'bayangan' | 'langit';
+export type EnemyCaste = 'minion' | 'elite' | 'miniboss' | 'boss';
+export type EnemyArchetypeId = 'brute' | 'skirmisher' | 'hexer' | 'destroyer' | 'overlord';
+
+export interface RoleDef {
+  id: HeroRoleId;
+  name: string;
+  position: RolePosition;
+  color: string;
+  iconKey: 'shield' | 'swords' | 'zap' | 'flame' | 'sparkles' | 'heart';
+  primaryStats: string[];
+  description: string;
+}
+
+export interface EnemyArchetypeDef {
+  id: EnemyArchetypeId;
+  name: string;
+  color: string;
+  weakToRoles: HeroRoleId[];
+  description: string;
+}
+
+export interface EnemyDef {
+  id: string;
+  name: string;
+  title: string;
+  caste: EnemyCaste;
+  archetype: EnemyArchetypeId;
+  portraitKey: string;
+  modelKey?: string;
+  accentColor: string;
+}
+
+export interface DungeonWaveEnemy {
+  enemyId: string;
+  count: number;
+  casteOverride?: EnemyCaste;
+}
+
+export interface DungeonWaveDef {
+  label: string;
+  enemies: DungeonWaveEnemy[];
+}
+
+export type FormationId = 'balanced' | 'blitz' | 'fortress' | 'exposed' | 'standard';
+
+export interface SquadFormationResult {
+  id: FormationId;
+  name: string;
+  color: string;
+  isPenalty: boolean;
+  frontCount: number;
+  backCount: number;
+  dpsCount: number;
+  tacticalCount: number;
+  hpPct: number;
+  atkPct: number;
+  critDmgPct: number;
+  dmgRedPct: number;
+  antiHealResistPct: number;
+  raidSpeedPct: number;
+  dmgTakenPenaltyPct: number;
+  cpMult: number;
+  bonusLabel: string;
+}
+
 export interface HeroDef {
   id: string;
   name: string;
   title: string;
   portrait: string;
   role: string;
+  roleId: HeroRoleId;
+  qiElement: QiElement;
   squadId?: SquadId;
   baseStats: Required<Pick<Stats, 'atk' | 'def' | 'hp' | 'crit' | 'spd'>>;
   bio: string;
@@ -299,7 +369,9 @@ export interface DungeonDef {
   goldMin: number;
   goldMax: number;
   accentColor: string;
+  bossEnemyId: string;
   waves: string[];
+  encounterWaves: DungeonWaveDef[];
   drops: DungeonDropDef[];
 }
 

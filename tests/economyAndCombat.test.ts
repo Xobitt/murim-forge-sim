@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   BLUEPRINT_MAP,
+  ENEMIES,
+  ENEMY_ARCHETYPES,
+  HEROES,
+  ROLES,
+  ROLE_MAP,
   batchForgePure,
   buildExpedition,
   computeHeroStats,
@@ -8,8 +13,11 @@ import {
   createGem,
   createInitialState,
   createInitialWorldBoss,
+  evaluateRoleMatchup,
   evaluateSquadCounterStats,
+  evaluateSquadFormation,
   executeGachaReforgePure,
+  getAbyssFloorEncounter,
   getAbyssFloorInfo,
   getEnemyResistances,
   getGachaReforgeCost,
@@ -347,5 +355,67 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     if (normal && vip5) {
       expect(vip5.gold).toBe(Math.round(normal.gold * 1.45));
     }
+  });
+
+  it('v3.4p1 6 Hero Roles & 2+2 Squad Formation synergies/penalties evaluate cleanly', () => {
+    expect(ROLES).toHaveLength(6);
+    expect(HEROES).toHaveLength(12);
+    HEROES.forEach((h) => {
+      expect(ROLE_MAP[h.roleId]).toBeDefined();
+      expect(['bara', 'embun', 'guntur', 'bayangan', 'langit']).toContain(h.qiElement);
+    });
+
+    // Squad 1 (Kael tank, Vex assassin, Aurelia breaker, Lyra support) -> Formasi Seimbang
+    const balanced = evaluateSquadFormation(['kael', 'vex', 'aurelia', 'lyra']);
+    expect(balanced.id).toBe('balanced');
+    expect(balanced.hpPct).toBe(12);
+    expect(balanced.atkPct).toBe(12);
+    expect(balanced.dmgRedPct).toBe(10);
+    expect(balanced.isPenalty).toBe(false);
+
+    // Squad 2 (Tie Shan tank, Shen Lei fighter, Yue Ying assassin, Qing Yun controller) -> Formasi Benteng Besi
+    const fortress = evaluateSquadFormation(['tie_shan', 'shen_lei', 'yue_ying', 'qing_yun']);
+    expect(fortress.id).toBe('fortress');
+    expect(fortress.dmgRedPct).toBe(20);
+    expect(fortress.antiHealResistPct).toBe(25);
+
+    // 3+ DPS + 0 Support/Controller (Kael tank + Vex assassin + Aurelia breaker + Shen Lei fighter) -> Formasi Serbu Kilat
+    const blitz = evaluateSquadFormation(['kael', 'vex', 'aurelia', 'shen_lei']);
+    expect(blitz.id).toBe('blitz');
+    expect(blitz.critDmgPct).toBe(25);
+    expect(blitz.raidSpeedPct).toBe(15);
+
+    // 0 Front-line Tank/Fighter (Vex, Aurelia, Lyra, Mo Yan) -> Baris Belakang Terekspos penalty
+    const exposed = evaluateSquadFormation(['vex', 'aurelia', 'lyra', 'mo_yan']);
+    expect(exposed.id).toBe('exposed');
+    expect(exposed.isPenalty).toBe(true);
+    expect(exposed.dmgTakenPenaltyPct).toBe(25);
+    expect(exposed.cpMult).toBeLessThan(1);
+  });
+
+  it('v3.4p1 4-caste enemy catalog, role matchups, and deterministic Abyss Floor encounters work cleanly', () => {
+    expect(ENEMY_ARCHETYPES).toHaveLength(5);
+    expect(ENEMIES).toHaveLength(11);
+    const castes = new Set(ENEMIES.map((e) => e.caste));
+    expect(castes).toEqual(new Set(['minion', 'elite', 'miniboss', 'boss']));
+
+    const f1 = getAbyssFloorEncounter(1);
+    const f4 = getAbyssFloorEncounter(4);
+    const f5 = getAbyssFloorEncounter(5);
+    const f10 = getAbyssFloorEncounter(10);
+    const f20 = getAbyssFloorEncounter(20);
+    expect(f1.caste).toBe('minion');
+    expect(f4.caste).toBe('elite');
+    expect(f5.caste).toBe('miniboss');
+    expect(f10.caste).toBe('boss');
+    expect(f20.caste).toBe('boss');
+    expect(f10.leadEnemy.id).not.toBe(f20.leadEnemy.id);
+
+    const matchup = evaluateRoleMatchup(
+      ['kael', 'vex', 'aurelia', 'lyra'],
+      ['mob_iron_guard', 'mob_blood_hexer', 'boss_asura_abyss'],
+    );
+    expect(matchup.matchedRoles.length).toBeGreaterThan(0);
+    expect(matchup.matchupMult).toBeGreaterThan(1);
   });
 });

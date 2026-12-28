@@ -1,0 +1,151 @@
+{
+  "archetypes": [
+    {
+      "id": "brute",
+      "name": "Penjaga Baja",
+      "color": "#94a3b8",
+      "weakToRoles": ["breaker", "controller"],
+      "description": "Berzirah tebal dan keras kepala; cepat runtuh oleh Penghancur atau Pengendali."
+    },
+    {
+      "id": "skirmisher",
+      "name": "Penyergap Cepat",
+      "color": "#a78bfa",
+      "weakToRoles": ["breaker", "tank"],
+      "description": "Lincah dengan Hindaran tinggi; tertahan Pelindung dan disapu Penghancur."
+    },
+    {
+      "id": "hexer",
+      "name": "Dukun Kutukan",
+      "color": "#f43f5e",
+      "weakToRoles": ["assassin", "controller"],
+      "description": "Melempar kutukan Anti-Heal dari belakang; lemah terhadap Pembunuh cepat."
+    },
+    {
+      "id": "destroyer",
+      "name": "Penghancur Berat",
+      "color": "#f97316",
+      "weakToRoles": ["tank", "support"],
+      "description": "Serangan area mematikan yang menuntut Pelindung kokoh & Tabib Penopang."
+    },
+    {
+      "id": "overlord",
+      "name": "Penguasa Abyss",
+      "color": "#fbbf24",
+      "weakToRoles": ["breaker", "support"],
+      "description": "Entitas puncak ber-resistensi tinggi; butuh Penghancur & Tabib seimbang."
+    }
+  ],
+  "enemies": [
+    {
+      "id": "mob_iron_guard",
+      "name": "Prajurit Besi",
+      "title": "Kroco Makam Baja",
+      "caste": "minion",
+      "archetype": "brute",
+      "portraitKey": "mob_iron_guard",
+      "modelKey": "clay_mob_iron_guard",
+      "accentColor": "#94a3b8"
+    },
+    {
+      "id": "mob_mist_assassin",
+      "name": "Bayangan Kabut",
+      "title": "Penyergap Sekte Gelap",
+      "caste": "minion",
+      "archetype": "skirmisher",
+      "portraitKey": "mob_mist_assassin",
+      "modelKey": "clay_mob_mist_assassin",
+      "accentColor": "#a855f7"
+    },
+    {
+      "id": "mob_blood_hexer",
+      "name": "Dukun Darah",
+      "title": "Pemuja Tengkorak Merah",
+      "caste": "elite",
+      "archetype": "hexer",
+      "portraitKey": "mob_blood_hexer",
+      "modelKey": "clay_mob_blood_hexer",
+      "accentColor": "#fb7185"
+    },
+    {
+      "id": "mob_jade_golem",
+      "name": "Golem Giok",
+      "title": "Penjaga Prasasti Kuno",
+      "caste": "elite",
+      "archetype": "destroyer",
+      "portraitKey": "mob_jade_golem",
+      "modelKey": "clay_mob_jade_golem",
+      "accentColor": "#10b981"
+    },
+    {
+      "id": "mob_void_warden",
+      "name": "Penjaga Hampa",
+      "title": "Ksatria Topeng Emas",
+      "caste": "miniboss",
+      "archetype": "overlord",
+      "portraitKey": "mob_void_warden",
+      "modelKey": "clay_mob_void_warden",
+      "accentColor": "#eab308"
+    },
+    {
+      "id": "boss_crypt_iron",
+      "name": "Penjaga Makam Obsidian",
+      "title": "Boss Tier I · Crypt of Iron",
+      "caste": "boss",
+      "archetype": "brute",
+      "portraitKey": "boss_crypt_iron",
+      "modelKey": "clay_boss_crypt_iron",
+      "accentColor": "#94a3b8"
+    },
+    {
+      "id": "boss_jade_pagoda",
+      "name": "Tetua Pagoda Giok",
+      "title": "Boss Tier II · Jade Pagoda",
+      "caste": "boss",
+      "archetype": "hexer",
+      "portraitKey": "boss_jade_pagoda",
+      "modelKey": "clay_boss_jade_pagoda",
+      "accentColor": "#10b981"
+    },
+    {
+      "id": "boss_asura_abyss",
+      "name": "Panglima Iblis Asura",
+      "title": "Boss Tier III · Asura Abyss",
+      "caste": "boss",
+      "archetype": "destroyer",
+      "portraitKey": "boss_asura_abyss",
+      "modelKey": "clay_boss_asura_abyss",
+      "accentColor": "#ef4444"
+    },
+    {
+      "id": "boss_dragon_sanctum",
+      "name": "Naga Petir Langit",
+      "title": "Boss Tier IV · Dragon Sanctum",
+      "caste": "boss",
+      "archetype": "overlord",
+      "portraitKey": "boss_dragon_sanctum",
+      "modelKey": "clay_boss_dragon_sanctum",
+      "accentColor": "#38bdf8"
+    },
+    {
+      "id": "boss_sovereign_void",
+      "name": "Kaisar Hampa Abadi",
+      "title": "Boss Tier V · Sovereign Void",
+      "caste": "boss",
+      "archetype": "overlord",
+      "portraitKey": "boss_sovereign_void",
+      "modelKey": "clay_boss_sovereign_void",
+      "accentColor": "#fbbf24"
+    },
+    {
+      "id": "boss_tian_mo",
+      "name": "Tian Mo — Iblis Langit",
+      "title": "World Boss · Penguasa Gerhana Merah",
+      "caste": "boss",
+      "archetype": "overlord",
+      "portraitKey": "boss_tian_mo",
+      "modelKey": "clay_boss_tian_mo",
+      "accentColor": "#f43f5e"
+    }
+  ]
+}

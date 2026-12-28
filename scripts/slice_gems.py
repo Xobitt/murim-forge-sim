@@ -16,9 +16,12 @@ GEM_NAMES = [
 
 def find_raw_sheet() -> Path:
     for ext in (".png", ".jpg", ".jpeg", ".webp"):
-        cand = RAW / f"sheet_spirit_gems{ext}"
-        if cand.exists():
-            return cand
+        direct = RAW / f"sheet_spirit_gems{ext}"
+        if direct.exists():
+            return direct
+        matches = list(RAW.rglob(f"sheet_spirit_gems{ext}"))
+        if matches:
+            return matches[0]
     raise FileNotFoundError(f"Missing raw asset: {RAW / 'sheet_spirit_gems.*'}")
 
 

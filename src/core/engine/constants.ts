@@ -1,9 +1,11 @@
 import blueprintsData from '../../data/blueprints.json';
 import dungeonsData from '../../data/dungeons.json';
+import enemiesData from '../../data/enemies.json';
 import eventsData from '../../data/events.json';
 import heroesData from '../../data/heroes.json';
 import materialsData from '../../data/materials.json';
 import potionsData from '../../data/potions.json';
+import rolesData from '../../data/roles.json';
 import setsData from '../../data/sets.json';
 import type {
   AchievementDef,
@@ -11,9 +13,14 @@ import type {
   BlueprintDef,
   CustomerArchetype,
   DungeonDef,
+  EnemyArchetypeDef,
+  EnemyArchetypeId,
+  EnemyCaste,
+  EnemyDef,
   GameState,
   HeroAwakeningEntry,
   HeroDef,
+  HeroRoleId,
   InboxMail,
   MarketEventDef,
   MaterialDef,
@@ -21,6 +28,7 @@ import type {
   PotionDef,
   PotionId,
   RarityId,
+  RoleDef,
   SetDef,
   SetId,
   SlotId,
@@ -87,8 +95,26 @@ export const POTIONS = potionsData as PotionDef[];
 export const SETS = setsData as SetDef[];
 export const BLUEPRINTS = blueprintsData as BlueprintDef[];
 export const HEROES = heroesData as HeroDef[];
+export const ROLES = rolesData as RoleDef[];
 export const DUNGEONS = dungeonsData as DungeonDef[];
 export const MARKET_EVENTS = eventsData as MarketEventDef[];
+
+const rawEnemyCatalog = enemiesData as { archetypes: EnemyArchetypeDef[]; enemies: EnemyDef[] };
+export const ENEMY_ARCHETYPES = rawEnemyCatalog.archetypes;
+export const ENEMIES = rawEnemyCatalog.enemies;
+
+export const ROLE_MAP = Object.fromEntries(ROLES.map((r) => [r.id, r])) as Record<HeroRoleId, RoleDef>;
+export const ENEMY_ARCHETYPE_MAP = Object.fromEntries(
+  ENEMY_ARCHETYPES.map((a) => [a.id, a]),
+) as Record<EnemyArchetypeId, EnemyArchetypeDef>;
+export const ENEMY_MAP = Object.fromEntries(ENEMIES.map((e) => [e.id, e])) as Record<string, EnemyDef>;
+
+export const ENEMY_CASTE_META: Record<EnemyCaste, { label: string; color: string; badgeCls: string }> = {
+  minion: { label: 'Kroco', color: '#94a3b8', badgeCls: 'border-slate-500/60 bg-slate-900/80 text-slate-200' },
+  elite: { label: 'Elit', color: '#c084fc', badgeCls: 'border-purple-400/70 bg-purple-950/80 text-purple-200' },
+  miniboss: { label: 'Mini-Boss', color: '#fb923c', badgeCls: 'border-orange-400/80 bg-orange-950/85 text-orange-200' },
+  boss: { label: 'BOSS', color: '#fb7185', badgeCls: 'border-rose-400 bg-rose-950/90 text-rose-100' },
+};
 
 export const MATERIAL_MAP = Object.fromEntries(MATERIALS.map((m) => [m.id, m])) as Record<MaterialId, MaterialDef>;
 export const MATERIAL_SOURCES: Record<MaterialId, { source: string; targetTab: 'shop' | 'expedition' }> = {

@@ -34,9 +34,12 @@ HERO_SHEETS = {
 
 def find_raw(stem: str) -> Path:
     for ext in (".png", ".jpg", ".jpeg", ".webp"):
-        cand = RAW / f"{stem}{ext}"
-        if cand.exists():
-            return cand
+        direct = RAW / f"{stem}{ext}"
+        if direct.exists():
+            return direct
+        matches = list(RAW.rglob(f"{stem}{ext}"))
+        if matches:
+            return matches[0]
     raise FileNotFoundError(f"Missing raw asset: {RAW / (stem + '.*')}")
 
 

@@ -1,21 +1,29 @@
 import type {
   ActiveExpedition,
+  EnemyCaste,
+  EnemyDef,
   EnemyResistances,
   ExpeditionLogEntry,
   GameState,
   HeroComputedStats,
+  HeroRoleId,
   MaterialId,
   SetId,
   SpiritGem,
+  SquadFormationResult,
   SquadId,
   WorldBossState,
 } from '../types';
 import {
   DUNGEON_MAP,
+  ENEMY_ARCHETYPE_MAP,
+  ENEMY_CASTE_META,
+  ENEMY_MAP,
   EVENT_MAP,
   HEROES,
   HERO_MAP,
   MARKET_EVENTS,
+  ROLE_MAP,
   SETS,
   SLOT_ORDER,
   getActiveBuffEffects,
@@ -97,24 +105,288 @@ export interface CounterStatCombatResult {
 }
 
 /**
+ * Evaluates 2+2 Squad Formation synergy / front-line exposure penalty for a party of Heroes:
+ * - Exposed (0 front-line Tank/Fighter): +25% DMG taken penalty (0.85x effective CP).
+ * - Blitz (3–4 DPS: Fighter/Assassin/Breaker & 0 Support/Controller): +25% CRIT DMG, -15% Raid Duration.
+ * - Fortress (2+ Front-line & >=1 Support/Controller): +20% DMG Reduction, +25% Anti-Heal resistance.
+ * - Balanced (>=1 Front + >=1 DPS + >=1 Support/Controller): +12% HP, +12% ATK, +10% DMG Reduction.
+ */
+export function evaluateSquadFormation(heroIds: string[]): SquadFormationResult {
+  const heroes = heroIds.map((id) => HERO_MAP[id]).filter(Boolean);
+  let frontCount = 0;
+  let backCount = 0;
+  let dpsCount = 0;
+  let tacticalCount = 0;
+
+  heroes.forEach((h) => {
+    const role = ROLE_MAP[h.roleId];
+    if (!role) return;
+    if (role.position === 'front') frontCount += 1;
+    else backCount += 1;
+    if (h.roleId === 'fighter' || h.roleId === 'assassin' || h.roleId === 'breaker') dpsCount += 1;
+    if (h.roleId === 'support' || h.roleId === 'controller') tacticalCount += 1;
+  });
+
+  if (heroes.length === 0) {
+    return {
+      id: 'standard',
+      name: 'Regu Kosong',
+      color: '#71717a',
+      isPenalty: false,
+      frontCount: 0,
+      backCount: 0,
+      dpsCount: 0,
+      tacticalCount: 0,
+      hpPct: 0,
+      atkPct: 0,
+      critDmgPct: 0,
+      dmgRedPct: 0,
+      antiHealResistPct: 0,
+      raidSpeedPct: 0,
+      dmgTakenPenaltyPct: 0,
+      cpMult: 1,
+      bonusLabel: 'Pilih Hero untuk mengaktifkan Formasi',
+    };
+  }
+
+  if (frontCount === 0) {
+    return {
+      id: 'exposed',
+      name: 'Baris Belakang Terekspos',
+      color: '#fb7185',
+      isPenalty: true,
+      frontCount,
+      backCount,
+      dpsCount,
+      tacticalCount,
+      hpPct: 0,
+      atkPct: 0,
+      critDmgPct: 0,
+      dmgRedPct: 0,
+      antiHealResistPct: 0,
+      raidSpeedPct: 0,
+      dmgTakenPenaltyPct: 25,
+      cpMult: 0.85,
+      bonusLabel: 'Penalti: +25% DMG diterima (0 Garis Depan!)',
+    };
+  }
+
+  if (dpsCount >= 3 && tacticalCount === 0) {
+    return {
+      id: 'blitz',
+      name: 'Formasi Serbu Kilat',
+      color: '#f97316',
+      isPenalty: false,
+      frontCount,
+      backCount,
+      dpsCount,
+      tacticalCount,
+      hpPct: 0,
+      atkPct: 0,
+      critDmgPct: 25,
+      dmgRedPct: 0,
+      antiHealResistPct: 0,
+      raidSpeedPct: 15,
+      dmgTakenPenaltyPct: 0,
+      cpMult: 1.09,
+      bonusLabel: '+25% CRIT DMG · -15% Durasi Raid',
+    };
+  }
+
+  if (frontCount >= 2 && tacticalCount >= 1) {
+    return {
+      id: 'fortress',
+      name: 'Formasi Benteng Besi',
+      color: '#38bdf8',
+      isPenalty: false,
+      frontCount,
+      backCount,
+      dpsCount,
+      tacticalCount,
+      hpPct: 0,
+      atkPct: 0,
+      critDmgPct: 0,
+      dmgRedPct: 20,
+      antiHealResistPct: 25,
+      raidSpeedPct: 0,
+      dmgTakenPenaltyPct: 0,
+      cpMult: 1.1,
+      bonusLabel: '+20% Reduksi DMG · +25% Tahan Anti-Heal',
+    };
+  }
+
+  if (frontCount >= 1 && dpsCount >= 1 && tacticalCount >= 1) {
+    return {
+      id: 'balanced',
+      name: 'Formasi Seimbang',
+      color: '#34d399',
+      isPenalty: false,
+      frontCount,
+      backCount,
+      dpsCount,
+      tacticalCount,
+      hpPct: 12,
+      atkPct: 12,
+      critDmgPct: 0,
+      dmgRedPct: 10,
+      antiHealResistPct: 0,
+      raidSpeedPct: 0,
+      dmgTakenPenaltyPct: 0,
+      cpMult: 1.12,
+      bonusLabel: '+12% HP · +12% ATK · +10% Reduksi DMG',
+    };
+  }
+
+  return {
+    id: 'standard',
+    name: 'Formasi Standar',
+    color: '#a1a1aa',
+    isPenalty: false,
+    frontCount,
+    backCount,
+    dpsCount,
+    tacticalCount,
+    hpPct: 0,
+    atkPct: 0,
+    critDmgPct: 0,
+    dmgRedPct: 0,
+    antiHealResistPct: 0,
+    raidSpeedPct: 0,
+    dmgTakenPenaltyPct: 0,
+    cpMult: 1,
+    bonusLabel: 'Susun Depan + DPS + Penopang untuk Formasi',
+  };
+}
+
+/** Evaluates how well a squad's Roles counter the Archetypes present in an enemy wave/encounter */
+export function evaluateRoleMatchup(
+  heroIds: string[],
+  enemyIds: string[],
+): {
+  matchupMult: number;
+  recommendedRoles: HeroRoleId[];
+  matchedRoles: HeroRoleId[];
+  summary: string;
+} {
+  const squadRoles = new Set<HeroRoleId>(
+    heroIds.map((id) => HERO_MAP[id]?.roleId).filter((r): r is HeroRoleId => Boolean(r)),
+  );
+  const roleScores = new Map<HeroRoleId, number>();
+  enemyIds.forEach((eid) => {
+    const enemy = ENEMY_MAP[eid];
+    if (!enemy) return;
+    const arch = ENEMY_ARCHETYPE_MAP[enemy.archetype];
+    arch?.weakToRoles.forEach((r) => {
+      roleScores.set(r, (roleScores.get(r) ?? 0) + 1);
+    });
+  });
+
+  const recommendedRoles = Array.from(roleScores.entries())
+    .sort((a, b) => b[1] - a[1])
+    .map(([r]) => r)
+    .slice(0, 3);
+  const matchedRoles = recommendedRoles.filter((r) => squadRoles.has(r));
+  const bonusPct = Math.min(18, matchedRoles.length * 6);
+  return {
+    matchupMult: 1 + bonusPct / 100,
+    recommendedRoles,
+    matchedRoles,
+    summary:
+      matchedRoles.length > 0
+        ? `Counter Role +${bonusPct}% (${matchedRoles.map((r) => ROLE_MAP[r].name).join(', ')})`
+        : 'Tanpa Counter Role (+0%)',
+  };
+}
+
+const ABYSS_BOSS_ROTATION = [
+  'boss_crypt_iron',
+  'boss_jade_pagoda',
+  'boss_asura_abyss',
+  'boss_dragon_sanctum',
+  'boss_sovereign_void',
+];
+
+export interface AbyssFloorEncounter {
+  floor: number;
+  caste: EnemyCaste;
+  casteLabel: string;
+  leadEnemy: EnemyDef;
+  escorts: { enemy: EnemyDef; count: number }[];
+  recommendedRoles: HeroRoleId[];
+  resistances: EnemyResistances;
+}
+
+/** Deterministic encounter generator for Infinite Abyss Tower (floor 1..∞) */
+export function getAbyssFloorEncounter(floor: number): AbyssFloorEncounter {
+  const f = Math.max(1, Math.floor(floor));
+  const resistances = getEnemyResistances({ kind: 'abyss', floor: f });
+
+  let caste: EnemyCaste;
+  let leadEnemy: EnemyDef;
+  const escorts: { enemy: EnemyDef; count: number }[] = [];
+
+  if (f % 10 === 0) {
+    caste = 'boss';
+    const bossId = ABYSS_BOSS_ROTATION[Math.floor(f / 10 - 1) % ABYSS_BOSS_ROTATION.length];
+    leadEnemy = ENEMY_MAP[bossId] ?? ENEMY_MAP.boss_asura_abyss;
+    escorts.push(
+      { enemy: ENEMY_MAP.mob_void_warden, count: 1 },
+      { enemy: f % 20 === 0 ? ENEMY_MAP.mob_jade_golem : ENEMY_MAP.mob_blood_hexer, count: 2 },
+    );
+  } else if (f % 5 === 0) {
+    caste = 'miniboss';
+    leadEnemy = f >= 15 ? ENEMY_MAP.mob_void_warden : ENEMY_MAP.mob_jade_golem;
+    escorts.push(
+      { enemy: ENEMY_MAP.mob_blood_hexer, count: 1 },
+      { enemy: ENEMY_MAP.mob_mist_assassin, count: 2 },
+    );
+  } else if (f % 2 === 0) {
+    caste = 'elite';
+    leadEnemy = f % 4 === 0 ? ENEMY_MAP.mob_jade_golem : ENEMY_MAP.mob_blood_hexer;
+    escorts.push({ enemy: ENEMY_MAP.mob_iron_guard, count: 2 });
+  } else {
+    caste = 'minion';
+    leadEnemy = f % 3 === 0 ? ENEMY_MAP.mob_mist_assassin : ENEMY_MAP.mob_iron_guard;
+    escorts.push({
+      enemy: leadEnemy.id === 'mob_iron_guard' ? ENEMY_MAP.mob_mist_assassin : ENEMY_MAP.mob_iron_guard,
+      count: 2,
+    });
+  }
+
+  const allEnemyIds = [leadEnemy.id, ...escorts.map((e) => e.enemy.id)];
+  const { recommendedRoles } = evaluateRoleMatchup([], allEnemyIds);
+
+  return {
+    floor: f,
+    caste,
+    casteLabel: ENEMY_CASTE_META[caste].label,
+    leadEnemy,
+    escorts,
+    recommendedRoles,
+    resistances,
+  };
+}
+
+/**
  * Evaluates all 4 RPG counter-stat pairs without capping raw hero stats at 100%:
  * 1) CRIT vs Anti-Crit (+ Crit DMG + Super Crit when netCrit > 100)
  * 2) Armor Pen vs Enemy DMG Reduction (+ Armor Shatter bonus when Pen > enemy dmgRed)
  * 3) Accuracy vs Enemy Evasion (clamped 25..100% hit rate)
- * 4) Lifesteal vs Anti-Heal (+ Squad DMG Reduction & Evasion sustain)
+ * 4) Lifesteal vs Anti-Heal (+ Squad DMG Reduction & Evasion sustain + Formation bonuses/penalties)
  */
 export function evaluateSquadCounterStats(
   squadStats: HeroComputedStats[],
   enemy: EnemyResistances,
+  formation?: SquadFormationResult,
 ): CounterStatCombatResult {
   const n = Math.max(1, squadStats.length);
   const avg = (pick: (s: HeroComputedStats) => number) =>
     squadStats.reduce((sum, s) => sum + pick(s), 0) / n;
 
   const avgCrit = avg((s) => s.crit);
-  const avgCritDmg = avg((s) => s.critDmg);
+  const avgCritDmg = avg((s) => s.critDmg) + (formation?.critDmgPct ?? 0);
   const avgArmorPen = avg((s) => s.armorPen);
-  const avgDmgRed = avg((s) => s.dmgRed);
+  const avgDmgRed = avg((s) => s.dmgRed) + (formation?.dmgRedPct ?? 0);
   const avgAcc = avg((s) => s.acc);
   const avgEva = avg((s) => s.eva);
   const avgLifesteal = avg((s) => s.lifesteal);
@@ -134,20 +406,23 @@ export function evaluateSquadCounterStats(
   const netHit = Math.max(25, Math.min(100, Math.round(avgAcc - enemy.eva)));
   const hitMult = netHit / 100;
 
-  const netLifesteal = Math.max(0, Math.round(avgLifesteal - enemy.antiHeal));
+  const effectiveAntiHeal = Math.max(0, Math.round(enemy.antiHeal * (1 - (formation?.antiHealResistPct ?? 0) / 100)));
+  const netLifesteal = Math.max(0, Math.round(avgLifesteal - effectiveAntiHeal));
   // Soft-cap effective combat dmgRed & eva at 75% so squads can never become 100% invincible
   const effectiveSquadDmgRed = Math.min(75, Math.max(0, avgDmgRed));
   const effectiveSquadEva = Math.min(75, Math.max(0, avgEva));
+  const penaltyFactor = formation?.isPenalty ? 1 - formation.dmgTakenPenaltyPct / 100 : 1;
   const sustainMult =
-    1 +
-    Math.min(0.65, netLifesteal / 110) +
-    Math.min(0.55, effectiveSquadDmgRed / 135) +
-    Math.min(0.42, effectiveSquadEva / 175);
+    (1 +
+      Math.min(0.65, netLifesteal / 110) +
+      Math.min(0.55, effectiveSquadDmgRed / 135) +
+      Math.min(0.42, effectiveSquadEva / 175)) *
+    penaltyFactor;
 
   // Normalize slightly against early baseline (~1.08) so T1-T2 difficulty remains balanced
   const rawMult = critMult * penMult * hitMult * sustainMult;
   const hasResist = enemy.critRes > 0 || enemy.antiHeal > 0 || enemy.dmgRed > 0 || enemy.eva > 0;
-  const combatMult = hasResist ? rawMult / 1.08 : Math.max(1, rawMult / 1.08);
+  const combatMult = hasResist ? rawMult / 1.08 : Math.max(penaltyFactor * 0.85, rawMult / 1.08);
 
   const summaryLog = hasResist
     ? `Penembusan: Crit ${critChance}%${superCritBonusPct > 0 ? ` (+${superCritBonusPct}% Super)` : ''} · Hit ${netHit}% · Sisa Zirah ${effectiveEnemyDmgRed}% · Sustain +${netLifesteal}%`
@@ -393,20 +668,29 @@ export function buildExpedition(
 ): ActiveExpedition {
   const dungeon = DUNGEON_MAP[dungeonId];
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const formation = evaluateSquadFormation(heroIds);
+  const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
+  const matchup = evaluateRoleMatchup(heroIds, waveEnemyIds);
   const teamCp = squadStats.reduce((sum, st) => sum + st.cp, 0);
-  const speedBonus = squadStats.reduce((sum, st) => sum + st.expeditionSpeedPct, 0);
-  const counter = evaluateSquadCounterStats(squadStats, getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier }));
-  const effectiveCp = Math.round(teamCp * counter.combatMult * (useQiPill ? 1.2 : 1));
+  const speedBonus = squadStats.reduce((sum, st) => sum + st.expeditionSpeedPct, 0) + formation.raidSpeedPct;
+  const counter = evaluateSquadCounterStats(
+    squadStats,
+    getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier }),
+    formation,
+  );
+  const effectiveCp = Math.round(
+    teamCp * formation.cpMult * matchup.matchupMult * counter.combatMult * (useQiPill ? 1.2 : 1),
+  );
   const ratio = effectiveCp / Math.max(1, dungeon.recommendedCp);
   const baseChance = ratio >= 1 ? 78 + (ratio - 1) * 32 : 25 + ratio * 53;
   const winChance = Math.max(20, Math.min(99, Math.round(baseChance + (useQiPill ? 25 : 0))));
   const speedMult = state.automation?.raidSpeed === 2 ? 0.5 : 1;
-  const durationSec = Math.max(8, Math.round(dungeon.durationSec * (1 - Math.min(0.45, speedBonus / 100)) * speedMult));
+  const durationSec = Math.max(8, Math.round(dungeon.durationSec * (1 - Math.min(0.5, speedBonus / 100)) * speedMult));
 
   const logs: ExpeditionLogEntry[] = [
     {
       atProgress: 5,
-      text: `Regu (${heroIds.map((h) => HERO_MAP[h].name).join(', ')}) memasuki ${dungeon.name}${useQiPill ? ' [Pil Qi +20% CP]' : ''}.`,
+      text: `Regu [${formation.name}] memasuki ${dungeon.name}${useQiPill ? ' [Pil Qi +20% CP]' : ''} · ${matchup.summary}.`,
       kind: 'info',
     },
     { atProgress: 28, text: dungeon.waves[0], kind: 'info' },
@@ -559,7 +843,13 @@ export function runAbyssBattle(
   rewardTicket: number;
 } {
   const info = getAbyssFloorInfo(floor);
+  const encounter = getAbyssFloorEncounter(floor);
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const formation = evaluateSquadFormation(heroIds);
+  const matchup = evaluateRoleMatchup(heroIds, [
+    encounter.leadEnemy.id,
+    ...encounter.escorts.map((e) => e.enemy.id),
+  ]);
   let teamCp = 0;
   let teamBossDmg = 0;
   let abyssPassivePct = 0;
@@ -571,10 +861,11 @@ export function runAbyssBattle(
     abyssPassivePct += awk.abyssCpPct;
   });
 
-  const enemyRes = getEnemyResistances({ kind: 'abyss', floor });
-  const counter = evaluateSquadCounterStats(squadStats, enemyRes);
+  const counter = evaluateSquadCounterStats(squadStats, encounter.resistances, formation);
   const effectiveTeamCp = Math.round(
     teamCp *
+      formation.cpMult *
+      matchup.matchupMult *
       counter.combatMult *
       (1 + abyssPassivePct / 100) *
       (useQiPill ? 1.2 : 1) *
@@ -595,14 +886,14 @@ export function runAbyssBattle(
 
   const names = heroIds.map((h) => HERO_MAP[h].name).join(', ');
   const logs = [
-    `[${info.enemyName}] Regu (${names})${useQiPill ? ' [Pil Qi]' : ''} — CP Efektif ${effectiveTeamCp.toLocaleString('id-ID')} vs ${info.enemyCp.toLocaleString('id-ID')}.`,
-    `Ronde 1: ${counter.summaryLog}.`,
+    `[${encounter.casteLabel} · ${encounter.leadEnemy.name} Lt.${floor}] Regu [${formation.name}] (${names})${useQiPill ? ' [Pil Qi]' : ''} — CP ${effectiveTeamCp.toLocaleString('id-ID')} vs ${info.enemyCp.toLocaleString('id-ID')}.`,
+    `Ronde 1: ${counter.summaryLog} · ${matchup.summary}.`,
     info.isBoss
-      ? `Ronde 2: ${info.enemyName} melepaskan aura merah (Boss DMG +${teamBossDmg}%, Sustain +${counter.netLifesteal}%).`
-      : `Ronde 2: Regu menekan pertahanan lawan dengan kombo cepat.`,
+      ? `Ronde 2: ${encounter.leadEnemy.name} melepaskan aura merah (Boss DMG +${teamBossDmg}%, Sustain +${counter.netLifesteal}%).`
+      : `Ronde 2: Regu menekan ${encounter.leadEnemy.name} & pengawal dengan formasi ${formation.name}.`,
     won
-      ? `VICTORY! ${info.enemyName} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}`
-      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Tingkatkan CP / Penetrasi / Akurasi / Bintang ★ atau gunakan Pil Qi!`,
+      ? `VICTORY! ${encounter.leadEnemy.name} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}`
+      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Sesuaikan Formasi / Role / Gear atau gunakan Pil Qi!`,
   ];
 
   const mult = (isFirstClear ? 1.6 : won ? 0.55 : 0) * getActiveBuffEffects(state).lootMult;
@@ -622,15 +913,17 @@ export function runAbyssBattle(
   };
 }
 
-/** Pure World Boss attack damage calculation factoring in counter-stats & Boss resistances */
+/** Pure World Boss attack damage calculation factoring in Formation, Role Matchup, & Boss resistances */
 export function calcWorldBossDamage(
   state: GameState,
   heroIds: string[],
   rng: () => number = Math.random,
-): { damage: number; counter: CounterStatCombatResult } {
+): { damage: number; counter: CounterStatCombatResult; formation: SquadFormationResult } {
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
+  const formation = evaluateSquadFormation(heroIds);
+  const matchup = evaluateRoleMatchup(heroIds, ['boss_tian_mo']);
   const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
-  const counter = evaluateSquadCounterStats(squadStats, enemyRes);
+  const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);
   let dmg = 0;
   let passiveBossMult = 0;
   heroIds.forEach((hid, idx) => {
@@ -638,8 +931,11 @@ export function calcWorldBossDamage(
     passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
     dmg += Math.round(s.cp * (6 + rng() * 4) * (1 + s.bossDmg / 100));
   });
-  const totalDamage = Math.max(1, Math.round(dmg * (1 + passiveBossMult / 100) * counter.combatMult));
-  return { damage: totalDamage, counter };
+  const totalDamage = Math.max(
+    1,
+    Math.round(dmg * formation.cpMult * matchup.matchupMult * (1 + passiveBossMult / 100) * counter.combatMult),
+  );
+  return { damage: totalDamage, counter, formation };
 }
 
 /** Controlled linear World Boss scaling (replaces runaway 1.45^cycle exponential curve) */
