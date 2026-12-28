@@ -255,24 +255,38 @@ export const EnhanceStation: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Before -> After Stat Chips */}
+            {/* Before -> After Stat Chips (All 15 Active RPG Stats) */}
             <div className="relative z-10 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {(['atk', 'def', 'hp', 'crit', 'spd', 'bossDmg', 'lifesteal'] as const)
-                .filter((k) => currentStats[k] > 0 || (nextStats && nextStats[k] > 0))
-                .map((k) => {
+              {(
+                [
+                  { k: 'atk', label: 'ATK', suf: '' },
+                  { k: 'atkPct', label: 'ATK %', suf: '%' },
+                  { k: 'def', label: 'DEF', suf: '' },
+                  { k: 'defPct', label: 'DEF %', suf: '%' },
+                  { k: 'hp', label: 'HP', suf: '' },
+                  { k: 'hpPct', label: 'HP %', suf: '%' },
+                  { k: 'crit', label: 'CRIT', suf: '%' },
+                  { k: 'critDmg', label: 'CRIT DMG', suf: '%' },
+                  { k: 'armorPen', label: 'Penetrasi', suf: '%' },
+                  { k: 'acc', label: 'Akurasi', suf: '%' },
+                  { k: 'dmgRed', label: 'Reduksi', suf: '%' },
+                  { k: 'eva', label: 'Hindaran', suf: '%' },
+                  { k: 'lifesteal', label: 'Lifesteal', suf: '%' },
+                  { k: 'bossDmg', label: 'Boss DMG', suf: '%' },
+                  { k: 'spd', label: 'SPD', suf: '' },
+                ] as const
+              )
+                .filter(({ k }) => currentStats[k] > 0 || (nextStats !== null && nextStats[k] > 0))
+                .map(({ k, label, suf }) => {
                   const cur = currentStats[k];
                   const nxt = nextStats ? nextStats[k] : cur;
                   const diff = nxt - cur;
-                  const labelMap: Record<string, string> = {
-                    atk: 'ATK', def: 'DEF', hp: 'HP', crit: 'CRIT', spd: 'SPD', bossDmg: 'Boss DMG', lifesteal: 'Lifesteal',
-                  };
-                  const suf = k === 'crit' || k === 'bossDmg' || k === 'lifesteal' ? '%' : '';
                   return (
                     <div key={k} className="flex items-center justify-between rounded-lg bg-black/55 border border-zinc-800/85 px-2.5 py-1 text-[10px]">
-                      <span className="text-zinc-400 font-semibold">{labelMap[k]}</span>
+                      <span className="text-zinc-400 font-semibold">{label}</span>
                       <span className="font-bold text-zinc-100">
-                        {cur}{suf}
-                        {diff > 0 && <span className="ml-1 text-emerald-300">→ {nxt}{suf}</span>}
+                        {cur.toLocaleString('id-ID')}{suf}
+                        {diff > 0 && <span className="ml-1 text-emerald-300">→ {nxt.toLocaleString('id-ID')}{suf}</span>}
                       </span>
                     </div>
                   );

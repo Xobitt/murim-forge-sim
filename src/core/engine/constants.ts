@@ -345,7 +345,18 @@ export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
 /** Centralized gameplay balance constants (kept in engine so actions remain thin glue) */
 export const REFORGE_GOLD_COST = 120;
 export const REFORGE_STONE_COST = 2;
-export const RELIC_PULL_GOLD_COST: Record<1 | 10, number> = { 1: 150, 10: 1350 };
+export const RELIC_PULL_GOLD_COST: Record<1 | 10 | 100 | 1000, number> = {
+  1: 150,
+  10: 1350,
+  100: 13500,
+  1000: 135000,
+};
+
+export function getRelicPullGoldCost(count: number): number {
+  const n = Math.max(1, Math.floor(count));
+  if (n === 1) return 150;
+  return n * 135; // 10% bulk discount: 10x=1,350g, 100x=13,500g, 1000x=135,000g
+}
 export const SHOP_DAILY_SALES_TARGET = 4;
 export const AUTO_SALVAGE_INVENTORY_LIMIT = 18;
 export const BLACK_MARKET_RESTOCK_MS = 3 * 60 * 1000;

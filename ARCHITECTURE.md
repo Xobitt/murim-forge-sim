@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 9`, v3.4 Part 2 offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 9`, v3.4.1 offline-first & online-ready). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`, `user-scalable=no`), `Cinzel` display font, obsidian theme-color.
@@ -14,13 +14,13 @@ Compact feature-sliced layout (`schemaVersion: 9`, v3.4 Part 2 offline-first & o
 - `src/core/types.ts` — Domain models (`GameState` v9, full 12 RPG `Stats`, `EnemyResistances`, `HeroSkillKit`, `QiReactionId`, `SectLegionBonus`, `BattleSimReport`, billing/VIP).
 - `src/core/engine/` — Pure domain DAG (0 React/DOM/browser deps) re-exported via `index.ts`:
   - `constants.ts` (maps, save keys v1–v9, `toWebpPath`, `ITEM_ICONS.skill_book`, titles, tiers, squads, `VIP_TIERS`/`getVipTierInfo`, `AWAKENING_STAT_MULTIPLIERS`, Pass XP & costs)
-  - `enhance.ts` (`+90` 3-tier stat scaling: full ATK/HP/DEF, high CritDMG, damped rates/BossDMG; `enhanceItemPure`, Spirit Gems w/ T3–T5 secondary stats)
+  - `enhance.ts` (`+90` 3-tier stat scaling: full ATK/HP/DEF, high CritDMG, damped rates/BossDMG; `enhanceItemPure`, Spirit Gems w/ T3–T5 secondary stats, `batchFuseGemPure`, cascading `autoFuseAllGemsPure`)
   - `crafting.ts` (forge rolls, `batchForgePure` 100×, B–SSS Sub-Stat Gacha `rollGachaSubStatsPure` & `executeGachaReforgePure` w/ line locks, `salvageAutoPure`, `sanitizeItem`)
-  - `ascension.ts` (strict `same-blueprintId + same-rarity + same-stars` pyramid `★0–★5`, **Star Protection Seal**, 65% Enhance Stone refund)
+  - `ascension.ts` (strict `same-blueprintId + same-rarity + same-stars` pyramid `★0–★5`, **Star Protection Seal**, 65% Enhance Stone refund, safe `batchAscendItemsPure` & `batchAscendGemsPure`)
   - `skills.ts` (48 Hero skills S1–S4, 5 Qi Elements & 5 Qi Reactions w/ 2.5s CD, `getSkillEffectiveValues` CD -1s@Lv5/-2s@Lv10, `upgradeHeroSkillPure`, `calcSectLegionBonus` 12-Hero global ★3/★5)
   - `battleSim.ts` (pure deterministic 0.5s fixed-step timeline engine `runBattleSimulation`, 7 Damage Buckets, Qi 0–100, S2 CD, Qi Reactions, Bind/Burst Window, 4 Counter-Stats, waves)
   - `combat.ts` (Parallel Hero Awakening `1.00×..2.20×`, 6 Hero Roles & `evaluateSquadFormation`, `evaluateRoleMatchup`, `getAbyssFloorEncounter`, `getEnemyResistances`, `battleSim` integration for Dungeon/Abyss/World Boss)
-  - `economy.ts` (Shop prices, `applyShopSalePure`, `applyNegotiationPure`, `advanceDayPure`, `rollBlackMarketChestItem`, Relic Chest, Black Market, `createInitialState` v9)
+  - `economy.ts` (Shop prices, `applyShopSalePure`, `applyNegotiationPure`, `advanceDayPure`, `rollBlackMarketChestItem`, `rollRelicChestBatchPure` 1×–1000× w/ `.webp` icon metadata, Black Market, `createInitialState` v9)
 - `src/core/actions/` — Thin state action hooks & background loops (must call `engine/*` & `services.*` only):
   - `types.ts` (`ActionDeps`, `ModalKey` incl. `topUp`, `ToastItem`)
   - `useBillingActions.ts` (daily-locked Top-Up Giok Abadi & Toko Giok Abadi purchases)

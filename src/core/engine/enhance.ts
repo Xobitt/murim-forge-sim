@@ -1,4 +1,13 @@
-import type { CraftedItem, GameState, GemKind, RarityId, SpiritGem, Stats } from '../types';
+import type {
+  AutoFuseGemsSummary,
+  BatchFuseGemResult,
+  CraftedItem,
+  GameState,
+  GemKind,
+  RarityId,
+  SpiritGem,
+  Stats,
+} from '../types';
 import { PASS_XP_REWARDS, uid } from './constants';
 
 export const GEM_META: Record<
@@ -163,6 +172,81 @@ export function fuseAllGems(gems: SpiritGem[]): { gems: SpiritGem[]; fusedCount:
     }
   }
   return { gems: current, fusedCount };
+}
+
+/** Pure Batch Gem Fusion (1x, 10x, or Max) for a specific kind & tier */
+export function batchFuseGemPure(
+  gems: SpiritGem[],
+  kind: GemKind,
+  tier: number,
+  count: number | 'max',
+  rng: () => number = Math.random,
+): BatchFuseGemResult {
+  if (tier < 1 || tier >= 5) {
+    return { gems, attempts: 0, successes: 0, broken: 0, kind, fromTier: tier, nextTier: tier + 1 };
+  }
+  const matchingCount = gems.filter((g) => g.kind === kind && g.tier === tier && (g.stars ?? 0) === 0).length;
+  const maxPossible = Math.floor(matchingCount / 3);
+  const target = count === 'max' ? maxPossible : Math.min(maxPossible, Math.max(0, Math.floor(count)));
+  let current = gems;
+  let attempts = 0;
+  let successes = 0;
+  let broken = 0;
+
+  for (let i = 0; i < target; i++) {
+    const res = fuseThreeGems(current, kind, tier, rng() * 100);
+    if (!res) break;
+    current = res.gems;
+    attempts += 1;
+    if (res.success) successes += 1;
+    else broken += 1;
+  }
+
+  return {
+    gems: current,
+    attempts,
+    successes,
+    broken,
+    kind,
+    fromTier: tier,
+    nextTier: tier + 1,
+  };
+}
+
+/**
+ * Pure Cascading Auto-Fuse across all 4 Spirit Gem kinds from T1 up to `maxTargetTier` (2..5).
+ * Newly created T(n+1) gems automatically feed into the next tier step.
+ */
+export function autoFuseAllGemsPure(
+  gems: SpiritGem[],
+  maxTargetTier: 2 | 3 | 4 | 5,
+  rng: () => number = Math.random,
+): AutoFuseGemsSummary {
+  let current = [...gems];
+  let totalAttempts = 0;
+  let totalSuccess = 0;
+  let totalBroken = 0;
+  const gainedByTier: Record<number, number> = { 2: 0, 3: 0, 4: 0, 5: 0 };
+
+  for (let tier = 1; tier < maxTargetTier; tier++) {
+    for (const kind of GEM_KINDS) {
+      const res = batchFuseGemPure(current, kind, tier, 'max', rng);
+      current = res.gems;
+      totalAttempts += res.attempts;
+      totalSuccess += res.successes;
+      totalBroken += res.broken;
+      gainedByTier[tier + 1] = (gainedByTier[tier + 1] ?? 0) + res.successes;
+    }
+  }
+
+  return {
+    updatedGems: current,
+    totalAttempts,
+    totalSuccess,
+    totalBroken,
+    maxTargetTier,
+    gainedByTier,
+  };
 }
 
 export const STAR_STAT_MULTIPLIERS = [1, 1.25, 1.6, 2.05, 2.65, 3.5] as const;

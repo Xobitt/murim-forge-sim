@@ -1,4 +1,4 @@
-import type { CraftedItem, GameState, GemKind, SlotId, SpiritGem } from '../types';
+import type { BatchAscensionSummary, CraftedItem, GameState, GemKind, RarityId, SlotId, SpiritGem } from '../types';
 import { GEM_META, getItemPowerScore, getTotalEnhanceStonesInvested } from './enhance';
 
 export function getItemAscensionInfo(item: CraftedItem): {
@@ -360,6 +360,286 @@ export function ascendGemPure(
       gold: state.gold - info.goldCost,
       consumables: nextConsumables,
       gems: state.gems.filter((g) => !destroyIds.has(g.id)),
+    },
+  };
+}
+
+/** Safety predicate for Batch Equipment Ascension: NEVER touches equipped, locked, or enhanced (+1..+90) items */
+export function isBatchAscensionSafeItem(it: CraftedItem): boolean {
+  return !it.equippedBy && !it.locked && (it.enhanceLevel ?? 0) === 0;
+}
+
+export interface BatchAscendItemsOptions {
+  mode: 'group' | 'all_star0';
+  blueprintId?: string;
+  rarity?: RarityId;
+  stars?: number;
+  maxAttempts: number | 'max';
+  useStarSeal?: boolean;
+  rng?: () => number;
+}
+
+/** Estimates available safe pairs & resource cost before running Batch Equipment Ascension */
+export function estimateBatchAscendItems(
+  state: GameState,
+  opts: Omit<BatchAscendItemsOptions, 'rng'>,
+): { pairsAvailable: number; plannedAttempts: number; estGold: number; estStones: number; estSeals: number } {
+  const safeItems = state.inventory.filter((it) => {
+    if (!isBatchAscensionSafeItem(it)) return false;
+    const st = Math.max(0, Math.min(5, Math.floor(it.stars ?? 0)));
+    if (st >= 5) return false;
+    if (opts.mode === 'all_star0') return st === 0;
+    return it.blueprintId === opts.blueprintId && it.rarity === opts.rarity && st === (opts.stars ?? 0);
+  });
+
+  const groups = new Map<string, CraftedItem[]>();
+  safeItems.forEach((it) => {
+    const key = `${it.blueprintId}|${it.rarity}|${it.stars ?? 0}`;
+    const list = groups.get(key);
+    if (list) list.push(it);
+    else groups.set(key, [it]);
+  });
+
+  let pairsAvailable = 0;
+  let estGold = 0;
+  let estStones = 0;
+  const limit = opts.maxAttempts === 'max' ? Number.MAX_SAFE_INTEGER : Math.max(0, Math.floor(opts.maxAttempts));
+  let plannedAttempts = 0;
+
+  groups.forEach((list) => {
+    const p = Math.floor(list.length / 2);
+    pairsAvailable += p;
+    if (p <= 0 || plannedAttempts >= limit) return;
+    const take = Math.min(p, limit - plannedAttempts);
+    const info = getItemAscensionInfo(list[0]);
+    estGold += take * info.goldCost;
+    estStones += take * info.stoneCost;
+    plannedAttempts += take;
+  });
+
+  return {
+    pairsAvailable,
+    plannedAttempts,
+    estGold,
+    estStones,
+    estSeals: opts.useStarSeal ? plannedAttempts : 0,
+  };
+}
+
+/**
+ * Pure Batch Equipment Ascension (strict same-blueprintId + same-rarity + same-stars):
+ * - Excludes equipped, locked, and enhanced (+1..+90) items so main gear is NEVER consumed/destroyed.
+ * - If `useStarSeal: true`, STOPS SAFELY as soon as `starSeal === 0` (never runs unsealed silently).
+ */
+export function batchAscendItemsPure(
+  state: GameState,
+  opts: BatchAscendItemsOptions,
+): { ok: false; error: string } | { ok: true; state: GameState; summary: BatchAscensionSummary } {
+  const rng = opts.rng ?? Math.random;
+  const useSeal = Boolean(opts.useStarSeal);
+  const limit = opts.maxAttempts === 'max' ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.floor(opts.maxAttempts));
+
+  let cur = state;
+  let attempts = 0;
+  let successes = 0;
+  let failures = 0;
+  let sealsUsed = 0;
+  let goldSpent = 0;
+  let stonesSpent = 0;
+  let refundedStones = 0;
+  let stoppedReason: string | undefined;
+
+  const findNextPair = (s: GameState): [CraftedItem, CraftedItem] | null => {
+    const groups = new Map<string, CraftedItem[]>();
+    for (const it of s.inventory) {
+      if (!isBatchAscensionSafeItem(it)) continue;
+      const st = Math.max(0, Math.min(5, Math.floor(it.stars ?? 0)));
+      if (st >= 5) continue;
+      if (opts.mode === 'all_star0') {
+        if (st !== 0) continue;
+      } else {
+        if (it.blueprintId !== opts.blueprintId || it.rarity !== opts.rarity || st !== (opts.stars ?? 0)) {
+          continue;
+        }
+      }
+      const key = `${it.blueprintId}|${it.rarity}|${st}`;
+      const list = groups.get(key);
+      if (list) {
+        list.push(it);
+      } else {
+        groups.set(key, [it]);
+      }
+    }
+    for (const list of groups.values()) {
+      if (list.length >= 2) {
+        // Keep highest CP as main, lowest CP as fodder
+        const sorted = [...list].sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a));
+        return [sorted[0], sorted[sorted.length - 1]];
+      }
+    }
+    return null;
+  };
+
+  while (attempts < limit) {
+    const pair = findNextPair(cur);
+    if (!pair) break;
+    const [main, fodder] = pair;
+    const info = getItemAscensionInfo(main);
+    if (info.maxed) break;
+
+    if (useSeal && (cur.consumables.starSeal ?? 0) < 1) {
+      stoppedReason = 'Segel Pelindung Bintang habis — batch dihentikan aman!';
+      break;
+    }
+    if (cur.gold < info.goldCost) {
+      stoppedReason = 'Gold tidak mencukupi untuk melanjutkan batch.';
+      break;
+    }
+    if ((cur.materials.enhance_stone ?? 0) < info.stoneCost) {
+      stoppedReason = 'Batu Penguatan tidak mencukupi untuk melanjutkan batch.';
+      break;
+    }
+
+    const res = ascendItemPure(cur, main.id, [fodder.id], rng() * 100, useSeal);
+    if (!res.ok) {
+      stoppedReason = res.error;
+      break;
+    }
+
+    cur = res.state;
+    attempts += 1;
+    goldSpent += info.goldCost;
+    stonesSpent += info.stoneCost;
+    if (useSeal) sealsUsed += 1;
+    if (res.success) {
+      successes += 1;
+    } else {
+      failures += 1;
+      refundedStones += res.refundedStones;
+    }
+  }
+
+  if (attempts === 0) {
+    return {
+      ok: false,
+      error:
+        stoppedReason ??
+        'Tidak ada pasangan duplikat bebas (+0, tidak terkunci, tidak dipakai Hero) untuk Batch Ascension.',
+    };
+  }
+
+  const label =
+    opts.mode === 'all_star0'
+      ? 'Batch Massal ★0 → ★1 (Semua Duplikat Bebas)'
+      : `Batch Grup ★${opts.stars ?? 0} → ★${(opts.stars ?? 0) + 1}`;
+  const resultsSummary = `${attempts}× coba · ${successes} sukses · ${failures} gagal${
+    sealsUsed > 0 ? ` · ${sealsUsed} Segel` : ''
+  }${refundedStones > 0 ? ` · +${refundedStones} Batu+ refund` : ''}`;
+
+  return {
+    ok: true,
+    state: cur,
+    summary: {
+      kind: 'equipment',
+      label,
+      attempts,
+      successes,
+      failures,
+      sealsUsed,
+      goldSpent,
+      stonesSpent,
+      refundedStones,
+      stoppedReason,
+      resultsSummary,
+    },
+  };
+}
+
+export interface BatchAscendGemsOptions {
+  kind: GemKind;
+  stars: number;
+  maxAttempts: number | 'max';
+  useStarSeal?: boolean;
+  rng?: () => number;
+}
+
+/** Pure Batch T5 Spirit Gem Ascension with strict same-kind/same-star rule & safe Star Seal stop */
+export function batchAscendGemsPure(
+  state: GameState,
+  opts: BatchAscendGemsOptions,
+): { ok: false; error: string } | { ok: true; state: GameState; summary: BatchAscensionSummary } {
+  const rng = opts.rng ?? Math.random;
+  const useSeal = Boolean(opts.useStarSeal);
+  const limit = opts.maxAttempts === 'max' ? Number.MAX_SAFE_INTEGER : Math.max(1, Math.floor(opts.maxAttempts));
+  if (opts.stars >= 5) return { ok: false, error: 'Batu Roh sudah mencapai ★5 maksimum.' };
+
+  let cur = state;
+  let attempts = 0;
+  let successes = 0;
+  let failures = 0;
+  let sealsUsed = 0;
+  let goldSpent = 0;
+  let stoppedReason: string | undefined;
+
+  while (attempts < limit) {
+    const matching = cur.gems.filter(
+      (g) => g.kind === opts.kind && g.tier === 5 && Math.max(0, Math.min(5, Math.floor(g.stars ?? 0))) === opts.stars,
+    );
+    if (matching.length < 2) break;
+    const [main, fodder] = matching;
+    const info = getGemAscensionInfo(main);
+    if (info.maxed) break;
+
+    if (useSeal && (cur.consumables.starSeal ?? 0) < 1) {
+      stoppedReason = 'Segel Pelindung Bintang habis — batch Batu T5 dihentikan aman!';
+      break;
+    }
+    if (cur.gold < info.goldCost) {
+      stoppedReason = 'Gold tidak mencukupi untuk melanjutkan batch Batu T5.';
+      break;
+    }
+
+    const res = ascendGemPure(cur, main.id, [fodder.id], rng() * 100, useSeal);
+    if (!res.ok) {
+      stoppedReason = res.error;
+      break;
+    }
+
+    cur = res.state;
+    attempts += 1;
+    goldSpent += info.goldCost;
+    if (useSeal) sealsUsed += 1;
+    if (res.success) successes += 1;
+    else failures += 1;
+  }
+
+  if (attempts === 0) {
+    return {
+      ok: false,
+      error: stoppedReason ?? `Butuh minimal 2× ${GEM_META[opts.kind].name} T5 ★${opts.stars} untuk Batch Ascension.`,
+    };
+  }
+
+  const label = `Batch ${GEM_META[opts.kind].name} T5 ★${opts.stars} → ★${opts.stars + 1}`;
+  const resultsSummary = `${attempts}× coba · ${successes} sukses · ${failures} pecah${
+    sealsUsed > 0 ? ` · ${sealsUsed} Segel` : ''
+  }`;
+
+  return {
+    ok: true,
+    state: cur,
+    summary: {
+      kind: 'gem',
+      label,
+      attempts,
+      successes,
+      failures,
+      sealsUsed,
+      goldSpent,
+      stonesSpent: 0,
+      refundedStones: 0,
+      stoppedReason,
+      resultsSummary,
     },
   };
 }

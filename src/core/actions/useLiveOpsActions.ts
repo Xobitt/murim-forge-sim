@@ -6,7 +6,6 @@ import {
   LOGIN_REWARDS_7D,
   POTION_MAP,
   REDEEM_CODES,
-  RELIC_PULL_GOLD_COST,
   TITLE_MAP,
   WORKSHOP_META,
   addForgePassXp,
@@ -18,7 +17,7 @@ import {
   getForgePassReward,
   getTodayKey,
   getUpgradeCost,
-  rollRelicChestPull,
+  rollRelicChestBatchPure,
 } from '../engine';
 import { services } from '../../services';
 import type {
@@ -27,7 +26,7 @@ import type {
   GameState,
   MaterialId,
   PotionId,
-  RelicPullResult,
+  RelicBatchPullSummary,
   WorkshopKey,
 } from '../types';
 import type { ActionDeps } from './types';
@@ -217,44 +216,20 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
-  const handleRelicPull = useCallback((count: 1 | 10, useTickets: boolean): RelicPullResult[] | null => {
-    const s = stateRef.current;
-    const goldCost = RELIC_PULL_GOLD_COST[count];
-    if (useTickets && s.relicChest.tickets < count) return null;
-    if (!useTickets && s.gold < goldCost) return null;
-    const pull = rollRelicChestPull(count, s.relicChest.pity);
-    setState((prev) => {
-      const nextMats = { ...prev.materials };
-      (Object.entries(pull.mats) as [MaterialId, number][]).forEach(([k, v]) => {
-        nextMats[k] = (nextMats[k] ?? 0) + v;
-      });
-      const nextPotions = { ...prev.potions };
-      (Object.entries(pull.potions) as [Exclude<PotionId, 'stabilizer'>, number][]).forEach(([k, v]) => {
-        nextPotions[k] = (nextPotions[k] ?? 0) + v;
-      });
-      const nextAwk = { ...prev.heroAwakening };
-      pull.shards.forEach((sh) => {
-        const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
-        nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
-      });
-      return {
-        ...prev,
-        gold: prev.gold - (useTickets ? 0 : goldCost) + pull.goldBonus,
-        materials: nextMats,
-        potions: nextPotions,
-        heroAwakening: nextAwk,
-        gems: [...pull.gems, ...prev.gems],
-        consumables: {
-          stabilizer: (prev.consumables.stabilizer ?? 0) + pull.stabilizers,
-          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + pull.reforgeCrystals,
-          starSeal: (prev.consumables.starSeal ?? 0) + pull.starSeals,
-        },
-        relicChest: { tickets: prev.relicChest.tickets - (useTickets ? count : 0), pity: pull.newPity, totalPulls: prev.relicChest.totalPulls + count },
-      };
-    });
-    audioEngine.playGong(count === 10 ? 'grand' : 'medium');
-    return pull.results;
-  }, [setState, stateRef]);
+  const handleRelicPull = useCallback(
+    (count: number, currency: 'ticket' | 'gold'): RelicBatchPullSummary | null => {
+      const res = rollRelicChestBatchPure(stateRef.current, count, currency);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return null;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(res.summary.byRarity.mythic > 0 || count >= 10 ? 'grand' : 'medium');
+      return res.summary;
+    },
+    [pushToast, setState, stateRef],
+  );
 
   const handleClaimMail = useCallback((mailId: string) => {
     setState((prev) => {

@@ -11,7 +11,11 @@ import {
   advanceDailyMission,
   ascendGemPure,
   ascendItemPure,
+  autoFuseAllGemsPure,
+  batchAscendGemsPure,
+  batchAscendItemsPure,
   batchForgePure,
+  batchFuseGemPure,
   canAffordMaterials,
   createCraftedItem,
   enhanceItemPure,
@@ -24,7 +28,19 @@ import {
   salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
-import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, GemKind, MaterialId, SubStatGrade } from '../types';
+import type {
+  AutoFuseGemsSummary,
+  BatchAscensionSummary,
+  BatchForgeSummary,
+  BatchFuseGemResult,
+  BlueprintDef,
+  CraftedItem,
+  GameState,
+  GemKind,
+  MaterialId,
+  RarityId,
+  SubStatGrade,
+} from '../types';
 import type { ActionDeps } from './types';
 
 export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
@@ -280,6 +296,71 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     return res.fusedCount;
   }, [setState, stateRef]);
 
+  const handleBatchAscendItems = useCallback(
+    (opts: {
+      mode: 'group' | 'all_star0';
+      blueprintId?: string;
+      rarity?: RarityId;
+      stars?: number;
+      maxAttempts: number | 'max';
+      useStarSeal?: boolean;
+    }): { ok: false; error: string } | { ok: true; summary: BatchAscensionSummary } => {
+      const res = batchAscendItemsPure(stateRef.current, opts);
+      if (!res.ok) return res;
+      stateRef.current = res.state;
+      setState(res.state);
+      if (res.summary.successes > 0) {
+        audioEngine.playGong('grand');
+      } else {
+        audioEngine.playShatter();
+      }
+      return { ok: true, summary: res.summary };
+    },
+    [setState, stateRef],
+  );
+
+  const handleBatchAscendGems = useCallback(
+    (opts: {
+      kind: GemKind;
+      stars: number;
+      maxAttempts: number | 'max';
+      useStarSeal?: boolean;
+    }): { ok: false; error: string } | { ok: true; summary: BatchAscensionSummary } => {
+      const res = batchAscendGemsPure(stateRef.current, opts);
+      if (!res.ok) return res;
+      stateRef.current = res.state;
+      setState(res.state);
+      if (res.summary.successes > 0) audioEngine.playGong('grand');
+      else audioEngine.playShatter();
+      return { ok: true, summary: res.summary };
+    },
+    [setState, stateRef],
+  );
+
+  const handleBatchFuseGems = useCallback(
+    (kind: GemKind, tier: number, count: number | 'max'): BatchFuseGemResult => {
+      const res = batchFuseGemPure(stateRef.current.gems, kind, tier, count);
+      if (res.attempts > 0) {
+        stateRef.current = { ...stateRef.current, gems: res.gems };
+        setState((prev) => ({ ...prev, gems: res.gems }));
+      }
+      return res;
+    },
+    [setState, stateRef],
+  );
+
+  const handleAutoFuseAllGems = useCallback(
+    (maxTargetTier: 2 | 3 | 4 | 5): AutoFuseGemsSummary => {
+      const res = autoFuseAllGemsPure(stateRef.current.gems, maxTargetTier);
+      if (res.totalAttempts > 0) {
+        stateRef.current = { ...stateRef.current, gems: res.updatedGems };
+        setState((prev) => ({ ...prev, gems: res.updatedGems }));
+      }
+      return res;
+    },
+    [setState, stateRef],
+  );
+
   const handleSalvageOne = useCallback((itemId: string) => {
     setState((prev) => {
       const item = prev.inventory.find((i) => i.id === itemId);
@@ -317,7 +398,11 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleSocketGem,
     handleUnsocketGem,
     handleFuseGems,
+    handleBatchFuseGems,
+    handleAutoFuseAllGems,
     handleAscendGem,
+    handleBatchAscendItems,
+    handleBatchAscendGems,
     handleFuseAllGems,
     handleSalvageOne,
     handleAutoSalvage,

@@ -6,7 +6,9 @@ import {
   HEROES,
   ROLES,
   ROLE_MAP,
+  autoFuseAllGemsPure,
   batchForgePure,
+  batchFuseGemPure,
   buildExpedition,
   computeHeroStats,
   createCraftedItem,
@@ -24,6 +26,7 @@ import {
   getGemEffectiveStats,
   resolveExpedition,
   rollGachaSubStatsPure,
+  rollRelicChestBatchPure,
   sanitizeItem,
 } from '../src/core/engine';
 import { computeOfflineReward } from '../src/core/saveMigration';
@@ -417,5 +420,50 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     );
     expect(matchup.matchedRoles.length).toBeGreaterThan(0);
     expect(matchup.matchupMult).toBeGreaterThan(1);
+  });
+
+  it('v3.4.1 batchFuseGemPure & cascading autoFuseAllGemsPure fuse T1 -> T4 cleanly', () => {
+    // 27 T1 Ruby gems -> 9 T2 -> 3 T3 -> 1 T4 when rng succeeds
+    const rubies = Array.from({ length: 27 }, () => createGem('ruby', 1, 0));
+    const batch10 = batchFuseGemPure(rubies, 'ruby', 1, 5, () => 0.1);
+    expect(batch10.attempts).toBe(5);
+    expect(batch10.successes).toBe(5);
+    expect(batch10.broken).toBe(0);
+    expect(batch10.gems.filter((g) => g.tier === 2)).toHaveLength(5);
+
+    const cascade = autoFuseAllGemsPure(rubies, 4, () => 0.1);
+    expect(cascade.totalAttempts).toBe(9 + 3 + 1); // 13 total fusions across T1->T2->T3->T4
+    expect(cascade.totalSuccess).toBe(13);
+    expect(cascade.totalBroken).toBe(0);
+    expect(cascade.gainedByTier[2]).toBe(9);
+    expect(cascade.gainedByTier[3]).toBe(3);
+    expect(cascade.gainedByTier[4]).toBe(1);
+    expect(cascade.updatedGems.filter((g) => g.tier === 4)).toHaveLength(1);
+  });
+
+  it('v3.4.1 rollRelicChestBatchPure(1000) keeps exact 10% bulk cost, 100x Pity accuracy, verified .webp icons, and runs <50ms', () => {
+    const base = createInitialState();
+    const rich = { ...base, gold: 200_000, relicChest: { tickets: 0, pity: 0, totalPulls: 0 } };
+
+    const t0 = performance.now();
+    // Deterministic high roll (0.95) forces pity to trigger every exact 10th pull -> exactly 100 jackpots!
+    const res = rollRelicChestBatchPure(rich, 1000, 'gold', () => 0.95);
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(50);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.summary.costPaid).toBe(135_000);
+    expect(res.summary.rawPulls).toHaveLength(1000);
+    expect(res.state.relicChest.totalPulls).toBe(1000);
+    expect(res.state.relicChest.pity).toBe(0); // 1000 % 10 === 0
+    // Exactly 100 pity jackpots (mythic/legendary) guaranteed when rng = 0.95
+    expect(res.summary.byRarity.mythic + res.summary.byRarity.legendary).toBe(100);
+    // Every grouped card has a verified .webp icon path
+    expect(res.summary.groupedSummary.length).toBeGreaterThan(0);
+    res.summary.groupedSummary.forEach((entry) => {
+      expect(entry.icon.startsWith('/assets/')).toBe(true);
+      expect(entry.icon.endsWith('.webp')).toBe(true);
+    });
   });
 });

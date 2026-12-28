@@ -99,6 +99,8 @@ export const ForgeHubScreen: React.FC = () => {
             initialGemId={g.forgeSelectedGemId}
             onAscendItem={g.handleAscendItem}
             onAscendGem={g.handleAscendGem}
+            onBatchAscendItems={g.handleBatchAscendItems}
+            onBatchAscendGems={g.handleBatchAscendGems}
             onToast={g.pushToast}
           />
         )}
@@ -110,6 +112,8 @@ export const ForgeHubScreen: React.FC = () => {
             onSocketGem={g.handleSocketGem}
             onUnsocketGem={g.handleUnsocketGem}
             onFuseGems={g.handleFuseGems}
+            onBatchFuseGems={g.handleBatchFuseGems}
+            onAutoFuseAllGems={g.handleAutoFuseAllGems}
             onFuseAllGems={g.handleFuseAllGems}
             onToggleSubStatLock={g.handleToggleSubStatLock}
             onRollReforge={g.handleRollReforge}

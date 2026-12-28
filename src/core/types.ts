@@ -87,12 +87,77 @@ export interface RelicChestState {
   totalPulls: number;
 }
 
+export type RelicPullKind = 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material' | 'star_seal' | 'skill_book';
+
 export interface RelicPullResult {
   id: string;
+  groupKey: string;
   label: string;
   subLabel: string;
   rarity: RarityId;
-  kind: 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material' | 'star_seal';
+  kind: RelicPullKind;
+  icon: string;
+  qty: number;
+  badge?: string;
+  isPortrait?: boolean;
+  tintStarSeal?: boolean;
+}
+
+export interface RelicGroupedEntry {
+  groupKey: string;
+  label: string;
+  subLabel: string;
+  rarity: RarityId;
+  kind: RelicPullKind;
+  icon: string;
+  totalQty: number;
+  pullCount: number;
+  badge?: string;
+  isPortrait?: boolean;
+  tintStarSeal?: boolean;
+}
+
+export interface RelicBatchPullSummary {
+  count: number;
+  currency: 'ticket' | 'gold';
+  costPaid: number;
+  goldBonus: number;
+  byRarity: Record<RarityId, number>;
+  rawPulls: RelicPullResult[];
+  groupedSummary: RelicGroupedEntry[];
+}
+
+export interface BatchAscensionSummary {
+  kind: 'equipment' | 'gem';
+  label: string;
+  attempts: number;
+  successes: number;
+  failures: number;
+  sealsUsed: number;
+  goldSpent: number;
+  stonesSpent: number;
+  refundedStones: number;
+  stoppedReason?: string;
+  resultsSummary: string;
+}
+
+export interface BatchFuseGemResult {
+  gems: SpiritGem[];
+  attempts: number;
+  successes: number;
+  broken: number;
+  kind: GemKind;
+  fromTier: number;
+  nextTier: number;
+}
+
+export interface AutoFuseGemsSummary {
+  updatedGems: SpiritGem[];
+  totalAttempts: number;
+  totalSuccess: number;
+  totalBroken: number;
+  maxTargetTier: 2 | 3 | 4 | 5;
+  gainedByTier: Record<number, number>;
 }
 
 export type QiReactionId =

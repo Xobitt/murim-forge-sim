@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Coins, Gem, RefreshCw, Shield, ShieldCheck, Star, X } from 'lucide-react';
+import { AlertTriangle, Coins, Gem, Layers, RefreshCw, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_KINDS,
@@ -7,6 +7,7 @@ import {
   ITEM_ICONS,
   MATERIAL_MAP,
   RARITY_META,
+  estimateBatchAscendItems,
   getEligibleAscensionSacrifices,
   getEligibleGemAscensionSacrifices,
   getGemAscensionInfo,
@@ -17,7 +18,7 @@ import {
   getStarStatMultiplier,
   getTotalEnhanceStonesInvested,
 } from '../../core/engine';
-import type { CraftedItem, GameState, GemKind, SpiritGem } from '../../core/types';
+import type { BatchAscensionSummary, CraftedItem, GameState, GemKind, RarityId, SpiritGem } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
@@ -60,6 +61,20 @@ interface Props {
         destroyedCount: number;
         protectedBySeal: boolean;
       };
+  onBatchAscendItems: (opts: {
+    mode: 'group' | 'all_star0';
+    blueprintId?: string;
+    rarity?: RarityId;
+    stars?: number;
+    maxAttempts: number | 'max';
+    useStarSeal?: boolean;
+  }) => { ok: false; error: string } | { ok: true; summary: BatchAscensionSummary };
+  onBatchAscendGems: (opts: {
+    kind: GemKind;
+    stars: number;
+    maxAttempts: number | 'max';
+    useStarSeal?: boolean;
+  }) => { ok: false; error: string } | { ok: true; summary: BatchAscensionSummary };
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
@@ -69,10 +84,13 @@ export const AscensionAltar: React.FC<Props> = ({
   initialGemId,
   onAscendItem,
   onAscendGem,
+  onBatchAscendItems,
+  onBatchAscendGems,
   onToast,
 }) => {
   const [mode, setMode] = useState<'equipment' | 'gem'>(initialGemId && !initialItemId ? 'gem' : 'equipment');
   const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
+  const [starFilter, setStarFilter] = useState<'all' | 0 | 1 | 2 | 3 | 4>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(initialItemId ?? state.inventory[0]?.id ?? null);
   const [selectedFodderId, setSelectedFodderId] = useState<string | null>(null);
   const [fodderPickerOpen, setFodderPickerOpen] = useState(false);
@@ -80,6 +98,7 @@ export const AscensionAltar: React.FC<Props> = ({
   const [useStarSeal, setUseStarSeal] = useState(false);
   const [fxKey, setFxKey] = useState(0);
   const [drama, setDrama] = useState<{ kind: 'ascend' | 'protected' | 'shatter'; title: string; subtitle: string } | null>(null);
+  const [batchSummary, setBatchSummary] = useState<BatchAscensionSummary | null>(null);
 
   const starSealCount = state.consumables.starSeal ?? 0;
   const effectiveUseSeal = useStarSeal && starSealCount > 0;
@@ -115,13 +134,14 @@ export const AscensionAltar: React.FC<Props> = ({
     () =>
       state.inventory
         .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
+        .filter((it) => (starFilter === 'all' ? true : Math.floor(it.stars ?? 0) === starFilter))
         .sort(
           (a, b) =>
             (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
             (b.stars ?? 0) - (a.stars ?? 0) ||
             getItemPowerScore(b) - getItemPowerScore(a),
         ),
-    [ownerFilter, state.inventory],
+    [ownerFilter, starFilter, state.inventory],
   );
   const mainItem: CraftedItem | undefined = equipList.find((i) => i.id === selectedItemId) ?? equipList[0];
   const itemInfo = mainItem ? getItemAscensionInfo(mainItem) : null;
@@ -135,12 +155,38 @@ export const AscensionAltar: React.FC<Props> = ({
       ? Math.max(1, Math.round(getTotalEnhanceStonesInvested(mainItem) * 0.65))
       : 0;
 
+  const groupBatchEst = useMemo(
+    () =>
+      mainItem && itemInfo && !itemInfo.maxed
+        ? estimateBatchAscendItems(state, {
+            mode: 'group',
+            blueprintId: mainItem.blueprintId,
+            rarity: mainItem.rarity,
+            stars: itemInfo.currentStars,
+            maxAttempts: 'max',
+            useStarSeal: effectiveUseSeal,
+          })
+        : { pairsAvailable: 0, plannedAttempts: 0, estGold: 0, estStones: 0, estSeals: 0 },
+    [effectiveUseSeal, itemInfo, mainItem, state],
+  );
+
+  const allStar0BatchEst = useMemo(
+    () =>
+      estimateBatchAscendItems(state, {
+        mode: 'all_star0',
+        maxAttempts: 'max',
+        useStarSeal: effectiveUseSeal,
+      }),
+    [effectiveUseSeal, state],
+  );
+
   const t5Gems = useMemo(
     () =>
       state.gems
         .filter((g) => g.tier === 5)
+        .filter((g) => (starFilter === 'all' ? true : Math.floor(g.stars ?? 0) === starFilter))
         .sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0) || GEM_KINDS.indexOf(a.kind) - GEM_KINDS.indexOf(b.kind)),
-    [state.gems],
+    [starFilter, state.gems],
   );
   const mainGem: SpiritGem | undefined = t5Gems.find((g) => g.id === selectedGemId) ?? t5Gems[0];
   const gemInfo = mainGem ? getGemAscensionInfo(mainGem) : null;
@@ -148,6 +194,42 @@ export const AscensionAltar: React.FC<Props> = ({
     () => (mainGem ? getEligibleGemAscensionSacrifices(state.gems, mainGem) : []),
     [mainGem, state.gems],
   );
+  const gemBatchPairs = mainGem && gemInfo && !gemInfo.maxed ? Math.floor((eligibleGemFodders.length + 1) / 2) : 0;
+
+  const runBatchEquipment = (batchMode: 'group' | 'all_star0', maxAttempts: number | 'max') => {
+    const res = onBatchAscendItems({
+      mode: batchMode,
+      blueprintId: mainItem?.blueprintId,
+      rarity: mainItem?.rarity,
+      stars: itemInfo?.currentStars,
+      maxAttempts,
+      useStarSeal: effectiveUseSeal,
+    });
+    if (!res.ok) {
+      onToast(res.error, 'crimson');
+      return;
+    }
+    setBatchSummary(res.summary);
+    setFxKey((k) => k + 1);
+    onToast(`${res.summary.label}: ${res.summary.resultsSummary}`, res.summary.successes > 0 ? 'jade' : 'amber');
+  };
+
+  const runBatchGem = (maxAttempts: number | 'max') => {
+    if (!mainGem || !gemInfo || gemInfo.maxed) return;
+    const res = onBatchAscendGems({
+      kind: mainGem.kind,
+      stars: gemInfo.currentStars,
+      maxAttempts,
+      useStarSeal: effectiveUseSeal,
+    });
+    if (!res.ok) {
+      onToast(res.error, 'crimson');
+      return;
+    }
+    setBatchSummary(res.summary);
+    setFxKey((k) => k + 1);
+    onToast(`${res.summary.label}: ${res.summary.resultsSummary}`, res.summary.successes > 0 ? 'jade' : 'amber');
+  };
 
   const t5Stacks = useMemo(() => {
     const map = new Map<string, { key: string; kind: GemKind; stars: number; count: number; sampleId: string }>();
@@ -313,6 +395,27 @@ export const AscensionAltar: React.FC<Props> = ({
           />
         )}
 
+        {/* Star Filter Pills (Semua | ★0 | ★1 | ★2 | ★3 | ★4) */}
+        <div className="grid grid-cols-6 gap-1 shrink-0">
+          {(['all', 0, 1, 2, 3, 4] as const).map((st) => {
+            const active = starFilter === st;
+            return (
+              <button
+                key={String(st)}
+                type="button"
+                onClick={() => setStarFilter(st)}
+                className={`min-h-[24px] rounded-md border text-[9px] font-bold transition-all ${
+                  active
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400 hover:border-amber-500/40'
+                }`}
+              >
+                {st === 'all' ? 'All' : `★${st}`}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
           <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
             {mode === 'equipment'
@@ -368,6 +471,43 @@ export const AscensionAltar: React.FC<Props> = ({
 
       {/* Right: Ceremonial Ascension Pedestal */}
       <section className="relative z-10 obsidian-glass murim-ornate altar-glow flex flex-col justify-between gap-2 overflow-y-auto rounded-2xl border border-amber-400/50 p-3 min-h-0">
+        {/* Batch Ascension Result Summary Card */}
+        {batchSummary && (
+          <div className="rounded-xl border border-emerald-400/60 bg-emerald-950/60 px-3 py-2 text-[10px] text-emerald-100 space-y-1 shrink-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-xs font-bold text-amber-200 flex items-center gap-1">
+                <Layers className="h-3.5 w-3.5 text-emerald-300" />
+                Ringkasan {batchSummary.label}
+              </span>
+              <button
+                type="button"
+                onClick={() => setBatchSummary(null)}
+                className="rounded px-1.5 py-0.5 text-[9px] font-bold text-zinc-300 hover:bg-black/40"
+              >
+                Tutup
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 font-semibold">
+              <span className="text-zinc-200">Percobaan: <strong>{batchSummary.attempts}×</strong></span>
+              <span className="text-emerald-300">Sukses: <strong>{batchSummary.successes}</strong></span>
+              <span className="text-rose-300">Gagal/Pecah: <strong>{batchSummary.failures}</strong></span>
+              {batchSummary.sealsUsed > 0 && (
+                <span className="text-sky-300">Segel Terpakai: <strong>{batchSummary.sealsUsed}</strong></span>
+              )}
+              <span className="text-amber-300">Gold: -{batchSummary.goldSpent.toLocaleString('id-ID')}g</span>
+              {batchSummary.stonesSpent > 0 && (
+                <span className="text-zinc-200">Batu+: -{batchSummary.stonesSpent}</span>
+              )}
+              {batchSummary.refundedStones > 0 && (
+                <span className="text-amber-200">Refund: +{batchSummary.refundedStones} Batu+</span>
+              )}
+            </div>
+            {batchSummary.stoppedReason && (
+              <div className="text-[9px] font-bold text-amber-300">⚠ {batchSummary.stoppedReason}</div>
+            )}
+          </div>
+        )}
+
         {mode === 'equipment' && mainItem && itemInfo ? (
           <>
             <div className="text-center">
@@ -529,6 +669,60 @@ export const AscensionAltar: React.FC<Props> = ({
                   <Star className="h-4 w-4 fill-current" />
                   Ascend ke ★{itemInfo.nextStars} ({itemInfo.chance}%){effectiveUseSeal ? ' · Dilindungi Segel' : ''}
                 </button>
+
+                {/* Batch Equipment Ascension Bar (strictly excludes equipped / locked / +1+ items) */}
+                <div className="rounded-xl border border-amber-500/30 bg-black/55 p-2 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[9px]">
+                    <span className="font-bold text-amber-200 inline-flex items-center gap-1">
+                      <Zap className="h-3 w-3 text-amber-400" />
+                      Batch Ascension (Aman: item dipakai/terkunci/+1+ dikecualikan)
+                    </span>
+                    <span className="text-zinc-400">
+                      Grup: <strong className="text-emerald-300">{groupBatchEst.pairsAvailable} pasang</strong>
+                      {groupBatchEst.pairsAvailable > 0 && (
+                        <>
+                          {' '}· Est. {groupBatchEst.estGold.toLocaleString('id-ID')}g, {groupBatchEst.estStones} Batu+
+                          {effectiveUseSeal ? `, ${groupBatchEst.estSeals} Segel` : ''}
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    <button
+                      type="button"
+                      disabled={groupBatchEst.pairsAvailable < 1}
+                      onClick={() => runBatchEquipment('group', 5)}
+                      className="btn-murim-obsidian min-h-[32px] rounded-lg text-[10px] font-bold text-amber-200 disabled:opacity-35"
+                    >
+                      Batch 5×
+                    </button>
+                    <button
+                      type="button"
+                      disabled={groupBatchEst.pairsAvailable < 1}
+                      onClick={() => runBatchEquipment('group', 10)}
+                      className="btn-murim-obsidian min-h-[32px] rounded-lg text-[10px] font-bold text-amber-200 disabled:opacity-35"
+                    >
+                      Batch 10×
+                    </button>
+                    <button
+                      type="button"
+                      disabled={groupBatchEst.pairsAvailable < 1}
+                      onClick={() => runBatchEquipment('group', 'max')}
+                      className="btn-murim-gold min-h-[32px] rounded-lg text-[10px] font-bold disabled:opacity-35"
+                    >
+                      Batch Max ({groupBatchEst.pairsAvailable}×)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={allStar0BatchEst.pairsAvailable < 1}
+                      title={`Est. ${allStar0BatchEst.estGold.toLocaleString('id-ID')}g · ${allStar0BatchEst.estStones} Batu+`}
+                      onClick={() => runBatchEquipment('all_star0', 'max')}
+                      className="btn-murim-jade min-h-[32px] rounded-lg text-[10px] font-bold disabled:opacity-35"
+                    >
+                      Massal ★0→★1 ({allStar0BatchEst.pairsAvailable}×)
+                    </button>
+                  </div>
+                </div>
               </>
             )}
           </>
@@ -632,6 +826,45 @@ export const AscensionAltar: React.FC<Props> = ({
                   <Star className="h-4 w-4 fill-current" />
                   Ascend Batu T5 ke ★{gemInfo.nextStars} ({gemInfo.chance}%)
                 </button>
+
+                {/* Batch T5 Gem Ascension Bar */}
+                <div className="rounded-xl border border-purple-500/35 bg-black/55 p-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[9px]">
+                    <span className="font-bold text-purple-200 inline-flex items-center gap-1">
+                      <Zap className="h-3 w-3 text-purple-300" /> Batch Batu T5 ★{gemInfo.currentStars}
+                    </span>
+                    <span className="text-zinc-400">
+                      {gemBatchPairs} pasang · Est. {(gemBatchPairs * gemInfo.goldCost).toLocaleString('id-ID')}g
+                      {effectiveUseSeal ? ` · ${gemBatchPairs} Segel` : ''}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={gemBatchPairs < 1}
+                      onClick={() => runBatchGem(5)}
+                      className="btn-murim-obsidian min-h-[30px] rounded-lg text-[10px] font-bold text-purple-200 disabled:opacity-35"
+                    >
+                      Batch 5×
+                    </button>
+                    <button
+                      type="button"
+                      disabled={gemBatchPairs < 1}
+                      onClick={() => runBatchGem(10)}
+                      className="btn-murim-obsidian min-h-[30px] rounded-lg text-[10px] font-bold text-purple-200 disabled:opacity-35"
+                    >
+                      Batch 10×
+                    </button>
+                    <button
+                      type="button"
+                      disabled={gemBatchPairs < 1}
+                      onClick={() => runBatchGem('max')}
+                      className="btn-murim-gold min-h-[30px] rounded-lg text-[10px] font-bold disabled:opacity-35"
+                    >
+                      Batch Max ({gemBatchPairs}×)
+                    </button>
+                  </div>
+                </div>
               </>
             )}
           </>

@@ -14,9 +14,8 @@ import {
   getItemPowerScore,
   inferSubStatGrade,
 } from '../../core/engine';
-import type { CraftedItem, GameState, GemKind, SubStatGrade } from '../../core/types';
+import type { AutoFuseGemsSummary, BatchFuseGemResult, CraftedItem, GameState, GemKind, SubStatGrade } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
-import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import {
@@ -32,6 +31,8 @@ interface Props {
   onSocketGem: (itemId: string, gemId: string) => void;
   onUnsocketGem: (itemId: string, gemId: string) => void;
   onFuseGems: (kind: GemKind, tier: number) => { ok: boolean; success: boolean; nextTier: number };
+  onBatchFuseGems: (kind: GemKind, tier: number, count: number | 'max') => BatchFuseGemResult;
+  onAutoFuseAllGems: (maxTargetTier: 2 | 3 | 4 | 5) => AutoFuseGemsSummary;
   onFuseAllGems: () => number;
   onToggleSubStatLock: (itemId: string, lineIndex: number) => void;
   onRollReforge: (
@@ -63,8 +64,8 @@ export const SocketReforgeStation: React.FC<Props> = ({
   onSelectItemId,
   onSocketGem,
   onUnsocketGem,
-  onFuseGems,
-  onFuseAllGems,
+  onBatchFuseGems,
+  onAutoFuseAllGems,
   onToggleSubStatLock,
   onRollReforge,
   onApplyReforge,
@@ -73,7 +74,8 @@ export const SocketReforgeStation: React.FC<Props> = ({
 }) => {
   const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
   const [selectedGemKey, setSelectedGemKey] = useState<string | null>(null);
-  const [shatterMsg, setShatterMsg] = useState<string | null>(null);
+  const [autoFuseTarget, setAutoFuseTarget] = useState<2 | 3 | 4 | 5>(4);
+  const [fuseBanner, setFuseBanner] = useState<{ tone: 'jade' | 'amber' | 'crimson'; text: string } | null>(null);
   const [lastRollBanner, setLastRollBanner] = useState<string | null>(null);
 
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
@@ -110,9 +112,45 @@ export const SocketReforgeStation: React.FC<Props> = ({
   }, [state.gems]);
 
   const activeGem = stackedGems.find((s) => s.key === selectedGemKey) ?? stackedGems[0] ?? null;
-  const hasSafeT1 = stackedGems.some((s) => s.tier === 1 && s.stars === 0 && s.count >= 3);
   const canSocketActive = !!selected && !!activeGem && maxSockets > 0 && socketed.length < maxSockets;
-  const canFuseActive = !!activeGem && activeGem.tier < 5 && activeGem.stars === 0 && activeGem.count >= 3;
+  const maxFuseForActive = activeGem && activeGem.tier < 5 && activeGem.stars === 0 ? Math.floor(activeGem.count / 3) : 0;
+  const canFuseActive = maxFuseForActive >= 1;
+
+  const runBatchFuse = (count: number | 'max') => {
+    if (!activeGem) return;
+    const res = onBatchFuseGems(activeGem.kind, activeGem.tier, count);
+    if (res.attempts === 0) return;
+    const gName = GEM_META[res.kind].name;
+    if (res.successes > 0) {
+      audioEngine.playGong(res.attempts >= 5 ? 'grand' : 'medium');
+    } else {
+      audioEngine.playShatter();
+    }
+    const text = `Fuse ${gName} T${res.fromTier}→T${res.nextTier}: ${res.attempts}× coba · ${res.successes} sukses${
+      res.broken > 0 ? ` · ${res.broken} pecah` : ''
+    }`;
+    setFuseBanner({ tone: res.successes > 0 ? (res.broken > 0 ? 'amber' : 'jade') : 'crimson', text });
+    onToast(text, res.successes > 0 ? 'jade' : 'crimson');
+  };
+
+  const runAutoFuse = () => {
+    const res = onAutoFuseAllGems(autoFuseTarget);
+    if (res.totalAttempts === 0) {
+      onToast(`Tidak ada pasangan batu (< T${autoFuseTarget}) yang cukup untuk Auto-Fuse.`, 'amber');
+      return;
+    }
+    if (res.totalSuccess > 0) audioEngine.playGong('grand');
+    else audioEngine.playShatter();
+    const tierNotes = [2, 3, 4, 5]
+      .filter((t) => (res.gainedByTier[t] ?? 0) > 0)
+      .map((t) => `+${res.gainedByTier[t]} T${t}`)
+      .join(', ');
+    const text = `Auto-Fuse → T${autoFuseTarget}: ${res.totalAttempts}× coba · ${res.totalSuccess} naik · ${res.totalBroken} pecah${
+      tierNotes ? ` (${tierNotes})` : ''
+    }`;
+    setFuseBanner({ tone: res.totalSuccess > 0 ? 'jade' : 'crimson', text });
+    onToast(text, res.totalSuccess > 0 ? 'jade' : 'crimson');
+  };
 
   return (
     <div className="tab-enter grid h-full grid-cols-1 gap-2 overflow-hidden md:grid-cols-[200px_1fr_240px] lg:grid-cols-[236px_1fr_280px] min-h-0">
@@ -147,13 +185,19 @@ export const SocketReforgeStation: React.FC<Props> = ({
       <section className="obsidian-glass murim-ornate relative flex flex-col justify-between gap-2.5 overflow-y-auto rounded-2xl border border-emerald-500/35 p-3 min-h-0">
         <AmbientParticles variant="altar" />
 
-        {shatterMsg && (
+        {fuseBanner && (
           <button
             type="button"
-            onClick={() => setShatterMsg(null)}
-            className="shatter-shake relative z-10 rounded-xl border border-rose-500 bg-rose-950/90 px-3 py-1.5 text-center text-[11px] font-bold text-rose-100"
+            onClick={() => setFuseBanner(null)}
+            className={`relative z-10 rounded-xl border px-3 py-1.5 text-center text-[11px] font-bold ${
+              fuseBanner.tone === 'crimson'
+                ? 'shatter-shake border-rose-500 bg-rose-950/90 text-rose-100'
+                : fuseBanner.tone === 'amber'
+                  ? 'border-amber-400 bg-amber-950/85 text-amber-100'
+                  : 'border-emerald-400 bg-emerald-950/85 text-emerald-100'
+            }`}
           >
-            {shatterMsg}
+            {fuseBanner.text}
           </button>
         )}
 
@@ -444,28 +488,40 @@ export const SocketReforgeStation: React.FC<Props> = ({
         )}
       </section>
 
-      {/* Right: Laci Batu Roh (Clean Square Grid + Single Contextual Footer Bar!) */}
+      {/* Right: Laci Batu Roh (Clean Square Grid + Auto-Fuse Header + Batch Fuse 1x/10x/Max Footer) */}
       <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-emerald-500/30 p-2.5 min-h-0">
-        <div className="flex items-center justify-between gap-1">
-          <span className="inline-flex items-center gap-1 font-display text-[11px] font-bold text-emerald-200">
-            <Gem className="h-3.5 w-3.5" /> Laci Batu ({state.gems.length})
-          </span>
-          {hasSafeT1 && (
+        <div className="space-y-1.5 shrink-0">
+          <div className="flex items-center justify-between gap-1">
+            <span className="inline-flex items-center gap-1 font-display text-[11px] font-bold text-emerald-200">
+              <Gem className="h-3.5 w-3.5" /> Laci Batu ({state.gems.length})
+            </span>
             <button
               type="button"
-              onClick={() => {
-                const c = onFuseAllGems();
-                if (c > 0) {
-                  audioEngine.playGong('grand');
-                  onToast(`Fuse Semua T1→T2: ${c}× naik!`, 'amber');
-                }
-              }}
-              className="rounded-md border border-emerald-400/50 bg-emerald-950/60 px-1.5 py-0.5 text-[9px] font-bold text-emerald-200 hover:bg-emerald-900"
-              title="Fuse semua pasangan aman T1→T2"
+              onClick={runAutoFuse}
+              title={`Gabungkan otomatis semua batu T1 berjenjang hingga T${autoFuseTarget}`}
+              className="btn-murim-jade inline-flex min-h-[24px] items-center gap-1 rounded-md px-2 text-[9px] font-bold"
             >
-              <Sparkles className="inline h-2.5 w-2.5 mr-0.5" />Fuse T1
+              <Sparkles className="h-2.5 w-2.5" />
+              Auto-Fuse → T{autoFuseTarget}
             </button>
-          )}
+          </div>
+
+          <div className="grid grid-cols-4 gap-1">
+            {([2, 3, 4, 5] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() => setAutoFuseTarget(t)}
+                className={`min-h-[22px] rounded-md border text-[8px] font-bold transition-all ${
+                  autoFuseTarget === t
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400 hover:border-emerald-500/40'
+                }`}
+              >
+                ke T{t}{t === 2 ? ' ✓' : ''}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
@@ -535,42 +591,53 @@ export const SocketReforgeStation: React.FC<Props> = ({
                 {maxSockets === 0 ? 'Item Tanpa Socket' : socketed.length >= maxSockets ? 'Socket Penuh' : 'Pasang ke Slot'}
               </button>
 
-              {canFuseActive && activeGem.tier === 1 && (
-                <HoldRepeatButton
-                  repeatBadgePrefix="×"
-                  onAction={() => {
-                    const res = onFuseGems(activeGem.kind, 1);
-                    if (res.ok && res.success) {
-                      audioEngine.playAnvilClang(2);
-                      return true;
-                    }
-                    return false;
-                  }}
-                  className="btn-murim-gold min-h-[30px] w-full rounded-lg text-[10px] font-bold"
-                >
-                  Fuse 3 → T2 (100% · Tahan)
-                </HoldRepeatButton>
-              )}
-
-              {canFuseActive && activeGem.tier >= 2 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const res = onFuseGems(activeGem.kind, activeGem.tier);
-                    if (!res.ok) return;
-                    if (res.success) {
-                      audioEngine.playGong('medium');
-                      onToast(`Fuse sukses! ${GEM_META[activeGem.kind].name} → T${res.nextTier}`, 'jade');
-                    } else {
-                      audioEngine.playShatter();
-                      setShatterMsg(`PECAH! 3× ${GEM_META[activeGem.kind].name} T${activeGem.tier} hancur gagal naik ke T${res.nextTier}.`);
-                      onToast(`Fuse gagal! 3× ${GEM_META[activeGem.kind].name} T${activeGem.tier} pecah!`, 'crimson');
-                    }
-                  }}
-                  className="min-h-[30px] w-full rounded-lg border border-rose-500/70 bg-rose-950/75 text-[10px] font-bold text-rose-100 hover:bg-rose-900"
-                >
-                  Fuse 3 → T{activeGem.tier + 1} ({getGemFuseSuccessRate(activeGem.tier)}% Risiko Pecah)
-                </button>
+              {canFuseActive && (
+                <div className="space-y-1 pt-0.5">
+                  <div className="flex items-center justify-between text-[8px] text-zinc-400">
+                    <span>
+                      Fuse → <strong className="text-amber-300">T{activeGem.tier + 1}</strong> ({getGemFuseSuccessRate(activeGem.tier)}%)
+                    </span>
+                    <span className={activeGem.tier === 1 ? 'text-emerald-300' : 'text-rose-300'}>
+                      {activeGem.tier === 1 ? '100% Aman' : 'Risiko Pecah'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => runBatchFuse(1)}
+                      className={`min-h-[30px] rounded-lg text-[9px] font-bold ${
+                        activeGem.tier === 1
+                          ? 'btn-murim-gold'
+                          : 'border border-rose-500/60 bg-rose-950/75 text-rose-100 hover:bg-rose-900'
+                      }`}
+                    >
+                      Fuse 1×
+                    </button>
+                    <button
+                      type="button"
+                      disabled={maxFuseForActive < 2}
+                      onClick={() => runBatchFuse(10)}
+                      className={`min-h-[30px] rounded-lg text-[9px] font-bold disabled:opacity-35 ${
+                        activeGem.tier === 1
+                          ? 'btn-murim-obsidian text-amber-200'
+                          : 'border border-rose-500/60 bg-rose-950/60 text-rose-200 hover:bg-rose-900'
+                      }`}
+                    >
+                      Fuse 10×
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => runBatchFuse('max')}
+                      className={`min-h-[30px] rounded-lg text-[9px] font-bold ${
+                        activeGem.tier === 1
+                          ? 'btn-murim-jade'
+                          : 'border border-amber-400/70 bg-rose-950/90 text-amber-200 hover:bg-rose-900'
+                      }`}
+                    >
+                      Max ({maxFuseForActive}×)
+                    </button>
+                  </div>
+                </div>
               )}
 
               {activeGem.tier === 5 && (

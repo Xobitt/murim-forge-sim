@@ -3,6 +3,8 @@ import {
   BLUEPRINT_MAP,
   ascendGemPure,
   ascendItemPure,
+  batchAscendGemsPure,
+  batchAscendItemsPure,
   createCraftedItem,
   createGem,
   createInitialState,
@@ -136,5 +138,79 @@ describe('Pyramid Same-Blueprint Ascension & Star Protection Seal', () => {
       expect(unsealedFail.state.gems.some((g) => g.id === g1.id)).toBe(false);
       expect(unsealedFail.state.gems.some((g) => g.id === g2.id)).toBe(false);
     }
+  });
+
+  it('batchAscendItemsPure protects equipped/locked/+1+ items, enforces same-blueprintId, and stops safely when Star Seals run out', () => {
+    const equippedMain = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 98, 5, 'mythic');
+    equippedMain.enhanceLevel = 45;
+    equippedMain.equippedBy = 'kael';
+
+    const lockedItem = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 92, 5, 'mythic');
+    lockedItem.locked = true;
+
+    const enhancedFree = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 90, 5, 'mythic');
+    enhancedFree.enhanceLevel = 10;
+
+    // 6 safe +0 free T5 Mythic weapons (3 pairs) + 1 T3 Mythic weapon (must NOT pair with T5)
+    const freeT5 = Array.from({ length: 6 }, () => {
+      const it = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 78, 5, 'mythic');
+      it.locked = false;
+      it.enhanceLevel = 0;
+      return it;
+    });
+    const loneT3 = createCraftedItem(BLUEPRINT_MAP.ca_weapon, 80, 5, 'mythic');
+    loneT3.locked = false;
+
+    const base = makeAscensionState();
+    const state = {
+      ...base,
+      consumables: { ...base.consumables, starSeal: 2 },
+      inventory: [equippedMain, lockedItem, enhancedFree, ...freeT5, loneT3],
+    };
+
+    // With 2 Star Seals and useStarSeal=true, batch MUST stop after exactly 2 attempts (never continues unsealed!)
+    const res = batchAscendItemsPure(state, {
+      mode: 'all_star0',
+      maxAttempts: 'max',
+      useStarSeal: true,
+      rng: () => 0.99, // force failures to verify seal protection
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.summary.attempts).toBe(2);
+    expect(res.summary.sealsUsed).toBe(2);
+    expect(res.summary.stoppedReason).toContain('Segel');
+    expect(res.state.consumables.starSeal).toBe(0);
+
+    // Protected items (+45 equipped, locked, +10 enhanced, lone T3) MUST remain 100% untouched!
+    expect(res.state.inventory.some((i) => i.id === equippedMain.id && i.enhanceLevel === 45)).toBe(true);
+    expect(res.state.inventory.some((i) => i.id === lockedItem.id && i.locked)).toBe(true);
+    expect(res.state.inventory.some((i) => i.id === enhancedFree.id && i.enhanceLevel === 10)).toBe(true);
+    expect(res.state.inventory.some((i) => i.id === loneT3.id)).toBe(true);
+  });
+
+  it('batchAscendGemsPure ascends matching T5 gem pairs and stops safely when seals deplete', () => {
+    const base = makeAscensionState();
+    const gems = Array.from({ length: 6 }, () => createGem('ruby', 5, 0));
+    const state = {
+      ...base,
+      consumables: { ...base.consumables, starSeal: 1 },
+      gems,
+    };
+
+    const res = batchAscendGemsPure(state, {
+      kind: 'ruby',
+      stars: 0,
+      maxAttempts: 'max',
+      useStarSeal: true,
+      rng: () => 0.1, // success
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.summary.attempts).toBe(1);
+    expect(res.summary.successes).toBe(1);
+    expect(res.summary.sealsUsed).toBe(1);
+    expect(res.state.consumables.starSeal).toBe(0);
+    expect(res.state.gems.filter((g) => g.stars === 1)).toHaveLength(1);
   });
 });

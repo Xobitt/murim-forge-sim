@@ -9,6 +9,9 @@ import type {
   MaterialId,
   MissionKind,
   PotionId,
+  RarityId,
+  RelicBatchPullSummary,
+  RelicGroupedEntry,
   RelicPullResult,
   SetId,
   SpiritGem,
@@ -22,7 +25,6 @@ import {
   EVENT_MAP,
   FORGE_PASS_MAX_LEVEL,
   HEROES,
-  HERO_MAP,
   ITEM_ICONS,
   MARKET_EVENTS,
   MATERIAL_MAP,
@@ -39,6 +41,7 @@ import {
   getActiveBuffEffects,
   getActiveTitle,
   getMaxShopQueue,
+  getRelicPullGoldCost,
   getTodayKey,
   isTierUnlocked,
   randInt,
@@ -223,8 +226,22 @@ export function generateCustomer(state: GameState, existingCustomers: Customer[]
   };
 }
 
-export function rollRelicChestPull(count: 1 | 10, startPity: number): {
+const RELIC_RARITY_ORDER: Record<RarityId, number> = {
+  mythic: 5,
+  legendary: 4,
+  epic: 3,
+  rare: 2,
+  common: 1,
+};
+
+export function rollRelicChestPull(
+  count: number,
+  startPity: number,
+  rng: () => number = Math.random,
+): {
   results: RelicPullResult[];
+  groupedSummary: RelicGroupedEntry[];
+  byRarity: Record<RarityId, number>;
   newPity: number;
   goldBonus: number;
   mats: Partial<Record<MaterialId, number>>;
@@ -232,73 +249,309 @@ export function rollRelicChestPull(count: 1 | 10, startPity: number): {
   stabilizers: number;
   reforgeCrystals: number;
   starSeals: number;
-  shards: { heroId: string; amount: number }[];
+  skillBooks: number;
+  shards: Record<string, number>;
   gems: SpiritGem[];
 } {
+  const safeCount = Math.max(1, Math.min(2000, Math.floor(count)));
   const results: RelicPullResult[] = [];
+  const groupMap = new Map<string, RelicGroupedEntry>();
+  const byRarity: Record<RarityId, number> = { mythic: 0, legendary: 0, epic: 0, rare: 0, common: 0 };
   const mats: Partial<Record<MaterialId, number>> = {};
   const potions: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>> = {};
-  const shards: { heroId: string; amount: number }[] = [];
+  const shards: Record<string, number> = {};
   const gems: SpiritGem[] = [];
   let stabilizers = 0;
   let reforgeCrystals = 0;
   let starSeals = 0;
+  let skillBooks = 0;
   let goldBonus = 0;
   let pity = startPity;
 
-  for (let i = 0; i < count; i++) {
+  const pickIdx = (len: number) => Math.min(len - 1, Math.floor(rng() * len));
+
+  const recordPull = (entry: Omit<RelicPullResult, 'id'>) => {
+    byRarity[entry.rarity] += 1;
+    results.push({ ...entry, id: `rp_${results.length}_${Math.floor(rng() * 1e6)}` });
+    const existing = groupMap.get(entry.groupKey);
+    if (existing) {
+      existing.totalQty += entry.qty;
+      existing.pullCount += 1;
+      if (RELIC_RARITY_ORDER[entry.rarity] > RELIC_RARITY_ORDER[existing.rarity]) {
+        existing.rarity = entry.rarity;
+      }
+    } else {
+      groupMap.set(entry.groupKey, {
+        groupKey: entry.groupKey,
+        label: entry.label,
+        subLabel: entry.subLabel,
+        rarity: entry.rarity,
+        kind: entry.kind,
+        icon: entry.icon,
+        totalQty: entry.qty,
+        pullCount: 1,
+        badge: entry.badge,
+        isPortrait: entry.isPortrait,
+        tintStarSeal: entry.tintStarSeal,
+      });
+    }
+  };
+
+  for (let i = 0; i < safeCount; i++) {
     pity += 1;
     const isPityJackpot = pity >= 10;
-    const r = Math.random() * 100;
+    const r = rng() * 100;
     if (isPityJackpot || r < 7) {
       pity = 0;
-      const jackRoll = Math.random();
+      const jackRoll = rng();
       if (jackRoll < 0.28) {
         starSeals += 1;
-        results.push({ id: uid('rp'), label: '1× Segel Pelindung Bintang', subLabel: 'Lindungi item saat Ascension!', rarity: 'mythic', kind: 'star_seal' });
+        recordPull({
+          groupKey: 'star_seal',
+          label: 'Segel Pelindung Bintang',
+          subLabel: 'Lindungi item saat Ascension!',
+          rarity: 'mythic',
+          kind: 'star_seal',
+          icon: ITEM_ICONS.star_seal,
+          qty: 1,
+          badge: 'Segel ★',
+          tintStarSeal: true,
+        });
       } else if (jackRoll < 0.65) {
-        const hid = HEROES[randInt(0, HEROES.length - 1)].id;
-        shards.push({ heroId: hid, amount: 8 });
-        results.push({ id: uid('rp'), label: `8× Shard ${HERO_MAP[hid].name}`, subLabel: 'Jackpot Pity!', rarity: 'legendary', kind: 'shard' });
+        const hero = HEROES[pickIdx(HEROES.length)];
+        shards[hero.id] = (shards[hero.id] ?? 0) + 8;
+        recordPull({
+          groupKey: `shard_${hero.id}`,
+          label: `Shard ${hero.name}`,
+          subLabel: 'Awakening Hero',
+          rarity: 'legendary',
+          kind: 'shard',
+          icon: hero.portrait,
+          qty: 8,
+          badge: 'Shard',
+          isPortrait: true,
+        });
       } else {
-        const g = createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.random() < 0.3 ? 3 : 2);
+        const gKind = GEM_KINDS[pickIdx(GEM_KINDS.length)];
+        const gTier = rng() < 0.3 ? 3 : 2;
+        const g = createGem(gKind, gTier);
         gems.push(g);
-        results.push({ id: uid('rp'), label: `${GEM_META[g.kind].name} T${g.tier}`, subLabel: GEM_META[g.kind].statLabel(g.tier), rarity: g.tier >= 3 ? 'mythic' : 'legendary', kind: 'gem' });
+        recordPull({
+          groupKey: `gem_${gKind}_t${gTier}`,
+          label: `${GEM_META[gKind].name} T${gTier}`,
+          subLabel: GEM_META[gKind].statLabel(gTier),
+          rarity: gTier >= 3 ? 'mythic' : 'legendary',
+          kind: 'gem',
+          icon: GEM_META[gKind].icon,
+          qty: 1,
+          badge: `T${gTier}`,
+        });
       }
     } else if (r < 13) {
       starSeals += 1;
-      results.push({ id: uid('rp'), label: '1× Segel Pelindung Bintang', subLabel: 'Anti-pecah Ascension', rarity: 'legendary', kind: 'star_seal' });
-    } else if (r < 25) {
+      recordPull({
+        groupKey: 'star_seal',
+        label: 'Segel Pelindung Bintang',
+        subLabel: 'Anti-pecah Ascension',
+        rarity: 'legendary',
+        kind: 'star_seal',
+        icon: ITEM_ICONS.star_seal,
+        qty: 1,
+        badge: 'Segel ★',
+        tintStarSeal: true,
+      });
+    } else if (r < 24) {
       stabilizers += 1;
-      results.push({ id: uid('rp'), label: '1× Batu Stabilizer', subLabel: '+20% Enhance +10..+90', rarity: 'epic', kind: 'stabilizer' });
-    } else if (r < 39) {
+      recordPull({
+        groupKey: 'stabilizer',
+        label: 'Batu Stabilizer',
+        subLabel: '+20% Enhance +10..+90',
+        rarity: 'epic',
+        kind: 'stabilizer',
+        icon: ITEM_ICONS.stabilizer,
+        qty: 1,
+        badge: 'Stab',
+      });
+    } else if (r < 34) {
       reforgeCrystals += 1;
-      results.push({ id: uid('rp'), label: '1× Reforge Essence', subLabel: 'Acak ulang sub-stat', rarity: 'epic', kind: 'reforge' });
-    } else if (r < 58) {
-      const hid = HEROES[randInt(0, HEROES.length - 1)].id;
-      const amt = randInt(2, 4);
-      shards.push({ heroId: hid, amount: amt });
-      results.push({ id: uid('rp'), label: `${amt}× Shard ${HERO_MAP[hid].name}`, subLabel: 'Awakening Hero', rarity: 'rare', kind: 'shard' });
-    } else if (r < 75) {
-      const g = createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], 1);
+      recordPull({
+        groupKey: 'reforge',
+        label: 'Reforge Essence',
+        subLabel: 'Gacha sub-stat B–SSS',
+        rarity: 'epic',
+        kind: 'reforge',
+        icon: '/assets/icons/mat_jade_crystal.webp',
+        qty: 1,
+        badge: 'Essence',
+      });
+    } else if (r < 42) {
+      skillBooks += 1;
+      recordPull({
+        groupKey: 'skill_book',
+        label: 'Kitab Jurus Murim',
+        subLabel: 'Upgrade Jurus S1–S3',
+        rarity: 'epic',
+        kind: 'skill_book',
+        icon: ITEM_ICONS.skill_book,
+        qty: 1,
+        badge: 'Kitab',
+      });
+    } else if (r < 60) {
+      const hero = HEROES[pickIdx(HEROES.length)];
+      const amt = 2 + pickIdx(3); // 2..4
+      shards[hero.id] = (shards[hero.id] ?? 0) + amt;
+      recordPull({
+        groupKey: `shard_${hero.id}`,
+        label: `Shard ${hero.name}`,
+        subLabel: 'Awakening Hero',
+        rarity: 'rare',
+        kind: 'shard',
+        icon: hero.portrait,
+        qty: amt,
+        badge: 'Shard',
+        isPortrait: true,
+      });
+    } else if (r < 76) {
+      const gKind = GEM_KINDS[pickIdx(GEM_KINDS.length)];
+      const g = createGem(gKind, 1);
       gems.push(g);
-      results.push({ id: uid('rp'), label: `${GEM_META[g.kind].name} T1`, subLabel: GEM_META[g.kind].statLabel(1), rarity: 'rare', kind: 'gem' });
+      recordPull({
+        groupKey: `gem_${gKind}_t1`,
+        label: `${GEM_META[gKind].name} T1`,
+        subLabel: GEM_META[gKind].statLabel(1),
+        rarity: 'rare',
+        kind: 'gem',
+        icon: GEM_META[gKind].icon,
+        qty: 1,
+        badge: 'T1',
+      });
     } else if (r < 90) {
       const pids: Exclude<PotionId, 'stabilizer'>[] = ['qi_pill', 'dragon_elixir', 'luck_elixir', 'merchant_elixir'];
-      const pid = pids[randInt(0, pids.length - 1)];
+      const pid = pids[pickIdx(pids.length)];
       potions[pid] = (potions[pid] ?? 0) + 1;
-      results.push({ id: uid('rp'), label: `1× ${POTION_MAP[pid].shortName}`, subLabel: 'Ramuan Alkimia', rarity: 'rare', kind: 'potion' });
+      recordPull({
+        groupKey: `potion_${pid}`,
+        label: POTION_MAP[pid].shortName,
+        subLabel: 'Ramuan Alkimia',
+        rarity: 'rare',
+        kind: 'potion',
+        icon: POTION_MAP[pid].icon,
+        qty: 1,
+        badge: 'Alkimia',
+      });
     } else {
       const matPool: MaterialId[] = ['jade_crystal', 'enhance_stone', 'demon_core', 'phoenix_ingot'];
-      const mid = matPool[randInt(0, matPool.length - 1)];
+      const mid = matPool[pickIdx(matPool.length)];
       const qty = mid === 'enhance_stone' ? 3 : 2;
       mats[mid] = (mats[mid] ?? 0) + qty;
       goldBonus += 60;
-      results.push({ id: uid('rp'), label: `${qty}× ${MATERIAL_MAP[mid].shortName}`, subLabel: '+60g bonus', rarity: mid === 'phoenix_ingot' ? 'epic' : 'common', kind: 'material' });
+      recordPull({
+        groupKey: `mat_${mid}`,
+        label: MATERIAL_MAP[mid].shortName,
+        subLabel: '+60g bonus',
+        rarity: mid === 'phoenix_ingot' ? 'epic' : 'common',
+        kind: 'material',
+        icon: MATERIAL_MAP[mid].icon,
+        qty,
+        badge: 'Bahan',
+      });
     }
   }
 
-  return { results, newPity: pity, goldBonus, mats, potions, stabilizers, reforgeCrystals, starSeals, shards, gems };
+  const groupedSummary = Array.from(groupMap.values()).sort(
+    (a, b) =>
+      RELIC_RARITY_ORDER[b.rarity] - RELIC_RARITY_ORDER[a.rarity] ||
+      b.totalQty - a.totalQty ||
+      a.label.localeCompare(b.label),
+  );
+
+  return {
+    results,
+    groupedSummary,
+    byRarity,
+    newPity: pity,
+    goldBonus,
+    mats,
+    potions,
+    stabilizers,
+    reforgeCrystals,
+    starSeals,
+    skillBooks,
+    shards,
+    gems,
+  };
+}
+
+/**
+ * Pure Batch Relic Chest Pull (1x, 10x, 100x, 1000x, or custom ticket spend):
+ * - Preserves 10% Gold bulk discount (150g / 1,350g / 13,500g / 135,000g)
+ * - Keeps 10-pull Pity Jackpot 100% accurate up to 1000x pulls
+ * - Returns both rawPulls & rarity-sorted stacked groupedSummary with verified .webp icons
+ */
+export function rollRelicChestBatchPure(
+  state: GameState,
+  count: number,
+  currency: 'ticket' | 'gold',
+  rng: () => number = Math.random,
+): { ok: false; error: string } | { ok: true; state: GameState; summary: RelicBatchPullSummary } {
+  const n = Math.max(1, Math.min(2000, Math.floor(count)));
+  const costPaid = currency === 'ticket' ? n : getRelicPullGoldCost(n);
+
+  if (currency === 'ticket' && state.relicChest.tickets < n) {
+    return { ok: false, error: `Tiket Relik tidak cukup (butuh ${n}, milik ${state.relicChest.tickets}).` };
+  }
+  if (currency === 'gold' && state.gold < costPaid) {
+    return { ok: false, error: `Gold tidak cukup (butuh ${costPaid.toLocaleString('id-ID')}g).` };
+  }
+
+  const pull = rollRelicChestPull(n, state.relicChest.pity, rng);
+  const nextMats = { ...state.materials };
+  (Object.entries(pull.mats) as [MaterialId, number][]).forEach(([k, v]) => {
+    nextMats[k] = (nextMats[k] ?? 0) + v;
+  });
+  const nextPotions = { ...state.potions };
+  (Object.entries(pull.potions) as [Exclude<PotionId, 'stabilizer'>, number][]).forEach(([k, v]) => {
+    nextPotions[k] = (nextPotions[k] ?? 0) + v;
+  });
+  const nextAwk = { ...state.heroAwakening };
+  Object.entries(pull.shards).forEach(([heroId, amt]) => {
+    const cur = nextAwk[heroId] ?? { stars: 1, shards: 0 };
+    nextAwk[heroId] = { ...cur, shards: cur.shards + amt };
+  });
+
+  const nextState: GameState = {
+    ...state,
+    gold: state.gold - (currency === 'gold' ? costPaid : 0) + pull.goldBonus,
+    skillBooks: (state.skillBooks ?? 0) + pull.skillBooks,
+    materials: nextMats,
+    potions: nextPotions,
+    heroAwakening: nextAwk,
+    gems: [...pull.gems, ...state.gems],
+    consumables: {
+      stabilizer: (state.consumables.stabilizer ?? 0) + pull.stabilizers,
+      reforgeCrystal: (state.consumables.reforgeCrystal ?? 0) + pull.reforgeCrystals,
+      starSeal: (state.consumables.starSeal ?? 0) + pull.starSeals,
+    },
+    relicChest: {
+      tickets: state.relicChest.tickets - (currency === 'ticket' ? n : 0),
+      pity: pull.newPity,
+      totalPulls: state.relicChest.totalPulls + n,
+    },
+  };
+
+  return {
+    ok: true,
+    state: nextState,
+    summary: {
+      count: n,
+      currency,
+      costPaid,
+      goldBonus: pull.goldBonus,
+      byRarity: pull.byRarity,
+      rawPulls: pull.results,
+      groupedSummary: pull.groupedSummary,
+    },
+  };
 }
 
 export function createDailyMissions(resetKey: string): DailyMission[] {
