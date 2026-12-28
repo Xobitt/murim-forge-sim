@@ -45,4 +45,4 @@ Compact feature-sliced layout (`schemaVersion: 3`, offline-first & online-ready)
 - `alchemy/` — `AlchemyModal.tsx` (5 potions craft/buy/drink) & `ActiveBuffBar.tsx` (live elixir countdown strip).
 
 ## `public/assets/` (Preserved Media)
-- `bg/` (`bg_forge.png`, `bg_shop.png`), `portraits/` (4 heroes), `icons/` (18 transparent 256px PNGs), `audio/bgm_forge.mp3`.
+- `bg/` (`bg_forge.png`, `bg_shop.png`), `portraits/` (4 heroes), `icons/` (18 transparent 256px PNGs), `icons/gems/` (`gem_{ruby,sapphire,jade,onyx}.png`), `audio/bgm_forge.mp3`.

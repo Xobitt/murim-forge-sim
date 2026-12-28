@@ -40,10 +40,66 @@ interface Props {
   onSocketGem: (itemId: string, gemId: string) => void;
   onUnsocketGem: (itemId: string, gemId: string) => void;
   onFuseGems: (kind: GemKind, tier: number) => boolean;
+  onFuseAllGems: () => number;
   onSalvageOne: (itemId: string) => void;
   onAutoSalvage: () => { count: number };
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
+
+const GEM_TIER_STYLE: Record<number, { border: string; badge: string; glow: string }> = {
+  1: { border: 'border-slate-500/70', badge: 'bg-slate-800 text-slate-200', glow: '' },
+  2: { border: 'border-sky-400/80', badge: 'bg-sky-900/90 text-sky-200', glow: '' },
+  3: {
+    border: 'border-purple-400/85',
+    badge: 'bg-purple-900/90 text-purple-200',
+    glow: 'shadow-[0_0_8px_rgba(192,132,252,0.35)]',
+  },
+  4: {
+    border: 'border-amber-400',
+    badge: 'bg-amber-600/90 text-black',
+    glow: 'shadow-[0_0_12px_rgba(251,191,36,0.5)]',
+  },
+  5: {
+    border: 'border-rose-400',
+    badge: 'bg-gradient-to-r from-rose-600 to-amber-500 text-white',
+    glow: 'enhance-glow-15',
+  },
+};
+
+interface StackedGem {
+  key: string;
+  kind: GemKind;
+  tier: number;
+  count: number;
+  sampleId: string;
+}
+
+const GemTileIcon: React.FC<{
+  kind: GemKind;
+  tier: number;
+  count?: number;
+  size?: 'sm' | 'md' | 'lg';
+}> = ({ kind, tier, count, size = 'md' }) => {
+  const meta = GEM_META[kind];
+  const st = GEM_TIER_STYLE[tier] ?? GEM_TIER_STYLE[1];
+  const box = size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-14 w-14' : 'h-12 w-12';
+
+  return (
+    <div
+      className={`relative flex shrink-0 items-center justify-center rounded-xl border-2 bg-black/70 p-1 ${box} ${st.border} ${st.glow}`}
+    >
+      <img src={meta.icon} alt={`${meta.name} T${tier}`} className="h-full w-full object-contain drop-shadow" draggable={false} />
+      <span className={`absolute -left-1 -top-1 rounded px-1 py-0.2 text-[8px] font-bold leading-tight ${st.badge}`}>
+        T{tier}
+      </span>
+      {count !== undefined && count > 1 && (
+        <span className="absolute -bottom-1 -right-1 rounded bg-black/90 border border-zinc-600 px-1 py-0.2 text-[8px] font-bold text-amber-200 leading-tight">
+          ×{count}
+        </span>
+      )}
+    </div>
+  );
+};
 
 export const InventoryTab: React.FC<Props> = ({
   state,
@@ -54,6 +110,7 @@ export const InventoryTab: React.FC<Props> = ({
   onSocketGem,
   onUnsocketGem,
   onFuseGems,
+  onFuseAllGems,
   onSalvageOne,
   onAutoSalvage,
   onToast,
@@ -62,6 +119,7 @@ export const InventoryTab: React.FC<Props> = ({
   const [setFilter, setSetFilter] = useState<'all' | SetId>('all');
   const [selectedId, setSelectedId] = useState<string | null>(state.inventory[0]?.id ?? null);
   const [useStabilizer, setUseStabilizer] = useState(false);
+  const [showGemPicker, setShowGemPicker] = useState(false);
 
   const event = EVENT_MAP[state.eventId];
 
@@ -84,17 +142,25 @@ export const InventoryTab: React.FC<Props> = ({
   const selectedSet = selected ? SET_MAP[selected.setId] : null;
   const salvageYield = selected ? getSalvageYield(selected, event) : null;
 
-  // Compute fusable gem groups (3 matching -> 1 next tier)
-  const fuseOptions = useMemo(() => {
-    const out: { kind: GemKind; tier: number; count: number }[] = [];
-    GEM_KINDS.forEach((kind) => {
-      for (let tier = 1; tier <= 4; tier++) {
-        const count = state.gems.filter((g) => g.kind === kind && g.tier === tier).length;
-        if (count >= 3) out.push({ kind, tier, count });
-      }
+  // Stacked unequipped gems sorted Tier desc (T5 -> T1), then GEM_KINDS order
+  const stackedGems = useMemo<StackedGem[]>(() => {
+    const map = new Map<string, StackedGem>();
+    state.gems.forEach((g) => {
+      const key = `${g.kind}_${g.tier}`;
+      const existing = map.get(key);
+      if (existing) existing.count += 1;
+      else map.set(key, { key, kind: g.kind, tier: g.tier, count: 1, sampleId: g.id });
     });
-    return out;
+    return Array.from(map.values()).sort(
+      (a, b) => b.tier - a.tier || GEM_KINDS.indexOf(a.kind) - GEM_KINDS.indexOf(b.kind),
+    );
   }, [state.gems]);
+
+  // Eligible 3-of-a-kind fuse chips
+  const fuseOptions = useMemo(
+    () => stackedGems.filter((s) => s.tier < 5 && s.count >= 3),
+    [stackedGems],
+  );
 
   const handleEnhance = () => {
     if (!selected || selected.enhanceLevel >= 15 || !enhanceInfo) return;
@@ -130,9 +196,24 @@ export const InventoryTab: React.FC<Props> = ({
     }
   };
 
+  const handleSocketFromStack = (stack: StackedGem) => {
+    if (!selected || maxSockets === 0) {
+      onToast(`${GEM_META[stack.kind].name} T${stack.tier} • ${GEM_META[stack.kind].statLabel(stack.tier)} (pilih item Epic+ untuk socket)`, 'amber');
+      return;
+    }
+    if (socketedGems.length >= maxSockets) {
+      onToast(`Socket ${selected.name} penuh (${socketedGems.length}/${maxSockets}).`, 'amber');
+      return;
+    }
+    audioEngine.playAnvilClang(2);
+    onSocketGem(selected.id, stack.sampleId);
+    onToast(`${GEM_META[stack.kind].name} T${stack.tier} (${GEM_META[stack.kind].statLabel(stack.tier)}) dipasang!`, 'jade');
+    setShowGemPicker(false);
+  };
+
   return (
     <div className="grid h-full grid-cols-1 gap-2.5 md:grid-cols-[1fr_300px] lg:grid-cols-[1fr_370px] min-h-0">
-      {/* Left: Filters + Grid + Gem Bag */}
+      {/* Left: Filters + Grid + Stacked Spirit Gem Bag */}
       <section className="obsidian-glass flex flex-col rounded-2xl border border-amber-500/20 p-2.5 min-h-0 overflow-hidden gap-2">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex flex-wrap items-center gap-1">
@@ -185,7 +266,13 @@ export const InventoryTab: React.FC<Props> = ({
                 footer={
                   <div className="mt-1 flex items-center justify-center gap-1 text-[10px] font-semibold text-zinc-400">
                     <span>CP <span className="text-amber-300">{getItemPowerScore(item)}</span></span>
-                    {(item.gems?.length ?? 0) > 0 && <Gem className="h-2.5 w-2.5 text-emerald-300" />}
+                    {(item.gems?.length ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-0.5">
+                        {item.gems!.slice(0, 2).map((g) => (
+                          <img key={g.id} src={GEM_META[g.kind].icon} alt={g.kind} className="h-3.5 w-3.5 object-contain" />
+                        ))}
+                      </span>
+                    )}
                   </div>
                 }
               />
@@ -197,59 +284,71 @@ export const InventoryTab: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Compact Spirit Gem Bag & Fuse Strip */}
-        <div className="rounded-xl border border-emerald-500/25 bg-black/50 p-2 shrink-0">
-          <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300">
-              <Gem className="h-3 w-3" />
+        {/* Stacked Spirit Gem Bag & Fuse Controls */}
+        <div className="rounded-xl border border-emerald-500/30 bg-black/55 p-2 shrink-0 space-y-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-300">
+              <Gem className="h-3.5 w-3.5" />
               Tas Batu Roh ({state.gems.length})
             </span>
-            {fuseOptions.map((opt) => (
-              <button
-                key={`${opt.kind}_${opt.tier}`}
-                type="button"
-                onClick={() => {
-                  if (onFuseGems(opt.kind, opt.tier)) {
-                    audioEngine.playGong('medium');
-                    onToast(`Fuse berhasil! 3× ${GEM_META[opt.kind].name} T${opt.tier} → T${opt.tier + 1}`, 'jade');
-                  }
-                }}
-                className="rounded-md border border-amber-400/60 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-bold text-amber-200 hover:bg-amber-800/70"
-              >
-                Fuse 3 {GEM_META[opt.kind].name} T{opt.tier} → T{opt.tier + 1}
-              </button>
-            ))}
+            <div className="flex flex-wrap items-center gap-1">
+              {fuseOptions.map((opt) => (
+                <button
+                  key={`fuse_${opt.key}`}
+                  type="button"
+                  onClick={() => {
+                    if (onFuseGems(opt.kind, opt.tier)) {
+                      audioEngine.playGong('medium');
+                      onToast(`Fuse berhasil! 3× ${GEM_META[opt.kind].name} T${opt.tier} → T${opt.tier + 1}`, 'jade');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-amber-400/55 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-bold text-amber-200 hover:bg-amber-800/70"
+                >
+                  <img src={GEM_META[opt.kind].icon} alt={opt.kind} className="h-3.5 w-3.5 object-contain" />
+                  <span>3× T{opt.tier}→T{opt.tier + 1}</span>
+                </button>
+              ))}
+              {fuseOptions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const count = onFuseAllGems();
+                    if (count > 0) {
+                      audioEngine.playGong('grand');
+                      onToast(`Fuse Semua selesai! ${count}× Batu Roh naik Tier!`, 'amber');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md bg-gradient-to-r from-amber-500 to-orange-500 px-2 py-0.5 text-[9px] font-bold text-black hover:brightness-110"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  Fuse Semua
+                </button>
+              )}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1">
-            {state.gems.length === 0 ? (
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 pt-1">
+            {stackedGems.length === 0 ? (
               <span className="text-[10px] text-zinc-500">Belum ada Batu Roh bebas. Dapatkan dari Raid / Peti Relik.</span>
             ) : (
-              state.gems.slice(0, 10).map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  disabled={!selected || socketedGems.length >= maxSockets}
-                  onClick={() => {
-                    if (!selected || socketedGems.length >= maxSockets) return;
-                    audioEngine.playAnvilClang(2);
-                    onSocketGem(selected.id, g.id);
-                    onToast(`${GEM_META[g.kind].name} T${g.tier} dipasang ke ${selected.name}!`, 'jade');
-                  }}
-                  title={
-                    !selected || maxSockets === 0
-                      ? 'Pilih item Epic+ untuk socket'
-                      : `Ketuk untuk pasang ke ${selected.name}`
-                  }
-                  className="rounded-md border px-1.5 py-0.5 text-[9px] font-bold disabled:opacity-60"
-                  style={{
-                    color: GEM_META[g.kind].color,
-                    borderColor: `${GEM_META[g.kind].color}66`,
-                    backgroundColor: GEM_META[g.kind].bg,
-                  }}
-                >
-                  {GEM_META[g.kind].name} T{g.tier}
-                </button>
-              ))
+              stackedGems.map((stack) => {
+                const meta = GEM_META[stack.kind];
+                const statText = meta.statLabel(stack.tier);
+                return (
+                  <button
+                    key={stack.key}
+                    type="button"
+                    onClick={() => handleSocketFromStack(stack)}
+                    title={`${meta.name} T${stack.tier} • ${statText}${selected && maxSockets > 0 ? ' — Ketuk untuk pasang' : ''}`}
+                    className="group relative flex flex-col items-center gap-0.5 shrink-0 transition-transform hover:scale-105 active:scale-95"
+                  >
+                    <GemTileIcon kind={stack.kind} tier={stack.tier} count={stack.count} size="md" />
+                    <span className="text-[8px] font-semibold" style={{ color: meta.color }}>
+                      {meta.name}
+                    </span>
+                  </button>
+                );
+              })
             )}
           </div>
         </div>
@@ -321,7 +420,6 @@ export const InventoryTab: React.FC<Props> = ({
                 {selectedStats.lifesteal > 0 && <StatRow label="Steal" value={`+${selectedStats.lifesteal}%`} accent />}
               </div>
 
-              {/* Pending Reforge Diff Comparison */}
               {selected.pendingReforge && (
                 <div className="rounded-lg border border-emerald-400/50 bg-emerald-950/25 p-2 space-y-1.5">
                   <div className="grid grid-cols-2 gap-2 text-[10px]">
@@ -369,7 +467,7 @@ export const InventoryTab: React.FC<Props> = ({
                     <Gem className="h-3 w-3" />
                     Socket Batu Roh ({socketedGems.length}/{maxSockets})
                   </span>
-                  <span className="text-zinc-400 font-normal">Ketuk gem di Tas untuk pasang</span>
+                  <span className="text-zinc-400 font-normal">Ketuk slot kosong</span>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   {Array.from({ length: maxSockets }, (_, idx) => {
@@ -382,23 +480,30 @@ export const InventoryTab: React.FC<Props> = ({
                           onUnsocketGem(selected.id, g.id);
                           onToast(`${GEM_META[g.kind].name} T${g.tier} dilepas.`, 'amber');
                         }}
-                        className="rounded-lg border px-2 py-1 text-left text-[10px] hover:brightness-110"
+                        title={`Lepas ${GEM_META[g.kind].name} T${g.tier}`}
+                        className="flex items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[10px] hover:brightness-110"
                         style={{
                           color: GEM_META[g.kind].color,
                           borderColor: `${GEM_META[g.kind].color}77`,
                           backgroundColor: GEM_META[g.kind].bg,
                         }}
                       >
-                        <div className="font-bold">{GEM_META[g.kind].name} T{g.tier} (×)</div>
-                        <div className="text-[9px] text-zinc-200">{GEM_META[g.kind].statLabel(g.tier)}</div>
+                        <GemTileIcon kind={g.kind} tier={g.tier} size="sm" />
+                        <div className="min-w-0 leading-tight">
+                          <div className="font-bold truncate">{GEM_META[g.kind].name} (×)</div>
+                          <div className="text-[9px] text-zinc-200 truncate">{GEM_META[g.kind].statLabel(g.tier)}</div>
+                        </div>
                       </button>
                     ) : (
-                      <div
+                      <button
                         key={`empty_${idx}`}
-                        className="flex items-center justify-center rounded-lg border border-dashed border-zinc-700 bg-black/40 py-2 text-[9px] text-zinc-500"
+                        type="button"
+                        onClick={() => setShowGemPicker(true)}
+                        className="flex min-h-[46px] items-center justify-center gap-1 rounded-lg border border-dashed border-emerald-500/45 bg-black/40 text-[10px] font-semibold text-emerald-300/80 hover:border-emerald-400 hover:bg-emerald-950/30"
                       >
-                        Slot Kosong
-                      </div>
+                        <Gem className="h-3.5 w-3.5" />
+                        Slot Kosong +
+                      </button>
                     );
                   })}
                 </div>
@@ -537,6 +642,58 @@ export const InventoryTab: React.FC<Props> = ({
           <div className="flex h-full items-center justify-center text-xs text-zinc-500">Pilih item untuk detail.</div>
         )}
       </aside>
+
+      {/* Modal Pilih Batu Roh untuk Socket */}
+      {showGemPicker && selected && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="obsidian-glass w-full max-w-md rounded-2xl border border-emerald-500/45 p-4 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="font-display text-sm font-bold text-emerald-200">Pilih Batu Roh</h3>
+                <p className="text-[10px] text-zinc-400">Pasang ke {selected.name} ({socketedGems.length}/{maxSockets} slot)</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowGemPicker(false)}
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-zinc-400 hover:bg-zinc-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="max-h-72 space-y-1.5 overflow-y-auto pr-1">
+              {stackedGems.map((stack) => {
+                const meta = GEM_META[stack.kind];
+                return (
+                  <button
+                    key={stack.key}
+                    type="button"
+                    onClick={() => handleSocketFromStack(stack)}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-black/55 p-2 text-left hover:border-emerald-400/70 hover:bg-emerald-950/25"
+                  >
+                    <div className="flex items-center gap-3">
+                      <GemTileIcon kind={stack.kind} tier={stack.tier} count={stack.count} size="md" />
+                      <div>
+                        <div className="text-xs font-bold" style={{ color: meta.color }}>
+                          {meta.name} T{stack.tier}
+                        </div>
+                        <div className="text-[11px] text-zinc-200">{meta.statLabel(stack.tier)}</div>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-emerald-600/90 px-2.5 py-1 text-[10px] font-bold text-black">
+                      Pasang
+                    </span>
+                  </button>
+                );
+              })}
+              {stackedGems.length === 0 && (
+                <div className="py-8 text-center text-xs text-zinc-500">
+                  Tidak ada Batu Roh tersedia di Tas.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

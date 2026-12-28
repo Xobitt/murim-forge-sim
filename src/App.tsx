@@ -78,6 +78,7 @@ export function App() {
             onSocketGem={g.handleSocketGem}
             onUnsocketGem={g.handleUnsocketGem}
             onFuseGems={g.handleFuseGems}
+            onFuseAllGems={g.handleFuseAllGems}
             onSalvageOne={g.handleSalvageOne}
             onAutoSalvage={g.handleAutoSalvage}
             onToast={g.pushToast}

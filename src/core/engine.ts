@@ -404,10 +404,18 @@ export function rollReforgeCandidate(item: CraftedItem): SubStat[] {
 // === SPIRIT GEMS (Socket & 3->1 Fusion) ===
 export const GEM_META: Record<
   GemKind,
-  { name: string; color: string; bg: string; statLabel: (tier: number) => string; stats: (tier: number) => Stats }
+  {
+    name: string;
+    icon: string;
+    color: string;
+    bg: string;
+    statLabel: (tier: number) => string;
+    stats: (tier: number) => Stats;
+  }
 > = {
   ruby: {
     name: 'Ruby',
+    icon: '/assets/icons/gems/gem_ruby.png',
     color: '#fb7185',
     bg: 'rgba(244,63,94,0.18)',
     statLabel: (t) => `ATK +${t * 14}`,
@@ -415,6 +423,7 @@ export const GEM_META: Record<
   },
   sapphire: {
     name: 'Sapphire',
+    icon: '/assets/icons/gems/gem_sapphire.png',
     color: '#38bdf8',
     bg: 'rgba(56,189,248,0.18)',
     statLabel: (t) => `DEF +${t * 9}, HP +${t * 55}`,
@@ -422,6 +431,7 @@ export const GEM_META: Record<
   },
   jade: {
     name: 'Jade',
+    icon: '/assets/icons/gems/gem_jade.png',
     color: '#34d399',
     bg: 'rgba(16,185,129,0.18)',
     statLabel: (t) => `CRIT +${t * 3}%`,
@@ -429,6 +439,7 @@ export const GEM_META: Record<
   },
   onyx: {
     name: 'Onyx',
+    icon: '/assets/icons/gems/gem_onyx.png',
     color: '#c084fc',
     bg: 'rgba(192,132,252,0.18)',
     statLabel: (t) => `Lifesteal +${t * 2}%`,
@@ -459,6 +470,27 @@ export function fuseThreeGems(
   const removeIds = new Set(matching.slice(0, 3).map((g) => g.id));
   const fused = createGem(kind, tier + 1);
   return { gems: [fused, ...gems.filter((g) => !removeIds.has(g.id))], fused };
+}
+
+/** Chain-fuses all eligible 3-of-a-kind triplets from T1 up to T5 */
+export function fuseAllGems(gems: SpiritGem[]): { gems: SpiritGem[]; fusedCount: number } {
+  let current = [...gems];
+  let fusedCount = 0;
+  let progress = true;
+  while (progress) {
+    progress = false;
+    for (let tier = 1; tier <= 4; tier++) {
+      for (const kind of GEM_KINDS) {
+        const res = fuseThreeGems(current, kind, tier);
+        if (res) {
+          current = res.gems;
+          fusedCount += 1;
+          progress = true;
+        }
+      }
+    }
+  }
+  return { gems: current, fusedCount };
 }
 
 // === HERO AWAKENING (★1–★5) ===

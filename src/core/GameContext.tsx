@@ -21,6 +21,7 @@ import {
   computeHeroStats,
   createCraftedItem,
   createInitialState,
+  fuseAllGems,
   fuseThreeGems,
   generateBlackMarketOffers,
   generateCustomer,
@@ -858,14 +859,25 @@ function useGameController() {
   }, []);
 
   const handleFuseGems = useCallback((kind: GemKind, tier: number): boolean => {
-    let ok = false;
+    const res = fuseThreeGems(stateRef.current.gems, kind, tier);
+    if (!res) return false;
+    stateRef.current = { ...stateRef.current, gems: res.gems };
     setState((prev) => {
-      const res = fuseThreeGems(prev.gems, kind, tier);
-      if (!res) return prev;
-      ok = true;
-      return { ...prev, gems: res.gems };
+      const r = fuseThreeGems(prev.gems, kind, tier);
+      return r ? { ...prev, gems: r.gems } : prev;
     });
-    return ok;
+    return true;
+  }, []);
+
+  const handleFuseAllGems = useCallback((): number => {
+    const res = fuseAllGems(stateRef.current.gems);
+    if (res.fusedCount === 0) return 0;
+    stateRef.current = { ...stateRef.current, gems: res.gems };
+    setState((prev) => {
+      const r = fuseAllGems(prev.gems);
+      return r.fusedCount > 0 ? { ...prev, gems: r.gems } : prev;
+    });
+    return res.fusedCount;
   }, []);
 
   const handleSalvageOne = useCallback((itemId: string) => {
@@ -1437,6 +1449,7 @@ function useGameController() {
     handleSocketGem,
     handleUnsocketGem,
     handleFuseGems,
+    handleFuseAllGems,
     handleSalvageOne,
     handleAutoSalvage,
     handleEquipItem,
