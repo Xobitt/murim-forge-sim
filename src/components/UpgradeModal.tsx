@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useGame } from '../core/GameContext';
 import { WORKSHOP_META, getUpgradeCost } from '../core/engine';
 import type { WorkshopKey } from '../core/types';
+import { HoldRepeatButton } from './HoldRepeatButton';
 
 export const UpgradeModal: React.FC = () => {
   const { state, handleBuyUpgrade, setModal } = useGame();
@@ -40,20 +41,19 @@ export const UpgradeModal: React.FC = () => {
                   </div>
                   <p className="mt-1 text-[10px] text-zinc-400">{meta.desc}</p>
                 </div>
-                <button
-                  type="button"
+                <HoldRepeatButton
                   disabled={maxed || state.gold < cost}
-                  onClick={() => handleBuyUpgrade(key)}
+                  onAction={() => handleBuyUpgrade(key, { silent: true })}
                   className={`mt-2.5 min-h-[38px] w-full rounded-xl text-xs font-bold ${
                     maxed
                       ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30'
                       : state.gold >= cost
-                        ? 'bg-gradient-to-r from-amber-600 to-orange-500 text-black'
+                        ? 'btn-murim-gold'
                         : 'bg-zinc-800 text-zinc-500'
                   }`}
                 >
                   {maxed ? 'Maksimal' : `Upgrade (${cost}g)`}
-                </button>
+                </HoldRepeatButton>
               </div>
             );
           })}

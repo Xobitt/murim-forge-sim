@@ -1,12 +1,13 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Palatino Linotype", "Book Antiqua", "Georgia", "Times New Roman", serif;
+  --font-display: "Cinzel", "Palatino Linotype", "Book Antiqua", "Georgia", serif;
   --font-sans: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
-  --color-obsidian: #0b0b0f;
-  --color-panel: #14131a;
-  --color-panel-elevated: #1c1a24;
-  --color-amber-forge: #e59a38;
+  --color-obsidian: #0a090d;
+  --color-panel: #131117;
+  --color-panel-elevated: #1c1822;
+  --color-amber-forge: #e5a044;
+  --color-bronze: #8d683b;
   --color-jade: #10b981;
   --color-crimson: #dc2626;
 }
@@ -15,7 +16,11 @@
   html, body, #root {
     height: 100dvh;
     width: 100%;
-    background-color: #0b0b0f;
+    background-color: #0a090d;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 15% 0%, rgba(229, 160, 68, 0.08), transparent 60%),
+      radial-gradient(ellipse 60% 45% at 88% 100%, rgba(16, 185, 129, 0.05), transparent 55%),
+      radial-gradient(ellipse 50% 40% at 50% 50%, rgba(120, 32, 32, 0.06), transparent 65%);
     color: #f2ece1;
     font-family: var(--font-sans);
     touch-action: manipulation;
@@ -44,22 +49,23 @@
 
 .font-display {
   font-family: var(--font-display);
+  letter-spacing: 0.02em;
 }
 
-/* Custom dark obsidian scrollbars */
+/* Custom lacquered bronze scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(11, 11, 15, 0.7);
+  background: rgba(10, 9, 13, 0.78);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(229, 154, 56, 0.35);
+  background: linear-gradient(180deg, rgba(229, 160, 68, 0.48), rgba(141, 104, 59, 0.38));
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 154, 56, 0.6);
+  background: rgba(245, 184, 92, 0.72);
 }
 
 /* Jade Sovereign icon tint reusing Iron Wolf crisp silhouettes */
@@ -68,7 +74,7 @@
     drop-shadow(0 0 6px rgba(16, 185, 129, 0.55));
 }
 
-/* Enhancement milestone glow frames (+5, +10, +15) */
+/* Enhancement milestone glow frames (+5, +10, +15..+90) */
 @keyframes pulse-amber {
   0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.35), inset 0 0 8px rgba(245, 158, 11, 0.12); }
   50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.65), inset 0 0 14px rgba(245, 158, 11, 0.25); }
@@ -95,9 +101,149 @@
   animation: pulse-mythic 1.8s ease-in-out infinite;
 }
 
+/* Lacquered Obsidian Murim Panel */
 .obsidian-glass {
-  background: linear-gradient(160deg, rgba(24, 22, 31, 0.92), rgba(13, 12, 18, 0.95));
+  background:
+    linear-gradient(168deg, rgba(29, 24, 34, 0.93) 0%, rgba(15, 13, 19, 0.96) 55%, rgba(11, 10, 14, 0.97) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(245, 196, 118, 0.14),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 10px 28px -12px rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(8px);
+}
+
+/* Ornate Bronze/Gold Corner Brackets for hero panels, modals & Ascension Altar */
+.murim-ornate {
+  position: relative;
+}
+.murim-ornate::before,
+.murim-ornate::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-color: rgba(245, 190, 96, 0.62);
+  border-style: solid;
+  z-index: 2;
+}
+.murim-ornate::before {
+  top: -1px;
+  left: -1px;
+  border-width: 2px 0 0 2px;
+  border-top-left-radius: 0.95rem;
+}
+.murim-ornate::after {
+  bottom: -1px;
+  right: -1px;
+  border-width: 0 2px 2px 0;
+  border-bottom-right-radius: 0.95rem;
+}
+
+/* Sculpted bevel RPG action buttons */
+.btn-murim-gold {
+  background: linear-gradient(180deg, #f7c968 0%, #e1972e 52%, #b66816 100%);
+  color: #160e05;
+  border: 1px solid rgba(254, 232, 168, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.75),
+    0 2px 0 rgba(87, 42, 6, 0.95),
+    0 6px 16px -6px rgba(245, 158, 11, 0.55);
+  transition: transform 110ms ease, filter 120ms ease, box-shadow 120ms ease;
+}
+.btn-murim-gold:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.btn-murim-gold:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.45), 0 1px 0 rgba(87, 42, 6, 0.95);
+}
+
+.btn-murim-crimson {
+  background: linear-gradient(180deg, #e14d52 0%, #b91c2c 55%, #7c0e1d 100%);
+  color: #fff5f5;
+  border: 1px solid rgba(253, 164, 175, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 225, 0.35),
+    0 2px 0 rgba(62, 6, 15, 0.95),
+    0 6px 18px -6px rgba(220, 38, 38, 0.6);
+  transition: transform 110ms ease, filter 120ms ease;
+}
+.btn-murim-crimson:hover:not(:disabled) {
+  filter: brightness(1.09);
+}
+
+.btn-murim-jade {
+  background: linear-gradient(180deg, #2dd4a0 0%, #0d9668 58%, #076346 100%);
+  color: #051b14;
+  border: 1px solid rgba(110, 231, 183, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(209, 250, 229, 0.55),
+    0 2px 0 rgba(4, 48, 34, 0.95),
+    0 6px 16px -6px rgba(16, 185, 129, 0.48);
+  transition: transform 110ms ease, filter 120ms ease;
+}
+.btn-murim-jade:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn-murim-obsidian {
+  background: linear-gradient(180deg, rgba(38, 33, 46, 0.92), rgba(18, 16, 23, 0.96));
+  color: #ede6d8;
+  border: 1px solid rgba(141, 104, 59, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 224, 178, 0.08), 0 1px 0 rgba(0, 0, 0, 0.8);
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+.btn-murim-obsidian:hover:not(:disabled) {
+  border-color: rgba(245, 186, 94, 0.72);
+  color: #fde68a;
+}
+
+/* Smooth tab & floating feedback animations */
+@keyframes tab-enter-anim {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.tab-enter {
+  animation: tab-enter-anim 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes float-pop-anim {
+  0% { opacity: 0; transform: translate(-50%, 6px) scale(0.8); }
+  25% { opacity: 1; transform: translate(-50%, -2px) scale(1.12); }
+  100% { opacity: 1; transform: translate(-50%, -6px) scale(1); }
+}
+.float-pop {
+  animation: float-pop-anim 160ms ease-out forwards;
+}
+
+@keyframes strike-flash-anim {
+  0% { filter: brightness(2.05) drop-shadow(0 0 18px rgba(251, 191, 36, 0.95)); transform: scale(1.09); }
+  100% { filter: brightness(1); transform: scale(1); }
+}
+.strike-flash {
+  animation: strike-flash-anim 260ms ease-out;
+}
+
+@keyframes shatter-shake-anim {
+  0%, 100% { transform: translateX(0); }
+  15% { transform: translateX(-8px) rotate(-0.8deg); }
+  30% { transform: translateX(8px) rotate(0.8deg); }
+  45% { transform: translateX(-6px) rotate(-0.5deg); }
+  60% { transform: translateX(6px) rotate(0.5deg); }
+  75% { transform: translateX(-3px); }
+  90% { transform: translateX(3px); }
+}
+.shatter-shake {
+  animation: shatter-shake-anim 420ms ease-out;
+}
+
+@keyframes altar-glow-anim {
+  0%, 100% { box-shadow: 0 0 22px rgba(245, 179, 66, 0.25), inset 0 0 24px rgba(245, 158, 11, 0.14); }
+  50% { box-shadow: 0 0 38px rgba(251, 191, 36, 0.48), inset 0 0 34px rgba(251, 191, 36, 0.24); }
+}
+.altar-glow {
+  animation: altar-glow-anim 3.2s ease-in-out infinite;
 }
 
 /* World feed ticker marquee */
@@ -117,25 +263,25 @@
 /* Compact mobile landscape tuning (e.g., 844x390 / 915x412) */
 @media (max-height: 480px) {
   .compact-header {
-    padding-top: 0.25rem !important;
-    padding-bottom: 0.25rem !important;
-    min-height: 40px !important;
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+    min-height: 38px !important;
   }
   .compact-main {
-    padding: 0.375rem !important;
+    padding: 0.3rem !important;
   }
   .compact-nav {
-    padding-top: 0.25rem !important;
-    padding-bottom: 0.25rem !important;
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
   }
   .compact-nav button {
-    min-height: 36px !important;
-    padding-top: 0.25rem !important;
-    padding-bottom: 0.25rem !important;
+    min-height: 34px !important;
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
     font-size: 11px !important;
   }
   .compact-ticker {
-    height: 22px !important;
+    height: 21px !important;
     font-size: 10px !important;
   }
 }

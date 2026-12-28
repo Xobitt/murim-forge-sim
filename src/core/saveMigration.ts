@@ -4,6 +4,7 @@ import {
   SAVE_KEY,
   SAVE_V2_BACKUP_KEY,
   SAVE_V3_BACKUP_KEY,
+  SAVE_V4_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -68,7 +69,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 4,
+    version: 5,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -191,7 +192,14 @@ export function loadAndMigrateFromStorage(): {
     const migratedFromV1 = oldSchema < CURRENT_SCHEMA_VERSION;
     if (migratedFromV1) {
       try {
-        const backupKey = oldSchema <= 1 ? SAVE_BACKUP_KEY : oldSchema === 2 ? SAVE_V2_BACKUP_KEY : SAVE_V3_BACKUP_KEY;
+        const backupKey =
+          oldSchema <= 1
+            ? SAVE_BACKUP_KEY
+            : oldSchema === 2
+              ? SAVE_V2_BACKUP_KEY
+              : oldSchema === 3
+                ? SAVE_V3_BACKUP_KEY
+                : SAVE_V4_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

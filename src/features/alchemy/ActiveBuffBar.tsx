@@ -1,7 +1,6 @@
 import React from 'react';
-import { FlaskConical } from 'lucide-react';
 import { useGame } from '../../core/GameContext';
-import { POTION_MAP } from '../../core/engine';
+import { POTION_MAP, formatDurationCompact } from '../../core/engine';
 import type { BuffPotionId } from '../../core/types';
 
 export const ActiveBuffBar: React.FC = () => {
@@ -13,7 +12,7 @@ export const ActiveBuffBar: React.FC = () => {
   if (activeBuffList.length === 0) return null;
 
   return (
-    <div className="flex items-center gap-2 border-b border-amber-500/20 bg-black/60 px-2.5 py-0.5 text-[10px] shrink-0 overflow-x-auto">
+    <div className="flex shrink-0 items-center gap-2 overflow-x-auto border-b border-amber-500/20 bg-black/65 px-2.5 py-0.5 text-[10px]">
       {activeBuffList.map((b) => {
         const rem = Math.max(0, Math.ceil((b.expiresAt - nowTs) / 1000));
         return (
@@ -21,11 +20,12 @@ export const ActiveBuffBar: React.FC = () => {
             key={b.id}
             type="button"
             onClick={() => setModal('alchemy', true)}
-            className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-bold"
-            style={{ borderColor: `${b.def.color}66`, color: b.def.color, backgroundColor: `${b.def.color}18` }}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-bold hover:brightness-110 transition-all"
+            style={{ borderColor: `${b.def.color}70`, color: b.def.color, backgroundColor: `${b.def.color}1a` }}
           >
-            <FlaskConical className="h-2.5 w-2.5" />
-            {b.def.shortName} · {Math.floor(rem / 60)}:{String(rem % 60).padStart(2, '0')}
+            <img src={b.def.icon} alt={b.def.shortName} className="h-3.5 w-3.5 object-contain" />
+            <span>{b.def.shortName}</span>
+            <span className="opacity-85">· {formatDurationCompact(rem)}</span>
           </button>
         );
       })}

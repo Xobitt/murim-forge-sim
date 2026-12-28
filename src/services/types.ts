@@ -64,7 +64,7 @@ export interface IWorldBossService {
     damage: number,
   ): { boss: WorldBossState; killed: boolean };
   getPlayerRank(boss: WorldBossState, playerName: string): number;
-  getTierReward(rank: number): { label: string; gold: number; stones: number; demonCores: number; phoenix: number; stabilizer: number };
+  getTierReward(rank: number, cycleId?: number): { label: string; gold: number; stones: number; demonCores: number; phoenix: number; stabilizer: number };
 }
 
 export interface ServiceRegistry {

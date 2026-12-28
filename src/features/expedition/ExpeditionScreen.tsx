@@ -33,6 +33,7 @@ import {
 import { services } from '../../services';
 import type { AutomationSettings, GameState, MaterialId, SlotId } from '../../core/types';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 
 type ExpMode = 'dungeons' | 'abyss' | 'boss';
 
@@ -40,7 +41,7 @@ interface Props {
   state: GameState;
   onEquipItem: (heroId: string, slot: SlotId, itemId: string | null) => void;
   onAutoEquipHero: (heroId: string) => void;
-  onAwakenHero: (heroId: string) => void;
+  onAwakenHero: (heroId: string, opts?: { silent?: boolean }) => boolean;
   onStartExpedition: (dungeonId: string, heroIds: string[]) => void;
   onClaimExpedition: (expeditionId: string) => void;
   onChallengeAbyss: (floor: number, heroIds: string[]) => void;
@@ -114,7 +115,7 @@ export const ExpeditionTab: React.FC<Props> = ({
   const bossRemainSec = Math.max(0, Math.ceil((boss.endsAt - now) / 1000));
   const bossRemainLabel = `${Math.floor(bossRemainSec / 60)}m ${String(bossRemainSec % 60).padStart(2, '0')}d`;
   const bossRank = services.worldBoss.getPlayerRank(boss, state.workshopName);
-  const bossReward = services.worldBoss.getTierReward(bossRank);
+  const bossReward = services.worldBoss.getTierReward(bossRank, boss.cycleId);
   const bossRankings = [
     ...boss.rivalDamages,
     { name: state.workshopName, sect: 'Anda', damage: boss.playerDamage, isPlayer: true },
@@ -215,13 +216,9 @@ export const ExpeditionTab: React.FC<Props> = ({
                         {awk.stars >= 5 ? 'MAX' : `${awk.shards}/${awk.costNext}`}
                       </span>
                       {awk.stars < 5 && (
-                        <button
-                          type="button"
+                        <HoldRepeatButton
                           disabled={!canAwaken}
-                          onClick={() => {
-                            audioEngine.playGong('medium');
-                            onAwakenHero(hero.id);
-                          }}
+                          onAction={() => onAwakenHero(hero.id, { silent: false })}
                           className={`ml-auto rounded px-1.5 py-0.2 text-[8px] font-bold ${
                             canAwaken
                               ? 'bg-amber-400 text-black animate-pulse'
@@ -229,7 +226,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                           }`}
                         >
                           Awaken
-                        </button>
+                        </HoldRepeatButton>
                       )}
                     </div>
                     <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px]">

@@ -4,8 +4,6 @@ import {
   ArrowRight,
   ArrowUpCircle,
   Award,
-  FlaskConical,
-  Gift,
   Mail,
   ScrollText,
   Settings,
@@ -15,7 +13,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import { useGame } from '../../core/GameContext';
-import { POTION_MAP, getActiveTitle } from '../../core/engine';
+import { ITEM_ICONS, POTION_MAP, formatDurationCompact, getActiveTitle } from '../../core/engine';
 import type { BuffPotionId } from '../../core/types';
 
 export const HomeScreen: React.FC = () => {
@@ -64,7 +62,7 @@ export const HomeScreen: React.FC = () => {
       id: 'relic',
       title: 'Peti Relik',
       sub: `${state.relicChest.tickets} Tiket · Pity ${state.relicChest.pity}/10`,
-      icon: <Gift className="h-5 w-5" />,
+      icon: <img src={ITEM_ICONS.relic_chest} alt="Relik" className="h-7 w-7 object-contain" />,
       accent: 'text-purple-300 border-purple-500/40 bg-purple-950/35',
       badge: state.relicChest.tickets > 0 ? state.relicChest.tickets : undefined,
       onClick: () => setModal('relic', true),
@@ -73,7 +71,7 @@ export const HomeScreen: React.FC = () => {
       id: 'alchemy',
       title: 'Alkimia & Potion',
       sub: `Pil Qi: ${state.potions.qi_pill ?? 0} · ${activeBuffs.length} Buff`,
-      icon: <FlaskConical className="h-5 w-5" />,
+      icon: <img src={ITEM_ICONS.dragon_elixir} alt="Alkimia" className="h-7 w-7 object-contain" />,
       accent: 'text-amber-300 border-amber-500/40 bg-amber-950/35',
       onClick: () => setModal('alchemy', true),
     },
@@ -116,7 +114,7 @@ export const HomeScreen: React.FC = () => {
 
       <div className="relative z-10 grid h-full grid-cols-1 gap-3 overflow-y-auto p-3 md:grid-cols-[1.05fr_1.35fr] md:overflow-hidden min-h-0">
         {/* Left: Workshop Summary Card */}
-        <section className="obsidian-glass flex flex-col justify-between gap-2.5 rounded-2xl border border-amber-500/35 p-3.5 shadow-2xl min-h-0 overflow-y-auto">
+        <section className="obsidian-glass murim-ornate flex flex-col justify-between gap-2.5 rounded-2xl border border-amber-500/35 p-3.5 shadow-2xl min-h-0 overflow-y-auto">
           <div className="space-y-2.5">
             <div className="flex items-start justify-between gap-2">
               <div>
@@ -180,8 +178,8 @@ export const HomeScreen: React.FC = () => {
                     className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold"
                     style={{ borderColor: `${b.def.color}66`, color: b.def.color, backgroundColor: `${b.def.color}1a` }}
                   >
-                    <FlaskConical className="h-3 w-3" />
-                    {b.def.shortName} · {Math.floor(b.rem / 60)}:{String(b.rem % 60).padStart(2, '0')}
+                    <img src={b.def.icon} alt={b.def.shortName} className="h-3.5 w-3.5 object-contain" />
+                    {b.def.shortName} · {formatDurationCompact(b.rem)}
                   </span>
                 ))}
               </div>
@@ -191,7 +189,7 @@ export const HomeScreen: React.FC = () => {
           <button
             type="button"
             onClick={() => setActiveTab('forge')}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 font-display text-xs lg:text-sm font-bold text-black shadow-xl hover:brightness-110 transition-all"
+            className="btn-murim-gold inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl font-display text-xs lg:text-sm font-bold"
           >
             <Anvil className="h-4 w-4" />
             Masuk Bengkel Tempa

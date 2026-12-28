@@ -54,6 +54,7 @@ import type {
   BlueprintDef,
   BuffPotionId,
   CraftedItem,
+  ForgeSubTab,
   GameState,
   GemKind,
   MaterialId,
@@ -93,6 +94,10 @@ function useGameController() {
   const [lastSavedAt, setLastSavedAt] = useState<number>(boot.state.savedAt || Date.now());
   const [offlineReward, setOfflineReward] = useState<OfflineReward | null>(boot.offlineReward);
   const [activeTab, setActiveTab] = useState<TabId>('home');
+  const [forgeSubTab, setForgeSubTab] = useState<ForgeSubTab>('craft');
+  const [forgeSelectedItemId, setForgeSelectedItemId] = useState<string | null>(null);
+  const [forgeSelectedGemId, setForgeSelectedGemId] = useState<string | null>(null);
+  const lastRepeatSfxRef = useRef(0);
   const [modals, setModals] = useState<Record<ModalKey, boolean>>({
     autoHub: false,
     alchemy: false,
@@ -128,7 +133,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Schema v4 (Star Ascension)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.0 (Schema v5)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -707,14 +712,49 @@ function useGameController() {
     });
   }, [pushToast]);
 
-  const handleBuyMaterial = useCallback((materialId: MaterialId, qty: number) => {
+  const openWorkshopForItem = useCallback((subTab: ForgeSubTab, itemId: string) => {
+    setForgeSelectedItemId(itemId);
+    setForgeSubTab(subTab);
+    setActiveTab('forge');
+  }, []);
+
+  const openWorkshopForGem = useCallback((subTab: 'ascension' | 'socket', gemId: string) => {
+    setForgeSelectedGemId(gemId);
+    setForgeSubTab(subTab);
+    setActiveTab('forge');
+  }, []);
+
+  const playRepeatSfx = useCallback((kind: 'coins' | 'quench' | 'gong') => {
+    const now = Date.now();
+    if (now - lastRepeatSfxRef.current < 140) return;
+    lastRepeatSfxRef.current = now;
+    if (kind === 'coins') audioEngine.playCoins();
+    else if (kind === 'quench') audioEngine.playQuench();
+    else audioEngine.playGong('medium');
+  }, []);
+
+  const handleBuyMaterial = useCallback((materialId: MaterialId, qty: number, opts?: { silent?: boolean }): boolean => {
     const total = MATERIAL_MAP[materialId].buyPrice * qty;
+    if (stateRef.current.gold < total) {
+      if (!opts?.silent) pushToast('Gold tidak cukup untuk membeli material.', 'crimson');
+      return false;
+    }
+    stateRef.current = {
+      ...stateRef.current,
+      gold: stateRef.current.gold - total,
+      materials: {
+        ...stateRef.current.materials,
+        [materialId]: (stateRef.current.materials[materialId] ?? 0) + qty,
+      },
+    };
     setState((prev) =>
       prev.gold < total
         ? prev
         : { ...prev, gold: prev.gold - total, materials: { ...prev.materials, [materialId]: (prev.materials[materialId] ?? 0) + qty } },
     );
-  }, []);
+    playRepeatSfx('coins');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
   const handleListAuction = useCallback((itemId: string, startPrice: number) => {
     setState((prev) => {
@@ -747,33 +787,43 @@ function useGameController() {
     pushToast('Hasil lelang berhasil diklaim!', 'amber');
   }, [pushToast]);
 
-  const handleBuyBlackMarket = useCallback((offer: BlackMarketOffer) => {
-    setState((prev) => {
-      const live = prev.blackMarket.offers.find((o) => o.id === offer.id);
-      if (!live || live.stock <= 0 || prev.gold < live.price) return prev;
-      const nextMats = { ...prev.materials };
-      const nextCons = { ...prev.consumables };
-      let nextInv = prev.inventory;
-      if (live.kind === 'material' && live.materialId) nextMats[live.materialId] = (nextMats[live.materialId] ?? 0) + live.qty;
-      else if (live.kind === 'stabilizer') nextCons.stabilizer = (nextCons.stabilizer ?? 0) + live.qty;
-      else if (live.kind === 'reforge') nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + live.qty;
-      else if (live.kind === 'chest') {
-        const bp = BLUEPRINTS[Math.floor(Math.random() * BLUEPRINTS.length)];
-        const rarity = Math.random() < 0.08 ? 'mythic' : Math.random() < 0.35 ? 'legendary' : 'epic';
-        const rewardItem = createCraftedItem(bp, 86, prev.upgrades.anvil, rarity);
-        nextInv = [rewardItem, ...nextInv];
-        pushToast(`Peti Relik membuka: ${rewardItem.name} [${RARITY_META[rarity].label}]!`, 'amber');
-      }
-      return {
-        ...prev,
-        gold: prev.gold - live.price,
-        materials: nextMats,
-        consumables: nextCons,
-        inventory: nextInv,
-        blackMarket: { ...prev.blackMarket, offers: prev.blackMarket.offers.map((o) => (o.id === offer.id ? { ...o, stock: o.stock - 1 } : o)) },
-      };
-    });
-  }, [pushToast]);
+  const handleBuyBlackMarket = useCallback((offer: BlackMarketOffer, opts?: { silent?: boolean }): boolean => {
+    const cur = stateRef.current;
+    const live = cur.blackMarket.offers.find((o) => o.id === offer.id);
+    if (!live || live.stock <= 0 || cur.gold < live.price) return false;
+
+    const nextMats = { ...cur.materials };
+    const nextCons = { ...cur.consumables };
+    let nextInv = cur.inventory;
+    let chestMsg: string | null = null;
+    if (live.kind === 'material' && live.materialId) nextMats[live.materialId] = (nextMats[live.materialId] ?? 0) + live.qty;
+    else if (live.kind === 'stabilizer') nextCons.stabilizer = (nextCons.stabilizer ?? 0) + live.qty;
+    else if (live.kind === 'reforge') nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + live.qty;
+    else if (live.kind === 'chest') {
+      const bp = BLUEPRINTS[Math.floor(Math.random() * BLUEPRINTS.length)];
+      const rarity = Math.random() < 0.08 ? 'mythic' : Math.random() < 0.35 ? 'legendary' : 'epic';
+      const rewardItem = createCraftedItem(bp, 86, cur.upgrades.anvil, rarity);
+      nextInv = [rewardItem, ...nextInv];
+      chestMsg = `Peti Relik membuka: ${rewardItem.name} [${RARITY_META[rarity].label}]!`;
+    }
+
+    const updated: GameState = {
+      ...cur,
+      gold: cur.gold - live.price,
+      materials: nextMats,
+      consumables: nextCons,
+      inventory: nextInv,
+      blackMarket: {
+        ...cur.blackMarket,
+        offers: cur.blackMarket.offers.map((o) => (o.id === offer.id ? { ...o, stock: o.stock - 1 } : o)),
+      },
+    };
+    stateRef.current = updated;
+    setState(updated);
+    playRepeatSfx('coins');
+    if (chestMsg && !opts?.silent) pushToast(chestMsg, 'amber');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
   const handleToggleLock = useCallback((itemId: string) => {
     setState((prev) => ({
@@ -1020,17 +1070,26 @@ function useGameController() {
     });
   }, []);
 
-  const handleAwakenHero = useCallback((heroId: string) => {
+  const handleAwakenHero = useCallback((heroId: string, opts?: { silent?: boolean }): boolean => {
+    const info = getHeroAwakeningInfo(stateRef.current, heroId);
+    if (info.stars >= 5 || info.shards < info.costNext) return false;
+    const nextStars = info.stars + 1;
+    stateRef.current = {
+      ...stateRef.current,
+      heroAwakening: { ...stateRef.current.heroAwakening, [heroId]: { stars: nextStars, shards: info.shards - info.costNext } },
+    };
     setState((prev) => {
-      const info = getHeroAwakeningInfo(prev, heroId);
-      if (info.stars >= 5 || info.shards < info.costNext) return prev;
-      pushToast(`${HERO_MAP[heroId].name} bangkit ke ★${info.stars + 1}!`, 'amber');
+      const i = getHeroAwakeningInfo(prev, heroId);
+      if (i.stars >= 5 || i.shards < i.costNext) return prev;
       return {
         ...prev,
-        heroAwakening: { ...prev.heroAwakening, [heroId]: { stars: info.stars + 1, shards: info.shards - info.costNext } },
+        heroAwakening: { ...prev.heroAwakening, [heroId]: { stars: i.stars + 1, shards: i.shards - i.costNext } },
       };
     });
-  }, [pushToast]);
+    playRepeatSfx('gong');
+    if (!opts?.silent) pushToast(`${HERO_MAP[heroId].name} bangkit ke ★${nextStars}!`, 'amber');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
   const handleStartExpedition = useCallback((dungeonId: string, heroIds: string[]) => {
     setState((prev) => {
@@ -1145,7 +1204,7 @@ function useGameController() {
     setState((prev) => {
       if (prev.worldBoss.claimedCycle || prev.worldBoss.playerDamage <= 0) return prev;
       const rank = services.worldBoss.getPlayerRank(prev.worldBoss, prev.workshopName);
-      const reward = services.worldBoss.getTierReward(rank);
+      const reward = services.worldBoss.getTierReward(rank, prev.worldBoss.cycleId);
       return {
         ...prev,
         inbox: [
@@ -1170,35 +1229,61 @@ function useGameController() {
     pushToast('Hadiah World Boss dikirim ke Kotak Surat!', 'jade');
   }, [pushToast]);
 
-  const handleUsePotion = useCallback((id: BuffPotionId) => {
+  const handleUsePotion = useCallback((id: BuffPotionId, opts?: { silent?: boolean }): boolean => {
+    const cur = stateRef.current;
+    if ((cur.potions[id] ?? 0) <= 0) return false;
+    const expiresAt = Math.max(Date.now(), cur.activeBuffs[id] ?? 0) + POTION_MAP[id].durationSec * 1000;
+    stateRef.current = {
+      ...cur,
+      potions: { ...cur.potions, [id]: cur.potions[id] - 1 },
+      activeBuffs: { ...cur.activeBuffs, [id]: expiresAt },
+    };
     setState((prev) => {
       if ((prev.potions[id] ?? 0) <= 0) return prev;
-      const expiresAt = Math.max(Date.now(), prev.activeBuffs[id] ?? 0) + POTION_MAP[id].durationSec * 1000;
-      return { ...prev, potions: { ...prev.potions, [id]: prev.potions[id] - 1 }, activeBuffs: { ...prev.activeBuffs, [id]: expiresAt } };
+      const exp = Math.max(Date.now(), prev.activeBuffs[id] ?? 0) + POTION_MAP[id].durationSec * 1000;
+      return { ...prev, potions: { ...prev.potions, [id]: prev.potions[id] - 1 }, activeBuffs: { ...prev.activeBuffs, [id]: exp } };
     });
-    audioEngine.playQuench();
-    pushToast(`${POTION_MAP[id].name} aktif selama 5 menit!`, 'jade');
-  }, [pushToast]);
+    playRepeatSfx('quench');
+    if (!opts?.silent) pushToast(`${POTION_MAP[id].name} aktif (+5 menit)!`, 'jade');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
-  const handleCraftPotion = useCallback((id: PotionId) => {
+  const handleCraftPotion = useCallback((id: PotionId, opts?: { silent?: boolean }): boolean => {
     const def = POTION_MAP[id];
+    const cur = stateRef.current;
+    if (!canAffordMaterials(cur.materials, def.craftMaterials)) return false;
+    const nextMats = { ...cur.materials };
+    (Object.entries(def.craftMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
+      nextMats[k] = Math.max(0, (nextMats[k] ?? 0) - v);
+    });
+    stateRef.current =
+      id === 'stabilizer'
+        ? { ...cur, materials: nextMats, consumables: { ...cur.consumables, stabilizer: (cur.consumables.stabilizer ?? 0) + 1 } }
+        : { ...cur, materials: nextMats, potions: { ...cur.potions, [id]: (cur.potions[id] ?? 0) + 1 } };
     setState((prev) => {
       if (!canAffordMaterials(prev.materials, def.craftMaterials)) return prev;
-      const nextMats = { ...prev.materials };
+      const nm = { ...prev.materials };
       (Object.entries(def.craftMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
-        nextMats[k] = Math.max(0, (nextMats[k] ?? 0) - v);
+        nm[k] = Math.max(0, (nm[k] ?? 0) - v);
       });
       if (id === 'stabilizer') {
-        return { ...prev, materials: nextMats, consumables: { ...prev.consumables, stabilizer: (prev.consumables.stabilizer ?? 0) + 1 } };
+        return { ...prev, materials: nm, consumables: { ...prev.consumables, stabilizer: (prev.consumables.stabilizer ?? 0) + 1 } };
       }
-      return { ...prev, materials: nextMats, potions: { ...prev.potions, [id]: (prev.potions[id] ?? 0) + 1 } };
+      return { ...prev, materials: nm, potions: { ...prev.potions, [id]: (prev.potions[id] ?? 0) + 1 } };
     });
-    audioEngine.playQuench();
-    pushToast(`Berhasil meracik ${def.name}!`, 'jade');
-  }, [pushToast]);
+    playRepeatSfx('quench');
+    if (!opts?.silent) pushToast(`Berhasil meracik ${def.name}!`, 'jade');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
-  const handleBuyPotion = useCallback((id: PotionId) => {
+  const handleBuyPotion = useCallback((id: PotionId, opts?: { silent?: boolean }): boolean => {
     const def = POTION_MAP[id];
+    const cur = stateRef.current;
+    if (cur.gold < def.buyPrice) return false;
+    stateRef.current =
+      id === 'stabilizer'
+        ? { ...cur, gold: cur.gold - def.buyPrice, consumables: { ...cur.consumables, stabilizer: (cur.consumables.stabilizer ?? 0) + 1 } }
+        : { ...cur, gold: cur.gold - def.buyPrice, potions: { ...cur.potions, [id]: (cur.potions[id] ?? 0) + 1 } };
     setState((prev) => {
       if (prev.gold < def.buyPrice) return prev;
       if (id === 'stabilizer') {
@@ -1206,9 +1291,10 @@ function useGameController() {
       }
       return { ...prev, gold: prev.gold - def.buyPrice, potions: { ...prev.potions, [id]: (prev.potions[id] ?? 0) + 1 } };
     });
-    audioEngine.playCoins();
-    pushToast(`Membeli ${def.name} (${def.buyPrice}g)`, 'amber');
-  }, [pushToast]);
+    playRepeatSfx('coins');
+    if (!opts?.silent) pushToast(`Membeli ${def.name} (${def.buyPrice}g)`, 'amber');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
   const handleRelicPull = useCallback((count: 1 | 10, useTickets: boolean): RelicPullResult[] | null => {
     const s = stateRef.current;
@@ -1320,19 +1406,31 @@ function useGameController() {
     return { ok: true, msg: `Berhasil! Hadiah ${reward.label} masuk ke akun.` };
   }, []);
 
-  const handleBuyUpgrade = useCallback((key: WorkshopKey) => {
+  const handleBuyUpgrade = useCallback((key: WorkshopKey, opts?: { silent?: boolean }): boolean => {
     const meta = WORKSHOP_META[key];
-    const current = state.upgrades[key];
-    if (current >= meta.maxLevel) return;
+    const cur = stateRef.current;
+    const current = cur.upgrades[key];
+    if (current >= meta.maxLevel) return false;
     const cost = getUpgradeCost(key, current);
-    if (state.gold < cost) {
-      pushToast('Gold tidak cukup untuk upgrade bengkel!', 'crimson');
-      return;
+    if (cur.gold < cost) {
+      if (!opts?.silent) pushToast('Gold tidak cukup untuk upgrade bengkel!', 'crimson');
+      return false;
     }
-    audioEngine.playGong('medium');
-    setState((prev) => ({ ...prev, gold: prev.gold - cost, upgrades: { ...prev.upgrades, [key]: current + 1 } }));
-    pushToast(`${meta.name} naik ke Level ${current + 1}!`, 'jade');
-  }, [pushToast, state.gold, state.upgrades]);
+    stateRef.current = {
+      ...cur,
+      gold: cur.gold - cost,
+      upgrades: { ...cur.upgrades, [key]: current + 1 },
+    };
+    setState((prev) => {
+      const lv = prev.upgrades[key];
+      const c = getUpgradeCost(key, lv);
+      if (lv >= meta.maxLevel || prev.gold < c) return prev;
+      return { ...prev, gold: prev.gold - c, upgrades: { ...prev.upgrades, [key]: lv + 1 } };
+    });
+    playRepeatSfx('gong');
+    if (!opts?.silent) pushToast(`${meta.name} naik ke Level ${current + 1}!`, 'jade');
+    return true;
+  }, [playRepeatSfx, pushToast]);
 
   const handleNextDay = useCallback(() => {
     setState((prev) => {
@@ -1490,6 +1588,14 @@ function useGameController() {
     offlineReward,
     activeTab,
     setActiveTab,
+    forgeSubTab,
+    setForgeSubTab,
+    forgeSelectedItemId,
+    setForgeSelectedItemId,
+    forgeSelectedGemId,
+    setForgeSelectedGemId,
+    openWorkshopForItem,
+    openWorkshopForGem,
     modals,
     setModal,
     worldFeed,

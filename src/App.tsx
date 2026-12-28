@@ -15,7 +15,7 @@ import { LeaderboardModal } from './features/home/LeaderboardModal';
 import { RelicChestModal } from './features/home/RelicChestModal';
 import { InboxModal } from './features/home/InboxModal';
 import { SettingsModal } from './features/home/SettingsModal';
-import { ForgeCanvas as ForgeScreen } from './features/forge/ForgeScreen';
+import { ForgeHubScreen } from './features/forge/ForgeHubScreen';
 import { ShopTab as ShopScreen } from './features/shop/ShopScreen';
 import { InventoryTab as InventoryScreen } from './features/inventory/InventoryScreen';
 import { ExpeditionTab as ExpeditionScreen } from './features/expedition/ExpeditionScreen';
@@ -36,24 +36,7 @@ export function App() {
 
       <main className="compact-main flex-1 overflow-hidden p-2.5 min-h-0">
         {g.activeTab === 'home' && <HomeScreen />}
-        {g.activeTab === 'forge' && (
-          <ForgeScreen
-            state={g.state}
-            onStartForge={g.handleStartForge}
-            onCompleteForge={g.handleCompleteForge}
-            onPatchAutomation={g.handlePatchAutomation}
-            onFindMaterials={(tab, matName) => {
-              g.setActiveTab(tab);
-              g.pushToast(
-                tab === 'shop'
-                  ? `Menuju Toko untuk membeli ${matName}`
-                  : `Menuju Ekspedisi untuk mencari ${matName}`,
-                'amber',
-              );
-            }}
-            onToast={g.pushToast}
-          />
-        )}
+        {g.activeTab === 'forge' && <ForgeHubScreen />}
         {g.activeTab === 'shop' && (
           <ShopScreen
             state={g.state}
@@ -68,24 +51,7 @@ export function App() {
             onToast={g.pushToast}
           />
         )}
-        {g.activeTab === 'inventory' && (
-          <InventoryScreen
-            state={g.state}
-            onToggleLock={g.handleToggleLock}
-            onEnhance={g.handleEnhance}
-            onAscendItem={g.handleAscendItem}
-            onRollReforge={g.handleRollReforge}
-            onApplyReforge={g.handleApplyReforge}
-            onSocketGem={g.handleSocketGem}
-            onUnsocketGem={g.handleUnsocketGem}
-            onFuseGems={g.handleFuseGems}
-            onFuseAllGems={g.handleFuseAllGems}
-            onAscendGem={g.handleAscendGem}
-            onSalvageOne={g.handleSalvageOne}
-            onAutoSalvage={g.handleAutoSalvage}
-            onToast={g.pushToast}
-          />
-        )}
+        {g.activeTab === 'inventory' && <InventoryScreen />}
         {g.activeTab === 'expedition' && (
           <ExpeditionScreen
             state={g.state}

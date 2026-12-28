@@ -37,7 +37,7 @@
     "name": "Batu Penguatan Emas",
     "shortName": "Batu+",
     "icon": "/assets/icons/mat_enhance_stone.png",
-    "description": "Pecahan batu surya untuk memperkuat equipment dari +0 hingga +15.",
+    "description": "Pecahan batu surya untuk memperkuat equipment dari +0 hingga +90.",
     "buyPrice": 45,
     "sellPrice": 22,
     "rarity": "rare",

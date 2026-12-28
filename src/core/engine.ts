@@ -46,7 +46,33 @@ export const SAVE_KEY = 'murim_forge_save_v1';
 export const SAVE_BACKUP_KEY = 'murim_forge_save_v1_backup';
 export const SAVE_V2_BACKUP_KEY = 'murim_forge_save_v2_backup';
 export const SAVE_V3_BACKUP_KEY = 'murim_forge_save_v3_backup';
-export const CURRENT_SCHEMA_VERSION = 4;
+export const SAVE_V4_BACKUP_KEY = 'murim_forge_save_v4_backup';
+export const CURRENT_SCHEMA_VERSION = 5;
+
+export const ITEM_ICONS = {
+  qi_pill: '/assets/icons/items/item_qi_pill.png',
+  dragon_elixir: '/assets/icons/items/item_dragon_elixir.png',
+  luck_elixir: '/assets/icons/items/item_luck_elixir.png',
+  merchant_elixir: '/assets/icons/items/item_merchant_elixir.png',
+  stabilizer: '/assets/icons/items/item_stabilizer.png',
+  relic_chest: '/assets/icons/items/item_relic_chest.png',
+} as const;
+
+/** Formats durations cleanly: 9267 -> "2j 34m", 245 -> "4m 05d", 38 -> "38d" */
+export function formatDurationCompact(totalSec: number): string {
+  const sec = Math.max(0, Math.floor(totalSec));
+  if (sec >= 3600) {
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    return `${h}j ${m}m`;
+  }
+  if (sec >= 60) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}m ${String(s).padStart(2, '0')}d`;
+  }
+  return `${sec}d`;
+}
 
 export const MATERIALS = materialsData as MaterialDef[];
 export const POTIONS = potionsData as PotionDef[];
@@ -508,29 +534,51 @@ export function getGemAscensionInfo(gem: SpiritGem): {
   nextStars: number;
   maxed: boolean;
   sacrificesNeeded: number;
+  requiredFodderStars: number;
   chance: number;
   goldCost: number;
 } {
   const currentStars = Math.max(0, Math.min(5, Math.floor(gem.stars ?? 0)));
   if (gem.tier < 5 || currentStars >= 5) {
-    return { currentStars, nextStars: currentStars, maxed: true, sacrificesNeeded: 0, chance: 0, goldCost: 0 };
+    return {
+      currentStars,
+      nextStars: currentStars,
+      maxed: true,
+      sacrificesNeeded: 0,
+      requiredFodderStars: currentStars,
+      chance: 0,
+      goldCost: 0,
+    };
   }
-  const table: Record<number, { sac: number; chance: number; gold: number }> = {
-    0: { sac: 1, chance: 70, gold: 500 },
-    1: { sac: 2, chance: 50, gold: 1200 },
-    2: { sac: 3, chance: 35, gold: 2500 },
-    3: { sac: 4, chance: 20, gold: 5000 },
-    4: { sac: 5, chance: 12, gold: 10000 },
+  // Pyramid same-star ascension: 1 fodder T5 gem with EXACT same star rating
+  const table: Record<number, { chance: number; gold: number }> = {
+    0: { chance: 70, gold: 600 },
+    1: { chance: 55, gold: 1500 },
+    2: { chance: 40, gold: 3500 },
+    3: { chance: 25, gold: 7500 },
+    4: { chance: 15, gold: 15000 },
   };
   const cfg = table[currentStars];
   return {
     currentStars,
     nextStars: currentStars + 1,
     maxed: false,
-    sacrificesNeeded: cfg.sac,
+    sacrificesNeeded: 1,
+    requiredFodderStars: currentStars,
     chance: cfg.chance,
     goldCost: cfg.gold,
   };
+}
+
+export function getEligibleGemAscensionSacrifices(gems: SpiritGem[], mainGem: SpiritGem): SpiritGem[] {
+  const mainStars = Math.max(0, Math.min(5, Math.floor(mainGem.stars ?? 0)));
+  return gems.filter(
+    (g) =>
+      g.id !== mainGem.id &&
+      g.kind === mainGem.kind &&
+      g.tier === 5 &&
+      Math.max(0, Math.min(5, Math.floor(g.stars ?? 0))) === mainStars,
+  );
 }
 
 export function getItemMaxSockets(rarity: RarityId): number {
@@ -809,27 +857,39 @@ export function getItemAscensionInfo(item: CraftedItem): {
   nextStars: number;
   maxed: boolean;
   sacrificesNeeded: number;
+  requiredFodderStars: number;
   chance: number;
   goldCost: number;
   stoneCost: number;
 } {
   const currentStars = Math.max(0, Math.min(5, Math.floor(item.stars ?? 0)));
   if (currentStars >= 5) {
-    return { currentStars, nextStars: 5, maxed: true, sacrificesNeeded: 0, chance: 0, goldCost: 0, stoneCost: 0 };
+    return {
+      currentStars,
+      nextStars: 5,
+      maxed: true,
+      sacrificesNeeded: 0,
+      requiredFodderStars: 5,
+      chance: 0,
+      goldCost: 0,
+      stoneCost: 0,
+    };
   }
-  const table: Record<number, { sac: number; chance: number; goldBase: number; goldTier: number; stones: number }> = {
-    0: { sac: 1, chance: 75, goldBase: 300, goldTier: 250, stones: 4 },
-    1: { sac: 2, chance: 55, goldBase: 700, goldTier: 550, stones: 8 },
-    2: { sac: 3, chance: 40, goldBase: 1500, goldTier: 1100, stones: 14 },
-    3: { sac: 4, chance: 25, goldBase: 3200, goldTier: 2200, stones: 22 },
-    4: { sac: 5, chance: 15, goldBase: 6500, goldTier: 4000, stones: 35 },
+  // Pyramid same-star ascension: 1 fodder item with EXACT same slot, rarity, AND star rating
+  const table: Record<number, { chance: number; goldBase: number; goldTier: number; stones: number }> = {
+    0: { chance: 75, goldBase: 350, goldTier: 280, stones: 4 },
+    1: { chance: 60, goldBase: 900, goldTier: 650, stones: 10 },
+    2: { chance: 45, goldBase: 2200, goldTier: 1400, stones: 18 },
+    3: { chance: 30, goldBase: 4800, goldTier: 2800, stones: 30 },
+    4: { chance: 18, goldBase: 9500, goldTier: 5000, stones: 45 },
   };
   const cfg = table[currentStars];
   return {
     currentStars,
     nextStars: currentStars + 1,
     maxed: false,
-    sacrificesNeeded: cfg.sac,
+    sacrificesNeeded: 1,
+    requiredFodderStars: currentStars,
     chance: cfg.chance,
     goldCost: cfg.goldBase + item.tier * cfg.goldTier,
     stoneCost: cfg.stones,
@@ -837,6 +897,7 @@ export function getItemAscensionInfo(item: CraftedItem): {
 }
 
 export function getEligibleAscensionSacrifices(inventory: CraftedItem[], mainItem: CraftedItem): CraftedItem[] {
+  const mainStars = Math.max(0, Math.min(5, Math.floor(mainItem.stars ?? 0)));
   return inventory
     .filter(
       (it) =>
@@ -844,14 +905,10 @@ export function getEligibleAscensionSacrifices(inventory: CraftedItem[], mainIte
         !it.locked &&
         !it.equippedBy &&
         it.slot === mainItem.slot &&
-        it.rarity === mainItem.rarity,
+        it.rarity === mainItem.rarity &&
+        Math.max(0, Math.min(5, Math.floor(it.stars ?? 0))) === mainStars,
     )
-    .sort(
-      (a, b) =>
-        (a.stars ?? 0) - (b.stars ?? 0) ||
-        a.enhanceLevel - b.enhanceLevel ||
-        getItemPowerScore(a) - getItemPowerScore(b),
-    );
+    .sort((a, b) => a.enhanceLevel - b.enhanceLevel || getItemPowerScore(a) - getItemPowerScore(b));
 }
 
 export function getEnhanceMultiplier(level: number): number {
@@ -956,10 +1013,14 @@ export function ascendItemPure(
   if (sacItems.length !== info.sacrificesNeeded) {
     return { ok: false, error: 'Sebagian item tumbal tidak ditemukan.' };
   }
+  const mainStars = Math.max(0, Math.min(5, Math.floor(mainItem.stars ?? 0)));
   for (const s of sacItems) {
     if (s.locked || s.equippedBy) return { ok: false, error: 'Tumbal tidak boleh terkunci atau sedang dipakai Hero.' };
     if (s.slot !== mainItem.slot || s.rarity !== mainItem.rarity) {
       return { ok: false, error: 'Tumbal harus memiliki slot dan rarity yang sama.' };
+    }
+    if (Math.max(0, Math.min(5, Math.floor(s.stars ?? 0))) !== mainStars) {
+      return { ok: false, error: `Tumbal wajib berbintang sama (★${mainStars})!` };
     }
   }
   if (state.gold < info.goldCost) return { ok: false, error: 'Gold tidak cukup untuk Ascension.' };
@@ -1047,9 +1108,13 @@ export function ascendGemPure(
   if (sacGems.length !== info.sacrificesNeeded) {
     return { ok: false, error: 'Sebagian batu tumbal tidak ditemukan.' };
   }
+  const mainStars = Math.max(0, Math.min(5, Math.floor(mainGem.stars ?? 0)));
   for (const s of sacGems) {
     if (s.kind !== mainGem.kind || s.tier !== 5) {
       return { ok: false, error: 'Tumbal harus Batu Roh T5 dengan jenis yang sama.' };
+    }
+    if (Math.max(0, Math.min(5, Math.floor(s.stars ?? 0))) !== mainStars) {
+      return { ok: false, error: `Tumbal harus Batu T5 jenis & bintang sama (★${mainStars})!` };
     }
   }
   if (state.gold < info.goldCost) return { ok: false, error: 'Gold tidak cukup untuk Ascend Batu T5.' };
@@ -1177,7 +1242,7 @@ export function getTotalRosterCp(state: GameState): number {
 
 export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: GameState): number {
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
-  let price = item.baseValue * (1 + item.enhanceLevel * 0.18);
+  let price = item.baseValue * (1 + item.enhanceLevel * 0.18) * getStarStatMultiplier(item.stars ?? 0);
   price *= customer.priceMult;
   price *= 1 + (state.upgrades.rack - 1) * 0.08;
   price *= 1 + Math.min(0.35, state.reputation / 400);
@@ -1384,8 +1449,8 @@ export function getAbyssFloorInfo(floor: number): {
     isBoss,
     enemyName,
     enemyCp,
-    rewardGold: Math.round((75 + floor * 28) * (isBoss ? 2.4 : 1)),
-    rewardStones: isBoss ? 3 + Math.floor(floor / 15) : 1 + Math.floor(floor / 25),
+    rewardGold: Math.round((75 + floor * 34) * (1 + floor * 0.038) * (isBoss ? 2.6 : 1)),
+    rewardStones: isBoss ? 3 + Math.floor(floor / 10) : 1 + Math.floor(floor / 18),
     rewardReforge: isBoss ? 1 : 0,
     rewardStabilizer: isBoss && floor % 10 === 0 ? 1 : 0,
     rareMat: isBoss ? (floor >= 15 ? 'phoenix_ingot' : floor >= 5 ? 'demon_core' : 'jade_crystal') : undefined,
@@ -1454,7 +1519,7 @@ export function runAbyssBattle(
       : `Ronde 2: Regu menekan pertahanan lawan dengan kombo cepat.`,
     won
       ? `VICTORY! ${info.enemyName} tumbang.${isFirstClear ? ' [FIRST CLEAR BONUS!]' : ''}`
-      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Perkuat gear +15 atau gunakan Pil Qi!`,
+      : `DEFEAT! Regu dipaksa mundur dari Lantai ${floor}. Perkuat gear / naikkan Bintang ★ atau gunakan Pil Qi!`,
   ];
 
   const mult = (isFirstClear ? 1.6 : won ? 0.55 : 0) * getActiveBuffEffects(state).lootMult;
@@ -1518,8 +1583,8 @@ export function generateBlackMarketOffers(day: number): BlackMarketOffer[] {
     {
       id: 'bm_stab',
       label: 'Enhancement Stabilizer',
-      desc: '+18% peluang sukses untuk penguatan +10 hingga +15.',
-      icon: '/assets/icons/mat_enhance_stone.png',
+      desc: '+20% peluang sukses penguatan (+10 hingga +90).',
+      icon: ITEM_ICONS.stabilizer,
       kind: 'stabilizer',
       qty: 1,
       price: Math.round(360 * scale),
@@ -1574,7 +1639,7 @@ export function generateBlackMarketOffers(day: number): BlackMarketOffer[] {
       id: 'bm_chest',
       label: 'Peti Relik Misteri (Epic+)',
       desc: 'Berisi 1 equipment acak minimal Epic (peluang Legendary/Mythic).',
-      icon: '/assets/icons/crimsonasura_amulet.png',
+      icon: ITEM_ICONS.relic_chest,
       kind: 'chest',
       qty: 1,
       price: Math.round(520 * scale),
@@ -1584,30 +1649,32 @@ export function generateBlackMarketOffers(day: number): BlackMarketOffer[] {
   ];
 }
 
-export function createInitialWorldBoss(cycleId = 1): WorldBossState {
+export function createInitialWorldBoss(cycleId = 1, scaleCp = 0): WorldBossState {
   const names = [
     { name: 'Tian Mo — Iblis Langit', title: 'Penguasa Gerhana Merah' },
     { name: 'Chi Yan — Naga Bara', title: 'Penjaga Tungku Abadi' },
     { name: 'Xue Wang — Raja Abyss', title: 'Pemakan Pedang Pusaka' },
   ];
   const pick = names[(cycleId - 1) % names.length];
-  const maxHp = 5000000;
+  const cycleScale = Math.pow(1.45, Math.max(0, cycleId - 1));
+  const maxHp = Math.max(5_000_000, Math.round(5_000_000 * cycleScale), Math.round(scaleCp * 110));
+  const rivalScale = maxHp / 5_000_000;
   return {
     cycleId,
     name: pick.name,
     title: pick.title,
     maxHp,
-    currentHp: maxHp - 420000,
+    currentHp: Math.round(maxHp * 0.92),
     endsAt: Date.now() + 30 * 60 * 1000, // 30-min cyclical boss window
     attacksLeft: 3,
     maxAttacks: 3,
     playerDamage: 0,
     claimedCycle: false,
     rivalDamages: [
-      { name: 'Sekte Kunlun', sect: 'Gunung Suci', damage: 185000 },
-      { name: 'Bengkel Naga Hitam', sect: 'Utara', damage: 124000 },
-      { name: 'Paviliun Giok', sect: 'Timur', damage: 82000 },
-      { name: 'Lembah Besi', sect: 'Barat', damage: 29000 },
+      { name: 'Sekte Kunlun', sect: 'Gunung Suci', damage: Math.round(185000 * rivalScale) },
+      { name: 'Bengkel Naga Hitam', sect: 'Utara', damage: Math.round(124000 * rivalScale) },
+      { name: 'Paviliun Giok', sect: 'Timur', damage: Math.round(82000 * rivalScale) },
+      { name: 'Lembah Besi', sect: 'Barat', damage: Math.round(29000 * rivalScale) },
     ],
   };
 }
@@ -1652,7 +1719,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 4,
+    version: 5,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',

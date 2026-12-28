@@ -14,6 +14,10 @@ export type MaterialId =
 
 export type TabId = 'home' | 'forge' | 'shop' | 'inventory' | 'expedition';
 
+export type ForgeSubTab = 'craft' | 'enhance' | 'ascension' | 'socket';
+
+export type InventorySubTab = 'equipment' | 'gems' | 'materials' | 'consumables';
+
 export type WorkshopKey = 'furnace' | 'anvil' | 'rack' | 'apprentice';
 
 export type MissionKind = 'forge' | 'sell' | 'enhance' | 'expedition' | 'abyss' | 'auction';
@@ -27,6 +31,7 @@ export interface PotionDef {
   id: PotionId;
   name: string;
   shortName: string;
+  icon: string;
   kind: 'raid' | 'buff' | 'enhance';
   color: string;
   durationSec: number;

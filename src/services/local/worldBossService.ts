@@ -41,16 +41,45 @@ export const localWorldBossService: IWorldBossService = {
     const idx = entries.findIndex((e) => e.isPlayer);
     return idx >= 0 ? idx + 1 : entries.length;
   },
-  getTierReward(rank: number) {
+  getTierReward(rank: number, cycleId = 1) {
+    const scale = 1 + Math.max(0, cycleId - 1) * 0.35;
     if (rank === 1) {
-      return { label: 'Rank #1', gold: 1600, stones: 8, demonCores: 3, phoenix: 2, stabilizer: 1 };
+      return {
+        label: 'Rank #1',
+        gold: Math.round(1600 * scale),
+        stones: Math.round(8 * scale),
+        demonCores: 3 + Math.floor(cycleId / 2),
+        phoenix: 2 + Math.floor(cycleId / 3),
+        stabilizer: 1 + (cycleId >= 3 ? 1 : 0),
+      };
     }
     if (rank <= 2) {
-      return { label: 'Rank #2', gold: 1100, stones: 6, demonCores: 2, phoenix: 1, stabilizer: 1 };
+      return {
+        label: 'Rank #2',
+        gold: Math.round(1100 * scale),
+        stones: Math.round(6 * scale),
+        demonCores: 2,
+        phoenix: 1,
+        stabilizer: 1,
+      };
     }
     if (rank <= 3) {
-      return { label: 'Rank #3', gold: 800, stones: 4, demonCores: 1, phoenix: 1, stabilizer: 0 };
+      return {
+        label: 'Rank #3',
+        gold: Math.round(800 * scale),
+        stones: Math.round(4 * scale),
+        demonCores: 1,
+        phoenix: 1,
+        stabilizer: 0,
+      };
     }
-    return { label: `Rank #${rank}`, gold: 520, stones: 3, demonCores: 1, phoenix: 0, stabilizer: 0 };
+    return {
+      label: `Rank #${rank}`,
+      gold: Math.round(520 * scale),
+      stones: Math.round(3 * scale),
+      demonCores: 1,
+      phoenix: 0,
+      stabilizer: 0,
+    };
   },
 };

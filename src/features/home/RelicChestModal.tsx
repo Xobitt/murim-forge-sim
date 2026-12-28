@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Gift, Sparkles, Ticket, X } from 'lucide-react';
-import { RARITY_META } from '../../core/engine';
+import { Sparkles, Ticket, X } from 'lucide-react';
+import { ITEM_ICONS, RARITY_META } from '../../core/engine';
 import type { GameState, RelicPullResult } from '../../core/types';
+import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 
 interface Props {
   state: GameState;
@@ -13,12 +14,13 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
   const [results, setResults] = useState<RelicPullResult[]>([]);
   const [revealing, setRevealing] = useState(false);
 
-  const runPull = (count: 1 | 10, useTickets: boolean) => {
+  const runPull = (count: 1 | 10, useTickets: boolean): boolean => {
     const out = onPull(count, useTickets);
-    if (!out) return;
+    if (!out) return false;
     setResults(out);
     setRevealing(true);
     window.setTimeout(() => setRevealing(false), 320);
+    return true;
   };
 
   const goldCost1 = 150;
@@ -29,7 +31,7 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
       <div className="obsidian-glass flex max-h-[90dvh] w-full max-w-xl flex-col rounded-2xl border border-purple-500/45 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-purple-500/25 px-4 py-3">
           <div className="flex items-center gap-2">
-            <Gift className="h-5 w-5 text-purple-300" />
+            <img src={ITEM_ICONS.relic_chest} alt="Peti Relik" className="h-9 w-9 object-contain" />
             <div>
               <h2 className="font-display text-base font-bold text-purple-200">Peti Relik Murim</h2>
               <p className="text-[10px] text-zinc-400">
@@ -102,14 +104,14 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
         </div>
 
         <div className="grid grid-cols-2 gap-2 border-t border-zinc-800 bg-black/50 p-3 sm:grid-cols-4">
-          <button
-            type="button"
+          <HoldRepeatButton
             disabled={state.relicChest.tickets < 1}
-            onClick={() => runPull(1, true)}
+            onAction={() => runPull(1, true)}
+            repeatBadgePrefix="×"
             className="min-h-[42px] rounded-xl bg-purple-600 text-[11px] font-bold text-white hover:bg-purple-500 disabled:opacity-40"
           >
             1× (1 Tiket)
-          </button>
+          </HoldRepeatButton>
           <button
             type="button"
             disabled={state.relicChest.tickets < 10}
@@ -118,19 +120,19 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
           >
             10× (10 Tiket)
           </button>
-          <button
-            type="button"
+          <HoldRepeatButton
             disabled={state.gold < goldCost1}
-            onClick={() => runPull(1, false)}
-            className="min-h-[42px] rounded-xl border border-amber-500/50 bg-amber-950/45 text-[11px] font-bold text-amber-200 hover:bg-amber-900/60 disabled:opacity-40"
+            onAction={() => runPull(1, false)}
+            repeatBadgePrefix="×"
+            className="btn-murim-obsidian min-h-[42px] rounded-xl text-[11px] font-bold text-amber-200 disabled:opacity-40"
           >
             1× ({goldCost1}g)
-          </button>
+          </HoldRepeatButton>
           <button
             type="button"
             disabled={state.gold < goldCost10}
             onClick={() => runPull(10, false)}
-            className="min-h-[42px] rounded-xl bg-gradient-to-r from-amber-600 to-orange-500 text-[11px] font-bold text-black hover:brightness-110 disabled:opacity-40"
+            className="btn-murim-gold min-h-[42px] rounded-xl text-[11px] font-bold disabled:opacity-40"
           >
             10× ({goldCost10}g)
           </button>

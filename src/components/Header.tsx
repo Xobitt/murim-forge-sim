@@ -15,7 +15,7 @@ export const Header: React.FC = () => {
   } = useGame();
 
   return (
-    <header className="compact-header z-30 flex items-center justify-between gap-2 border-b border-amber-500/25 bg-gradient-to-r from-[#121019] via-[#171420] to-[#121019] px-2.5 py-1.5 shadow-lg shrink-0">
+    <header className="compact-header z-30 flex shrink-0 items-center justify-between gap-2 border-b border-amber-500/30 bg-gradient-to-r from-[#0f0c14] via-[#1a1420] to-[#0f0c14] px-2.5 py-1.5 shadow-[0_4px_20px_rgba(0,0,0,0.65)]">
       {/* Left: Brand, Rank & Day */}
       <div className="flex items-center gap-2 min-w-0">
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-300">

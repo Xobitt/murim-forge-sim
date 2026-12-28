@@ -33,6 +33,7 @@ import type {
   MaterialId,
 } from '../../core/types';
 import { ItemCard, ItemIcon } from '../../components/ItemCard';
+import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 
 type ShopMode = 'counter' | 'auction' | 'blackmarket';
 
@@ -40,10 +41,10 @@ interface Props {
   state: GameState;
   onSellItem: (customerId: string, itemId: string, price: number, repDelta: number) => void;
   onNegotiate: (customerId: string, action: 'surcharge' | 'discount' | 'decline') => void;
-  onBuyMaterial: (materialId: MaterialId, qty: number) => void;
+  onBuyMaterial: (materialId: MaterialId, qty: number, opts?: { silent?: boolean }) => boolean;
   onListAuction: (itemId: string, startPrice: number) => void;
   onClaimAuction: (listingId: string) => void;
-  onBuyBlackMarket: (offer: BlackMarketOffer) => void;
+  onBuyBlackMarket: (offer: BlackMarketOffer, opts?: { silent?: boolean }) => boolean;
   onPatchAutomation: (patch: Partial<AutomationSettings>) => void;
   onOpenAlchemy: () => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
@@ -127,15 +128,6 @@ export const ShopTab: React.FC<Props> = ({
     onSellItem(activeCustomer.id, chosenItem.id, offerPrice, repGain);
     setSelectedItemId(null);
     onToast(`Terjual ${chosenItem.name} seharga ${offerPrice}g (+${repGain} Rep)!`, 'amber');
-  };
-
-  const handleBuyMat = (mid: MaterialId, qty: number, unitPrice: number) => {
-    if (state.gold < unitPrice * qty) {
-      onToast('Gold tidak cukup untuk membeli material.', 'crimson');
-      return;
-    }
-    audioEngine.playCoins();
-    onBuyMaterial(mid, qty);
   };
 
   const buyableMaterials = MATERIALS.filter((m) => m.buyable);
@@ -439,20 +431,21 @@ export const ShopTab: React.FC<Props> = ({
                       </div>
                     </div>
                     <div className="grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleBuyMat(mat.id, 1, mat.buyPrice)}
-                        className="min-h-[28px] rounded bg-zinc-800 text-[10px] font-semibold text-zinc-200 hover:bg-amber-600 hover:text-black"
+                      <HoldRepeatButton
+                        disabled={state.gold < mat.buyPrice}
+                        onAction={() => onBuyMaterial(mat.id, 1, { silent: true })}
+                        className="btn-murim-obsidian min-h-[28px] rounded text-[10px] font-semibold disabled:opacity-40"
                       >
                         +1
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleBuyMat(mat.id, 5, mat.buyPrice)}
-                        className="min-h-[28px] rounded bg-amber-950/70 border border-amber-500/40 text-[10px] font-semibold text-amber-200 hover:bg-amber-600 hover:text-black"
+                      </HoldRepeatButton>
+                      <HoldRepeatButton
+                        disabled={state.gold < mat.buyPrice * 5}
+                        onAction={() => onBuyMaterial(mat.id, 5, { silent: true })}
+                        repeatBadgePrefix="×"
+                        className="min-h-[28px] rounded border border-amber-500/45 bg-amber-950/70 text-[10px] font-semibold text-amber-200 hover:bg-amber-600 hover:text-black disabled:opacity-40"
                       >
                         +5
-                      </button>
+                      </HoldRepeatButton>
                     </div>
                   </div>
                 ))}
@@ -605,7 +598,7 @@ export const ShopTab: React.FC<Props> = ({
           <div className="mb-2 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-bold text-emerald-300">Black Market — Pasar Gelap Murim</h3>
-              <p className="text-[10px] text-zinc-400">Material langka, Enhancement Stabilizer (+10..+15), Reforge Essence & Peti Relik</p>
+              <p className="text-[10px] text-zinc-400">Material langka, Enhancement Stabilizer (+10..+90), Reforge Essence & Peti Relik</p>
             </div>
             <div className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 text-xs font-bold text-emerald-200">
               <Clock className="h-3.5 w-3.5" />
@@ -630,23 +623,20 @@ export const ShopTab: React.FC<Props> = ({
                     <div className="mt-1 text-[10px] text-zinc-300">Stok: <strong>{offer.stock}</strong></div>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <HoldRepeatButton
                   disabled={offer.stock <= 0 || state.gold < offer.price}
-                  onClick={() => {
-                    audioEngine.playCoins();
-                    onBuyBlackMarket(offer);
-                  }}
+                  onAction={() => onBuyBlackMarket(offer, { silent: false })}
+                  repeatBadgePrefix="×"
                   className={`mt-2 min-h-[40px] w-full rounded-xl text-xs font-bold transition-all ${
                     offer.stock <= 0
                       ? 'bg-zinc-900 text-zinc-500'
                       : state.gold >= offer.price
-                        ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-black hover:brightness-110'
+                        ? 'btn-murim-jade'
                         : 'bg-zinc-800 text-zinc-500'
                   }`}
                 >
                   {offer.stock <= 0 ? 'Habis' : `Beli (${offer.price}g)`}
-                </button>
+                </HoldRepeatButton>
               </div>
             ))}
           </div>
