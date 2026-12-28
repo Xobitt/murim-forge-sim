@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 8`, v3.3.1 offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 8`, v3.3.2 offline-first & online-ready). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`, `user-scalable=no`), `Cinzel` display font, obsidian theme-color.
@@ -14,8 +14,8 @@ Compact feature-sliced layout (`schemaVersion: 8`, v3.3.1 offline-first & online
 - `src/core/types.ts` — Domain models (`GameState` v8, full 12 RPG `Stats`, `EnemyResistances`, `HeroComputedStats`, billing/VIP).
 - `src/core/engine/` — Pure domain DAG (0 React/DOM/browser deps) re-exported via `index.ts`:
   - `constants.ts` (maps, save keys v1–v8, `toWebpPath`, titles, tiers, squads, `VIP_TIERS`/`getVipTierInfo`, `AWAKENING_STAT_MULTIPLIERS`, Pass XP & costs)
-  - `enhance.ts` (`+90` curve, `enhanceItemPure`, `getTotalEnhanceStonesInvested`, Spirit Gems w/ T3–T5 secondary stats & safe T1→T2 fuse)
-  - `crafting.ts` (forge rolls, `adjustForgeQuality`, `batchForgePure` 100×, `salvageAutoPure`, `sanitizeItem`)
+  - `enhance.ts` (`+90` 3-tier stat scaling: full ATK/HP/DEF, high CritDMG, damped rates/BossDMG; `enhanceItemPure`, Spirit Gems w/ T3–T5 secondary stats)
+  - `crafting.ts` (forge rolls, `batchForgePure` 100×, B–SSS Sub-Stat Gacha `rollGachaSubStatsPure` & `executeGachaReforgePure` w/ line locks, `salvageAutoPure`, `sanitizeItem`)
   - `ascension.ts` (strict `same-blueprintId + same-rarity + same-stars` pyramid `★0–★5`, **Star Protection Seal**, 65% Enhance Stone refund)
   - `combat.ts` (Parallel Hero Awakening `1.00×..2.20×`, Hero class identities, `getEnemyResistances`, `evaluateSquadCounterStats`, `calcWorldBossDamage`, T4/T5 gem drops, Abyss Tower, linear World Boss scaling)
   - `economy.ts` (Shop prices, `applyShopSalePure`, `applyNegotiationPure`, `advanceDayPure`, `rollBlackMarketChestItem`, Relic Chest, Black Market, `createInitialState` v8)

@@ -6,9 +6,11 @@ import type {
   MarketEventDef,
   MaterialId,
   RarityId,
+  SlotId,
   SpiritGem,
   Stats,
   SubStat,
+  SubStatGrade,
 } from '../types';
 import {
   BLUEPRINTS,
@@ -17,14 +19,17 @@ import {
   FORGE_PASS_MAX_LEVEL,
   MARKET_EVENTS,
   RARITY_META,
+  REFORGE_GOLD_COST,
+  REFORGE_STONE_COST,
   SET_MAP,
   SLOT_LABELS,
-  SUBSTAT_POOL,
+  SLOT_SUBSTAT_KEYS,
+  SUBSTAT_GRADE_META,
+  SUBSTAT_POOL_MAP,
   getActiveBuffEffects,
   getActiveTitle,
   getTodayKey,
   isTierUnlocked,
-  randInt,
   toWebpPath,
   uid,
 } from './constants';
@@ -60,22 +65,263 @@ export function rollForgeRarity(
   return 'common';
 }
 
-export function rollSubStats(tier: number, rarity: RarityId): SubStat[] {
-  const subCount = rarity === 'mythic' ? 3 : rarity === 'legendary' ? 3 : rarity === 'epic' ? 2 : 1;
-  const available = [...SUBSTAT_POOL];
+export function getSubStatLineCount(rarity: RarityId): number {
+  if (rarity === 'mythic') return 4;
+  if (rarity === 'legendary') return 3;
+  if (rarity === 'epic' || rarity === 'rare') return 2;
+  return 1;
+}
+
+const GRADE_ORDER: SubStatGrade[] = ['B', 'A', 'S', 'SS', 'SSS'];
+
+export function rollSubStatGrade(rng: () => number = Math.random): SubStatGrade {
+  const r = rng() * 100;
+  let acc = 0;
+  for (const g of GRADE_ORDER) {
+    acc += SUBSTAT_GRADE_META[g].weight;
+    if (r < acc) return g;
+  }
+  return 'B';
+}
+
+function rollSingleSubStat(
+  slot: SlotId,
+  tier: number,
+  excludeKeys: Set<SubStat['key']>,
+  rng: () => number = Math.random,
+): SubStat {
+  const slotKeys = SLOT_SUBSTAT_KEYS[slot] ?? SLOT_SUBSTAT_KEYS.weapon;
+  let candidates = slotKeys.filter((k) => !excludeKeys.has(k));
+  if (candidates.length === 0) candidates = slotKeys;
+  const pickKey = candidates[Math.floor(rng() * candidates.length)] ?? slotKeys[0];
+  const def = SUBSTAT_POOL_MAP[pickKey] ?? SUBSTAT_POOL_MAP.critDmg;
+  const grade = rollSubStatGrade(rng);
+  const gradeMult = SUBSTAT_GRADE_META[grade].mult;
+  const tierMult =
+    def.tierScale === 'burst'
+      ? 1 + (Math.max(1, tier) - 1) * 0.45
+      : 1 + (Math.max(1, tier) - 1) * 0.25;
+  const baseRoll = def.min + rng() * (def.max - def.min);
+  const value = Math.max(1, Math.round(baseRoll * tierMult * gradeMult));
+  return {
+    key: def.key,
+    label: def.label,
+    value,
+    suffix: def.suffix,
+    grade,
+    locked: false,
+  };
+}
+
+export function inferSubStatGrade(sub: SubStat, tier: number): SubStatGrade {
+  if (sub.grade && SUBSTAT_GRADE_META[sub.grade]) return sub.grade;
+  const def = SUBSTAT_POOL_MAP[sub.key];
+  if (!def) {
+    // Legacy flat atk/def/hp sub-stat heuristic
+    return sub.value >= 120 ? 'S' : sub.value >= 40 ? 'A' : 'B';
+  }
+  const tierMult =
+    def.tierScale === 'burst'
+      ? 1 + (Math.max(1, tier) - 1) * 0.45
+      : 1 + (Math.max(1, tier) - 1) * 0.25;
+  const mid = ((def.min + def.max) / 2) * tierMult;
+  const ratio = sub.value / Math.max(1, mid);
+  if (ratio >= 2.05) return 'SSS';
+  if (ratio >= 1.5) return 'SS';
+  if (ratio >= 1.08) return 'S';
+  if (ratio >= 0.78) return 'A';
+  return 'B';
+}
+
+export function rollSubStats(
+  tier: number,
+  rarity: RarityId,
+  slot: SlotId = 'weapon',
+  rng: () => number = Math.random,
+): SubStat[] {
+  const subCount = getSubStatLineCount(rarity);
+  const used = new Set<SubStat['key']>();
   const subStats: SubStat[] = [];
-  for (let i = 0; i < subCount && available.length > 0; i++) {
-    const idx = Math.floor(Math.random() * available.length);
-    const pick = available.splice(idx, 1)[0];
-    const mult = 1 + (tier - 1) * 0.35 + (rarity === 'mythic' ? 0.55 : rarity === 'legendary' ? 0.35 : 0);
-    subStats.push({
-      key: pick.key,
-      label: pick.label,
-      value: Math.round(randInt(pick.min, pick.max) * mult),
-      suffix: pick.suffix,
-    });
+  for (let i = 0; i < subCount; i++) {
+    const rolled = rollSingleSubStat(slot, tier, used, rng);
+    used.add(rolled.key);
+    subStats.push(rolled);
   }
   return subStats;
+}
+
+export function getGachaReforgeCost(lockedCount: number): {
+  mult: number;
+  essenceCost: number;
+  stoneCost: number;
+  goldCost: number;
+} {
+  const n = Math.max(0, Math.floor(lockedCount));
+  const mult = n === 0 ? 1 : n === 1 ? 2 : n === 2 ? 3.5 : 5;
+  return {
+    mult,
+    essenceCost: Math.ceil(mult),
+    stoneCost: Math.ceil(REFORGE_STONE_COST * mult),
+    goldCost: Math.round(REFORGE_GOLD_COST * mult),
+  };
+}
+
+/**
+ * Pure Gacha Sub-Stat roll respecting locked line indices (0-based):
+ * Locked lines stay 100% intact; unlocked lines roll fresh slot-smart B..SSS stats.
+ */
+export function rollGachaSubStatsPure(
+  item: CraftedItem,
+  lockedIndices: number[],
+  rng: () => number = Math.random,
+): SubStat[] {
+  const lineCount = Math.max(getSubStatLineCount(item.rarity), (item.subStats ?? []).length);
+  const validLocked = new Set(
+    lockedIndices.filter((idx) => Number.isInteger(idx) && idx >= 0 && idx < lineCount),
+  );
+  // Enforce at least 1 unlocked line
+  if (validLocked.size >= lineCount && lineCount > 0) {
+    const last = Array.from(validLocked)[validLocked.size - 1];
+    validLocked.delete(last);
+  }
+
+  const usedKeys = new Set<SubStat['key']>();
+  validLocked.forEach((idx) => {
+    const existing = item.subStats?.[idx];
+    if (existing) usedKeys.add(existing.key);
+  });
+
+  const out: SubStat[] = [];
+  for (let i = 0; i < lineCount; i++) {
+    if (validLocked.has(i) && item.subStats?.[i]) {
+      const keep = item.subStats[i];
+      out.push({
+        ...keep,
+        grade: inferSubStatGrade(keep, item.tier),
+        locked: true,
+      });
+    } else {
+      const rolled = rollSingleSubStat(item.slot, item.tier, usedKeys, rng);
+      usedKeys.add(rolled.key);
+      out.push(rolled);
+    }
+  }
+  return out;
+}
+
+function scoreSubStatList(lines: SubStat[]): number {
+  return lines.reduce((sum, l) => sum + (SUBSTAT_GRADE_META[l.grade ?? 'B']?.rank ?? 1) * 100 + l.value, 0);
+}
+
+/**
+ * Pure 1× or 10× Gacha Potential Reforge:
+ * - Deducts cost per roll (Essence preferred, else Batu+ & Gold) scaled by locked line count.
+ * - 10× stops early as soon as any newly-rolled (unlocked) line hits SS or SSS!
+ * - Stores candidate in `pendingReforge` so great existing stats are never accidentally overwritten.
+ */
+export function executeGachaReforgePure(
+  state: GameState,
+  itemId: string,
+  lockedIndices: number[],
+  maxRolls: 1 | 10 = 1,
+  rng: () => number = Math.random,
+):
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      state: GameState;
+      rollsUsed: number;
+      stoppedOnGrade: SubStatGrade | null;
+      candidate: SubStat[];
+    } {
+  const item = state.inventory.find((i) => i.id === itemId);
+  if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
+
+  const lineCount = Math.max(getSubStatLineCount(item.rarity), (item.subStats ?? []).length);
+  const uniqueLocks = Array.from(new Set(lockedIndices)).filter((i) => i >= 0 && i < lineCount);
+  if (uniqueLocks.length >= lineCount) {
+    return { ok: false, error: 'Minimal 1 baris harus tidak terkunci untuk Gacha!' };
+  }
+
+  const cost = getGachaReforgeCost(uniqueLocks.length);
+  let gold = state.gold;
+  let stones = state.materials.enhance_stone ?? 0;
+  let essence = state.consumables.reforgeCrystal ?? 0;
+
+  let rollsUsed = 0;
+  let stoppedOnGrade: SubStatGrade | null = null;
+  let bestCandidate: SubStat[] | null = null;
+  let bestScore = -1;
+  const lockSet = new Set(uniqueLocks);
+
+  for (let r = 0; r < maxRolls; r++) {
+    const canEssence = essence >= cost.essenceCost;
+    const canAlt = !canEssence && stones >= cost.stoneCost && gold >= cost.goldCost;
+    if (!canEssence && !canAlt) break;
+
+    if (canEssence) {
+      essence -= cost.essenceCost;
+    } else {
+      stones -= cost.stoneCost;
+      gold -= cost.goldCost;
+    }
+    rollsUsed += 1;
+
+    const candidate = rollGachaSubStatsPure(item, uniqueLocks, rng);
+    const sc = scoreSubStatList(candidate);
+    if (sc > bestScore) {
+      bestScore = sc;
+      bestCandidate = candidate;
+    }
+
+    if (maxRolls > 1) {
+      let highestNew: SubStatGrade | null = null;
+      candidate.forEach((line, idx) => {
+        if (lockSet.has(idx)) return;
+        if (line.grade === 'SSS') highestNew = 'SSS';
+        else if (line.grade === 'SS' && highestNew !== 'SSS') highestNew = 'SS';
+      });
+      if (highestNew) {
+        bestCandidate = candidate;
+        stoppedOnGrade = highestNew;
+        break;
+      }
+    }
+  }
+
+  if (rollsUsed === 0 || !bestCandidate) {
+    return {
+      ok: false,
+      error: `Butuh ${cost.essenceCost} Essence atau ${cost.stoneCost} Batu+ & ${cost.goldCost}g per roll.`,
+    };
+  }
+
+  const nextState: GameState = {
+    ...state,
+    gold,
+    materials: { ...state.materials, enhance_stone: stones },
+    consumables: { ...state.consumables, reforgeCrystal: essence },
+    inventory: state.inventory.map((it) =>
+      it.id === itemId ? { ...it, pendingReforge: bestCandidate } : it,
+    ),
+  };
+
+  return { ok: true, state: nextState, rollsUsed, stoppedOnGrade, candidate: bestCandidate };
+}
+
+const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp']);
+
+function scaleBlueprintBaseStat(key: keyof Stats, rawVal: number, rMetaStatMult: number, qualityScore: number): number {
+  const qFactor = 0.92 + (qualityScore / 100) * 0.16;
+  if (CORE_FLAT_BASE.has(key)) {
+    return Math.max(1, Math.round(rawVal * rMetaStatMult * qFactor));
+  }
+  if (key === 'critDmg') {
+    const damped = 1 + (rMetaStatMult - 1) * 0.55;
+    return Math.max(1, Math.round(rawVal * damped * qFactor));
+  }
+  const rateDamped = 1 + (rMetaStatMult - 1) * 0.35;
+  return Math.max(1, Math.round(rawVal * rateDamped * qFactor));
 }
 
 export function createCraftedItem(
@@ -88,14 +334,13 @@ export function createCraftedItem(
 ): CraftedItem {
   const rarity = forcedRarity ?? rollForgeRarity(qualityScore, anvilLevel, furnaceLevel, luckBonusPct);
   const rMeta = RARITY_META[rarity];
-  const statFactor = rMeta.statMult * (0.92 + (qualityScore / 100) * 0.16);
 
   const scaledBase: Stats = {};
   (Object.entries(blueprint.baseStats) as [keyof Stats, number][]).forEach(([k, v]) => {
-    scaledBase[k] = Math.max(1, Math.round(v * statFactor));
+    scaledBase[k] = scaleBlueprintBaseStat(k, v, rMeta.statMult, qualityScore);
   });
 
-  const subStats = rollSubStats(blueprint.tier, rarity);
+  const subStats = rollSubStats(blueprint.tier, rarity, blueprint.slot);
   const baseValue = Math.round(blueprint.basePrice * rMeta.priceMult * (0.95 + (qualityScore / 100) * 0.25));
 
   return {
@@ -122,11 +367,14 @@ export function createCraftedItem(
 }
 
 export function reforgeItemSubStats(item: CraftedItem): CraftedItem {
-  return { ...item, subStats: rollSubStats(item.tier, item.rarity), pendingReforge: null };
+  return { ...item, subStats: rollSubStats(item.tier, item.rarity, item.slot), pendingReforge: null };
 }
 
 export function rollReforgeCandidate(item: CraftedItem): SubStat[] {
-  return rollSubStats(item.tier, item.rarity);
+  const lockedIdx = (item.subStats ?? [])
+    .map((s, idx) => (s.locked ? idx : -1))
+    .filter((idx) => idx >= 0);
+  return rollGachaSubStatsPure(item, lockedIdx);
 }
 
 export function adjustForgeQuality(qualityScore: number, forgeQualityBonus: number): number {
@@ -280,22 +528,66 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     ? Math.max(0, Math.min(5, Math.floor(raw.stars)))
     : 0;
   const maxEnhance = getItemMaxEnhance(stars);
+  const rarity: RarityId = raw.rarity && RARITY_META[raw.rarity] ? raw.rarity : 'common';
+  const tier = typeof raw.tier === 'number' ? raw.tier : bp.tier;
+  const slot: SlotId = raw.slot && SLOT_LABELS[raw.slot] ? raw.slot : bp.slot;
+  const qualityScore = typeof raw.qualityScore === 'number' ? raw.qualityScore : 70;
+  const rMeta = RARITY_META[rarity];
+
+  // Auto-normalize baseStats for v3.3.2: backfill new blueprint stats (critDmg/armorPen/dmgRed/acc/eva)
+  // & smoothly clamp legacy over-inflated Kasta 2/3 rate base stats without touching core ATK/DEF/HP!
+  const rawBase: Stats = raw.baseStats && typeof raw.baseStats === 'object' ? { ...raw.baseStats } : { ...bp.baseStats };
+  (Object.entries(bp.baseStats) as [keyof Stats, number][]).forEach(([k, bpVal]) => {
+    const targetVal = scaleBlueprintBaseStat(k, bpVal, rMeta.statMult, qualityScore);
+    if (typeof rawBase[k] !== 'number') {
+      rawBase[k] = targetVal;
+    } else if (!CORE_FLAT_BASE.has(k) && rawBase[k]! > Math.round(targetVal * 1.25)) {
+      rawBase[k] = targetVal;
+    }
+  });
+
+  // Auto-normalize subStats: assign grade B..SSS if missing & top up Mythic/Legendary/Rare lines to v3.3.2 line count
+  const normalizedSubs: SubStat[] = Array.isArray(raw.subStats)
+    ? raw.subStats.map((s) => ({
+        ...s,
+        grade: inferSubStatGrade(s, tier),
+        locked: Boolean(s.locked),
+      }))
+    : [];
+  const targetLines = getSubStatLineCount(rarity);
+  if (normalizedSubs.length < targetLines) {
+    const used = new Set<SubStat['key']>(normalizedSubs.map((s) => s.key));
+    while (normalizedSubs.length < targetLines) {
+      const extra = rollSingleSubStat(slot, tier, used);
+      used.add(extra.key);
+      normalizedSubs.push(extra);
+    }
+  }
+
+  const normalizedPending = Array.isArray(raw.pendingReforge)
+    ? raw.pendingReforge.map((s) => ({
+        ...s,
+        grade: inferSubStatGrade(s, tier),
+        locked: Boolean(s.locked),
+      }))
+    : null;
+
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid('itm'),
     blueprintId: bp.id,
     name: typeof raw.name === 'string' ? raw.name : bp.name,
     setId: raw.setId && SET_MAP[raw.setId] ? raw.setId : bp.setId,
-    slot: raw.slot && SLOT_LABELS[raw.slot] ? raw.slot : bp.slot,
-    tier: typeof raw.tier === 'number' ? raw.tier : bp.tier,
+    slot,
+    tier,
     icon: toWebpPath(typeof raw.icon === 'string' ? raw.icon : bp.icon),
     tint: raw.tint === 'jade' ? 'jade' : bp.tint,
-    rarity: raw.rarity && RARITY_META[raw.rarity] ? raw.rarity : 'common',
+    rarity,
     enhanceLevel: typeof raw.enhanceLevel === 'number' ? Math.max(0, Math.min(maxEnhance, raw.enhanceLevel)) : 0,
     enhancePity: typeof raw.enhancePity === 'number' ? Math.max(0, Math.min(100, raw.enhancePity)) : 0,
     stars,
-    qualityScore: typeof raw.qualityScore === 'number' ? raw.qualityScore : 70,
-    baseStats: raw.baseStats && typeof raw.baseStats === 'object' ? raw.baseStats : bp.baseStats,
-    subStats: Array.isArray(raw.subStats) ? raw.subStats : [],
+    qualityScore,
+    baseStats: rawBase,
+    subStats: normalizedSubs,
     baseValue: typeof raw.baseValue === 'number' ? raw.baseValue : bp.basePrice,
     locked: Boolean(raw.locked),
     equippedBy: typeof raw.equippedBy === 'string' ? raw.equippedBy : null,
@@ -303,6 +595,6 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     gems: Array.isArray(raw.gems)
       ? raw.gems.map((g) => sanitizeGem(g)).filter((g): g is SpiritGem => g !== null)
       : [],
-    pendingReforge: Array.isArray(raw.pendingReforge) ? raw.pendingReforge : null,
+    pendingReforge: normalizedPending,
   };
 }

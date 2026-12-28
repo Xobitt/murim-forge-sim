@@ -30,12 +30,14 @@ import {
   SET_MAP,
   SETS,
   SLOT_LABELS,
+  SUBSTAT_GRADE_META,
   formatDurationCompact,
   getGemStatLabel,
   getItemEffectiveStats,
   getItemMaxEnhance,
   getItemPowerScore,
   getSalvageYield,
+  inferSubStatGrade,
 } from '../../core/engine';
 import type { BuffPotionId, InventorySubTab, MaterialId, RarityId, SetId } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -263,13 +265,44 @@ export const InventoryTab: React.FC = () => {
                 {/* Stats */}
                 <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/50 p-2 text-[11px]">
                   {selectedStats.atk > 0 && <StatRow label="ATK" value={`+${selectedStats.atk}`} />}
+                  {selectedStats.atkPct > 0 && <StatRow label="ATK %" value={`+${selectedStats.atkPct}%`} accent />}
                   {selectedStats.def > 0 && <StatRow label="DEF" value={`+${selectedStats.def}`} />}
+                  {selectedStats.defPct > 0 && <StatRow label="DEF %" value={`+${selectedStats.defPct}%`} />}
                   {selectedStats.hp > 0 && <StatRow label="HP" value={`+${selectedStats.hp}`} />}
+                  {selectedStats.hpPct > 0 && <StatRow label="HP %" value={`+${selectedStats.hpPct}%`} />}
                   {selectedStats.crit > 0 && <StatRow label="CRIT" value={`+${selectedStats.crit}%`} />}
+                  {selectedStats.critDmg > 0 && <StatRow label="Crit DMG" value={`+${selectedStats.critDmg}%`} accent />}
+                  {selectedStats.armorPen > 0 && <StatRow label="Penetrasi" value={`+${selectedStats.armorPen}%`} accent />}
+                  {selectedStats.dmgRed > 0 && <StatRow label="Reduksi" value={`+${selectedStats.dmgRed}%`} />}
+                  {selectedStats.acc > 0 && <StatRow label="Akurasi" value={`+${selectedStats.acc}%`} />}
+                  {selectedStats.eva > 0 && <StatRow label="Hindaran" value={`+${selectedStats.eva}%`} />}
                   {selectedStats.spd > 0 && <StatRow label="SPD" value={`+${selectedStats.spd}`} />}
                   {selectedStats.bossDmg > 0 && <StatRow label="Boss" value={`+${selectedStats.bossDmg}%`} accent />}
                   {selectedStats.lifesteal > 0 && <StatRow label="Steal" value={`+${selectedStats.lifesteal}%`} accent />}
                 </div>
+
+                {/* Gacha Potential Sub-Stats (B–SSS) */}
+                {(selected.subStats?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {selected.subStats.map((s, idx) => {
+                      const gr = inferSubStatGrade(s, selected.tier);
+                      const meta = SUBSTAT_GRADE_META[gr];
+                      return (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-black/60 px-1.5 py-0.5 text-[9px] text-zinc-200"
+                        >
+                          <span className={`rounded border px-1 text-[7px] font-black ${meta.badgeCls}`}>
+                            {meta.label}
+                          </span>
+                          <span>{s.label}</span>
+                          <strong style={{ color: meta.color }}>+{s.value}{s.suffix}</strong>
+                          {s.locked && <Lock className="h-2.5 w-2.5 text-amber-400" />}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {/* Bawa ke Bengkel Shortcuts */}
                 <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-2.5 space-y-1.5">

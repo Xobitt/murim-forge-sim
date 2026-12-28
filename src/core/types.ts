@@ -181,10 +181,15 @@ export interface SetDef {
   bonuses: SetBonusDef[];
 }
 
+export type SubStatGrade = 'B' | 'A' | 'S' | 'SS' | 'SSS';
+
 export interface Stats {
   atk?: number;
   def?: number;
   hp?: number;
+  atkPct?: number;
+  defPct?: number;
+  hpPct?: number;
   crit?: number;
   spd?: number;
   bossDmg?: number;
@@ -223,6 +228,9 @@ export interface SubStat {
     | 'atk'
     | 'def'
     | 'hp'
+    | 'atkPct'
+    | 'defPct'
+    | 'hpPct'
     | 'crit'
     | 'spd'
     | 'bossDmg'
@@ -235,6 +243,8 @@ export interface SubStat {
   label: string;
   value: number;
   suffix: string;
+  grade?: SubStatGrade;
+  locked?: boolean;
 }
 
 export interface CraftedItem {

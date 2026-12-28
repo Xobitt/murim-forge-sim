@@ -111,6 +111,7 @@ export const ForgeHubScreen: React.FC = () => {
             onUnsocketGem={g.handleUnsocketGem}
             onFuseGems={g.handleFuseGems}
             onFuseAllGems={g.handleFuseAllGems}
+            onToggleSubStatLock={g.handleToggleSubStatLock}
             onRollReforge={g.handleRollReforge}
             onApplyReforge={g.handleApplyReforge}
             onGoAscendGem={(gid) => g.openWorkshopForGem('ascension', gid)}

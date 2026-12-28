@@ -8,7 +8,7 @@
     "icon": "/assets/icons/ironwolf_weapon.webp",
     "tint": "none",
     "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 28, "crit": 3 },
+    "baseStats": { "atk": 28, "crit": 3, "critDmg": 15 },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -22,7 +22,7 @@
     "icon": "/assets/icons/ironwolf_helm.webp",
     "tint": "none",
     "materials": { "iron_ore": 3 },
-    "baseStats": { "def": 14, "hp": 85 },
+    "baseStats": { "def": 14, "hp": 85, "dmgRed": 2 },
     "basePrice": 90,
     "masteryRequired": 3,
     "difficulty": 1
@@ -36,7 +36,7 @@
     "icon": "/assets/icons/ironwolf_armor.webp",
     "tint": "none",
     "materials": { "iron_ore": 5 },
-    "baseStats": { "def": 24, "hp": 140 },
+    "baseStats": { "def": 24, "hp": 140, "dmgRed": 3 },
     "basePrice": 125,
     "masteryRequired": 3,
     "difficulty": 1
@@ -50,7 +50,7 @@
     "icon": "/assets/icons/ironwolf_boots.webp",
     "tint": "none",
     "materials": { "iron_ore": 3 },
-    "baseStats": { "def": 10, "spd": 9 },
+    "baseStats": { "def": 10, "spd": 9, "eva": 2 },
     "basePrice": 85,
     "masteryRequired": 3,
     "difficulty": 1
@@ -64,7 +64,7 @@
     "icon": "/assets/icons/ironwolf_ring.webp",
     "tint": "none",
     "materials": { "iron_ore": 2, "enhance_stone": 1 },
-    "baseStats": { "atk": 12, "crit": 5 },
+    "baseStats": { "atk": 12, "crit": 4, "critDmg": 10 },
     "basePrice": 95,
     "masteryRequired": 3,
     "difficulty": 1
@@ -78,7 +78,7 @@
     "icon": "/assets/icons/ironwolf_amulet.webp",
     "tint": "none",
     "materials": { "iron_ore": 2, "enhance_stone": 1 },
-    "baseStats": { "hp": 110, "atk": 10 },
+    "baseStats": { "hp": 110, "atk": 10, "acc": 5 },
     "basePrice": 100,
     "masteryRequired": 3,
     "difficulty": 1
@@ -92,7 +92,7 @@
     "icon": "/assets/icons/ironwolf_weapon.webp",
     "tint": "jade",
     "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 56, "crit": 8, "spd": 6 },
+    "baseStats": { "atk": 56, "crit": 6, "spd": 6, "critDmg": 30, "acc": 8 },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -106,7 +106,7 @@
     "icon": "/assets/icons/ironwolf_helm.webp",
     "tint": "jade",
     "materials": { "iron_ore": 4, "jade_crystal": 2 },
-    "baseStats": { "def": 26, "hp": 165, "crit": 4 },
+    "baseStats": { "def": 26, "hp": 165, "crit": 3, "dmgRed": 3 },
     "basePrice": 280,
     "masteryRequired": 3,
     "difficulty": 2
@@ -120,7 +120,7 @@
     "icon": "/assets/icons/ironwolf_armor.webp",
     "tint": "jade",
     "materials": { "iron_ore": 6, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 42, "hp": 260, "spd": 5 },
+    "baseStats": { "def": 42, "hp": 260, "spd": 5, "dmgRed": 5 },
     "basePrice": 390,
     "masteryRequired": 3,
     "difficulty": 2
@@ -134,7 +134,7 @@
     "icon": "/assets/icons/ironwolf_boots.webp",
     "tint": "jade",
     "materials": { "iron_ore": 3, "jade_crystal": 2 },
-    "baseStats": { "def": 18, "spd": 18, "crit": 3 },
+    "baseStats": { "def": 18, "spd": 16, "crit": 2, "eva": 4 },
     "basePrice": 260,
     "masteryRequired": 3,
     "difficulty": 2
@@ -148,7 +148,7 @@
     "icon": "/assets/icons/ironwolf_ring.webp",
     "tint": "jade",
     "materials": { "iron_ore": 2, "jade_crystal": 2, "enhance_stone": 1 },
-    "baseStats": { "atk": 22, "crit": 11 },
+    "baseStats": { "atk": 22, "crit": 8, "critDmg": 18 },
     "basePrice": 310,
     "masteryRequired": 3,
     "difficulty": 2
@@ -162,7 +162,7 @@
     "icon": "/assets/icons/ironwolf_amulet.webp",
     "tint": "jade",
     "materials": { "iron_ore": 2, "jade_crystal": 2, "enhance_stone": 1 },
-    "baseStats": { "hp": 210, "atk": 18, "spd": 6 },
+    "baseStats": { "hp": 210, "atk": 18, "spd": 6, "critDmg": 16, "acc": 8 },
     "basePrice": 320,
     "masteryRequired": 3,
     "difficulty": 2
@@ -176,7 +176,7 @@
     "icon": "/assets/icons/crimsonasura_weapon.webp",
     "tint": "none",
     "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 118, "crit": 12, "bossDmg": 14 },
+    "baseStats": { "atk": 118, "crit": 9, "bossDmg": 14, "critDmg": 55, "armorPen": 8, "acc": 10 },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -190,7 +190,7 @@
     "icon": "/assets/icons/crimsonasura_helm.webp",
     "tint": "none",
     "materials": { "demon_core": 2, "phoenix_ingot": 2, "jade_crystal": 2 },
-    "baseStats": { "def": 52, "hp": 320, "crit": 6 },
+    "baseStats": { "def": 52, "hp": 320, "crit": 4, "dmgRed": 5 },
     "basePrice": 790,
     "masteryRequired": 3,
     "difficulty": 3
@@ -204,7 +204,7 @@
     "icon": "/assets/icons/crimsonasura_armor.webp",
     "tint": "none",
     "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 82, "hp": 510, "lifesteal": 5 },
+    "baseStats": { "def": 82, "hp": 510, "lifesteal": 5, "dmgRed": 8 },
     "basePrice": 1060,
     "masteryRequired": 3,
     "difficulty": 3
@@ -218,7 +218,7 @@
     "icon": "/assets/icons/crimsonasura_boots.webp",
     "tint": "none",
     "materials": { "demon_core": 2, "phoenix_ingot": 2 },
-    "baseStats": { "def": 36, "spd": 26, "bossDmg": 8 },
+    "baseStats": { "def": 36, "spd": 22, "bossDmg": 8, "eva": 6 },
     "basePrice": 740,
     "masteryRequired": 3,
     "difficulty": 3
@@ -232,7 +232,7 @@
     "icon": "/assets/icons/crimsonasura_ring.webp",
     "tint": "none",
     "materials": { "demon_core": 2, "phoenix_ingot": 1, "jade_crystal": 2 },
-    "baseStats": { "atk": 46, "crit": 15, "lifesteal": 4 },
+    "baseStats": { "atk": 46, "crit": 10, "lifesteal": 4, "critDmg": 32 },
     "basePrice": 840,
     "masteryRequired": 3,
     "difficulty": 3
@@ -246,7 +246,7 @@
     "icon": "/assets/icons/crimsonasura_amulet.webp",
     "tint": "none",
     "materials": { "demon_core": 2, "phoenix_ingot": 2, "jade_crystal": 1 },
-    "baseStats": { "hp": 410, "atk": 38, "bossDmg": 12 },
+    "baseStats": { "hp": 410, "atk": 38, "bossDmg": 12, "critDmg": 28, "lifesteal": 3 },
     "basePrice": 880,
     "masteryRequired": 3,
     "difficulty": 3
@@ -260,7 +260,7 @@
     "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
     "tint": "none",
     "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 230, "crit": 16, "bossDmg": 24 },
+    "baseStats": { "atk": 230, "crit": 11, "bossDmg": 22, "critDmg": 85, "armorPen": 12, "acc": 14 },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -274,7 +274,7 @@
     "icon": "/assets/icons/sets/celestialdragon_helm.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "phoenix_ingot": 2 },
-    "baseStats": { "def": 108, "hp": 680, "crit": 9 },
+    "baseStats": { "def": 108, "hp": 680, "crit": 6, "dmgRed": 7 },
     "basePrice": 1950,
     "masteryRequired": 3,
     "difficulty": 4
@@ -288,7 +288,7 @@
     "icon": "/assets/icons/sets/celestialdragon_armor.webp",
     "tint": "none",
     "materials": { "dragon_scale": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 165, "hp": 1050, "bossDmg": 14 },
+    "baseStats": { "def": 165, "hp": 1050, "bossDmg": 12, "dmgRed": 11 },
     "basePrice": 2650,
     "masteryRequired": 3,
     "difficulty": 4
@@ -302,7 +302,7 @@
     "icon": "/assets/icons/sets/celestialdragon_boots.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "def": 74, "spd": 42, "bossDmg": 12 },
+    "baseStats": { "def": 74, "spd": 32, "bossDmg": 10, "eva": 8 },
     "basePrice": 1820,
     "masteryRequired": 3,
     "difficulty": 4
@@ -316,7 +316,7 @@
     "icon": "/assets/icons/sets/celestialdragon_ring.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "phoenix_ingot": 1 },
-    "baseStats": { "atk": 96, "crit": 20, "bossDmg": 10 },
+    "baseStats": { "atk": 96, "crit": 13, "bossDmg": 10, "critDmg": 52 },
     "basePrice": 2100,
     "masteryRequired": 3,
     "difficulty": 4
@@ -330,7 +330,7 @@
     "icon": "/assets/icons/sets/celestialdragon_amulet.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "phoenix_ingot": 2 },
-    "baseStats": { "hp": 840, "atk": 82, "bossDmg": 18 },
+    "baseStats": { "hp": 840, "atk": 82, "bossDmg": 16, "critDmg": 45, "acc": 12 },
     "basePrice": 2250,
     "masteryRequired": 3,
     "difficulty": 4
@@ -344,7 +344,7 @@
     "icon": "/assets/icons/sets/voidphantom_weapon.webp",
     "tint": "none",
     "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 215, "crit": 22, "spd": 26, "lifesteal": 6 },
+    "baseStats": { "atk": 215, "crit": 14, "spd": 20, "lifesteal": 6, "critDmg": 95, "armorPen": 10, "acc": 16 },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -358,7 +358,7 @@
     "icon": "/assets/icons/sets/voidphantom_helm.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "def": 92, "hp": 580, "crit": 12, "spd": 18 },
+    "baseStats": { "def": 92, "hp": 580, "crit": 8, "spd": 14, "dmgRed": 5, "eva": 6 },
     "basePrice": 1980,
     "masteryRequired": 3,
     "difficulty": 4
@@ -372,7 +372,7 @@
     "icon": "/assets/icons/sets/voidphantom_armor.webp",
     "tint": "none",
     "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 138, "hp": 890, "spd": 22, "lifesteal": 7 },
+    "baseStats": { "def": 138, "hp": 890, "spd": 16, "lifesteal": 6, "dmgRed": 8 },
     "basePrice": 2580,
     "masteryRequired": 3,
     "difficulty": 4
@@ -386,7 +386,7 @@
     "icon": "/assets/icons/sets/voidphantom_boots.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "def": 64, "spd": 58, "crit": 8 },
+    "baseStats": { "def": 64, "spd": 42, "crit": 6, "eva": 12 },
     "basePrice": 1880,
     "masteryRequired": 3,
     "difficulty": 4
@@ -400,7 +400,7 @@
     "icon": "/assets/icons/sets/voidphantom_ring.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "demon_core": 1 },
-    "baseStats": { "atk": 92, "crit": 24, "lifesteal": 6 },
+    "baseStats": { "atk": 92, "crit": 15, "lifesteal": 5, "critDmg": 58 },
     "basePrice": 2150,
     "masteryRequired": 3,
     "difficulty": 4
@@ -414,7 +414,7 @@
     "icon": "/assets/icons/sets/voidphantom_amulet.webp",
     "tint": "none",
     "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "hp": 720, "atk": 78, "spd": 24, "lifesteal": 6 },
+    "baseStats": { "hp": 720, "atk": 78, "spd": 18, "lifesteal": 5, "critDmg": 48, "eva": 6 },
     "basePrice": 2280,
     "masteryRequired": 3,
     "difficulty": 4
@@ -428,7 +428,7 @@
     "icon": "/assets/icons/sets/primordial_weapon.webp",
     "tint": "none",
     "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 460, "crit": 26, "bossDmg": 36, "lifesteal": 9 },
+    "baseStats": { "atk": 460, "crit": 16, "bossDmg": 30, "lifesteal": 7, "critDmg": 130, "armorPen": 16, "acc": 20 },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -442,7 +442,7 @@
     "icon": "/assets/icons/sets/primordial_helm.webp",
     "tint": "none",
     "materials": { "celestial_essence": 2, "dragon_scale": 2, "blueprint_scroll": 1 },
-    "baseStats": { "def": 220, "hp": 1450, "crit": 15, "bossDmg": 14 },
+    "baseStats": { "def": 220, "hp": 1450, "crit": 9, "bossDmg": 12, "dmgRed": 9 },
     "basePrice": 5100,
     "masteryRequired": 3,
     "difficulty": 5
@@ -456,7 +456,7 @@
     "icon": "/assets/icons/sets/primordial_armor.webp",
     "tint": "none",
     "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "def": 340, "hp": 2200, "bossDmg": 22, "lifesteal": 10 },
+    "baseStats": { "def": 340, "hp": 2200, "bossDmg": 18, "lifesteal": 8, "dmgRed": 14 },
     "basePrice": 6800,
     "masteryRequired": 3,
     "difficulty": 5
@@ -470,7 +470,7 @@
     "icon": "/assets/icons/sets/primordial_boots.webp",
     "tint": "none",
     "materials": { "celestial_essence": 2, "dragon_scale": 2 },
-    "baseStats": { "def": 160, "spd": 82, "crit": 12, "bossDmg": 16 },
+    "baseStats": { "def": 160, "spd": 56, "crit": 8, "bossDmg": 12, "eva": 12 },
     "basePrice": 4800,
     "masteryRequired": 3,
     "difficulty": 5
@@ -484,7 +484,7 @@
     "icon": "/assets/icons/sets/primordial_ring.webp",
     "tint": "none",
     "materials": { "celestial_essence": 2, "dragon_scale": 2 },
-    "baseStats": { "atk": 205, "crit": 28, "bossDmg": 18, "lifesteal": 8 },
+    "baseStats": { "atk": 205, "crit": 16, "bossDmg": 14, "lifesteal": 6, "critDmg": 75 },
     "basePrice": 5400,
     "masteryRequired": 3,
     "difficulty": 5
@@ -498,7 +498,7 @@
     "icon": "/assets/icons/sets/primordial_amulet.webp",
     "tint": "none",
     "materials": { "celestial_essence": 2, "dragon_scale": 2, "phoenix_ingot": 2 },
-    "baseStats": { "hp": 1800, "atk": 185, "bossDmg": 28, "lifesteal": 9 },
+    "baseStats": { "hp": 1800, "atk": 185, "bossDmg": 20, "lifesteal": 7, "critDmg": 65, "acc": 16 },
     "basePrice": 5800,
     "masteryRequired": 3,
     "difficulty": 5

@@ -45,9 +45,12 @@ const HERO_ROLE_BONUSES: Record<
 };
 
 /**
- * Counter-stat resistance profiles for mid-to-endgame enemies.
+ * Rebalanced counter-stat resistance profiles aligned with v3.3.2 3-tier stat scaling:
  * - Dungeon T1-T2: 0% all (beginner-friendly)
- * - Dungeon T3-T5, Abyss Floor 21+, and World Boss scale all 4 counter-stats.
+ * - Dungeon T3: Anti-Crit 25%, Anti-Heal 15%, Zirah 15%, Hindaran 10%
+ * - Dungeon T4: Anti-Crit 65%, Anti-Heal 40%, Zirah 30%, Hindaran 25%
+ * - Dungeon T5: Anti-Crit 120%, Anti-Heal 75%, Zirah 50%, Hindaran 45%
+ * - Abyss Floor 21+ & World Boss scale proportionally.
  */
 export function getEnemyResistances(
   target:
@@ -57,27 +60,27 @@ export function getEnemyResistances(
 ): EnemyResistances {
   if (target.kind === 'dungeon') {
     if (target.tier <= 2) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 };
-    if (target.tier === 3) return { critRes: 35, antiHeal: 25, dmgRed: 15, eva: 10 };
-    if (target.tier === 4) return { critRes: 120, antiHeal: 80, dmgRed: 35, eva: 30 };
-    return { critRes: 280, antiHeal: 180, dmgRed: 55, eva: 55 };
+    if (target.tier === 3) return { critRes: 25, antiHeal: 15, dmgRed: 15, eva: 10 };
+    if (target.tier === 4) return { critRes: 65, antiHeal: 40, dmgRed: 30, eva: 25 };
+    return { critRes: 120, antiHeal: 75, dmgRed: 50, eva: 45 };
   }
   if (target.kind === 'abyss') {
     if (target.floor <= 20) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 };
     const depth = target.floor - 20;
-    const bossMult = target.floor % 10 === 0 ? 1.35 : target.floor % 5 === 0 ? 1.2 : 1.0;
+    const bossMult = target.floor % 10 === 0 ? 1.3 : target.floor % 5 === 0 ? 1.15 : 1.0;
     return {
-      critRes: Math.round(depth * 3.8 * bossMult),
-      antiHeal: Math.round(depth * 2.5 * bossMult),
-      dmgRed: Math.round(Math.min(180, depth * 0.9 * bossMult)),
-      eva: Math.round(Math.min(160, depth * 0.85 * bossMult)),
+      critRes: Math.round(Math.min(180, depth * 1.8 * bossMult)),
+      antiHeal: Math.round(Math.min(120, depth * 1.15 * bossMult)),
+      dmgRed: Math.round(Math.min(110, depth * 0.75 * bossMult)),
+      eva: Math.round(Math.min(95, depth * 0.65 * bossMult)),
     };
   }
   const c = Math.max(1, target.cycleId);
   return {
-    critRes: 25 + (c - 1) * 35,
-    antiHeal: 15 + (c - 1) * 25,
-    dmgRed: 10 + (c - 1) * 12,
-    eva: 8 + (c - 1) * 10,
+    critRes: 20 + (c - 1) * 20,
+    antiHeal: 12 + (c - 1) * 14,
+    dmgRed: 10 + (c - 1) * 10,
+    eva: 8 + (c - 1) * 8,
   };
 }
 
@@ -132,11 +135,14 @@ export function evaluateSquadCounterStats(
   const hitMult = netHit / 100;
 
   const netLifesteal = Math.max(0, Math.round(avgLifesteal - enemy.antiHeal));
+  // Soft-cap effective combat dmgRed & eva at 75% so squads can never become 100% invincible
+  const effectiveSquadDmgRed = Math.min(75, Math.max(0, avgDmgRed));
+  const effectiveSquadEva = Math.min(75, Math.max(0, avgEva));
   const sustainMult =
     1 +
-    Math.min(0.65, netLifesteal / 120) +
-    Math.min(0.45, avgDmgRed / 140) +
-    Math.min(0.3, avgEva / 180);
+    Math.min(0.65, netLifesteal / 110) +
+    Math.min(0.55, effectiveSquadDmgRed / 135) +
+    Math.min(0.42, effectiveSquadEva / 175);
 
   // Normalize slightly against early baseline (~1.08) so T1-T2 difficulty remains balanced
   const rawMult = critMult * penMult * hitMult * sustainMult;
@@ -242,6 +248,10 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     primordial: 0,
   };
 
+  let gearAtkPct = 0;
+  let gearDefPct = 0;
+  let gearHpPct = 0;
+
   SLOT_ORDER.forEach((slot) => {
     const id = loadout[slot];
     if (!id) return;
@@ -251,6 +261,9 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     rawAtk += s.atk;
     rawDef += s.def;
     rawHp += s.hp;
+    gearAtkPct += s.atkPct;
+    gearDefPct += s.defPct;
+    gearHpPct += s.hpPct;
     rawCrit += s.crit;
     rawSpd += s.spd;
     rawBossDmg += s.bossDmg;
@@ -263,9 +276,9 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
-  let atkPct = 0;
-  let defPct = 0;
-  let hpPct = 0;
+  let atkPct = gearAtkPct;
+  let defPct = gearDefPct;
+  let hpPct = gearHpPct;
   let spdPct = 0;
   let setCrit = 0;
   let setCritDmg = 0;
@@ -294,7 +307,7 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
       hpFlat += b.hpFlat ?? 0;
       setCrit += b.critPct ?? 0;
       setCritDmg += b.critDmgPct ?? 0;
-      rawSpd += b.spdPct ?? 0;
+      spdPct += b.spdPct ?? 0;
       setBossDmg += b.bossDmgPct ?? 0;
       setLifesteal += b.lifestealPct ?? 0;
       expeditionSpeedPct += b.expeditionSpeedPct ?? 0;
@@ -310,35 +323,41 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     });
   });
 
-  // Parallel Awakening Multiplier applied to (Base + Gear + Spirit Gems) alongside Set Bonuses
+  // 3-Tier Parallel Awakening Scaling (v3.3.2):
+  // - Tier 1 (ATK, DEF, HP): full Parallel Awakening Multiplier (1.00x .. 2.20x) alongside Set & Gear %
+  // - Tier 2 (Crit DMG): Awakening adds significant burst Crit DMG (+50% per star above ★1 -> +200% at ★5)
+  //   while Boss DMG is NOT multiplied by 2.20x!
+  // - Tier 3 (Rate & Utility): small flat/gentle per-star Awakening bonuses (★5: +15% CRIT, +10% Pen, +15% Acc, +10% SPD)
   const awkMult = awk.statMult;
+  const awkSteps = Math.max(0, awk.stars - 1); // 0..4
   const atk = Math.round(rawAtk * awkMult * (1 + atkPct / 100));
   const def = Math.round(rawDef * awkMult * (1 + defPct / 100));
   const hp = Math.round((rawHp * awkMult + hpFlat) * (1 + hpPct / 100));
-  const spd = Math.round(rawSpd * awkMult * (1 + spdPct / 100));
-  const crit = Math.round(rawCrit * awkMult) + setCrit;
-  const critDmg = 150 + Math.round(rawCritDmgBonus * awkMult) + setCritDmg;
-  const armorPen = Math.round(rawArmorPen * awkMult);
-  const dmgRed = Math.round(rawDmgRed * awkMult);
-  const acc = 100 + Math.round(rawAccBonus * awkMult);
-  const eva = Math.round(rawEva * awkMult);
-  const bossDmg = Math.round(rawBossDmg * awkMult) + setBossDmg;
-  const lifesteal = Math.round(rawLifesteal * awkMult) + setLifesteal;
+  const spd = Math.round(rawSpd * (1 + (spdPct + awkSteps * 2.5) / 100));
+  const crit = Math.round(rawCrit + setCrit + awkSteps * 3.75);
+  const critDmg = Math.round(150 + rawCritDmgBonus + setCritDmg + awkSteps * 50);
+  const armorPen = Math.round(rawArmorPen + awkSteps * 2.5);
+  const dmgRed = Math.round(rawDmgRed);
+  const acc = Math.round(100 + rawAccBonus + awkSteps * 3.75);
+  const eva = Math.round(rawEva);
+  const bossDmg = Math.round(rawBossDmg + setBossDmg);
+  const lifesteal = Math.round(rawLifesteal + setLifesteal);
 
   const titleCpPct = getActiveTitle(state)?.cpPct ?? 0;
+  // Recalibrated balanced CP weights (Crit DMG, Pen, Acc, DmgRed, Eva contribute fairly alongside ATK/DEF/HP)
   const rawCp =
     atk * 3.1 +
     def * 2.4 +
     hp * 0.48 +
-    crit * 6.5 +
-    Math.max(0, critDmg - 150) * 3.2 +
-    armorPen * 7.5 +
-    dmgRed * 7.5 +
-    Math.max(0, acc - 100) * 2.4 +
-    eva * 6.5 +
-    spd * 2.6 +
-    bossDmg * 5.2 +
-    lifesteal * 7.5;
+    Math.min(350, crit) * 16 +
+    Math.max(0, critDmg - 150) * 9.5 +
+    Math.min(200, armorPen) * 18 +
+    Math.min(75, dmgRed) * 22 +
+    Math.max(0, acc - 100) * 7 +
+    Math.min(75, eva) * 18 +
+    spd * 5.5 +
+    Math.min(600, bossDmg) * 8 +
+    Math.min(200, lifesteal) * 15;
   const cp = Math.round(rawCp * (1 + (titleCpPct + cpMultPct) / 100));
 
   return {

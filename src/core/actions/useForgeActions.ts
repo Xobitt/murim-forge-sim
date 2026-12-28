@@ -6,8 +6,6 @@ import {
   MARKET_EVENTS,
   PASS_XP_REWARDS,
   RARITY_META,
-  REFORGE_GOLD_COST,
-  REFORGE_STONE_COST,
   addForgePassXp,
   adjustForgeQuality,
   advanceDailyMission,
@@ -17,16 +15,16 @@ import {
   canAffordMaterials,
   createCraftedItem,
   enhanceItemPure,
+  executeGachaReforgePure,
   fuseAllGems,
   fuseThreeGems,
   getActiveBuffEffects,
   getActiveTitle,
   getSalvageYield,
-  rollReforgeCandidate,
   salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
-import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, GemKind, MaterialId } from '../types';
+import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, GemKind, MaterialId, SubStatGrade } from '../types';
 import type { ActionDeps } from './types';
 
 export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
@@ -158,27 +156,54 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     };
   }, [setState, stateRef]);
 
-  const handleRollReforge = useCallback((itemId: string): boolean => {
-    const s = stateRef.current;
-    const useCrystal = (s.consumables.reforgeCrystal ?? 0) > 0;
-    const useStones = !useCrystal && (s.materials.enhance_stone ?? 0) >= REFORGE_STONE_COST && s.gold >= REFORGE_GOLD_COST;
-    if (!useCrystal && !useStones) return false;
+  const handleToggleSubStatLock = useCallback((itemId: string, lineIndex: number) => {
+    const item = stateRef.current.inventory.find((i) => i.id === itemId);
+    if (!item || !item.subStats?.[lineIndex]) return;
+    const currentlyLocked = Boolean(item.subStats[lineIndex].locked);
+    const lockedCount = item.subStats.filter((s) => s.locked).length;
+    if (!currentlyLocked && lockedCount >= Math.max(0, item.subStats.length - 1)) {
+      pushToast('Minimal 1 baris harus tetap terbuka untuk Gacha!', 'amber');
+      return;
+    }
     setState((prev) => ({
       ...prev,
-      gold: useStones ? prev.gold - REFORGE_GOLD_COST : prev.gold,
-      materials: useStones ? { ...prev.materials, enhance_stone: prev.materials.enhance_stone - REFORGE_STONE_COST } : prev.materials,
-      consumables: useCrystal ? { ...prev.consumables, reforgeCrystal: prev.consumables.reforgeCrystal - 1 } : prev.consumables,
-      inventory: prev.inventory.map((it) => (it.id === itemId ? { ...it, pendingReforge: rollReforgeCandidate(it) } : it)),
+      inventory: prev.inventory.map((it) => {
+        if (it.id !== itemId) return it;
+        const nextSubs = (it.subStats ?? []).map((s, idx) =>
+          idx === lineIndex ? { ...s, locked: !s.locked } : s,
+        );
+        return { ...it, subStats: nextSubs };
+      }),
     }));
-    return true;
-  }, [setState, stateRef]);
+  }, [pushToast, setState, stateRef]);
+
+  const handleRollReforge = useCallback(
+    (
+      itemId: string,
+      maxRolls: 1 | 10 = 1,
+    ): { ok: true; rollsUsed: number; stoppedOnGrade: SubStatGrade | null } | { ok: false; error: string } => {
+      const item = stateRef.current.inventory.find((i) => i.id === itemId);
+      if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
+      const lockedIndices = (item.subStats ?? [])
+        .map((s, idx) => (s.locked ? idx : -1))
+        .filter((idx) => idx >= 0);
+      const res = executeGachaReforgePure(stateRef.current, itemId, lockedIndices, maxRolls);
+      if (!res.ok) return res;
+      stateRef.current = res.state;
+      setState(res.state);
+      return { ok: true, rollsUsed: res.rollsUsed, stoppedOnGrade: res.stoppedOnGrade };
+    },
+    [setState, stateRef],
+  );
 
   const handleApplyReforge = useCallback((itemId: string, accept: boolean) => {
     setState((prev) => ({
       ...prev,
-      inventory: prev.inventory.map((it) =>
-        it.id === itemId ? { ...it, subStats: accept && it.pendingReforge ? it.pendingReforge : it.subStats, pendingReforge: null } : it,
-      ),
+      inventory: prev.inventory.map((it) => {
+        if (it.id !== itemId) return it;
+        if (!accept || !it.pendingReforge) return { ...it, pendingReforge: null };
+        return { ...it, subStats: it.pendingReforge, pendingReforge: null };
+      }),
     }));
   }, [setState]);
 
@@ -286,6 +311,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleToggleLock,
     handleEnhance,
     handleAscendItem,
+    handleToggleSubStatLock,
     handleRollReforge,
     handleApplyReforge,
     handleSocketGem,

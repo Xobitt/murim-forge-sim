@@ -1,17 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { Check, Gem, RefreshCw, Sparkles, Star, X } from 'lucide-react';
+import { Check, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_KINDS,
   GEM_META,
   RARITY_META,
   SLOT_LABELS,
+  SUBSTAT_GRADE_META,
+  getGachaReforgeCost,
   getGemFuseSuccessRate,
   getGemStatLabel,
   getItemMaxSockets,
   getItemPowerScore,
+  inferSubStatGrade,
 } from '../../core/engine';
-import type { CraftedItem, GameState, GemKind } from '../../core/types';
+import type { CraftedItem, GameState, GemKind, SubStatGrade } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon } from '../../components/ItemCard';
@@ -30,7 +33,11 @@ interface Props {
   onUnsocketGem: (itemId: string, gemId: string) => void;
   onFuseGems: (kind: GemKind, tier: number) => { ok: boolean; success: boolean; nextTier: number };
   onFuseAllGems: () => number;
-  onRollReforge: (itemId: string) => boolean;
+  onToggleSubStatLock: (itemId: string, lineIndex: number) => void;
+  onRollReforge: (
+    itemId: string,
+    maxRolls?: 1 | 10,
+  ) => { ok: true; rollsUsed: number; stoppedOnGrade: SubStatGrade | null } | { ok: false; error: string };
   onApplyReforge: (itemId: string, accept: boolean) => void;
   onGoAscendGem: (gemId: string) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
@@ -58,6 +65,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
   onUnsocketGem,
   onFuseGems,
   onFuseAllGems,
+  onToggleSubStatLock,
   onRollReforge,
   onApplyReforge,
   onGoAscendGem,
@@ -66,6 +74,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
   const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
   const [selectedGemKey, setSelectedGemKey] = useState<string | null>(null);
   const [shatterMsg, setShatterMsg] = useState<string | null>(null);
+  const [lastRollBanner, setLastRollBanner] = useState<string | null>(null);
 
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
@@ -231,81 +240,204 @@ export const SocketReforgeStation: React.FC<Props> = ({
               )}
             </div>
 
-            {/* Compact Reforge Sub-Stat Card */}
-            <div className="relative z-10 rounded-xl border border-amber-500/30 bg-black/55 p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h4 className="font-display text-[11px] font-bold text-amber-200">Reforge Sub-Stat</h4>
-                  <p className="text-[9px] text-zinc-400">
-                    Essence: <strong className="text-emerald-300">{state.consumables.reforgeCrystal ?? 0}</strong> · Alt: 2 Batu+ &amp; 120g
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onRollReforge(selected.id)) {
-                      audioEngine.playAnvilClang(1);
-                      onToast('Kandidat sub-stat baru siap dibandingkan!', 'jade');
-                    } else {
-                      onToast('Butuh 1 Reforge Essence atau 2 Batu+ + 120g.', 'crimson');
-                    }
-                  }}
-                  className="btn-murim-obsidian inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold text-amber-200"
-                >
-                  <RefreshCw className="h-3 w-3" /> Acak Ulang
-                </button>
-              </div>
+            {/* Gacha Stat & Potensi Equipment (B–SSS + Line Locking + 1× / 10× Auto-Stop) */}
+            {(() => {
+              const lines = selected.subStats ?? [];
+              const lockedCount = lines.filter((l) => l.locked).length;
+              const maxLocks = Math.max(0, lines.length - 1);
+              const cost = getGachaReforgeCost(lockedCount);
 
-              {selected.pendingReforge ? (
-                <div className="space-y-1.5">
-                  <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                    <div className="rounded-lg border border-zinc-800 bg-black/60 p-1.5">
-                      <div className="text-[9px] font-bold text-zinc-400">Lama</div>
-                      {(selected.subStats ?? []).map((s, i) => (
-                        <div key={i} className="text-zinc-300">{s.label} +{s.value}{s.suffix}</div>
-                      ))}
+              const runGacha = (count: 1 | 10) => {
+                const res = onRollReforge(selected.id, count);
+                if (!res.ok) {
+                  onToast(res.error, 'crimson');
+                  return;
+                }
+                if (res.stoppedOnGrade === 'SSS') {
+                  audioEngine.playGong('grand');
+                  const msg = `GOD ROLL SSS! Berhenti di roll #${res.rollsUsed}!`;
+                  setLastRollBanner(msg);
+                  onToast(msg, 'amber');
+                } else if (res.stoppedOnGrade === 'SS') {
+                  audioEngine.playGong('medium');
+                  const msg = `Grade SS ditemukan pada roll #${res.rollsUsed}!`;
+                  setLastRollBanner(msg);
+                  onToast(msg, 'jade');
+                } else {
+                  audioEngine.playAnvilClang(1);
+                  setLastRollBanner(
+                    count === 10
+                      ? `${res.rollsUsed}× roll selesai — hasil terbaik ditampilkan!`
+                      : 'Kandidat potensi baru siap dibandingkan!',
+                  );
+                }
+              };
+
+              return (
+                <div className="relative z-10 rounded-xl border border-amber-500/35 bg-black/60 p-2.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="font-display text-[11px] font-bold text-amber-200 flex items-center gap-1">
+                        <Sparkles className="h-3 w-3 text-amber-400" />
+                        Gacha Stat &amp; Potensi Equipment ({lines.length} Baris)
+                      </h4>
+                      <p className="text-[9px] text-zinc-400">
+                        Biaya/roll ({cost.mult}×):{' '}
+                        <strong className="text-emerald-300">{cost.essenceCost} Essence</strong>{' '}
+                        (milik {state.consumables.reforgeCrystal ?? 0}) · Alt:{' '}
+                        <strong className="text-amber-200">{cost.stoneCost} Batu+ &amp; {cost.goldCost}g</strong>
+                        {lockedCount > 0 && <span className="ml-1 text-amber-300">· {lockedCount}/{maxLocks} dikunci</span>}
+                      </p>
                     </div>
-                    <div className="rounded-lg border border-emerald-400/55 bg-emerald-950/35 p-1.5">
-                      <div className="text-[9px] font-bold text-emerald-300">Baru</div>
-                      {selected.pendingReforge.map((s, i) => (
-                        <div key={i} className="font-bold text-emerald-200">{s.label} +{s.value}{s.suffix}</div>
-                      ))}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => runGacha(1)}
+                        className="btn-murim-obsidian inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold text-amber-200"
+                      >
+                        <RefreshCw className="h-3 w-3" /> Gacha 1×
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => runGacha(10)}
+                        title="Jalankan hingga 10 roll; berhenti otomatis jika muncul grade SS atau SSS baru!"
+                        className="btn-murim-gold inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold"
+                      >
+                        <Zap className="h-3 w-3" /> Gacha Cepat 10×
+                      </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onApplyReforge(selected.id, false)}
-                      className="btn-murim-obsidian inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
-                    >
-                      <X className="h-3 w-3" /> Batal
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onApplyReforge(selected.id, true);
-                        onToast('Sub-stat baru disimpan!', 'jade');
-                      }}
-                      className="btn-murim-jade inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
-                    >
-                      <Check className="h-3 w-3" /> Simpan
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-wrap gap-1.5 text-[10px]">
-                  {(selected.subStats ?? []).length > 0 ? (
-                    selected.subStats.map((s, i) => (
-                      <span key={i} className="rounded-md border border-zinc-800 bg-black/60 px-2 py-0.5 text-zinc-200">
-                        {s.label} <strong className="text-amber-300">+{s.value}{s.suffix}</strong>
-                      </span>
-                    ))
+
+                  {lastRollBanner && selected.pendingReforge && (
+                    <div className="rounded-lg border border-amber-400/50 bg-amber-950/40 px-2.5 py-1 text-[10px] font-bold text-amber-200">
+                      {lastRollBanner}
+                    </div>
+                  )}
+
+                  {selected.pendingReforge ? (
+                    <div className="space-y-1.5">
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-[10px]">
+                        <div className="rounded-lg border border-zinc-800 bg-black/65 p-2 space-y-1">
+                          <div className="text-[9px] font-bold uppercase text-zinc-400">Stat Lama</div>
+                          {lines.map((s, i) => {
+                            const g = inferSubStatGrade(s, selected.tier);
+                            const meta = SUBSTAT_GRADE_META[g];
+                            return (
+                              <div key={i} className="flex items-center justify-between gap-1.5">
+                                <span className="inline-flex items-center gap-1 min-w-0">
+                                  <span className={`inline-flex min-w-[24px] justify-center rounded border px-1 py-0.2 text-[8px] font-black ${meta.badgeCls}`}>
+                                    {meta.label}
+                                  </span>
+                                  <span className="truncate text-zinc-300">{s.label}</span>
+                                  {s.locked && <Lock className="h-2.5 w-2.5 text-amber-400 shrink-0" />}
+                                </span>
+                                <strong className="text-zinc-200 shrink-0">+{s.value}{s.suffix}</strong>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="rounded-lg border border-emerald-400/60 bg-emerald-950/35 p-2 space-y-1">
+                          <div className="text-[9px] font-bold uppercase text-emerald-300">Hasil Gacha Baru</div>
+                          {selected.pendingReforge.map((s, i) => {
+                            const g = inferSubStatGrade(s, selected.tier);
+                            const meta = SUBSTAT_GRADE_META[g];
+                            return (
+                              <div key={i} className="flex items-center justify-between gap-1.5">
+                                <span className="inline-flex items-center gap-1 min-w-0">
+                                  <span className={`inline-flex min-w-[24px] justify-center rounded border px-1 py-0.2 text-[8px] font-black ${meta.badgeCls}`}>
+                                    {meta.label}
+                                  </span>
+                                  <span className="truncate font-semibold text-emerald-100">{s.label}</span>
+                                  {s.locked && <Lock className="h-2.5 w-2.5 text-amber-400 shrink-0" />}
+                                </span>
+                                <strong className="text-emerald-200 shrink-0">+{s.value}{s.suffix}</strong>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onApplyReforge(selected.id, false);
+                            setLastRollBanner(null);
+                          }}
+                          className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
+                        >
+                          <X className="h-3 w-3" /> Pertahankan Lama
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onApplyReforge(selected.id, true);
+                            setLastRollBanner(null);
+                            onToast('Hasil Gacha baru diterapkan!', 'jade');
+                          }}
+                          className="btn-murim-jade inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
+                        >
+                          <Check className="h-3 w-3" /> Pakai Hasil Baru
+                        </button>
+                      </div>
+                    </div>
                   ) : (
-                    <span className="text-zinc-500">Belum ada sub-stat.</span>
+                    <div className="space-y-1">
+                      {lines.length > 0 ? (
+                        lines.map((s, i) => {
+                          const g = inferSubStatGrade(s, selected.tier);
+                          const meta = SUBSTAT_GRADE_META[g];
+                          const disableLock = !s.locked && lockedCount >= maxLocks;
+                          return (
+                            <div
+                              key={i}
+                              className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-[10px] transition-colors ${
+                                s.locked
+                                  ? 'border-amber-400/60 bg-amber-950/30'
+                                  : 'border-zinc-800 bg-black/60'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className={`inline-flex min-w-[26px] justify-center rounded border px-1 py-0.2 text-[8px] font-black ${meta.badgeCls}`}>
+                                  {meta.label}
+                                </span>
+                                <span className="truncate font-semibold text-zinc-200">{s.label}</span>
+                                <strong style={{ color: meta.color }}>+{s.value}{s.suffix}</strong>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={disableLock}
+                                onClick={() => onToggleSubStatLock(selected.id, i)}
+                                title={
+                                  s.locked
+                                    ? 'Buka kunci baris ini'
+                                    : disableLock
+                                      ? 'Minimal 1 baris harus terbuka untuk di-roll'
+                                      : 'Kunci baris ini agar tidak berubah saat Gacha'
+                                }
+                                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-all disabled:opacity-30 ${
+                                  s.locked
+                                    ? 'border-amber-400 bg-amber-500/25 text-amber-300'
+                                    : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-amber-400/60 hover:text-amber-200'
+                                }`}
+                              >
+                                {s.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
+                              </button>
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <span className="text-[10px] text-zinc-500">Belum ada sub-stat.</span>
+                      )}
+                      <div className="pt-0.5 text-[8px] text-zinc-500 flex items-center justify-between">
+                        <span>Peluang: B 42% · A 30% · S 17% · SS 8.5% · SSS 2.5%</span>
+                        <span>10× auto-stop di SS/SSS</span>
+                      </div>
+                    </div>
                   )}
                 </div>
-              )}
-            </div>
+              );
+            })()}
           </>
         ) : (
           <div className="flex h-full items-center justify-center text-xs text-zinc-500">Pilih equipment di kiri.</div>

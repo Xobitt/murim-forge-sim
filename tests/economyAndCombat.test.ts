@@ -9,10 +9,14 @@ import {
   createInitialState,
   createInitialWorldBoss,
   evaluateSquadCounterStats,
+  executeGachaReforgePure,
   getAbyssFloorInfo,
   getEnemyResistances,
+  getGachaReforgeCost,
   getGemEffectiveStats,
   resolveExpedition,
+  rollGachaSubStatsPure,
+  sanitizeItem,
 } from '../src/core/engine';
 import { computeOfflineReward } from '../src/core/saveMigration';
 import {
@@ -218,30 +222,31 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const st5 = computeHeroStats(s5, 'vex');
     // Void Phantom 6pc +45% CritDMG connected directly into critDmg (>= 150 + 45)
     expect(st1.critDmg).toBeGreaterThanOrEqual(195);
-    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & CP dramatically (roughly ~2.2x)
+    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & adds +200% CritDMG cleanly
     expect(st5.atk).toBeGreaterThan(st1.atk * 2.1);
-    expect(st5.cp).toBeGreaterThan(st1.cp * 1.9);
+    expect(st5.critDmg).toBe(st1.critDmg + 200);
+    expect(st5.cp).toBeGreaterThan(st1.cp * 1.45);
   });
 
   it('evaluates all 4 RPG counter-stat pairs (Anti-Crit/CritDMG, ArmorPen/DmgRed, Acc/Eva, Lifesteal/Anti-Heal)', () => {
-    // T1-T2 beginner-friendly 0%, T5 Sovereign Void high resistances
+    // T1-T2 beginner-friendly 0%, T5 Sovereign Void balanced v3.3.2 resistances
     expect(getEnemyResistances({ kind: 'dungeon', tier: 2 })).toEqual({ critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 });
     const t5Res = getEnemyResistances({ kind: 'dungeon', tier: 5 });
-    expect(t5Res).toEqual({ critRes: 280, antiHeal: 180, dmgRed: 55, eva: 55 });
+    expect(t5Res).toEqual({ critRes: 120, antiHeal: 75, dmgRed: 50, eva: 45 });
 
     const baseHero = computeHeroStats(createInitialState(), 'kael');
     const weakSquad = [{ ...baseHero, crit: 40, critDmg: 160, armorPen: 5, dmgRed: 10, acc: 100, eva: 5, lifesteal: 20 }];
     const endgameSquad = [
-      { ...baseHero, crit: 420, critDmg: 280, armorPen: 90, dmgRed: 40, acc: 170, eva: 45, lifesteal: 240 },
+      { ...baseHero, crit: 260, critDmg: 650, armorPen: 85, dmgRed: 55, acc: 165, eva: 45, lifesteal: 135 },
     ];
 
     const weakRes = evaluateSquadCounterStats(weakSquad, t5Res);
     const strongRes = evaluateSquadCounterStats(endgameSquad, t5Res);
 
-    // Weak squad gets crushed by T5 Anti-Crit (0% crit), Evasion (45% hit), Zirah (50% dmgRed), Anti-Heal (0% lifesteal)
+    // Weak squad gets crushed by T5 Anti-Crit (0% crit), Evasion (55% hit), Zirah (45% dmgRed), Anti-Heal (0% lifesteal)
     expect(weakRes.netCrit).toBe(0);
-    expect(weakRes.netHit).toBe(45);
-    expect(weakRes.effectiveEnemyDmgRed).toBe(50);
+    expect(weakRes.netHit).toBe(55);
+    expect(weakRes.effectiveEnemyDmgRed).toBe(45);
     expect(weakRes.netLifesteal).toBe(0);
 
     // Uncapped endgame squad penetrates all 4 counter-stats & triggers Super Crit + Armor Shatter
@@ -252,7 +257,85 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(strongRes.armorShatterBonusPct).toBeGreaterThan(0);
     expect(strongRes.netHit).toBe(100);
     expect(strongRes.netLifesteal).toBe(60);
-    expect(strongRes.combatMult).toBeGreaterThan(weakRes.combatMult * 4);
+    expect(strongRes.combatMult).toBeGreaterThan(weakRes.combatMult * 8);
+  });
+
+  it('v3.3.2 3-tier stat scaling keeps T5 +45 ★2 & Awakening ★5 Hero stats healthy (no 3500% CRIT / 5000% Boss DMG)', () => {
+    const base = createInitialState();
+    const psIds = ['ps_weapon', 'ps_helm', 'ps_armor', 'ps_boots', 'ps_ring', 'ps_amulet'] as const;
+    const gear = psIds.map((id) => {
+      const it = createCraftedItem(BLUEPRINT_MAP[id], 95, 5, 'mythic');
+      it.enhanceLevel = 45;
+      it.stars = 2;
+      it.equippedBy = 'long_di';
+      return it;
+    });
+    const loadout = Object.fromEntries(gear.map((g) => [g.slot, g.id]));
+    const st = computeHeroStats(
+      {
+        ...base,
+        inventory: gear,
+        heroLoadouts: { ...base.heroLoadouts, long_di: loadout },
+        heroAwakening: { ...base.heroAwakening, long_di: { stars: 5, shards: 0 } },
+      },
+      'long_di',
+    );
+
+    expect(st.crit).toBeLessThan(350);
+    expect(st.crit).toBeGreaterThanOrEqual(80);
+    expect(st.critDmg).toBeGreaterThan(300);
+    expect(st.lifesteal).toBeLessThan(200);
+    expect(st.bossDmg).toBeLessThan(600);
+    expect(st.spd).toBeLessThan(600);
+  });
+
+  it('Sub-Stat Gacha: Mythic has 4 lines, locked lines stay intact, lock costs scale, and 10x auto-stops on SS/SSS', () => {
+    const weapon = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 95, 5, 'mythic');
+    expect(weapon.subStats).toHaveLength(4);
+    weapon.subStats.forEach((s) => expect(['B', 'A', 'S', 'SS', 'SSS']).toContain(s.grade));
+
+    // Legacy item with 2 ungraded lines auto-normalizes to 4 graded lines via sanitizeItem
+    const legacyMythic = sanitizeItem({
+      ...weapon,
+      subStats: [{ key: 'crit', label: 'CRIT', value: 8, suffix: '%' }],
+    });
+    expect(legacyMythic.subStats).toHaveLength(4);
+    expect(legacyMythic.subStats[0].grade).toBeDefined();
+
+    // Cost scales cleanly with lock count (1x -> 2x -> 3.5x -> 5x)
+    expect(getGachaReforgeCost(0)).toEqual({ mult: 1, essenceCost: 1, stoneCost: 2, goldCost: 120 });
+    expect(getGachaReforgeCost(1)).toEqual({ mult: 2, essenceCost: 2, stoneCost: 4, goldCost: 240 });
+    expect(getGachaReforgeCost(2)).toEqual({ mult: 3.5, essenceCost: 4, stoneCost: 7, goldCost: 420 });
+
+    // Locked lines stay 100% unchanged during re-roll
+    const keep0 = { ...weapon.subStats[0], key: 'critDmg' as const, label: 'Crit DMG', value: 210, suffix: '%', grade: 'SSS' as const, locked: true };
+    const keep1 = { ...weapon.subStats[1], key: 'atkPct' as const, label: 'ATK', value: 52, suffix: '%', grade: 'SS' as const, locked: true };
+    weapon.subStats[0] = keep0;
+    weapon.subStats[1] = keep1;
+
+    const rolled = rollGachaSubStatsPure(weapon, [0, 1]);
+    expect(rolled).toHaveLength(4);
+    expect(rolled[0].key).toBe('critDmg');
+    expect(rolled[0].value).toBe(210);
+    expect(rolled[0].grade).toBe('SSS');
+    expect(rolled[1].key).toBe('atkPct');
+    expect(rolled[1].value).toBe(52);
+    expect(rolled[1].grade).toBe('SS');
+
+    // 10x executeGachaReforgePure stops early on roll #1 when RNG hits SSS (>= 97.5%)
+    const state = {
+      ...createInitialState(),
+      consumables: { stabilizer: 1, reforgeCrystal: 20, starSeal: 1 },
+      inventory: [weapon],
+    };
+    const res = executeGachaReforgePure(state, weapon.id, [0], 10, () => 0.99);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.rollsUsed).toBe(1);
+      expect(res.stoppedOnGrade).toBe('SSS');
+      expect(res.state.consumables.reforgeCrystal).toBe(18); // 1 lock = 2 Essence deducted
+      expect(res.candidate[0].value).toBe(210); // locked line preserved
+    }
   });
 
   it('computeOfflineReward applies Patron VIP offlineGoldBonusPct (+10%..+45%)', () => {

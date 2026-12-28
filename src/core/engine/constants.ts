@@ -27,6 +27,7 @@ import type {
   SquadId,
   SquadState,
   SubStat,
+  SubStatGrade,
   TitleDef,
   VipTierInfo,
   WorkshopKey,
@@ -229,20 +230,89 @@ export const ARCHETYPES: { type: CustomerArchetype; mult: number; patience: numb
   { type: 'Kolektor', mult: 1.38, patience: 88, weight: 20 },
 ];
 
-export const SUBSTAT_POOL: { key: SubStat['key']; label: string; min: number; max: number; suffix: string }[] = [
-  { key: 'atk', label: 'ATK', min: 6, max: 16, suffix: '' },
-  { key: 'def', label: 'DEF', min: 5, max: 14, suffix: '' },
-  { key: 'hp', label: 'HP', min: 40, max: 110, suffix: '' },
-  { key: 'crit', label: 'CRIT', min: 2, max: 6, suffix: '%' },
-  { key: 'critDmg', label: 'Crit DMG', min: 6, max: 16, suffix: '%' },
-  { key: 'armorPen', label: 'Penetrasi', min: 3, max: 8, suffix: '%' },
-  { key: 'dmgRed', label: 'Reduksi DMG', min: 2, max: 6, suffix: '%' },
-  { key: 'acc', label: 'Akurasi', min: 5, max: 14, suffix: '%' },
-  { key: 'eva', label: 'Hindaran', min: 2, max: 6, suffix: '%' },
-  { key: 'spd', label: 'SPD', min: 3, max: 9, suffix: '' },
-  { key: 'bossDmg', label: 'Boss DMG', min: 4, max: 11, suffix: '%' },
-  { key: 'lifesteal', label: 'Lifesteal', min: 2, max: 5, suffix: '%' },
+export const SUBSTAT_GRADE_META: Record<
+  SubStatGrade,
+  { label: string; color: string; badgeCls: string; mult: number; rank: number; weight: number }
+> = {
+  B: {
+    label: 'B',
+    color: '#94a3b8',
+    badgeCls: 'border-slate-500/60 bg-slate-800/85 text-slate-200',
+    mult: 0.65,
+    rank: 1,
+    weight: 42,
+  },
+  A: {
+    label: 'A',
+    color: '#38bdf8',
+    badgeCls: 'border-sky-400/75 bg-sky-950/85 text-sky-200',
+    mult: 0.9,
+    rank: 2,
+    weight: 30,
+  },
+  S: {
+    label: 'S',
+    color: '#c084fc',
+    badgeCls: 'border-purple-400/85 bg-purple-950/90 text-purple-200',
+    mult: 1.25,
+    rank: 3,
+    weight: 17,
+  },
+  SS: {
+    label: 'SS',
+    color: '#fbbf24',
+    badgeCls: 'border-amber-400 bg-amber-950/95 text-amber-200 shadow-[0_0_8px_rgba(251,191,36,0.45)]',
+    mult: 1.75,
+    rank: 4,
+    weight: 8.5,
+  },
+  SSS: {
+    label: 'SSS',
+    color: '#fb7185',
+    badgeCls: 'border-rose-300 bg-gradient-to-r from-rose-500 via-amber-400 to-rose-500 text-black font-black shadow-[0_0_12px_rgba(251,113,133,0.75)]',
+    mult: 2.4,
+    rank: 5,
+    weight: 2.5,
+  },
+};
+
+export interface SubStatPoolEntry {
+  key: SubStat['key'];
+  label: string;
+  min: number;
+  max: number;
+  suffix: string;
+  tierScale: 'burst' | 'rate';
+}
+
+export const SUBSTAT_POOL: SubStatPoolEntry[] = [
+  { key: 'atkPct', label: 'ATK', min: 6, max: 10, suffix: '%', tierScale: 'burst' },
+  { key: 'hpPct', label: 'HP', min: 6, max: 10, suffix: '%', tierScale: 'burst' },
+  { key: 'defPct', label: 'DEF', min: 6, max: 10, suffix: '%', tierScale: 'burst' },
+  { key: 'critDmg', label: 'Crit DMG', min: 24, max: 36, suffix: '%', tierScale: 'burst' },
+  { key: 'crit', label: 'CRIT', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
+  { key: 'armorPen', label: 'Penetrasi', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
+  { key: 'bossDmg', label: 'Boss DMG', min: 5, max: 9, suffix: '%', tierScale: 'rate' },
+  { key: 'acc', label: 'Akurasi', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
+  { key: 'lifesteal', label: 'Lifesteal', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
+  { key: 'dmgRed', label: 'Reduksi DMG', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
+  { key: 'eva', label: 'Hindaran', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
+  { key: 'spd', label: 'SPD', min: 4, max: 7, suffix: '', tierScale: 'rate' },
 ];
+
+export const SUBSTAT_POOL_MAP = Object.fromEntries(
+  SUBSTAT_POOL.map((e) => [e.key, e]),
+) as Record<SubStat['key'], SubStatPoolEntry>;
+
+/** Slot-smart Sub-Stat Gacha pools */
+export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
+  weapon: ['critDmg', 'atkPct', 'crit', 'armorPen', 'bossDmg', 'acc', 'lifesteal'],
+  helm: ['hpPct', 'defPct', 'dmgRed', 'eva', 'spd', 'critDmg', 'acc'],
+  armor: ['hpPct', 'defPct', 'dmgRed', 'eva', 'spd', 'critDmg', 'acc'],
+  boots: ['hpPct', 'defPct', 'dmgRed', 'eva', 'spd', 'critDmg', 'acc'],
+  ring: ['critDmg', 'crit', 'atkPct', 'bossDmg', 'lifesteal', 'armorPen', 'acc', 'eva'],
+  amulet: ['critDmg', 'crit', 'atkPct', 'bossDmg', 'lifesteal', 'armorPen', 'acc', 'eva'],
+};
 
 /** Centralized gameplay balance constants (kept in engine so actions remain thin glue) */
 export const REFORGE_GOLD_COST = 120;

@@ -201,13 +201,71 @@ export function getTotalEnhanceStonesInvested(item: CraftedItem): number {
   return total;
 }
 
+/**
+ * 3-Tier Stat Scaling for Equipment (v3.3.2 Global Stat Balance Overhaul):
+ * - Tier 1 (Core Flat: atk, def, hp): full Enhance (+0..+90) & Star (★0..★5) multipliers.
+ * - Tier 2 (Burst Multipliers):
+ *     * critDmg: strong offensive growth (+0..+90 & ★0..★5) reaching 350%–1,800%+ endgame.
+ *     * bossDmg: damped scaling (~20% of ATK curve) keeping endgame at healthy 80%–450%.
+ * - Tier 3 (Rate & Utility: crit, lifesteal, armorPen, dmgRed, acc, eva, spd):
+ *     * Damped Enhance (1 + min(lv,90) * 0.012, max ~2.08x) & Star (+8%/star, max 1.40x).
+ * - Gacha percentage sub-stats (atkPct, defPct, hpPct) pass through directly to Hero %.
+ */
+const CORE_FLAT_KEYS = new Set<keyof Stats>(['atk', 'def', 'hp']);
+const PCT_SUBSTAT_KEYS = new Set<keyof Stats>(['atkPct', 'defPct', 'hpPct']);
+
+export function getDampedRateEnhanceMultiplier(level: number): number {
+  return 1 + Math.min(90, Math.max(0, level)) * 0.012;
+}
+
+export function getDampedRateStarMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return 1 + s * 0.08;
+}
+
+export function getCritDmgEnhanceMultiplier(level: number): number {
+  const lv = Math.min(90, Math.max(0, level));
+  let m = 1 + lv * 0.028;
+  if (lv >= 15) m += 0.14;
+  if (lv >= 45) m += 0.28;
+  if (lv >= 90) m += 0.45;
+  return m;
+}
+
+export function getCritDmgStarMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return 1 + s * 0.22;
+}
+
+export function getBossDmgEnhanceMultiplier(level: number): number {
+  return 1 + Math.min(90, Math.max(0, level)) * 0.015;
+}
+
+export function getBossDmgStarMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return 1 + s * 0.1;
+}
+
 export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
-  const mult = getEnhanceMultiplier(item.enhanceLevel);
-  const starMult = getStarStatMultiplier(item.stars ?? 0);
+  const lv = item.enhanceLevel ?? 0;
+  const stars = item.stars ?? 0;
+  const coreMult = getEnhanceMultiplier(lv) * getStarStatMultiplier(stars);
+  const critDmgMult = getCritDmgEnhanceMultiplier(lv) * getCritDmgStarMultiplier(stars);
+  const bossDmgMult = getBossDmgEnhanceMultiplier(lv) * getBossDmgStarMultiplier(stars);
+  const rateMult = getDampedRateEnhanceMultiplier(lv) * getDampedRateStarMultiplier(stars);
+
+  // Sub-stat scaling is gently damped so Gacha grades (B..SSS) stay the main driver
+  const subFlatMult = (1 + Math.min(90, lv) * 0.025) * (1 + stars * 0.14);
+  const subCritDmgMult = (1 + Math.min(90, lv) * 0.008) * (1 + stars * 0.08);
+  const subRateMult = (1 + Math.min(90, lv) * 0.004) * (1 + stars * 0.04);
+
   const out: Required<Stats> = {
     atk: 0,
     def: 0,
     hp: 0,
+    atkPct: 0,
+    defPct: 0,
+    hpPct: 0,
     crit: 0,
     spd: 0,
     bossDmg: 0,
@@ -218,18 +276,38 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     acc: 0,
     eva: 0,
   };
+
   (Object.entries(item.baseStats ?? {}) as [keyof Stats, number][]).forEach(([k, v]) => {
-    if (k in out && typeof v === 'number') out[k] += Math.round(v * mult * starMult);
+    if (!(k in out) || typeof v !== 'number') return;
+    if (CORE_FLAT_KEYS.has(k)) {
+      out[k] += Math.round(v * coreMult);
+    } else if (k === 'critDmg') {
+      out[k] += Math.round(v * critDmgMult);
+    } else if (k === 'bossDmg') {
+      out[k] += Math.round(v * bossDmgMult);
+    } else {
+      out[k] += Math.round(v * rateMult);
+    }
   });
+
   (item.subStats ?? []).forEach((s) => {
-    if (s.key in out) out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05) * starMult);
+    if (!(s.key in out)) return;
+    if (CORE_FLAT_KEYS.has(s.key)) {
+      out[s.key] += Math.round(s.value * subFlatMult);
+    } else if (s.key === 'critDmg' || PCT_SUBSTAT_KEYS.has(s.key)) {
+      out[s.key] += Math.round(s.value * subCritDmgMult);
+    } else {
+      out[s.key] += Math.round(s.value * subRateMult);
+    }
   });
+
   (item.gems ?? []).forEach((g) => {
     const gs = getGemEffectiveStats(g.kind, g.tier, g.stars ?? 0);
     (Object.entries(gs) as [keyof Stats, number][]).forEach(([k, v]) => {
       if (k in out && typeof v === 'number') out[k] += v;
     });
   });
+
   return out;
 }
 
@@ -239,15 +317,18 @@ export function getItemPowerScore(item: CraftedItem): number {
     s.atk * 3.1 +
       s.def * 2.4 +
       s.hp * 0.45 +
-      s.crit * 6 +
-      s.critDmg * 2.5 +
-      s.armorPen * 7 +
-      s.dmgRed * 7.5 +
-      s.acc * 2.2 +
-      s.eva * 6.5 +
-      s.spd * 2.5 +
-      s.bossDmg * 5 +
-      s.lifesteal * 7,
+      s.atkPct * 28 +
+      s.defPct * 20 +
+      s.hpPct * 20 +
+      s.crit * 14 +
+      s.critDmg * 8.5 +
+      s.armorPen * 16 +
+      s.dmgRed * 18 +
+      s.acc * 6 +
+      s.eva * 16 +
+      s.spd * 6 +
+      s.bossDmg * 7 +
+      s.lifesteal * 14,
   );
 }
 

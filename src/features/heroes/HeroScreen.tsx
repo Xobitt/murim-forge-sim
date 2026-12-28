@@ -25,6 +25,7 @@ import {
   SLOT_LABELS,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
+  SUBSTAT_GRADE_META,
   canUnlockSquad,
   computeHeroStats,
   getAwakeningStatMultiplier,
@@ -33,6 +34,7 @@ import {
   getItemEffectiveStats,
   getItemMaxEnhance,
   getItemPowerScore,
+  inferSubStatGrade,
 } from '../../core/engine';
 import type { CraftedItem, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
@@ -600,8 +602,11 @@ export const HeroScreen: React.FC = () => {
                         const es = getItemEffectiveStats(equippedSlotItem);
                         const rows: [string, string][] = [
                           ['ATK', es.atk ? `+${es.atk}` : ''],
+                          ['ATK %', es.atkPct ? `+${es.atkPct}%` : ''],
                           ['DEF', es.def ? `+${es.def}` : ''],
+                          ['DEF %', es.defPct ? `+${es.defPct}%` : ''],
                           ['HP', es.hp ? `+${es.hp}` : ''],
+                          ['HP %', es.hpPct ? `+${es.hpPct}%` : ''],
                           ['CRIT', es.crit ? `+${es.crit}%` : ''],
                           ['Crit DMG', es.critDmg ? `+${es.critDmg}%` : ''],
                           ['Penetrasi', es.armorPen ? `+${es.armorPen}%` : ''],
@@ -620,6 +625,32 @@ export const HeroScreen: React.FC = () => {
                         ));
                       })()}
                     </div>
+
+                    {/* Gacha Sub-Stat Potential Grades (B–SSS) */}
+                    {(equippedSlotItem.subStats?.length ?? 0) > 0 && (
+                      <div className="space-y-1">
+                        <div className="text-[9px] font-bold uppercase text-amber-300">Potensi Sub-Stat</div>
+                        <div className="flex flex-wrap gap-1">
+                          {equippedSlotItem.subStats.map((s, i) => {
+                            const gr = inferSubStatGrade(s, equippedSlotItem.tier);
+                            const meta = SUBSTAT_GRADE_META[gr];
+                            return (
+                              <span
+                                key={i}
+                                className="inline-flex items-center gap-1 rounded-md border border-zinc-800 bg-black/65 px-1.5 py-0.5 text-[9px] text-zinc-200"
+                              >
+                                <span className={`rounded border px-1 text-[7px] font-black ${meta.badgeCls}`}>
+                                  {meta.label}
+                                </span>
+                                <span>{s.label}</span>
+                                <strong style={{ color: meta.color }}>+{s.value}{s.suffix}</strong>
+                                {s.locked && <Lock className="h-2.5 w-2.5 text-amber-400" />}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Socketed Spirit Gems */}
                     {(equippedSlotItem.gems?.length ?? 0) > 0 && (
