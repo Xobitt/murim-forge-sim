@@ -1,0 +1,38 @@
+[
+  {
+    "id": "kael",
+    "name": "Kael",
+    "title": "Pendekar Pedang Obsidian",
+    "portrait": "/assets/portraits/char_swordsman.png",
+    "role": "Vanguard",
+    "baseStats": { "atk": 55, "def": 32, "hp": 360, "crit": 10, "spd": 18 },
+    "bio": "Mantel merahnya ternoda ratusan duel sekte. Andal memecah barisan musuh."
+  },
+  {
+    "id": "vex",
+    "name": "Vex",
+    "title": "Pembunuh Bayangan Giok",
+    "portrait": "/assets/portraits/char_assassin.png",
+    "role": "Striker",
+    "baseStats": { "atk": 68, "def": 20, "hp": 265, "crit": 20, "spd": 32 },
+    "bio": "Bertopeng iblis dengan anting giok menyala. Ahli serangan kritis cepat."
+  },
+  {
+    "id": "lyra",
+    "name": "Lyra",
+    "title": "Kultivator Kabut Zamrud",
+    "portrait": "/assets/portraits/char_cultivator.png",
+    "role": "Mystic",
+    "baseStats": { "atk": 58, "def": 26, "hp": 310, "crit": 15, "spd": 26 },
+    "bio": "Memadukan teknik qi kuno dan senjata roh untuk menembus pertahanan abyss."
+  },
+  {
+    "id": "aurelia",
+    "name": "Aurelia",
+    "title": "Jenderal Kekaisaran Phoenix",
+    "portrait": "/assets/portraits/char_general.png",
+    "role": "Warlord",
+    "baseStats": { "atk": 62, "def": 44, "hp": 460, "crit": 12, "spd": 20 },
+    "bio": "Berzirah emas kusam dan merah tua. Benteng hidup melawan monster bos."
+  }
+]

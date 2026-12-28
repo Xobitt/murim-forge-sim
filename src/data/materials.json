@@ -1,0 +1,68 @@
+[
+  {
+    "id": "iron_ore",
+    "name": "Bijih Besi Obsidian",
+    "shortName": "Besi",
+    "icon": "/assets/icons/mat_iron_ore.png",
+    "description": "Logam hitam padat dari tambang kuno, bahan dasar tempa Iron Wolf.",
+    "buyPrice": 18,
+    "sellPrice": 9,
+    "rarity": "common",
+    "buyable": true
+  },
+  {
+    "id": "jade_crystal",
+    "name": "Kristal Jiwa Giok",
+    "shortName": "Giok",
+    "icon": "/assets/icons/mat_jade_crystal.png",
+    "description": "Kristal spiritual zamrud yang mengalirkan qi murni untuk set Jade Sovereign.",
+    "buyPrice": 85,
+    "sellPrice": 42,
+    "rarity": "rare",
+    "buyable": true
+  },
+  {
+    "id": "demon_core",
+    "name": "Inti Iblis Merah",
+    "shortName": "Inti",
+    "icon": "/assets/icons/mat_demon_core.png",
+    "description": "Orb energi kelam dari penguasa abyss, inti tempa Crimson Asura.",
+    "buyPrice": 240,
+    "sellPrice": 120,
+    "rarity": "epic",
+    "buyable": false
+  },
+  {
+    "id": "enhance_stone",
+    "name": "Batu Penguatan Emas",
+    "shortName": "Batu+",
+    "icon": "/assets/icons/mat_enhance_stone.png",
+    "description": "Pecahan batu surya untuk memperkuat equipment dari +0 hingga +15.",
+    "buyPrice": 45,
+    "sellPrice": 22,
+    "rarity": "rare",
+    "buyable": true
+  },
+  {
+    "id": "blueprint_scroll",
+    "name": "Gulungan Cetak Biru",
+    "shortName": "Scroll",
+    "icon": "/assets/icons/mat_blueprint_scroll.png",
+    "description": "Naskah tempa perunggu kuno yang wajib untuk senjata & zirah tingkat tinggi.",
+    "buyPrice": 110,
+    "sellPrice": 55,
+    "rarity": "epic",
+    "buyable": true
+  },
+  {
+    "id": "phoenix_ingot",
+    "name": "Batangan Bara Phoenix",
+    "shortName": "Phoenix",
+    "icon": "/assets/icons/mat_phoenix_ingot.png",
+    "description": "Ingot merah menyala dari tungku naga, hanya diperoleh dari dungeon puncak.",
+    "buyPrice": 320,
+    "sellPrice": 160,
+    "rarity": "legendary",
+    "buyable": false
+  }
+]

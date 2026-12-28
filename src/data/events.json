@@ -1,0 +1,52 @@
+[
+  {
+    "id": "demon_wave",
+    "name": "Gelombang Iblis",
+    "description": "Sekumpulan pendekar bersiap menghadapi invasi. Harga Weapon naik +40%.",
+    "badge": "Weapon +40%",
+    "color": "#ef4444",
+    "slotPriceMult": { "weapon": 1.4 }
+  },
+  {
+    "id": "sect_tournament",
+    "name": "Turnamen Sekte",
+    "description": "Permintaan perlengkapan Tier II & III melonjak! Bayaran pesanan elit 2x lipat.",
+    "badge": "Tier II+ 2× Gold",
+    "color": "#f59e0b",
+    "highTierMult": 2.0
+  },
+  {
+    "id": "iron_fever",
+    "name": "Demam Bijih Besi",
+    "description": "Bengkel mendaur ulang logam dengan efisiensi tinggi. Hasil Salvage +50%.",
+    "badge": "Salvage +50%",
+    "color": "#94a3b8",
+    "salvageMult": 1.5
+  },
+  {
+    "id": "imperial_tax",
+    "name": "Dekrit Kekaisaran",
+    "description": "Pasukan istana memborong pelindung tubuh. Harga Armor & Helm +35%.",
+    "badge": "Armor/Helm +35%",
+    "color": "#eab308",
+    "slotPriceMult": { "armor": 1.35, "helm": 1.35 }
+  },
+  {
+    "id": "jade_festival",
+    "name": "Festival Bulan Giok",
+    "description": "Bangsawan mencari pusaka perhiasan. Ring & Amulet +45%, Kesabaran pelanggan +20%.",
+    "badge": "Relik +45% · Sabar +20%",
+    "color": "#10b981",
+    "slotPriceMult": { "ring": 1.45, "amulet": 1.45 },
+    "patienceBonusPct": 20
+  },
+  {
+    "id": "asura_eclipse",
+    "name": "Gerhana Asura",
+    "description": "Energi merah membangkitkan benda pusaka. Harga Epic+ +50% & Rare Drop +25%.",
+    "badge": "Epic+ +50% · Drop +25%",
+    "color": "#a855f7",
+    "epicPriceMult": 1.5,
+    "rareDropBonusPct": 25
+  }
+]

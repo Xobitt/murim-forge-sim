@@ -1,0 +1,966 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Bot, Flame, Hammer, Droplets, Sparkles, CheckCircle2, Play, Pause } from 'lucide-react';
+import { audioEngine } from '../game/audio';
+import {
+  BLUEPRINTS,
+  MATERIAL_MAP,
+  RARITY_META,
+  SET_MAP,
+  SETS,
+  SLOT_LABELS,
+  canAffordMaterials,
+} from '../game/engine';
+import type { BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../types';
+import { ItemIcon } from './ItemCard';
+
+type ForgePhase = 'idle' | 'heat' | 'hammer' | 'quench' | 'reveal';
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+  kind: 'ember' | 'spark' | 'steam';
+}
+
+interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+interface Hotspot {
+  xNorm: number;
+  yOffset: number;
+  hit: boolean;
+}
+
+interface Props {
+  state: GameState;
+  onStartForge: (blueprint: BlueprintDef) => boolean;
+  onCompleteForge: (blueprint: BlueprintDef, qualityScore: number) => CraftedItem;
+  onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
+}
+
+export const ForgeCanvas: React.FC<Props> = ({ state, onStartForge, onCompleteForge, onToast }) => {
+  const [selectedSet, setSelectedSet] = useState<SetId>('ironwolf');
+  const [selectedBpId, setSelectedBpId] = useState<string>('iw_weapon');
+  const [phase, setPhase] = useState<ForgePhase>('idle');
+  const [heatValue, setHeatValue] = useState(0);
+  const [hammerHits, setHammerHits] = useState(0);
+  const [revealedItem, setRevealedItem] = useState<CraftedItem | null>(null);
+  const [autoForge, setAutoForge] = useState(false);
+  const [autoProgress, setAutoProgress] = useState(0);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const bgImgRef = useRef<HTMLImageElement | null>(null);
+
+  // Refs for smooth 60fps simulation without React re-render overhead
+  const phaseRef = useRef<ForgePhase>('idle');
+  const bpRef = useRef<BlueprintDef>(BLUEPRINTS[0]);
+  const heatRef = useRef(0);
+  const heatingHeldRef = useRef(false);
+  const heatQualityRef = useRef(0);
+  const hammerHitsRef = useRef(0);
+  const hammerQualitySumRef = useRef(0);
+  const hotspotsRef = useRef<Hotspot[]>([]);
+  const pulseRef = useRef(0);
+  const shakeRef = useRef(0);
+  const anvilBounceRef = useRef(0);
+  const particlesRef = useRef<Particle[]>([]);
+  const textsRef = useRef<FloatingText[]>([]);
+  const lastBellowsSfxRef = useRef(0);
+
+  const selectedBp = BLUEPRINTS.find((b) => b.id === selectedBpId) ?? BLUEPRINTS[0];
+  const filteredBps = BLUEPRINTS.filter((b) => b.setId === selectedSet);
+  const currentMastery = state.mastery[selectedBp.id] ?? 0;
+  const isMastered = currentMastery >= selectedBp.masteryRequired;
+  const canCraft = canAffordMaterials(state.materials, selectedBp.materials);
+
+  // Golden zone widens with Furnace level
+  const goldenMin = Math.max(54, 68 - (state.upgrades.furnace - 1) * 3.5);
+  const goldenMax = Math.min(92, 82 + (state.upgrades.furnace - 1) * 2.5);
+  const goldenMinRef = useRef(goldenMin);
+  const goldenMaxRef = useRef(goldenMax);
+  goldenMinRef.current = goldenMin;
+  goldenMaxRef.current = goldenMax;
+  bpRef.current = selectedBp;
+  phaseRef.current = phase;
+
+  useEffect(() => {
+    const img = new Image();
+    img.src = '/assets/bg/bg_forge.png';
+    img.onload = () => {
+      bgImgRef.current = img;
+    };
+  }, []);
+
+  // Spawn ambient embers & render 60fps Canvas
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        const targetW = Math.round(rect.width * dpr);
+        const targetH = Math.round(rect.height * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      const w = rect.width || 800;
+      const h = rect.height || 440;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // Update heating physics
+      if (phaseRef.current === 'heat') {
+        if (heatingHeldRef.current) {
+          heatRef.current = Math.min(100, heatRef.current + dt * 58);
+          if (now - lastBellowsSfxRef.current > 420) {
+            audioEngine.playBellows();
+            lastBellowsSfxRef.current = now;
+          }
+          // extra furnace sparks
+          if (Math.random() < 0.65) {
+            particlesRef.current.push({
+              x: w * 0.18 + (Math.random() - 0.5) * 80,
+              y: h * 0.52 + (Math.random() - 0.5) * 40,
+              vx: 35 + Math.random() * 65,
+              vy: -55 - Math.random() * 90,
+              life: 0,
+              maxLife: 0.7 + Math.random() * 0.5,
+              size: 2 + Math.random() * 2.5,
+              color: Math.random() < 0.5 ? '#fbbf24' : '#fb923c',
+              kind: 'ember',
+            });
+          }
+        } else {
+          heatRef.current = Math.max(0, heatRef.current - dt * 16);
+        }
+        setHeatValue(Math.round(heatRef.current));
+      }
+
+      if (phaseRef.current === 'hammer') {
+        pulseRef.current += dt * (3.1 + bpRef.current.difficulty * 0.45);
+      }
+
+      shakeRef.current = Math.max(0, shakeRef.current - dt * 28);
+      anvilBounceRef.current = Math.max(0, anvilBounceRef.current - dt * 22);
+
+      // Screen shake
+      if (shakeRef.current > 0.1) {
+        ctx.translate(
+          (Math.random() - 0.5) * shakeRef.current * 1.8,
+          (Math.random() - 0.5) * shakeRef.current * 1.4,
+        );
+      }
+
+      // Draw background cover
+      const bg = bgImgRef.current;
+      if (bg) {
+        const scale = Math.max(w / bg.width, h / bg.height);
+        const dw = bg.width * scale;
+        const dh = bg.height * scale;
+        ctx.drawImage(bg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+      } else {
+        ctx.fillStyle = '#0d0c12';
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      // Subtle atmospheric vignette for readability
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.55, w * 0.1, w * 0.5, h * 0.5, w * 0.75);
+      grad.addColorStop(0, 'rgba(11,11,15,0.12)');
+      grad.addColorStop(1, 'rgba(5,5,8,0.72)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Warm furnace glow on left reacting to heat
+      const glowAlpha = 0.14 + (phaseRef.current === 'heat' ? (heatRef.current / 100) * 0.32 : 0.08);
+      const fGrad = ctx.createRadialGradient(w * 0.22, h * 0.54, 15, w * 0.22, h * 0.54, w * 0.38);
+      fGrad.addColorStop(0, `rgba(251, 146, 60, ${glowAlpha})`);
+      fGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
+      ctx.fillStyle = fGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Ambient floating embers
+      if (particlesRef.current.length < 180 && Math.random() < 0.28) {
+        particlesRef.current.push({
+          x: Math.random() * w * 0.9,
+          y: h * (0.62 + Math.random() * 0.38),
+          vx: (Math.random() - 0.35) * 24,
+          vy: -18 - Math.random() * 34,
+          life: 0,
+          maxLife: 2.2 + Math.random() * 2.0,
+          size: 1.5 + Math.random() * 2,
+          color: Math.random() < 0.65 ? '#f59e0b' : '#ef4444',
+          kind: 'ember',
+        });
+      }
+
+      // Central interactive billet / anvil workspace during active phases
+      const cx = w * 0.5;
+      const cy = h * 0.56 + anvilBounceRef.current * 1.1;
+
+      if (phaseRef.current !== 'idle' && phaseRef.current !== 'reveal') {
+        const barW = Math.min(380, w * 0.58);
+        const barH = 38;
+        const bx = cx - barW / 2;
+        const by = cy - barH / 2;
+
+        // Metal temperature color interpolation (gray -> red -> amber -> white-hot)
+        const t = phaseRef.current === 'quench' ? 0.85 : Math.max(0.08, heatRef.current / 100);
+        const metalColor =
+          t < 0.35
+            ? `rgb(${Math.round(90 + t * 220)}, ${Math.round(70 + t * 50)}, ${Math.round(75 - t * 60)})`
+            : t < 0.72
+              ? `rgb(${Math.round(167 + (t - 0.35) * 230)}, ${Math.round(88 + (t - 0.35) * 260)}, ${Math.round(45 + (t - 0.35) * 80)})`
+              : `rgb(255, ${Math.round(186 + (t - 0.72) * 240)}, ${Math.round(75 + (t - 0.72) * 580)})`;
+
+        // Soft drop shadow on anvil
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.beginPath();
+        ctx.roundRect(bx - 6, by + 10, barW + 12, barH + 4, 14);
+        ctx.fill();
+
+        // Heated blade glow halo
+        ctx.save();
+        ctx.shadowBlur = 24 + t * 32;
+        ctx.shadowColor = t > 0.72 ? 'rgba(255, 224, 140, 0.85)' : 'rgba(234, 88, 12, 0.75)';
+        ctx.fillStyle = metalColor;
+        ctx.beginPath();
+        ctx.moveTo(bx, by + barH * 0.2);
+        ctx.lineTo(bx + barW - 38, by);
+        ctx.lineTo(bx + barW + 8, by + barH / 2);
+        ctx.lineTo(bx + barW - 38, by + barH);
+        ctx.lineTo(bx, by + barH * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // Crisp bevel highlight
+        ctx.strokeStyle = 'rgba(255, 245, 220, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx + 8, by + barH * 0.5);
+        ctx.lineTo(bx + barW - 12, by + barH * 0.5);
+        ctx.stroke();
+
+        // Draw hammering hotspots & timing ring
+        if (phaseRef.current === 'hammer') {
+          const idx = hammerHitsRef.current;
+          hotspotsRef.current.forEach((hs, i) => {
+            const hx = bx + barW * hs.xNorm;
+            const hy = cy + hs.yOffset;
+            if (hs.hit) {
+              ctx.fillStyle = 'rgba(52, 211, 153, 0.85)';
+              ctx.beginPath();
+              ctx.arc(hx, hy, 7, 0, Math.PI * 2);
+              ctx.fill();
+            } else if (i === idx) {
+              const osc = 0.5 + 0.5 * Math.sin(pulseRef.current);
+              const ringR = 14 + osc * 28;
+              const isGolden = Math.abs(ringR - 22) < 9;
+              ctx.strokeStyle = isGolden ? '#fbbf24' : '#f97316';
+              ctx.lineWidth = isGolden ? 3.5 : 2;
+              ctx.beginPath();
+              ctx.arc(hx, hy, ringR, 0, Math.PI * 2);
+              ctx.stroke();
+
+              // Target sweet-spot ring
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([4, 3]);
+              ctx.beginPath();
+              ctx.arc(hx, hy, 22, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.fillStyle = '#fff7ed';
+              ctx.beginPath();
+              ctx.arc(hx, hy, 8, 0, Math.PI * 2);
+              ctx.fill();
+            } else {
+              ctx.strokeStyle = 'rgba(251, 146, 60, 0.35)';
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(hx, hy, 10, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          });
+        }
+      }
+
+      // Heat bar directly on canvas during Heat phase
+      if (phaseRef.current === 'heat') {
+        const mw = Math.min(420, w * 0.65);
+        const mh = 18;
+        const mx = cx - mw / 2;
+        const my = h * 0.74;
+
+        ctx.fillStyle = 'rgba(10, 9, 14, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(mx - 4, my - 4, mw + 8, mh + 8, 10);
+        ctx.fill();
+
+        const barGrad = ctx.createLinearGradient(mx, 0, mx + mw, 0);
+        barGrad.addColorStop(0, '#475569');
+        barGrad.addColorStop(0.45, '#dc2626');
+        barGrad.addColorStop(0.75, '#f59e0b');
+        barGrad.addColorStop(1, '#fef08a');
+        ctx.fillStyle = barGrad;
+        ctx.beginPath();
+        ctx.roundRect(mx, my, (mw * heatRef.current) / 100, mh, 7);
+        ctx.fill();
+
+        // Golden zone overlay
+        const gStart = mx + (mw * goldenMinRef.current) / 100;
+        const gWidth = (mw * (goldenMaxRef.current - goldenMinRef.current)) / 100;
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.25)';
+        ctx.fillRect(gStart, my - 2, gWidth, mh + 4);
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(gStart, my - 2, gWidth, mh + 4);
+
+        // Needle
+        const nx = mx + (mw * heatRef.current) / 100;
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(nx - 2, my - 5, 4, mh + 10);
+      }
+
+      // Particles update & draw
+      const nextParticles: Particle[] = [];
+      for (const p of particlesRef.current) {
+        p.life += dt;
+        if (p.life >= p.maxLife) continue;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.kind === 'spark') {
+          p.vy += 320 * dt;
+        } else if (p.kind === 'steam') {
+          p.vx += (Math.random() - 0.5) * 35 * dt;
+          p.size += dt * 22;
+        }
+        const alpha = 1 - p.life / p.maxLife;
+        ctx.globalAlpha = p.kind === 'steam' ? alpha * 0.42 : alpha;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        nextParticles.push(p);
+      }
+      ctx.globalAlpha = 1;
+      particlesRef.current = nextParticles;
+
+      // Floating callout texts
+      const nextTexts: FloatingText[] = [];
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 18px Georgia, serif';
+      for (const ft of textsRef.current) {
+        ft.life += dt;
+        if (ft.life >= ft.maxLife) continue;
+        ft.y -= dt * 44;
+        ctx.globalAlpha = 1 - ft.life / ft.maxLife;
+        ctx.fillStyle = '#000';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        nextTexts.push(ft);
+      }
+      ctx.globalAlpha = 1;
+      textsRef.current = nextTexts;
+
+      ctx.restore();
+      raf = requestAnimationFrame(loop);
+    };
+
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const spawnSparks = (xNorm: number, count: number, color: string) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = rect?.width || 800;
+    const h = rect?.height || 440;
+    const barW = Math.min(380, w * 0.58);
+    const sx = w * 0.5 - barW / 2 + barW * xNorm;
+    const sy = h * 0.56;
+    for (let i = 0; i < count; i++) {
+      const ang = -Math.PI + Math.random() * Math.PI * 2;
+      const spd = 85 + Math.random() * 260;
+      particlesRef.current.push({
+        x: sx,
+        y: sy,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 60,
+        life: 0,
+        maxLife: 0.35 + Math.random() * 0.38,
+        size: 1.8 + Math.random() * 2.6,
+        color: i % 3 === 0 ? '#fef08a' : color,
+        kind: 'spark',
+      });
+    }
+  };
+
+  const spawnSteam = () => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = rect?.width || 800;
+    const h = rect?.height || 440;
+    for (let i = 0; i < 42; i++) {
+      particlesRef.current.push({
+        x: w * 0.5 + (Math.random() - 0.5) * 260,
+        y: h * 0.58 + (Math.random() - 0.5) * 20,
+        vx: (Math.random() - 0.5) * 45,
+        vy: -40 - Math.random() * 95,
+        life: 0,
+        maxLife: 0.9 + Math.random() * 0.8,
+        size: 12 + Math.random() * 16,
+        color: '#e2e8f0',
+        kind: 'steam',
+      });
+    }
+  };
+
+  const beginForge = useCallback(() => {
+    audioEngine.unlock();
+    if (!onStartForge(selectedBp)) {
+      onToast('Material tidak cukup untuk menempa resep ini!', 'crimson');
+      return;
+    }
+    setRevealedItem(null);
+    heatRef.current = 12;
+    setHeatValue(12);
+    heatingHeldRef.current = false;
+    hammerHitsRef.current = 0;
+    hammerQualitySumRef.current = 0;
+    setHammerHits(0);
+    hotspotsRef.current = [
+      { xNorm: 0.24, yOffset: -2, hit: false },
+      { xNorm: 0.52, yOffset: 3, hit: false },
+      { xNorm: 0.78, yOffset: -1, hit: false },
+    ];
+    setPhase('heat');
+    phaseRef.current = 'heat';
+  }, [onStartForge, onToast, selectedBp]);
+
+  const lockHeat = useCallback(() => {
+    if (phaseRef.current !== 'heat') return;
+    heatingHeldRef.current = false;
+    const v = heatRef.current;
+    const gMin = goldenMinRef.current;
+    const gMax = goldenMaxRef.current;
+    let q = 48;
+    let label = 'SUHU CUKUP';
+    let color = '#cbd5e1';
+    if (v >= gMin && v <= gMax) {
+      q = 100;
+      label = 'SUHU SEMPURNA!';
+      color = '#fbbf24';
+      audioEngine.playAnvilClang(2);
+    } else if (v >= gMin - 12 && v <= gMax + 10) {
+      q = 78;
+      label = 'SUHU BAGUS';
+      color = '#38bdf8';
+      audioEngine.playAnvilClang(1);
+    } else {
+      audioEngine.playAnvilClang(0);
+    }
+    heatQualityRef.current = q;
+    const rect = canvasRef.current?.getBoundingClientRect();
+    textsRef.current.push({
+      x: (rect?.width || 800) * 0.5,
+      y: (rect?.height || 440) * 0.43,
+      text: label,
+      color,
+      life: 0,
+      maxLife: 1.0,
+    });
+    pulseRef.current = 0;
+    setPhase('hammer');
+    phaseRef.current = 'hammer';
+  }, []);
+
+  const performHammerHit = useCallback(() => {
+    if (phaseRef.current !== 'hammer') return;
+    const idx = hammerHitsRef.current;
+    const hs = hotspotsRef.current[idx];
+    if (!hs) return;
+
+    const osc = 0.5 + 0.5 * Math.sin(pulseRef.current);
+    const ringR = 14 + osc * 28;
+    const dist = Math.abs(ringR - 22);
+    let score = 55;
+    let quality: 0 | 1 | 2 = 0;
+    let label = 'GOOD';
+    let color = '#94a3b8';
+    if (dist < 6) {
+      score = 100;
+      quality = 2;
+      label = 'PERFECT!';
+      color = '#fbbf24';
+    } else if (dist < 13) {
+      score = 80;
+      quality = 1;
+      label = 'GREAT';
+      color = '#38bdf8';
+    }
+
+    hs.hit = true;
+    hammerQualitySumRef.current += score;
+    hammerHitsRef.current = idx + 1;
+    setHammerHits(idx + 1);
+    shakeRef.current = quality === 2 ? 9 : 5;
+    anvilBounceRef.current = 7;
+
+    audioEngine.playAnvilClang(quality);
+    spawnSparks(hs.xNorm, quality === 2 ? 32 : 18, quality === 2 ? '#fbbf24' : '#f97316');
+
+    const rect = canvasRef.current?.getBoundingClientRect();
+    const w = rect?.width || 800;
+    const h = rect?.height || 440;
+    const barW = Math.min(380, w * 0.58);
+    textsRef.current.push({
+      x: w * 0.5 - barW / 2 + barW * hs.xNorm,
+      y: h * 0.44,
+      text: label,
+      color,
+      life: 0,
+      maxLife: 0.9,
+    });
+
+    if (idx + 1 >= 3) {
+      window.setTimeout(() => {
+        setPhase('quench');
+        phaseRef.current = 'quench';
+      }, 260);
+    }
+  }, []);
+
+  const performQuench = useCallback(() => {
+    if (phaseRef.current !== 'quench') return;
+    audioEngine.playQuench();
+    spawnSteam();
+    const avgHammer = hammerQualitySumRef.current / 3;
+    const finalQuality = Math.min(
+      100,
+      heatQualityRef.current * 0.35 + avgHammer * 0.65 + (state.upgrades.anvil - 1) * 3,
+    );
+    const item = onCompleteForge(selectedBp, finalQuality);
+    setRevealedItem(item);
+    setPhase('reveal');
+    phaseRef.current = 'reveal';
+    audioEngine.playReveal(item.rarity);
+  }, [onCompleteForge, selectedBp, state.upgrades.anvil]);
+
+  // Keyboard shortcuts (Space)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      if (phaseRef.current === 'heat') {
+        e.preventDefault();
+        heatingHeldRef.current = true;
+      } else if (phaseRef.current === 'hammer') {
+        e.preventDefault();
+        performHammerHit();
+      } else if (phaseRef.current === 'quench') {
+        e.preventDefault();
+        performQuench();
+      } else if (phaseRef.current === 'idle' && canCraft) {
+        e.preventDefault();
+        beginForge();
+      }
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      if (phaseRef.current === 'heat' && heatingHeldRef.current) {
+        e.preventDefault();
+        lockHeat();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [beginForge, canCraft, lockHeat, performHammerHit, performQuench]);
+
+  // Auto-Forge loop for Mastered recipes
+  useEffect(() => {
+    if (!autoForge) {
+      setAutoProgress(0);
+      return;
+    }
+    if (!isMastered || !canCraft) {
+      setAutoForge(false);
+      setAutoProgress(0);
+      if (isMastered && !canCraft) onToast('Auto-Forge berhenti: material habis.', 'amber');
+      return;
+    }
+    const intervalMs = Math.max(1600, 3800 - (state.upgrades.apprentice - 1) * 480);
+    const tickMs = 100;
+    let elapsed = 0;
+    const timer = window.setInterval(() => {
+      elapsed += tickMs;
+      setAutoProgress(Math.min(100, (elapsed / intervalMs) * 100));
+      if (elapsed >= intervalMs) {
+        elapsed = 0;
+        if (!onStartForge(selectedBp)) {
+          setAutoForge(false);
+          onToast('Auto-Forge berhenti: material habis.', 'amber');
+          return;
+        }
+        const autoQ = Math.min(96, 70 + state.upgrades.apprentice * 4 + state.upgrades.anvil * 2 + Math.random() * 12);
+        const item = onCompleteForge(selectedBp, autoQ);
+        setRevealedItem(item);
+        audioEngine.playAnvilClang(1);
+        onToast(`Auto-Forge: ${item.name} (${RARITY_META[item.rarity].label})`, item.rarity === 'mythic' || item.rarity === 'legendary' ? 'amber' : 'jade');
+      }
+    }, tickMs);
+    return () => window.clearInterval(timer);
+  }, [autoForge, canCraft, isMastered, onCompleteForge, onStartForge, onToast, selectedBp, state.upgrades.anvil, state.upgrades.apprentice]);
+
+  const handleCanvasClick = () => {
+    if (phase === 'hammer') performHammerHit();
+    else if (phase === 'quench') performQuench();
+  };
+
+  return (
+    <div className="grid h-full grid-cols-1 gap-3 lg:grid-cols-[310px_1fr] min-h-0">
+      {/* Left: Blueprint Selector */}
+      <aside className="obsidian-glass flex flex-col rounded-2xl border border-amber-500/20 p-3 min-h-0 overflow-hidden">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-display text-sm font-bold tracking-wide text-amber-300">Cetak Biru Tempa</h2>
+          <span className="text-[10px] text-zinc-400">Mastery 3x → Auto</span>
+        </div>
+
+        {/* Set tabs */}
+        <div className="mb-2.5 grid grid-cols-3 gap-1">
+          {SETS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                setSelectedSet(s.id);
+                const first = BLUEPRINTS.find((b) => b.setId === s.id);
+                if (first) setSelectedBpId(first.id);
+                setAutoForge(false);
+              }}
+              className={`rounded-lg border px-1.5 py-1.5 text-[10px] font-semibold transition-all ${
+                selectedSet === s.id
+                  ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
+                  : 'border-zinc-700/60 bg-zinc-900/50 text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <div>{s.id === 'ironwolf' ? 'Iron Wolf' : s.id === 'jadesovereign' ? 'Jade' : 'Asura'}</div>
+              <div className="text-[9px] opacity-75">Tier {s.tier}</div>
+            </button>
+          ))}
+        </div>
+
+        {/* Recipe list */}
+        <div className="flex-1 space-y-1.5 overflow-y-auto pr-1 min-h-0">
+          {filteredBps.map((bp) => {
+            const m = state.mastery[bp.id] ?? 0;
+            const mastered = m >= bp.masteryRequired;
+            const afford = canAffordMaterials(state.materials, bp.materials);
+            const active = bp.id === selectedBp.id;
+            return (
+              <button
+                key={bp.id}
+                type="button"
+                disabled={phase !== 'idle' && phase !== 'reveal'}
+                onClick={() => {
+                  setSelectedBpId(bp.id);
+                  setAutoForge(false);
+                }}
+                className={`flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                  active
+                    ? 'border-amber-400/80 bg-amber-950/35'
+                    : 'border-zinc-800 bg-zinc-900/40 hover:border-zinc-600'
+                } ${!afford ? 'opacity-65' : ''}`}
+              >
+                <div className="relative h-11 w-11 shrink-0 rounded-lg bg-black/50 p-1 border border-zinc-800">
+                  <ItemIcon icon={bp.icon} tint={bp.tint} alt={bp.name} className="h-full w-full" />
+                  {bp.tint === 'jade' && (
+                    <span className="absolute -bottom-0.5 -right-0.5 rounded bg-emerald-950 px-1 text-[8px] font-bold text-emerald-300 border border-emerald-400/50">
+                      II
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="truncate text-xs font-semibold text-[#f2ece1]">{bp.name}</span>
+                    {mastered ? (
+                      <span className="shrink-0 rounded bg-emerald-900/70 px-1 py-0.5 text-[9px] font-bold text-emerald-300">
+                        <CheckCircle2 className="inline h-2.5 w-2.5 mr-0.5" />
+                        Auto
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-[9px] text-amber-300/80">{m}/{bp.masteryRequired}</span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {(Object.entries(bp.materials) as [MaterialId, number][]).map(([mid, qty]) => {
+                      const mat = MATERIAL_MAP[mid];
+                      const have = state.materials[mid] ?? 0;
+                      return (
+                        <span
+                          key={mid}
+                          className={`inline-flex items-center gap-0.5 rounded bg-black/40 px-1 py-0.5 text-[10px] ${
+                            have >= qty ? 'text-zinc-200' : 'text-rose-400'
+                          }`}
+                        >
+                          <img src={mat.icon} alt={mat.shortName} className="h-3.5 w-3.5 object-contain" />
+                          {qty}
+                        </span>
+                      );
+                    })}
+                    <span className="ml-auto text-[10px] text-zinc-500">{SLOT_LABELS[bp.slot]}</span>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Auto-Forge Control */}
+        <div className="mt-2.5 rounded-xl border border-emerald-500/25 bg-emerald-950/20 p-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+              <Bot className="h-4 w-4" />
+              Auto-Forge
+            </div>
+            <button
+              type="button"
+              disabled={!isMastered || (!canCraft && !autoForge) || (phase !== 'idle' && phase !== 'reveal')}
+              onClick={() => setAutoForge((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition-all ${
+                autoForge
+                  ? 'bg-rose-600 text-white hover:bg-rose-500'
+                  : isMastered && canCraft
+                    ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                    : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+              }`}
+            >
+              {autoForge ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+              {autoForge ? 'Stop' : isMastered ? 'Aktifkan' : `Kunci (${currentMastery}/3)`}
+            </button>
+          </div>
+          {autoForge && (
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-black/50">
+              <div
+                className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-100"
+                style={{ width: `${autoProgress}%` }}
+              />
+            </div>
+          )}
+        </div>
+      </aside>
+
+      {/* Right: Interactive 2D Canvas Stage */}
+      <section className="relative flex flex-col overflow-hidden rounded-2xl border border-amber-500/30 bg-[#0c0b10] min-h-[340px]">
+        <canvas
+          ref={canvasRef}
+          onClick={handleCanvasClick}
+          className={`h-full w-full flex-1 ${phase === 'hammer' || phase === 'quench' ? 'cursor-crosshair' : 'cursor-default'}`}
+        />
+
+        {/* Top floating blueprint badge */}
+        <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-3 rounded-xl border border-amber-400/30 bg-black/65 px-3 py-2 backdrop-blur-md">
+          <div className="h-10 w-10">
+            <ItemIcon icon={selectedBp.icon} tint={selectedBp.tint} alt={selectedBp.name} className="h-full w-full" />
+          </div>
+          <div>
+            <div className="font-display text-sm font-bold text-amber-200">{selectedBp.name}</div>
+            <div className="flex items-center gap-2 text-[11px] text-zinc-300">
+              <span style={{ color: SET_MAP[selectedBp.setId].color }}>{SET_MAP[selectedBp.setId].name}</span>
+              <span>·</span>
+              <span>{SLOT_LABELS[selectedBp.slot]}</span>
+              <span>·</span>
+              <span className="text-amber-300">Mastery {Math.min(currentMastery, 3)}/3</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Phase indicator */}
+        <div className="pointer-events-none absolute right-4 top-4 flex items-center gap-1.5 rounded-xl border border-zinc-700/70 bg-black/65 px-3 py-1.5 text-[11px] backdrop-blur-md">
+          <span className={phase === 'heat' ? 'font-bold text-amber-300' : 'text-zinc-500'}>1. Heat</span>
+          <span className="text-zinc-600">→</span>
+          <span className={phase === 'hammer' ? 'font-bold text-orange-300' : 'text-zinc-500'}>
+            2. Hammer ({hammerHits}/3)
+          </span>
+          <span className="text-zinc-600">→</span>
+          <span className={phase === 'quench' ? 'font-bold text-sky-300' : 'text-zinc-500'}>3. Quench</span>
+        </div>
+
+        {/* Reveal Overlay */}
+        {phase === 'reveal' && revealedItem && (
+          <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-4">
+            <div
+              className={`obsidian-glass w-full max-w-sm rounded-2xl border-2 p-5 text-center shadow-2xl ${RARITY_META[revealedItem.rarity].border}`}
+              style={{ boxShadow: `0 0 42px ${RARITY_META[revealedItem.rarity].color}40` }}
+            >
+              <div
+                className="mx-auto inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-widest"
+                style={{
+                  color: RARITY_META[revealedItem.rarity].color,
+                  backgroundColor: 'rgba(0,0,0,0.6)',
+                  border: `1px solid ${RARITY_META[revealedItem.rarity].color}80`,
+                }}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {RARITY_META[revealedItem.rarity].label}
+              </div>
+
+              <div className="relative mx-auto my-3 h-28 w-28">
+                <ItemIcon
+                  icon={revealedItem.icon}
+                  tint={revealedItem.tint}
+                  alt={revealedItem.name}
+                  className="h-full w-full drop-shadow-[0_0_20px_rgba(251,191,36,0.35)]"
+                />
+              </div>
+
+              <h3 className="font-display text-lg font-bold text-[#f2ece1]">{revealedItem.name}</h3>
+              <p className="text-xs text-zinc-400">
+                Kualitas Tempa: <span className="font-bold text-amber-300">{revealedItem.qualityScore}%</span> · Nilai{' '}
+                <span className="font-bold text-amber-300">{revealedItem.baseValue}g</span>
+              </p>
+
+              <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-black/45 p-2.5 text-xs">
+                {Object.entries(revealedItem.baseStats).map(([k, v]) => (
+                  <div key={k} className="flex justify-between px-1">
+                    <span className="uppercase text-zinc-400">{k}</span>
+                    <span className="font-bold text-zinc-100">+{v}</span>
+                  </div>
+                ))}
+                {revealedItem.subStats.map((s) => (
+                  <div key={s.key} className="flex justify-between px-1 text-emerald-300">
+                    <span>{s.label}</span>
+                    <span className="font-bold">+{s.value}{s.suffix}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-4 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhase('idle');
+                    phaseRef.current = 'idle';
+                    setRevealedItem(null);
+                  }}
+                  className="flex-1 rounded-xl border border-zinc-600 bg-zinc-800/80 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-700"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  disabled={!canCraft}
+                  onClick={beginForge}
+                  className={`flex-1 rounded-xl py-2 text-xs font-bold transition-all ${
+                    canCraft
+                      ? 'bg-gradient-to-r from-amber-600 to-orange-500 text-black hover:brightness-110'
+                      : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                  }`}
+                >
+                  Tempa Lagi
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Bottom Primary Action Control */}
+        <div className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-3">
+          {phase === 'idle' && (
+            <button
+              type="button"
+              disabled={!canCraft || autoForge}
+              onClick={beginForge}
+              className={`inline-flex items-center gap-2 rounded-2xl px-7 py-3 font-display text-sm font-bold shadow-xl transition-all ${
+                canCraft && !autoForge
+                  ? 'bg-gradient-to-r from-amber-600 via-orange-500 to-amber-500 text-black hover:scale-105 hover:brightness-110 ring-2 ring-amber-300/60'
+                  : 'bg-zinc-800/90 text-zinc-500 border border-zinc-700 cursor-not-allowed'
+              }`}
+            >
+              <Flame className="h-4 w-4" />
+              {autoForge ? 'Auto-Forge Aktif...' : canCraft ? 'Mulai Tempa (Space)' : 'Material Kurang'}
+            </button>
+          )}
+
+          {phase === 'heat' && (
+            <button
+              type="button"
+              onMouseDown={() => {
+                heatingHeldRef.current = true;
+              }}
+              onMouseUp={lockHeat}
+              onMouseLeave={() => {
+                if (heatingHeldRef.current) lockHeat();
+              }}
+              onTouchStart={(e) => {
+                e.preventDefault();
+                heatingHeldRef.current = true;
+              }}
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                lockHeat();
+              }}
+              className="inline-flex select-none items-center gap-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-red-700 via-orange-600 to-amber-500 px-7 py-3 font-display text-sm font-bold text-white shadow-[0_0_25px_rgba(245,158,11,0.5)] active:scale-95"
+            >
+              <Flame className="h-4 w-4" />
+              Tahan Bara ({heatValue}%) → Lepas di Zona Emas ({goldenMin}–{goldenMax}%)
+            </button>
+          )}
+
+          {phase === 'hammer' && (
+            <button
+              type="button"
+              onClick={performHammerHit}
+              className="inline-flex items-center gap-2 rounded-2xl border-2 border-orange-300 bg-gradient-to-r from-amber-600 to-orange-500 px-7 py-3 font-display text-sm font-bold text-black shadow-[0_0_25px_rgba(249,115,22,0.5)] active:scale-95"
+            >
+              <Hammer className="h-4 w-4" />
+              Pukul Bilah ({hammerHits}/3) · Klik / Space
+            </button>
+          )}
+
+          {phase === 'quench' && (
+            <button
+              type="button"
+              onClick={performQuench}
+              className="inline-flex items-center gap-2 rounded-2xl border-2 border-sky-300 bg-gradient-to-r from-sky-600 to-cyan-500 px-7 py-3 font-display text-sm font-bold text-black shadow-[0_0_25px_rgba(56,189,248,0.55)] active:scale-95"
+            >
+              <Droplets className="h-4 w-4" />
+              Celup ke Air (Quench!) · Space
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+};

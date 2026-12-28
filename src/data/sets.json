@@ -1,0 +1,44 @@
+[
+  {
+    "id": "ironwolf",
+    "name": "Iron Wolf",
+    "tier": 1,
+    "tierLabel": "Tier I",
+    "color": "#94a3b8",
+    "accentClass": "text-slate-300 border-slate-400/50 bg-slate-800/40",
+    "description": "Baja hitam & kulit serigala utara. Kokoh untuk pertahanan dan serangan awal.",
+    "bonuses": [
+      { "pieces": 2, "label": "ATK +12%", "atkPct": 12 },
+      { "pieces": 4, "label": "DEF +18%, HP +180", "defPct": 18, "hpFlat": 180 },
+      { "pieces": 6, "label": "ATK +22%, DEF +15%", "atkPct": 22, "defPct": 15 }
+    ]
+  },
+  {
+    "id": "jadesovereign",
+    "name": "Jade Sovereign",
+    "tier": 2,
+    "tierLabel": "Tier II · Giok",
+    "color": "#10b981",
+    "accentClass": "text-emerald-300 border-emerald-400/60 bg-emerald-950/50",
+    "description": "Baja bersepuh qi giok zamrud. Mengutamakan presisi kritis dan kecepatan ekspedisi.",
+    "bonuses": [
+      { "pieces": 2, "label": "CRIT +10%", "critPct": 10 },
+      { "pieces": 4, "label": "SPD +16%, Ekspedisi +12% Cepat", "spdPct": 16, "expeditionSpeedPct": 12 },
+      { "pieces": 6, "label": "CRIT +18%, ATK +18%, Rare Drop +15%", "critPct": 18, "atkPct": 18, "rareDropPct": 15 }
+    ]
+  },
+  {
+    "id": "crimsonasura",
+    "name": "Crimson Asura",
+    "tier": 3,
+    "tierLabel": "Tier III · Asura",
+    "color": "#ef4444",
+    "accentClass": "text-red-300 border-red-500/60 bg-red-950/50",
+    "description": "Relik tulang iblis & obsidian emas. Kekuatan dahsyat penakluk abyss.",
+    "bonuses": [
+      { "pieces": 2, "label": "Boss DMG +18%", "bossDmgPct": 18 },
+      { "pieces": 4, "label": "Lifesteal +12%, ATK +20%", "lifestealPct": 12, "atkPct": 20 },
+      { "pieces": 6, "label": "Boss DMG +35%, Lifesteal +18%, Rare Drop +20%", "bossDmgPct": 35, "lifestealPct": 18, "rareDropPct": 20 }
+    ]
+  }
+]
