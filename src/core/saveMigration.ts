@@ -3,6 +3,7 @@ import {
   SAVE_BACKUP_KEY,
   SAVE_KEY,
   SAVE_V2_BACKUP_KEY,
+  SAVE_V3_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -12,9 +13,10 @@ import {
   generateBlackMarketOffers,
   generateCustomer,
   getTodayKey,
+  sanitizeGem,
   sanitizeItem,
 } from './engine';
-import type { GameState, OfflineReward, SaveImportPreview } from './types';
+import type { GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
 
 /** Lightweight deterministic FNV-1a 32-bit checksum for save validation */
 export function computeChecksum(payload: string): string {
@@ -66,7 +68,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 3,
+    version: 4,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -117,7 +119,9 @@ export function migrateSaveData(raw: unknown): GameState {
       ...(src.potions ?? {}),
     },
     activeBuffs: { ...(src.activeBuffs ?? {}) },
-    gems: Array.isArray(src.gems) ? src.gems : defaults.gems,
+    gems: Array.isArray(src.gems)
+      ? src.gems.map((g) => sanitizeGem(g)).filter((g): g is SpiritGem => g !== null)
+      : defaults.gems,
     heroAwakening: {
       ...createDefaultAwakening(),
       ...(src.heroAwakening ?? {}),
@@ -187,7 +191,8 @@ export function loadAndMigrateFromStorage(): {
     const migratedFromV1 = oldSchema < CURRENT_SCHEMA_VERSION;
     if (migratedFromV1) {
       try {
-        localStorage.setItem(oldSchema <= 1 ? SAVE_BACKUP_KEY : SAVE_V2_BACKUP_KEY, rawStr);
+        const backupKey = oldSchema <= 1 ? SAVE_BACKUP_KEY : oldSchema === 2 ? SAVE_V2_BACKUP_KEY : SAVE_V3_BACKUP_KEY;
+        localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues
       }

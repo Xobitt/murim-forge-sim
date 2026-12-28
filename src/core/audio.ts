@@ -288,6 +288,59 @@ class MurimAudioEngine {
     osc.start(now);
     osc.stop(now + 0.3);
   }
+
+  /** High-stakes destruction sound: metallic crack + shattering glass bursts + hollow collapse */
+  playShatter(): void {
+    const ctx = this.ensureSfxContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const vol = this.settings.sfxVolume;
+
+    // 1. Sharp metallic fracture pings
+    const crackFreqs = [1620, 2380, 3110, 4420];
+    crackFreqs.forEach((f, idx) => {
+      const t = now + idx * 0.018;
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t);
+      osc.frequency.exponentialRampToValueAtTime(f * 0.55, t + 0.14);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol * 0.18, t);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.16);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+
+    // 2. High-pass crackling shatter noise bursts
+    if (this.noiseBuffer) {
+      [0, 0.07, 0.16].forEach((offset, i) => {
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer!;
+        const hp = ctx.createBiquadFilter();
+        hp.type = 'highpass';
+        hp.frequency.setValueAtTime(2200 + i * 650, now + offset);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(vol * (0.42 - i * 0.1), now + offset);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.22);
+        src.connect(hp).connect(ng).connect(ctx.destination);
+        src.start(now + offset);
+        src.stop(now + offset + 0.24);
+      });
+    }
+
+    // 3. Low hollow collapse thud
+    const sub = ctx.createOscillator();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(92, now + 0.02);
+    sub.frequency.exponentialRampToValueAtTime(32, now + 0.55);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(vol * 0.5, now + 0.02);
+    sg.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+    sub.connect(sg).connect(ctx.destination);
+    sub.start(now + 0.02);
+    sub.stop(now + 0.62);
+  }
 }
 
 export const audioEngine = new MurimAudioEngine();

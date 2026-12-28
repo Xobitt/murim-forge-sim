@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 3`, offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 4`, offline-first & online-ready). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`) and app entry.
@@ -11,8 +11,8 @@ Compact feature-sliced layout (`schemaVersion: 3`, offline-first & online-ready)
 
 ## `src/core/` (Shared State, Logic, Save & Audio)
 - `types.ts` — All TypeScript domain models (`GameState`, `CraftedItem`, `TabId`, `AutomationSettings`, etc.).
-- `engine.ts` — Pure game rules: crafting, rarity, `+0..+15`, reforge, gems, awakening, abyss, bosses, `MATERIAL_SOURCES`.
-- `saveMigration.ts` — `v1/v2 → v3` deep-merge migration, FNV-1a checksum, `MF2:` Base64 export/import.
+- `engine.ts` — Pure game rules: crafting, rarity, `+0..+90`, Star Ascension (`★0–★5`), reforge, risky gems, abyss, bosses.
+- `saveMigration.ts` — `v1/v2/v3 → v4` deep-merge migration, FNV-1a checksum, `MF2:` Base64 export/import.
 - `audio.ts` — Hybrid Flow Music BGM (`public/assets/audio/bgm_forge.mp3`) + Web Audio metallic SFX synth.
 - `GameContext.tsx` — Global `GameProvider` & `useGame()`: state, persistence, automation loops, modal flags, handlers.
 
@@ -40,7 +40,7 @@ Compact feature-sliced layout (`schemaVersion: 3`, offline-first & online-ready)
 - `home/` — `HomeScreen.tsx` (Balai Murim lobby), `LiveOpsDrawer.tsx`, `LeaderboardModal.tsx`, `RelicChestModal.tsx`, `InboxModal.tsx`, `SettingsModal.tsx`.
 - `forge/` — `ForgeScreen.tsx` (2D Canvas heat/hammer/quench, `milik/butuh` counts, `Beli / Cari Bahan`, Auto-Forge).
 - `shop/` — `ShopScreen.tsx` (Counter, 24 unique customers, Rumah Lelang 45s, Black Market, Auto-Shop).
-- `inventory/` — `InventoryScreen.tsx` (Filter, `+15` Enhance + Stabilizer, Reforge Lama vs Baru, Gem Socket/Fuse).
+- `inventory/` — `InventoryScreen.tsx` (Filter, `+90` Enhance, high-stakes Star Ascension, Reforge, Gem Socket/Risky Fuse/T5 Ascend).
 - `expedition/` — `ExpeditionScreen.tsx` (Hero Awakening ★1–★5, Dungeons, Auto-Raid `1x/2x`, Abyss Tower, World Boss).
 - `alchemy/` — `AlchemyModal.tsx` (5 potions craft/buy/drink) & `ActiveBuffBar.tsx` (live elixir countdown strip).
 

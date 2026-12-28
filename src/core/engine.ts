@@ -45,7 +45,8 @@ import type {
 export const SAVE_KEY = 'murim_forge_save_v1';
 export const SAVE_BACKUP_KEY = 'murim_forge_save_v1_backup';
 export const SAVE_V2_BACKUP_KEY = 'murim_forge_save_v2_backup';
-export const CURRENT_SCHEMA_VERSION = 3;
+export const SAVE_V3_BACKUP_KEY = 'murim_forge_save_v3_backup';
+export const CURRENT_SCHEMA_VERSION = 4;
 
 export const MATERIALS = materialsData as MaterialDef[];
 export const POTIONS = potionsData as PotionDef[];
@@ -365,6 +366,7 @@ export function createCraftedItem(
     rarity,
     enhanceLevel: 0,
     enhancePity: 0,
+    stars: 0,
     qualityScore: Math.round(qualityScore),
     baseStats: scaledBase,
     subStats,
@@ -449,8 +451,86 @@ export const GEM_META: Record<
 
 export const GEM_KINDS: GemKind[] = ['ruby', 'sapphire', 'jade', 'onyx'];
 
-export function createGem(kind: GemKind, tier = 1): SpiritGem {
-  return { id: uid('gem'), kind, tier: Math.max(1, Math.min(5, tier)) };
+export function createGem(kind: GemKind, tier = 1, stars = 0): SpiritGem {
+  return {
+    id: uid('gem'),
+    kind,
+    tier: Math.max(1, Math.min(5, tier)),
+    stars: Math.max(0, Math.min(5, Math.floor(stars))),
+  };
+}
+
+export function sanitizeGem(raw: Partial<SpiritGem> | null | undefined): SpiritGem | null {
+  if (!raw || !raw.kind || !GEM_META[raw.kind]) return null;
+  const tier = typeof raw.tier === 'number' && Number.isFinite(raw.tier) ? Math.max(1, Math.min(5, Math.floor(raw.tier))) : 1;
+  const stars = typeof raw.stars === 'number' && Number.isFinite(raw.stars) ? Math.max(0, Math.min(5, Math.floor(raw.stars))) : 0;
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid('gem'),
+    kind: raw.kind,
+    tier,
+    stars,
+  };
+}
+
+export function getGemStarMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return 1 + s * 0.35;
+}
+
+export function getGemEffectiveStats(kind: GemKind, tier: number, stars = 0): Stats {
+  const base = GEM_META[kind]?.stats(tier) ?? {};
+  const mult = getGemStarMultiplier(stars);
+  const out: Stats = {};
+  (Object.entries(base) as [keyof Stats, number][]).forEach(([k, v]) => {
+    out[k] = Math.round(v * mult);
+  });
+  return out;
+}
+
+export function getGemStatLabel(kind: GemKind, tier: number, stars = 0): string {
+  const s = getGemEffectiveStats(kind, tier, stars);
+  const parts: string[] = [];
+  if (s.atk) parts.push(`ATK +${s.atk}`);
+  if (s.def) parts.push(`DEF +${s.def}`);
+  if (s.hp) parts.push(`HP +${s.hp}`);
+  if (s.crit) parts.push(`CRIT +${s.crit}%`);
+  if (s.lifesteal) parts.push(`Lifesteal +${s.lifesteal}%`);
+  return parts.join(', ');
+}
+
+export function getGemFuseSuccessRate(tier: number): number {
+  const table: Record<number, number> = { 1: 100, 2: 85, 3: 65, 4: 45 };
+  return table[tier] ?? 0;
+}
+
+export function getGemAscensionInfo(gem: SpiritGem): {
+  currentStars: number;
+  nextStars: number;
+  maxed: boolean;
+  sacrificesNeeded: number;
+  chance: number;
+  goldCost: number;
+} {
+  const currentStars = Math.max(0, Math.min(5, Math.floor(gem.stars ?? 0)));
+  if (gem.tier < 5 || currentStars >= 5) {
+    return { currentStars, nextStars: currentStars, maxed: true, sacrificesNeeded: 0, chance: 0, goldCost: 0 };
+  }
+  const table: Record<number, { sac: number; chance: number; gold: number }> = {
+    0: { sac: 1, chance: 70, gold: 500 },
+    1: { sac: 2, chance: 50, gold: 1200 },
+    2: { sac: 3, chance: 35, gold: 2500 },
+    3: { sac: 4, chance: 20, gold: 5000 },
+    4: { sac: 5, chance: 12, gold: 10000 },
+  };
+  const cfg = table[currentStars];
+  return {
+    currentStars,
+    nextStars: currentStars + 1,
+    maxed: false,
+    sacrificesNeeded: cfg.sac,
+    chance: cfg.chance,
+    goldCost: cfg.gold,
+  };
 }
 
 export function getItemMaxSockets(rarity: RarityId): number {
@@ -459,34 +539,45 @@ export function getItemMaxSockets(rarity: RarityId): number {
   return 0;
 }
 
+/**
+ * Risky 3->1 Gem Fuse:
+ * T1->T2: 100% safe
+ * T2->T3: 85% (fail destroys 3 gems)
+ * T3->T4: 65% (fail destroys 3 gems)
+ * T4->T5: 45% (fail destroys 3 gems)
+ */
 export function fuseThreeGems(
   gems: SpiritGem[],
   kind: GemKind,
   tier: number,
-): { gems: SpiritGem[]; fused: SpiritGem } | null {
-  if (tier >= 5) return null;
-  const matching = gems.filter((g) => g.kind === kind && g.tier === tier);
+  roll = Math.random() * 100,
+): { gems: SpiritGem[]; success: boolean; fused: SpiritGem | null } | null {
+  if (tier >= 5 || tier < 1) return null;
+  const matching = gems.filter((g) => g.kind === kind && g.tier === tier && (g.stars ?? 0) === 0);
   if (matching.length < 3) return null;
   const removeIds = new Set(matching.slice(0, 3).map((g) => g.id));
-  const fused = createGem(kind, tier + 1);
-  return { gems: [fused, ...gems.filter((g) => !removeIds.has(g.id))], fused };
+  const remaining = gems.filter((g) => !removeIds.has(g.id));
+  const success = roll < getGemFuseSuccessRate(tier);
+  if (!success) {
+    return { gems: remaining, success: false, fused: null };
+  }
+  const fused = createGem(kind, tier + 1, 0);
+  return { gems: [fused, ...remaining], success: true, fused };
 }
 
-/** Chain-fuses all eligible 3-of-a-kind triplets from T1 up to T5 */
+/** Safe batch fuse: ONLY fuses T1 -> T2 (100% safe) so T2+ gems are never silently destroyed */
 export function fuseAllGems(gems: SpiritGem[]): { gems: SpiritGem[]; fusedCount: number } {
   let current = [...gems];
   let fusedCount = 0;
   let progress = true;
   while (progress) {
     progress = false;
-    for (let tier = 1; tier <= 4; tier++) {
-      for (const kind of GEM_KINDS) {
-        const res = fuseThreeGems(current, kind, tier);
-        if (res) {
-          current = res.gems;
-          fusedCount += 1;
-          progress = true;
-        }
+    for (const kind of GEM_KINDS) {
+      const res = fuseThreeGems(current, kind, 1, 0);
+      if (res && res.success) {
+        current = res.gems;
+        fusedCount += 1;
+        progress = true;
       }
     }
   }
@@ -701,28 +792,96 @@ export function createDefaultAwakening(): Record<string, HeroAwakeningEntry> {
   };
 }
 
+export const STAR_STAT_MULTIPLIERS = [1, 1.25, 1.6, 2.05, 2.65, 3.5] as const;
+
+export function getItemMaxEnhance(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return (s + 1) * 15;
+}
+
+export function getStarStatMultiplier(stars = 0): number {
+  const s = Math.max(0, Math.min(5, Math.floor(stars)));
+  return STAR_STAT_MULTIPLIERS[s];
+}
+
+export function getItemAscensionInfo(item: CraftedItem): {
+  currentStars: number;
+  nextStars: number;
+  maxed: boolean;
+  sacrificesNeeded: number;
+  chance: number;
+  goldCost: number;
+  stoneCost: number;
+} {
+  const currentStars = Math.max(0, Math.min(5, Math.floor(item.stars ?? 0)));
+  if (currentStars >= 5) {
+    return { currentStars, nextStars: 5, maxed: true, sacrificesNeeded: 0, chance: 0, goldCost: 0, stoneCost: 0 };
+  }
+  const table: Record<number, { sac: number; chance: number; goldBase: number; goldTier: number; stones: number }> = {
+    0: { sac: 1, chance: 75, goldBase: 300, goldTier: 250, stones: 4 },
+    1: { sac: 2, chance: 55, goldBase: 700, goldTier: 550, stones: 8 },
+    2: { sac: 3, chance: 40, goldBase: 1500, goldTier: 1100, stones: 14 },
+    3: { sac: 4, chance: 25, goldBase: 3200, goldTier: 2200, stones: 22 },
+    4: { sac: 5, chance: 15, goldBase: 6500, goldTier: 4000, stones: 35 },
+  };
+  const cfg = table[currentStars];
+  return {
+    currentStars,
+    nextStars: currentStars + 1,
+    maxed: false,
+    sacrificesNeeded: cfg.sac,
+    chance: cfg.chance,
+    goldCost: cfg.goldBase + item.tier * cfg.goldTier,
+    stoneCost: cfg.stones,
+  };
+}
+
+export function getEligibleAscensionSacrifices(inventory: CraftedItem[], mainItem: CraftedItem): CraftedItem[] {
+  return inventory
+    .filter(
+      (it) =>
+        it.id !== mainItem.id &&
+        !it.locked &&
+        !it.equippedBy &&
+        it.slot === mainItem.slot &&
+        it.rarity === mainItem.rarity,
+    )
+    .sort(
+      (a, b) =>
+        (a.stars ?? 0) - (b.stars ?? 0) ||
+        a.enhanceLevel - b.enhanceLevel ||
+        getItemPowerScore(a) - getItemPowerScore(b),
+    );
+}
+
 export function getEnhanceMultiplier(level: number): number {
   let mult = 1 + level * 0.12;
   if (level >= 5) mult += 0.16;
   if (level >= 10) mult += 0.28;
   if (level >= 15) mult += 0.45;
+  if (level > 15) mult += (level - 15) * 0.04;
+  if (level >= 30) mult += 0.65;
+  if (level >= 45) mult += 0.85;
+  if (level >= 60) mult += 1.1;
+  if (level >= 75) mult += 1.4;
+  if (level >= 90) mult += 1.8;
   return mult;
 }
 
 export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
   const mult = getEnhanceMultiplier(item.enhanceLevel);
+  const starMult = getStarStatMultiplier(item.stars ?? 0);
   const out: Required<Stats> = { atk: 0, def: 0, hp: 0, crit: 0, spd: 0, bossDmg: 0, lifesteal: 0 };
   (Object.entries(item.baseStats) as [keyof Stats, number][]).forEach(([k, v]) => {
-    out[k] += Math.round(v * mult);
+    out[k] += Math.round(v * mult * starMult);
   });
   (item.subStats ?? []).forEach((s) => {
-    out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05));
+    out[s.key] += Math.round(s.value * (1 + item.enhanceLevel * 0.05) * starMult);
   });
   (item.gems ?? []).forEach((g) => {
-    const gs = GEM_META[g.kind]?.stats(g.tier);
-    if (!gs) return;
+    const gs = getGemEffectiveStats(g.kind, g.tier, g.stars ?? 0);
     (Object.entries(gs) as [keyof Stats, number][]).forEach(([k, v]) => {
-      out[k] += v;
+      out[k] += v ?? 0;
     });
   });
   return out;
@@ -738,6 +897,7 @@ export function getEnhanceInfo(
   useStabilizer = false,
 ): {
   nextLevel: number;
+  maxLevel: number;
   goldCost: number;
   stoneCost: number;
   baseChance: number;
@@ -745,22 +905,187 @@ export function getEnhanceInfo(
   stabilizerAllowed: boolean;
   isMilestone: boolean;
 } {
-  const nextLevel = Math.min(15, item.enhanceLevel + 1);
-  const goldCost = Math.round((45 + item.tier * 35) * Math.pow(1.28, item.enhanceLevel));
+  const maxLevel = getItemMaxEnhance(item.stars ?? 0);
+  const nextLevel = Math.min(maxLevel, item.enhanceLevel + 1);
+  const base14 = (45 + item.tier * 35) * Math.pow(1.28, 14);
+  const goldCost =
+    item.enhanceLevel <= 14
+      ? Math.round((45 + item.tier * 35) * Math.pow(1.28, item.enhanceLevel))
+      : Math.round(base14 * Math.pow(1.075, item.enhanceLevel - 14));
   const stoneCost = Math.max(1, Math.floor(item.enhanceLevel / 3) + (item.tier >= 3 ? 2 : 1));
   let baseChance = 100;
-  if (nextLevel > 5) {
+  if (nextLevel > 5 && nextLevel <= 15) {
     const table: Record<number, number> = {
       6: 82, 7: 72, 8: 62, 9: 52, 10: 44,
       11: 38, 12: 32, 13: 27, 14: 22, 15: 18,
     };
     baseChance = table[nextLevel] ?? 18;
+  } else if (nextLevel > 15) {
+    baseChance = Math.max(6, Math.round(18 - (nextLevel - 15) * 0.18));
   }
   const stabilizerAllowed = nextLevel >= 10;
   const stabBonus = useStabilizer && stabilizerAllowed ? 20 : 0;
   const effectiveChance = Math.min(100, baseChance + (item.enhancePity ?? 0) + stabBonus);
-  const isMilestone = nextLevel === 5 || nextLevel === 10 || nextLevel === 15;
-  return { nextLevel, goldCost, stoneCost, baseChance, effectiveChance, stabilizerAllowed, isMilestone };
+  const isMilestone = nextLevel === 5 || nextLevel === 10 || nextLevel % 15 === 0;
+  return { nextLevel, maxLevel, goldCost, stoneCost, baseChance, effectiveChance, stabilizerAllowed, isMilestone };
+}
+
+export type AscendItemResult =
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; success: boolean; itemName: string; nextStars: number; destroyedCount: number };
+
+/** Pure high-stakes Equipment Star Ascension: failure permanently destroys main item + sacrifices + unloads Hero slots */
+export function ascendItemPure(
+  state: GameState,
+  itemId: string,
+  sacrificeIds: string[],
+  roll = Math.random() * 100,
+): AscendItemResult {
+  const mainItem = state.inventory.find((i) => i.id === itemId);
+  if (!mainItem) return { ok: false, error: 'Item utama tidak ditemukan.' };
+  const info = getItemAscensionInfo(mainItem);
+  if (info.maxed) return { ok: false, error: 'Item sudah mencapai ★5 maksimum.' };
+
+  const uniqueSacIds = Array.from(new Set(sacrificeIds)).filter((id) => id !== itemId);
+  if (uniqueSacIds.length !== info.sacrificesNeeded) {
+    return { ok: false, error: `Pilih tepat ${info.sacrificesNeeded} item tumbal yang memenuhi syarat.` };
+  }
+  const sacItems = uniqueSacIds
+    .map((id) => state.inventory.find((it) => it.id === id))
+    .filter((it): it is CraftedItem => !!it);
+  if (sacItems.length !== info.sacrificesNeeded) {
+    return { ok: false, error: 'Sebagian item tumbal tidak ditemukan.' };
+  }
+  for (const s of sacItems) {
+    if (s.locked || s.equippedBy) return { ok: false, error: 'Tumbal tidak boleh terkunci atau sedang dipakai Hero.' };
+    if (s.slot !== mainItem.slot || s.rarity !== mainItem.rarity) {
+      return { ok: false, error: 'Tumbal harus memiliki slot dan rarity yang sama.' };
+    }
+  }
+  if (state.gold < info.goldCost) return { ok: false, error: 'Gold tidak cukup untuk Ascension.' };
+  if ((state.materials.enhance_stone ?? 0) < info.stoneCost) {
+    return { ok: false, error: 'Batu Penguatan tidak cukup untuk Ascension.' };
+  }
+
+  const sacIdSet = new Set(uniqueSacIds);
+  const nextMaterials = {
+    ...state.materials,
+    enhance_stone: Math.max(0, (state.materials.enhance_stone ?? 0) - info.stoneCost),
+  };
+  const success = roll < info.chance;
+
+  if (success) {
+    const nextInventory = state.inventory
+      .filter((it) => !sacIdSet.has(it.id))
+      .map((it) => (it.id === itemId ? { ...it, stars: info.nextStars } : it));
+    return {
+      ok: true,
+      success: true,
+      itemName: mainItem.name,
+      nextStars: info.nextStars,
+      destroyedCount: sacItems.length,
+      state: {
+        ...state,
+        gold: state.gold - info.goldCost,
+        materials: nextMaterials,
+        inventory: nextInventory,
+      },
+    };
+  }
+
+  // FAILURE: Permanently destroy main item + all sacrifices + clean heroLoadouts safely
+  const destroyIds = new Set([itemId, ...uniqueSacIds]);
+  const nextLoadouts: GameState['heroLoadouts'] = {};
+  Object.entries(state.heroLoadouts).forEach(([heroId, slots]) => {
+    const cleaned: Partial<Record<SlotId, string>> = {};
+    (Object.entries(slots) as [SlotId, string | undefined][]).forEach(([slot, eqId]) => {
+      if (eqId && !destroyIds.has(eqId)) cleaned[slot] = eqId;
+    });
+    nextLoadouts[heroId] = cleaned;
+  });
+
+  return {
+    ok: true,
+    success: false,
+    itemName: mainItem.name,
+    nextStars: info.nextStars,
+    destroyedCount: destroyIds.size,
+    state: {
+      ...state,
+      gold: state.gold - info.goldCost,
+      materials: nextMaterials,
+      inventory: state.inventory.filter((it) => !destroyIds.has(it.id)),
+      heroLoadouts: nextLoadouts,
+    },
+  };
+}
+
+export type AscendGemResult =
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; success: boolean; kind: GemKind; nextStars: number; destroyedCount: number };
+
+/** Pure high-stakes T5 Spirit Gem Ascension: failure permanently destroys main T5 + all T5 sacrifices */
+export function ascendGemPure(
+  state: GameState,
+  gemId: string,
+  sacrificeIds: string[],
+  roll = Math.random() * 100,
+): AscendGemResult {
+  const mainGem = state.gems.find((g) => g.id === gemId);
+  if (!mainGem) return { ok: false, error: 'Batu Roh utama tidak ditemukan.' };
+  if (mainGem.tier < 5) return { ok: false, error: 'Hanya Batu Roh T5 yang bisa di-Ascend.' };
+  const info = getGemAscensionInfo(mainGem);
+  if (info.maxed) return { ok: false, error: 'Batu Roh sudah mencapai ★5 maksimum.' };
+
+  const uniqueSacIds = Array.from(new Set(sacrificeIds)).filter((id) => id !== gemId);
+  if (uniqueSacIds.length !== info.sacrificesNeeded) {
+    return { ok: false, error: `Butuh ${info.sacrificesNeeded} batu T5 ${GEM_META[mainGem.kind].name} sebagai tumbal.` };
+  }
+  const sacGems = uniqueSacIds
+    .map((id) => state.gems.find((g) => g.id === id))
+    .filter((g): g is SpiritGem => !!g);
+  if (sacGems.length !== info.sacrificesNeeded) {
+    return { ok: false, error: 'Sebagian batu tumbal tidak ditemukan.' };
+  }
+  for (const s of sacGems) {
+    if (s.kind !== mainGem.kind || s.tier !== 5) {
+      return { ok: false, error: 'Tumbal harus Batu Roh T5 dengan jenis yang sama.' };
+    }
+  }
+  if (state.gold < info.goldCost) return { ok: false, error: 'Gold tidak cukup untuk Ascend Batu T5.' };
+
+  const sacIdSet = new Set(uniqueSacIds);
+  const success = roll < info.chance;
+  if (success) {
+    return {
+      ok: true,
+      success: true,
+      kind: mainGem.kind,
+      nextStars: info.nextStars,
+      destroyedCount: sacGems.length,
+      state: {
+        ...state,
+        gold: state.gold - info.goldCost,
+        gems: state.gems
+          .filter((g) => !sacIdSet.has(g.id))
+          .map((g) => (g.id === gemId ? { ...g, stars: info.nextStars } : g)),
+      },
+    };
+  }
+
+  const destroyIds = new Set([gemId, ...uniqueSacIds]);
+  return {
+    ok: true,
+    success: false,
+    kind: mainGem.kind,
+    nextStars: info.nextStars,
+    destroyedCount: destroyIds.size,
+    state: {
+      ...state,
+      gold: state.gold - info.goldCost,
+      gems: state.gems.filter((g) => !destroyIds.has(g.id)),
+    },
+  };
 }
 
 export function getSalvageYield(item: CraftedItem, event: MarketEventDef): Partial<Record<MaterialId, number>> {
@@ -1289,6 +1614,10 @@ export function createInitialWorldBoss(cycleId = 1): WorldBossState {
 
 export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   const bp = (raw.blueprintId && BLUEPRINT_MAP[raw.blueprintId]) || BLUEPRINTS[0];
+  const stars = typeof raw.stars === 'number' && Number.isFinite(raw.stars)
+    ? Math.max(0, Math.min(5, Math.floor(raw.stars)))
+    : 0;
+  const maxEnhance = getItemMaxEnhance(stars);
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid('itm'),
     blueprintId: bp.id,
@@ -1299,8 +1628,9 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     icon: typeof raw.icon === 'string' ? raw.icon : bp.icon,
     tint: raw.tint === 'jade' ? 'jade' : bp.tint,
     rarity: raw.rarity && RARITY_META[raw.rarity] ? raw.rarity : 'common',
-    enhanceLevel: typeof raw.enhanceLevel === 'number' ? Math.max(0, Math.min(15, raw.enhanceLevel)) : 0,
+    enhanceLevel: typeof raw.enhanceLevel === 'number' ? Math.max(0, Math.min(maxEnhance, raw.enhanceLevel)) : 0,
     enhancePity: typeof raw.enhancePity === 'number' ? Math.max(0, Math.min(100, raw.enhancePity)) : 0,
+    stars,
     qualityScore: typeof raw.qualityScore === 'number' ? raw.qualityScore : 70,
     baseStats: raw.baseStats && typeof raw.baseStats === 'object' ? raw.baseStats : bp.baseStats,
     subStats: Array.isArray(raw.subStats) ? raw.subStats : [],
@@ -1308,7 +1638,9 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     locked: Boolean(raw.locked),
     equippedBy: typeof raw.equippedBy === 'string' ? raw.equippedBy : null,
     createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
-    gems: Array.isArray(raw.gems) ? raw.gems.filter((g) => g && GEM_META[g.kind]) : [],
+    gems: Array.isArray(raw.gems)
+      ? raw.gems.map((g) => sanitizeGem(g)).filter((g): g is SpiritGem => g !== null)
+      : [],
     pendingReforge: Array.isArray(raw.pendingReforge) ? raw.pendingReforge : null,
   };
 }
@@ -1320,7 +1652,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 3,
+    version: 4,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',

@@ -73,12 +73,14 @@ export function App() {
             state={g.state}
             onToggleLock={g.handleToggleLock}
             onEnhance={g.handleEnhance}
+            onAscendItem={g.handleAscendItem}
             onRollReforge={g.handleRollReforge}
             onApplyReforge={g.handleApplyReforge}
             onSocketGem={g.handleSocketGem}
             onUnsocketGem={g.handleUnsocketGem}
             onFuseGems={g.handleFuseGems}
             onFuseAllGems={g.handleFuseAllGems}
+            onAscendGem={g.handleAscendGem}
             onSalvageOne={g.handleSalvageOne}
             onAutoSalvage={g.handleAutoSalvage}
             onToast={g.pushToast}

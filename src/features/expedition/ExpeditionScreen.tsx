@@ -279,6 +279,15 @@ export const ExpeditionTab: React.FC<Props> = ({
                                 +{item.enhanceLevel}
                               </span>
                             )}
+                            {(item.stars ?? 0) > 0 && (
+                              <span
+                                className={`absolute -bottom-0.5 -left-0.5 rounded px-0.5 text-[7px] font-bold leading-tight ${
+                                  (item.stars ?? 0) >= 4 ? 'bg-rose-950/95 text-rose-200' : 'bg-black/90 text-amber-300'
+                                }`}
+                              >
+                                ★{item.stars}
+                              </span>
+                            )}
                           </>
                         ) : (
                           <span className="text-[7px] uppercase text-zinc-500">{SLOT_LABELS[slot].slice(0, 3)}</span>

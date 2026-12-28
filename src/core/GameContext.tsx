@@ -4,6 +4,7 @@ import {
   ACHIEVEMENTS,
   BLUEPRINTS,
   EVENT_MAP,
+  GEM_META,
   HERO_MAP,
   LOGIN_REWARDS_7D,
   MARKET_EVENTS,
@@ -16,6 +17,8 @@ import {
   WORKSHOP_META,
   addForgePassXp,
   advanceDailyMission,
+  ascendGemPure,
+  ascendItemPure,
   buildExpedition,
   canAffordMaterials,
   computeHeroStats,
@@ -31,6 +34,7 @@ import {
   getEnhanceInfo,
   getForgePassReward,
   getHeroAwakeningInfo,
+  getItemMaxEnhance,
   getItemPowerScore,
   getReputationLevel,
   getSalvageYield,
@@ -124,7 +128,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v2.1 (Schema v3)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Schema v4 (Star Ascension)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -780,13 +784,27 @@ function useGameController() {
 
   const handleEnhance = useCallback((itemId: string, useStabilizer: boolean) => {
     const target = stateRef.current.inventory.find((i) => i.id === itemId);
-    if (!target || target.enhanceLevel >= 15) return null;
+    if (!target) return null;
+    const maxEnhance = getItemMaxEnhance(target.stars ?? 0);
+    if (target.enhanceLevel >= maxEnhance) return null;
     const consumingStab = useStabilizer && target.enhanceLevel >= 9 && (stateRef.current.consumables.stabilizer ?? 0) > 0;
     const info = getEnhanceInfo(target, consumingStab);
     if (stateRef.current.gold < info.goldCost || (stateRef.current.materials.enhance_stone ?? 0) < info.stoneCost) return null;
     const success = Math.random() * 100 <= info.effectiveChance;
     const newLevel = success ? target.enhanceLevel + 1 : target.enhanceLevel;
     const newPity = success ? 0 : Math.min(100, (target.enhancePity ?? 0) + 20);
+    // Sync ref eagerly for rapid enhance taps
+    stateRef.current = {
+      ...stateRef.current,
+      gold: stateRef.current.gold - info.goldCost,
+      materials: { ...stateRef.current.materials, enhance_stone: stateRef.current.materials.enhance_stone - info.stoneCost },
+      consumables: consumingStab
+        ? { ...stateRef.current.consumables, stabilizer: Math.max(0, stateRef.current.consumables.stabilizer - 1) }
+        : stateRef.current.consumables,
+      inventory: stateRef.current.inventory.map((it) =>
+        it.id === itemId ? { ...it, enhanceLevel: newLevel, enhancePity: newPity } : it,
+      ),
+    };
     setState((prev) => {
       let next: GameState = {
         ...prev,
@@ -800,14 +818,39 @@ function useGameController() {
       next = addForgePassXp(next, success ? 15 : 8);
       return next;
     });
-    if (success && (newLevel === 10 || newLevel === 15)) {
+    if (success && (newLevel === 10 || newLevel % 15 === 0)) {
       services.worldFeed.broadcastEvent({
         tag: 'Bengkel',
         text: `${stateRef.current.workshopName} menembus +${newLevel} pada ${target.name}!`,
-        color: newLevel === 15 ? '#fb7185' : '#10b981',
+        color: newLevel >= 15 ? '#fb7185' : '#10b981',
       });
     }
     return { success, level: newLevel, milestone: info.isMilestone };
+  }, []);
+
+  const handleAscendItem = useCallback((itemId: string, sacrificeIds: string[]) => {
+    const roll = Math.random() * 100;
+    const res = ascendItemPure(stateRef.current, itemId, sacrificeIds, roll);
+    if (!res.ok) return res;
+    stateRef.current = res.state;
+    setState((prev) => {
+      const r = ascendItemPure(prev, itemId, sacrificeIds, roll);
+      return r.ok ? r.state : prev;
+    });
+    if (res.success) {
+      services.worldFeed.broadcastEvent({
+        tag: 'Dunia',
+        text: `${stateRef.current.workshopName} berhasil menempa ${res.itemName} ${'★'.repeat(res.nextStars)}!`,
+        color: '#fbbf24',
+      });
+    }
+    return {
+      ok: true as const,
+      success: res.success,
+      itemName: res.itemName,
+      nextStars: res.nextStars,
+      destroyedCount: res.destroyedCount,
+    };
   }, []);
 
   const handleRollReforge = useCallback((itemId: string): boolean => {
@@ -858,15 +901,41 @@ function useGameController() {
     });
   }, []);
 
-  const handleFuseGems = useCallback((kind: GemKind, tier: number): boolean => {
-    const res = fuseThreeGems(stateRef.current.gems, kind, tier);
-    if (!res) return false;
+  const handleFuseGems = useCallback((kind: GemKind, tier: number): { ok: boolean; success: boolean; nextTier: number } => {
+    const roll = Math.random() * 100;
+    const res = fuseThreeGems(stateRef.current.gems, kind, tier, roll);
+    if (!res) return { ok: false, success: false, nextTier: tier + 1 };
     stateRef.current = { ...stateRef.current, gems: res.gems };
     setState((prev) => {
-      const r = fuseThreeGems(prev.gems, kind, tier);
+      const r = fuseThreeGems(prev.gems, kind, tier, roll);
       return r ? { ...prev, gems: r.gems } : prev;
     });
-    return true;
+    return { ok: true, success: res.success, nextTier: tier + 1 };
+  }, []);
+
+  const handleAscendGem = useCallback((gemId: string, sacrificeIds: string[]) => {
+    const roll = Math.random() * 100;
+    const res = ascendGemPure(stateRef.current, gemId, sacrificeIds, roll);
+    if (!res.ok) return res;
+    stateRef.current = res.state;
+    setState((prev) => {
+      const r = ascendGemPure(prev, gemId, sacrificeIds, roll);
+      return r.ok ? r.state : prev;
+    });
+    if (res.success && res.nextStars >= 3) {
+      services.worldFeed.broadcastEvent({
+        tag: 'Dunia',
+        text: `${stateRef.current.workshopName} membangkitkan ${GEM_META[res.kind].name} T5 ${'★'.repeat(res.nextStars)}!`,
+        color: '#c084fc',
+      });
+    }
+    return {
+      ok: true as const,
+      success: res.success,
+      kind: res.kind,
+      nextStars: res.nextStars,
+      destroyedCount: res.destroyedCount,
+    };
   }, []);
 
   const handleFuseAllGems = useCallback((): number => {
@@ -1444,12 +1513,14 @@ function useGameController() {
     handleBuyBlackMarket,
     handleToggleLock,
     handleEnhance,
+    handleAscendItem,
     handleRollReforge,
     handleApplyReforge,
     handleSocketGem,
     handleUnsocketGem,
     handleFuseGems,
     handleFuseAllGems,
+    handleAscendGem,
     handleSalvageOne,
     handleAutoSalvage,
     handleEquipItem,

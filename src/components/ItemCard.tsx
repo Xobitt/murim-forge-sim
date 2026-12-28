@@ -79,6 +79,17 @@ export const ItemCard: React.FC<{
           alt={item.name}
           className={compact ? 'h-12 w-12' : 'h-16 w-16'}
         />
+        {(item.stars ?? 0) > 0 && (
+          <span
+            className={`absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded px-1 text-[9px] font-bold leading-tight tracking-tight border ${
+              (item.stars ?? 0) >= 4
+                ? 'border-rose-400/80 bg-rose-950/95 text-rose-200 shadow-[0_0_6px_rgba(251,113,133,0.6)]'
+                : 'border-amber-400/80 bg-black/90 text-amber-300'
+            }`}
+          >
+            {'★'.repeat(Math.min(5, item.stars ?? 0))}
+          </span>
+        )}
         {item.tint === 'jade' && (
           <span className="absolute -bottom-0.5 right-0 rounded bg-emerald-950/90 px-1 text-[9px] font-bold text-emerald-300 border border-emerald-400/50">
             II

@@ -40,6 +40,7 @@ export interface SpiritGem {
   id: string;
   kind: GemKind;
   tier: number; // 1..5
+  stars: number; // 0..5 (T5 ascension)
 }
 
 export interface HeroAwakeningEntry {
@@ -185,6 +186,7 @@ export interface CraftedItem {
   rarity: RarityId;
   enhanceLevel: number;
   enhancePity: number;
+  stars: number; // 0..5 (unlocks enhance cap up to +90)
   qualityScore: number;
   baseStats: Stats;
   subStats: SubStat[];
