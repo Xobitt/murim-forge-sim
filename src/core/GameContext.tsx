@@ -101,13 +101,20 @@ function useGameController() {
   const [worldFeed, setWorldFeed] = useState<WorldFeedItem[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [nowTs, setNowTs] = useState(Date.now());
+  const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 });
 
   const setModal = useCallback((key: ModalKey, open: boolean) => {
     setModals((prev) => ({ ...prev, [key]: open }));
   }, []);
 
   const pushToast = useCallback((msg: string, tone: 'amber' | 'jade' | 'crimson' = 'amber') => {
-    const id = Date.now() + Math.random();
+    const now = Date.now();
+    // Deduplicate identical toast messages within 1s to prevent stacking spam
+    if (lastToastRef.current.msg === msg && now - lastToastRef.current.at < 1000) {
+      return;
+    }
+    lastToastRef.current = { msg, at: now };
+    const id = now + Math.random();
     setToasts((prev) => [...prev.slice(-2), { id, msg, tone }]);
     window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -592,17 +599,26 @@ function useGameController() {
   }, []);
 
   const handleStartForge = useCallback((blueprint: BlueprintDef): boolean => {
-    let ok = false;
+    // Synchronous validation & eager ref update (avoids React 18/19 async setState updater lag)
+    const currentMats = stateRef.current.materials;
+    if (!canAffordMaterials(currentMats, blueprint.materials)) {
+      return false;
+    }
+    const deducted = { ...currentMats };
+    (Object.entries(blueprint.materials) as [MaterialId, number][]).forEach(([mid, amt]) => {
+      deducted[mid] = Math.max(0, (deducted[mid] ?? 0) - amt);
+    });
+    stateRef.current = { ...stateRef.current, materials: deducted };
+
     setState((prev) => {
       if (!canAffordMaterials(prev.materials, blueprint.materials)) return prev;
-      ok = true;
       const nextMats = { ...prev.materials };
       (Object.entries(blueprint.materials) as [MaterialId, number][]).forEach(([mid, amt]) => {
         nextMats[mid] = Math.max(0, (nextMats[mid] ?? 0) - amt);
       });
       return { ...prev, materials: nextMats };
     });
-    return ok;
+    return true;
   }, []);
 
   const handleCompleteForge = useCallback((blueprint: BlueprintDef, qualityScore: number): CraftedItem => {

@@ -96,6 +96,13 @@ export const ForgeCanvas: React.FC<Props> = ({
 
   const phaseRef = useRef<ForgePhase>('idle');
   const bpRef = useRef<BlueprintDef>(BLUEPRINTS[0]);
+  const materialsRef = useRef(state.materials);
+  const upgradesRef = useRef(state.upgrades);
+  const autoForgeRef = useRef(autoForge);
+  const onStartForgeRef = useRef(onStartForge);
+  const onCompleteForgeRef = useRef(onCompleteForge);
+  const onToastRef = useRef(onToast);
+  const setAutoForgeRef = useRef(setAutoForge);
   const heatRef = useRef(0);
   const heatingHeldRef = useRef(false);
   const heatQualityRef = useRef(0);
@@ -130,6 +137,13 @@ export const ForgeCanvas: React.FC<Props> = ({
   goldenMaxRef.current = goldenMax;
   bpRef.current = selectedBp;
   phaseRef.current = phase;
+  materialsRef.current = state.materials;
+  upgradesRef.current = state.upgrades;
+  autoForgeRef.current = autoForge;
+  onStartForgeRef.current = onStartForge;
+  onCompleteForgeRef.current = onCompleteForge;
+  onToastRef.current = onToast;
+  setAutoForgeRef.current = setAutoForge;
 
   useEffect(() => {
     const img = new Image();
@@ -462,12 +476,25 @@ export const ForgeCanvas: React.FC<Props> = ({
 
   const beginForge = useCallback(() => {
     audioEngine.unlock();
-    if (!tierStatus.unlocked) {
-      onToast(tierStatus.reason, 'crimson');
+    if (phaseRef.current === 'heat' || phaseRef.current === 'hammer' || phaseRef.current === 'quench') {
+      onToastRef.current('Proses tempa masih berlangsung!', 'amber');
       return;
     }
-    if (!onStartForge(selectedBp)) {
-      onToast('Material tidak cukup untuk menempa resep ini!', 'crimson');
+    const bp = bpRef.current;
+    if (!tierStatus.unlocked) {
+      onToastRef.current(tierStatus.reason, 'crimson');
+      return;
+    }
+    // Cleanly stop Auto-Forge if user starts manual forge / clicks "Tempa Lagi"
+    if (autoForgeRef.current) {
+      setAutoForgeRef.current(false);
+    }
+    if (!canAffordMaterials(materialsRef.current, bp.materials)) {
+      onToastRef.current('Material tidak cukup untuk menempa resep ini!', 'crimson');
+      return;
+    }
+    if (!onStartForgeRef.current(bp)) {
+      onToastRef.current('Gagal memulai tempa, coba lagi.', 'amber');
       return;
     }
     vibrate(15);
@@ -485,7 +512,7 @@ export const ForgeCanvas: React.FC<Props> = ({
     ];
     setPhase('heat');
     phaseRef.current = 'heat';
-  }, [onStartForge, onToast, selectedBp, tierStatus.reason, tierStatus.unlocked]);
+  }, [tierStatus.reason, tierStatus.unlocked]);
 
   const lockHeat = useCallback(() => {
     if (phaseRef.current !== 'heat') return;
@@ -650,34 +677,50 @@ export const ForgeCanvas: React.FC<Props> = ({
       setAutoProgress(0);
       return;
     }
-    if (!isMastered || !canCraft) {
-      setAutoForge(false);
+    if (!isMastered) {
+      setAutoForgeRef.current(false);
       setAutoProgress(0);
-      if (isMastered && !canCraft) onToast('Auto-Forge berhenti: material habis.', 'amber');
       return;
     }
-    const intervalMs = Math.max(1600, 3800 - (state.upgrades.apprentice - 1) * 480);
+    if (!canAffordMaterials(materialsRef.current, bpRef.current.materials)) {
+      setAutoForgeRef.current(false);
+      setAutoProgress(0);
+      onToastRef.current('Auto-Forge berhenti: material habis.', 'amber');
+      return;
+    }
     const tickMs = 100;
     let elapsed = 0;
     const timer = window.setInterval(() => {
+      // Never collide with an active manual forge session
+      if (phaseRef.current === 'heat' || phaseRef.current === 'hammer' || phaseRef.current === 'quench') {
+        return;
+      }
+      const intervalMs = Math.max(1600, 3800 - (upgradesRef.current.apprentice - 1) * 480);
       elapsed += tickMs;
       setAutoProgress(Math.min(100, (elapsed / intervalMs) * 100));
       if (elapsed >= intervalMs) {
         elapsed = 0;
-        if (!onStartForge(selectedBp)) {
-          setAutoForge(false);
-          onToast('Auto-Forge berhenti: material habis.', 'amber');
+        const bp = bpRef.current;
+        if (!canAffordMaterials(materialsRef.current, bp.materials) || !onStartForgeRef.current(bp)) {
+          setAutoForgeRef.current(false);
+          onToastRef.current('Auto-Forge berhenti: material habis.', 'amber');
           return;
         }
-        const autoQ = Math.min(96, 68 + state.upgrades.apprentice * 4 + state.upgrades.anvil * 2 + Math.random() * 12);
-        const item = onCompleteForge(selectedBp, autoQ);
+        const autoQ = Math.min(
+          96,
+          68 + upgradesRef.current.apprentice * 4 + upgradesRef.current.anvil * 2 + Math.random() * 12,
+        );
+        const item = onCompleteForgeRef.current(bp, autoQ);
         setRevealedItem(item);
         audioEngine.playAnvilClang(1);
-        onToast(`Auto-Forge: ${item.name} (${RARITY_META[item.rarity].label})`, item.rarity === 'mythic' || item.rarity === 'legendary' ? 'amber' : 'jade');
+        onToastRef.current(
+          `Auto-Forge: ${item.name} (${RARITY_META[item.rarity].label})`,
+          item.rarity === 'mythic' || item.rarity === 'legendary' ? 'amber' : 'jade',
+        );
       }
     }, tickMs);
     return () => window.clearInterval(timer);
-  }, [autoForge, canCraft, isMastered, onCompleteForge, onStartForge, onToast, selectedBp, state.upgrades.anvil, state.upgrades.apprentice]);
+  }, [autoForge, isMastered]);
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (phase === 'heat') {
