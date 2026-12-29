@@ -180,7 +180,7 @@ export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
       phase: 1,
       squadId: 1,
       title: 'Fase 1 · Benteng Zirah Besi',
-      subtitle: 'P.DEF sangat tebal & Serangan Fisik — sangat lemah terhadap regu Qi/Magic (Mo Yan / Aurelia)!',
+      subtitle: 'P.DEF sangat tebal & Serangan Fisik — gunakan Regu Utama (Preset Qi/Magic: Mo Yan / Aurelia / Yue Ying)!',
       archetype: 'brute',
       attackType: 'physical',
       weakness: 'magic',
@@ -194,9 +194,9 @@ export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
     },
     {
       phase: 2,
-      squadId: 2,
+      squadId: 1,
       title: 'Fase 2 · Penghalang Qi Kutukan',
-      subtitle: 'M.DEF sangat tebal & Serangan Qi — sangat lemah terhadap regu Fisik (Vex / Long Di + Zhen Wu)!',
+      subtitle: 'M.DEF sangat tebal & Serangan Qi — gunakan Regu Utama (Preset Fisik: Vex / Long Di / Shen Lei)!',
       archetype: 'hexer',
       attackType: 'magic',
       weakness: 'physical',
@@ -210,9 +210,9 @@ export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
     },
     {
       phase: 3,
-      squadId: 3,
+      squadId: 1,
       title: 'Fase 3 · Penguasa Hampa Seimbang',
-      subtitle: 'Serangan Campuran & P.DEF/M.DEF Seimbang — uji sinergi puncak Regu 3!',
+      subtitle: 'Serangan Campuran & P.DEF/M.DEF Seimbang — uji sinergi puncak 6 Slot Regu Utama!',
       archetype: 'overlord',
       attackType: 'hybrid',
       weakness: 'balanced',
@@ -497,20 +497,26 @@ export function runWeeklyRaidRelayPure(
   const phaseDamages: Record<1 | 2 | 3, number> = { 1: 0, 2: 0, 3: 0 };
   const phaseReports: Partial<Record<1 | 2 | 3, BattleSimReport>> = {};
 
+  const mainSquad = synced.squads[0];
   for (const ph of phases) {
-    const sq = synced.squads.find((s) => s.id === ph.squadId);
+    const sq = synced.squads.find((s) => s.id === ph.squadId) ?? mainSquad;
     if (!sq || !sq.unlocked || sq.heroIds.length === 0) {
       phaseDamages[ph.phase] = 0;
       continue;
     }
 
-    const formation = evaluateSquadFormation(sq.heroIds);
+    const frontHeroIds =
+      sq.slots && sq.slots.length >= 6
+        ? sq.slots.slice(0, 3).filter((id): id is string => Boolean(id))
+        : undefined;
+    const formation = evaluateSquadFormation(sq.heroIds, frontHeroIds);
     const matchup = evaluateRoleMatchup(sq.heroIds, [ph.bossEnemyId]);
     const report = runBattleSimulation({
       mode: 'raid',
-      title: `Raid Mingguan · ${ph.title} (Regu ${sq.id})`,
+      title: `Raid Mingguan · ${ph.title} (Regu Utama 6 Slot)`,
       state: synced,
       heroIds: sq.heroIds,
+      frontHeroIds,
       heroStatsMap: allHeroStats,
       formationName: formation.name,
       formationHpPct: formation.hpPct,

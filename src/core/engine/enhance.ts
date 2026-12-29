@@ -13,7 +13,7 @@ import type {
 } from '../types';
 import { PASS_XP_REWARDS, SUBSTAT_GRADE_META, SUBSTAT_POOL_MAP, uid } from './constants';
 
-import { getItemWeaponClass } from './roleStats';
+import { getHeroDamagePath, getItemWeaponClass } from './roleStats';
 
 export const GEM_META: Record<
   GemKind,
@@ -33,10 +33,10 @@ export const GEM_META: Record<
     bg: 'rgba(244,63,94,0.18)',
     statLabel: (t) => getGemStatLabel('ruby', t, 0),
     stats: (t) => {
-      // v3.5.10 3-slot recalibrated (~0.65x of 2-slot) — Physical Path (STR% + P.ATK% + CritDMG%)
-      const pctMap = [0, 1, 2, 4, 5, 7];
-      const s: Stats = { strPct: pctMap[t] ?? t, pAtkPct: pctMap[t] ?? t };
-      if (t >= 3) s.critDmg = t >= 5 ? 3 : t === 4 ? 2 : 1;
+      // v3.5.12a Clean Physical Pure Gem (ZERO dead STR%/AGI%): P.ATK% + CritDMG%
+      const pctMap = [0, 2, 4, 7, 10, 13];
+      const s: Stats = { pAtkPct: pctMap[t] ?? t * 2 };
+      if (t >= 3) s.critDmg = t >= 5 ? 6 : t === 4 ? 4 : 2;
       return s;
     },
   },
@@ -47,11 +47,10 @@ export const GEM_META: Record<
     bg: 'rgba(56,189,248,0.18)',
     statLabel: (t) => getGemStatLabel('sapphire', t, 0),
     stats: (t) => {
-      // Magic/Qi Path (INT% + M.ATK% + Skill DMG%)
-      const pctMap = [0, 1, 2, 4, 5, 7];
-      const skMap = [0, 1, 2, 3, 4, 6];
-      const s: Stats = { intPct: pctMap[t] ?? t, mAtkPct: pctMap[t] ?? t, skillDmgPct: skMap[t] ?? t };
-      return s;
+      // v3.5.12a Clean Qi/Magic Pure Gem (ZERO dead INT%): M.ATK% + Skill DMG%
+      const pctMap = [0, 2, 4, 7, 10, 13];
+      const skMap = [0, 1, 2, 4, 6, 8];
+      return { mAtkPct: pctMap[t] ?? t * 2, skillDmgPct: skMap[t] ?? t };
     },
   },
   onyx: {
@@ -61,12 +60,12 @@ export const GEM_META: Record<
     bg: 'rgba(148,163,184,0.2)',
     statLabel: (t) => getGemStatLabel('onyx', t, 0),
     stats: (t) => {
-      // Tempo & Penetration (AGI% + SPD + CRIT% + ArmorPen%)
-      const pctMap = [0, 1, 2, 4, 5, 7];
-      const s: Stats = { agiPct: pctMap[t] ?? t, spd: t * 3 };
+      // v3.5.12a Universal Tempo & Penetration Gem (ZERO dead AGI%): SPD + CRIT% + ArmorPen%
+      const spdMap = [0, 4, 8, 12, 16, 20];
+      const critMap = [0, 1, 2, 4, 6, 8];
+      const s: Stats = { spd: spdMap[t] ?? t * 4, crit: critMap[t] ?? t };
       if (t >= 3) {
-        s.crit = t >= 5 ? 6 : t === 4 ? 4 : 2;
-        s.armorPen = t >= 5 ? 6 : t === 4 ? 4 : 2;
+        s.armorPen = t >= 5 ? 8 : t === 4 ? 5 : 3;
       }
       return s;
     },
@@ -78,13 +77,12 @@ export const GEM_META: Record<
     bg: 'rgba(16,185,129,0.18)',
     statLabel: (t) => getGemStatLabel('jade', t, 0),
     stats: (t) => {
-      // Physical Fortress (VIT% + HP% + P.DEF% + Block%)
-      const vitMap = [0, 1, 2, 3, 4, 5];
-      const hpMap = [0, 1, 2, 4, 5, 6];
-      const defMap = [0, 1, 2, 4, 5, 7];
-      const s: Stats = { vitPct: vitMap[t] ?? t, hpPct: hpMap[t] ?? t, pDefPct: defMap[t] ?? t };
+      // v3.5.12a Clean Physical Fortress Gem (ZERO dead VIT%): HP% + P.DEF% + Block%
+      const hpMap = [0, 2, 4, 6, 8, 10];
+      const defMap = [0, 2, 4, 6, 8, 11];
+      const s: Stats = { hpPct: hpMap[t] ?? t * 2, pDefPct: defMap[t] ?? t * 2 };
       if (t >= 3) {
-        s.blockPct = t >= 5 ? 3 : t === 4 ? 2 : 1;
+        s.blockPct = t >= 5 ? 5 : t === 4 ? 3 : 2;
       }
       return s;
     },
@@ -96,10 +94,10 @@ export const GEM_META: Record<
     bg: 'rgba(192,132,252,0.2)',
     statLabel: (t) => getGemStatLabel('amethyst', t, 0),
     stats: (t) => {
-      // Healer & Anti-Qi Fortress (SPI% + M.DEF% + HealingPower% + HealingReceived%)
-      const pctMap = [0, 1, 2, 4, 5, 7];
-      const healMap = [0, 2, 4, 6, 8, 11];
-      const s: Stats = { spiPct: pctMap[t] ?? t, mDefPct: pctMap[t] ?? t, healingPowerPct: healMap[t] ?? t * 2 };
+      // v3.5.12a Clean Anti-Qi & Healer Gem (ZERO dead SPI%): M.DEF% + HealingPower% + HealingReceived%
+      const defMap = [0, 2, 4, 6, 8, 11];
+      const healMap = [0, 2, 4, 6, 8, 12];
+      const s: Stats = { mDefPct: defMap[t] ?? t * 2, healingPowerPct: healMap[t] ?? t * 2 };
       if (t >= 3) {
         s.healingReceivedPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
       }
@@ -113,9 +111,9 @@ export const GEM_META: Record<
     bg: 'rgba(251,191,36,0.2)',
     statLabel: (t) => getGemStatLabel('topaz', t, 0),
     stats: (t) => {
-      // Controller, Qi Battery & Sustain (EffectAcc% + QiGain% + Acc% + HPRegen%/s)
+      // v3.5.12a Controller, Qi Battery & Sustain Gem: EffectAcc% + QiGain% + Acc% + HPRegen%/s
       const effMap = [0, 2, 4, 6, 8, 11];
-      const qiMap = [0, 1, 2, 3, 5, 7];
+      const qiMap = [0, 1, 2, 4, 6, 8];
       const s: Stats = { effectAccPct: effMap[t] ?? t * 2, qiGainPct: qiMap[t] ?? t };
       if (t >= 3) {
         s.acc = t >= 5 ? 8 : t === 4 ? 5 : 3;
@@ -649,36 +647,30 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     }
   });
 
-  // v3.5.10 Physical vs Magic/Qi Split (Opsi 1): auto-derive P.ATK/M.ATK/P.DEF/M.DEF cleanly for all legacy & new gear!
+  // v3.5.12a Adaptive Weapon & Balanced Defense Split:
+  // - Weapon `atk` flows adaptively into BOTH pAtk & mAtk so `computeHeroStats` routes it via Hero's `damageType` ('physical' | 'qi')!
+  //   (Example: 1 Belati Kembar +90 powers P.ATK on Physical Vex AND M.ATK on Qi Yue Ying!)
+  // - Shieldblade gives balanced P.DEF/M.DEF so all 3 Tanks stay universally viable!
   const wc = item.slot === 'weapon' ? getItemWeaponClass(item) : undefined;
   if (out.pAtk === 0 && out.mAtk === 0 && out.atk > 0) {
-    if (item.slot === 'weapon') {
-      if (wc === 'spirit_staff' || wc === 'jade_fan' || wc === 'seal_flute') {
-        out.mAtk = out.atk;
-      } else {
-        out.pAtk = out.atk;
-      }
-    } else {
-      // Ring (and any generic non-weapon attack gear) is neutral dual-path!
-      out.pAtk = out.atk;
-      out.mAtk = out.atk;
-    }
+    out.pAtk = out.atk;
+    out.mAtk = out.atk;
   }
   if (out.pDef === 0 && out.mDef === 0) {
     if (item.slot === 'weapon' && wc === 'shieldblade') {
-      out.pDef = Math.round(out.def * 1.32);
-      out.mDef = Math.round(out.def * 0.72);
+      out.pDef = out.def;
+      out.mDef = out.def;
     } else if (item.slot === 'weapon' && wc === 'jade_fan') {
       const fanWard = out.def > 0 ? out.def : Math.round(out.hp * 0.13);
-      out.mDef = Math.round(fanWard * 1.32);
-      out.pDef = Math.round(fanWard * 0.68);
+      out.mDef = Math.round(fanWard * 1.15);
+      out.pDef = Math.round(fanWard * 0.85);
     } else if (out.def > 0) {
       if (item.slot === 'helm' || item.slot === 'armor') {
-        out.pDef = Math.round(out.def * 1.3);
-        out.mDef = Math.round(out.def * 0.72);
+        out.pDef = Math.round(out.def * 1.18);
+        out.mDef = Math.round(out.def * 0.84);
       } else if (item.slot === 'amulet') {
-        out.mDef = Math.round(out.def * 1.42);
-        out.pDef = Math.round(out.def * 0.62);
+        out.mDef = Math.round(out.def * 1.24);
+        out.pDef = Math.round(out.def * 0.78);
       } else {
         out.pDef = out.def;
         out.mDef = out.def;
@@ -742,19 +734,28 @@ export function getItemPowerScore(item: CraftedItem): number {
   );
 }
 
-/** Role-aware Item Power Score (v3.5.10 Physical vs Magic/Qi aware!) used by Auto-Equip & Recommendations */
-export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId): number {
+/** Role-aware Item Power Score (v3.5.12a: Adaptive Weapons + Hero DamagePath aware!) */
+export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId, heroId?: string): number {
   const s = getItemEffectiveStats(item);
   const avgDef = Math.round((s.pDef + s.mDef) / 2);
+  const heroPath = heroId ? getHeroDamagePath(heroId) : undefined;
+  const mainAtk = heroPath === 'magic' ? s.mAtk : heroPath === 'physical' ? s.pAtk : Math.max(s.pAtk, s.mAtk);
+  const mainAtkPct =
+    heroPath === 'magic'
+      ? s.mAtkPct + s.atkPct
+      : heroPath === 'physical'
+        ? s.pAtkPct + s.atkPct
+        : s.atkPct + Math.max(s.pAtkPct, s.mAtkPct);
+
   switch (roleId) {
     case 'tank':
       return Math.round(
         s.vit * 4.2 +
-          s.pDef * 2.1 +
-          s.mDef * 1.6 +
+          s.pDef * 1.9 +
+          s.mDef * 1.9 +
           s.hp * 0.55 +
-          s.pAtk * 0.8 +
-          (s.vitPct * 48 + (s.pDefPct + s.defPct) * 42 + s.mDefPct * 38 + s.hpPct * 40) +
+          mainAtk * 0.8 +
+          (s.vitPct * 48 + (s.pDefPct + s.defPct) * 42 + (s.mDefPct + s.defPct) * 42 + s.hpPct * 40) +
           s.dmgRed * 44 +
           s.blockPct * 38 +
           s.healingReceivedPct * 36 +
@@ -766,11 +767,11 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
       return Math.round(
         s.spi * 4.5 +
           s.hp * 0.48 +
-          s.mDef * 1.8 +
-          s.pDef * 1.0 +
+          s.mDef * 1.6 +
+          s.pDef * 1.2 +
           s.vit * 2.0 +
-          s.mAtk * 1.0 +
-          (s.spiPct * 50 + s.mDefPct * 32 + s.hpPct * 34 + s.defPct * 24 + s.vitPct * 24) +
+          mainAtk * 1.0 +
+          (s.spiPct * 50 + (s.mDefPct + s.defPct) * 32 + s.hpPct * 34 + s.vitPct * 24) +
           s.healingPowerPct * 48 +
           s.qiGainPct * 40 +
           s.healingReceivedPct * 28 +
@@ -780,10 +781,10 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'assassin':
       return Math.round(
         s.agi * 4.4 +
-          s.pAtk * 3.9 +
+          mainAtk * 3.9 +
           s.hp * 0.25 +
           avgDef * 1.1 +
-          (s.agiPct * 48 + (s.pAtkPct + s.atkPct) * 46) +
+          (s.agiPct * 48 + mainAtkPct * 46) +
           s.crit * 34 +
           s.critDmg * 24 +
           s.armorPen * 32 +
@@ -794,10 +795,10 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'breaker':
       return Math.round(
         s.int * 4.4 +
-          s.mAtk * 3.9 +
+          mainAtk * 3.9 +
           s.hp * 0.25 +
           avgDef * 1.1 +
-          (s.intPct * 48 + (s.mAtkPct + s.atkPct) * 46) +
+          (s.intPct * 48 + mainAtkPct * 46) +
           s.skillDmgPct * 36 +
           s.critDmg * 20 +
           s.crit * 24 +
@@ -808,12 +809,12 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'fighter':
       return Math.round(
         s.str * 4.0 +
-          s.pAtk * 3.2 +
+          mainAtk * 3.2 +
           s.hp * 0.42 +
-          s.pDef * 1.4 +
-          s.mDef * 0.8 +
+          s.pDef * 1.2 +
+          s.mDef * 1.0 +
           s.vit * 1.8 +
-          (s.strPct * 44 + (s.pAtkPct + s.atkPct) * 40 + s.hpPct * 32 + (s.pDefPct + s.defPct) * 24) +
+          (s.strPct * 44 + mainAtkPct * 40 + s.hpPct * 32 + (s.pDefPct + s.defPct) * 24) +
           s.lifesteal * 45 +
           s.hpRegenPct * 70 +
           s.armorPen * 26 +
@@ -824,10 +825,10 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'controller':
       return Math.round(
         s.int * 4.4 +
-          s.mAtk * 3.4 +
+          mainAtk * 3.4 +
           s.hp * 0.35 +
           avgDef * 1.6 +
-          (s.intPct * 48 + (s.mAtkPct + s.atkPct) * 38 + s.hpPct * 22) +
+          (s.intPct * 48 + mainAtkPct * 38 + s.hpPct * 22) +
           s.effectAccPct * 48 +
           s.acc * 22 +
           s.qiGainPct * 38 +

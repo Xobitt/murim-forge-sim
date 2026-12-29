@@ -3,36 +3,45 @@ import {
   AlertTriangle,
   Bookmark,
   Check,
+  Layers,
   Lock,
   Plus,
   RefreshCw,
+  Shield,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
 import {
   ARTIFACT_MAP,
+  FACTIONS,
+  FACTION_MAP,
   HEROES,
   HERO_MAP,
   QI_ELEMENT_META,
   QI_REACTIONS,
+  ROLE_MAP,
   ROLES,
   SQUAD_PRESET_META,
   SQUAD_SLOT_LABELS,
   evaluateSquadFormation,
+  evaluateSquadSynergiesPure,
   findHeroSquadAssignment,
   getHeroAwakeningInfo,
+  getSquadFrontHeroIds,
   getSquadPossibleReactions,
   getSquadPresets,
   getSquadSlots,
   getSquadTacticalWarnings,
-  isSquadOnActiveExpedition,
 } from '../../core/engine';
 import type {
   GameState,
   HeroComputedStats,
+  HeroDamageType,
+  HeroDef,
+  HeroFactionId,
   HeroRoleId,
-  QiElement,
+  HeroTargetStyle,
   SquadId,
   SquadPresetId,
 } from '../../core/types';
@@ -71,6 +80,46 @@ export const HeroStarBadge: React.FC<{ stars: number; compact?: boolean }> = ({ 
   );
 };
 
+export const HeroPathBadge: React.FC<{ damageType: HeroDamageType; compact?: boolean }> = ({
+  damageType,
+  compact,
+}) => (
+  <span
+    className={`rounded border font-bold ${compact ? 'px-1 py-0.2 text-[7.5px]' : 'px-1.5 py-0.5 text-[8.5px]'} ${
+      damageType === 'qi'
+        ? 'border-sky-400/55 bg-sky-950/60 text-sky-200'
+        : 'border-orange-400/55 bg-orange-950/60 text-orange-200'
+    }`}
+  >
+    {damageType === 'qi' ? 'Qi' : 'Fisik'}
+  </span>
+);
+
+export const HeroFactionBadge: React.FC<{ factionId: HeroFactionId; compact?: boolean }> = ({
+  factionId,
+  compact,
+}) => {
+  const f = FACTION_MAP[factionId];
+  if (!f) return null;
+  return (
+    <span
+      className={`rounded border font-bold ${compact ? 'px-1 py-0.2 text-[7.5px]' : 'px-1.5 py-0.5 text-[8.5px]'} ${f.badgeCls}`}
+    >
+      {f.shortName}
+    </span>
+  );
+};
+
+const TARGET_LABEL: Record<HeroTargetStyle, string> = {
+  single: 'Tunggal',
+  cleave: 'Cleave',
+  aoe: 'AoE',
+  team: 'Tim',
+};
+
+type FunctionFilter = 'all' | 'aoe' | 'single' | 'heal_buff' | 'cc';
+type GroupByMode = 'all' | 'role' | 'faction';
+
 interface Props {
   state: GameState;
   activeSquadId: SquadId;
@@ -83,7 +132,6 @@ interface Props {
 }
 
 const PRESET_IDS: SquadPresetId[] = ['boss', 'abyss', 'arena'];
-const QI_ELEMENTS: QiElement[] = ['bara', 'embun', 'guntur', 'bayangan', 'langit'];
 
 export const SquadSlotEditor: React.FC<Props> = ({
   state,
@@ -97,7 +145,10 @@ export const SquadSlotEditor: React.FC<Props> = ({
 }) => {
   const [editingSlot, setEditingSlot] = useState<number | null>(null);
   const [roleFilter, setRoleFilter] = useState<HeroRoleId | 'all'>('all');
-  const [qiFilter, setQiFilter] = useState<QiElement | 'all'>('all');
+  const [factionFilter, setFactionFilter] = useState<HeroFactionId | 'all'>('all');
+  const [pathFilter, setPathFilter] = useState<HeroDamageType | 'all'>('all');
+  const [funcFilter, setFuncFilter] = useState<FunctionFilter>('all');
+  const [groupBy, setGroupBy] = useState<GroupByMode>('all');
 
   useEffect(() => {
     if (editingSlot === null) return;
@@ -110,9 +161,10 @@ export const SquadSlotEditor: React.FC<Props> = ({
 
   const activeSquad = state.squads.find((s) => s.id === activeSquadId) ?? state.squads[0];
   const slots = useMemo(() => getSquadSlots(activeSquad), [activeSquad]);
+  const frontIds = useMemo(() => getSquadFrontHeroIds(activeSquad), [activeSquad]);
   const heroIds = activeSquad.heroIds;
-  const squadBusy = isSquadOnActiveExpedition(state, activeSquadId);
-  const formation = useMemo(() => evaluateSquadFormation(heroIds), [heroIds]);
+  const formation = useMemo(() => evaluateSquadFormation(heroIds, frontIds), [frontIds, heroIds]);
+  const synergies = useMemo(() => evaluateSquadSynergiesPure(heroIds), [heroIds]);
   const reactions = useMemo(() => getSquadPossibleReactions(heroIds), [heroIds]);
   const warnings = useMemo(() => getSquadTacticalWarnings(heroIds), [heroIds]);
   const presets = useMemo(() => getSquadPresets(state), [state]);
@@ -124,7 +176,12 @@ export const SquadSlotEditor: React.FC<Props> = ({
   const filteredPickerHeroes = useMemo(() => {
     return HEROES.filter((h) => {
       if (roleFilter !== 'all' && h.roleId !== roleFilter) return false;
-      if (qiFilter !== 'all' && h.qiElement !== qiFilter) return false;
+      if (factionFilter !== 'all' && h.faction !== factionFilter) return false;
+      if (pathFilter !== 'all' && h.damageType !== pathFilter) return false;
+      if (funcFilter === 'aoe' && h.targetStyle !== 'aoe' && h.targetStyle !== 'cleave') return false;
+      if (funcFilter === 'single' && h.targetStyle !== 'single') return false;
+      if (funcFilter === 'heal_buff' && h.roleId !== 'support') return false;
+      if (funcFilter === 'cc' && h.roleId !== 'controller') return false;
       return true;
     }).sort((a, b) => {
       const aUnlocked = (state.heroAwakening?.[a.id]?.stars ?? 0) >= 1 ? 1 : 0;
@@ -132,32 +189,47 @@ export const SquadSlotEditor: React.FC<Props> = ({
       if (aUnlocked !== bUnlocked) return bUnlocked - aUnlocked;
       return (allHeroStats[b.id]?.cp ?? 0) - (allHeroStats[a.id]?.cp ?? 0);
     });
-  }, [allHeroStats, qiFilter, roleFilter, state.heroAwakening]);
+  }, [allHeroStats, factionFilter, funcFilter, pathFilter, roleFilter, state.heroAwakening]);
 
-  if (!activeSquad.unlocked) return null;
+  const groupedPickerSections = useMemo((): { key: string; title: string; color: string; heroes: HeroDef[] }[] => {
+    if (groupBy === 'all') {
+      return [{ key: 'all', title: '', color: '#fbbf24', heroes: filteredPickerHeroes }];
+    }
+    if (groupBy === 'role') {
+      return ROLES.map((r) => ({
+        key: r.id,
+        title: r.name,
+        color: r.color,
+        heroes: filteredPickerHeroes.filter((h) => h.roleId === r.id),
+      })).filter((g) => g.heroes.length > 0);
+    }
+    return FACTIONS.map((f) => ({
+      key: f.id,
+      title: `${f.name} — ${f.tagline}`,
+      color: f.color,
+      heroes: filteredPickerHeroes.filter((h) => h.faction === f.id),
+    })).filter((g) => g.heroes.length > 0);
+  }, [filteredPickerHeroes, groupBy]);
+
+  if (!activeSquad?.unlocked) return null;
 
   return (
     <>
       <div className="rounded-2xl border border-amber-500/35 bg-black/55 p-2.5 space-y-2">
-        {/* Top Bar: Squad Title + CP + 3 Preset Buttons */}
+        {/* Top Bar: Main 6-Slot Squad Title + CP + 3 Preset Buttons */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="inline-flex items-center gap-1 font-display text-xs font-bold text-amber-200">
               <Users className="h-3.5 w-3.5 text-amber-400" />
-              Formasi Bebas Regu {activeSquadId}
+              Regu Utama (6 Slot Bebas)
             </span>
             <span className="rounded-md border border-amber-500/40 bg-amber-950/50 px-1.5 py-0.5 text-[10px] font-black text-amber-300">
               CP {totalSquadCp.toLocaleString('id-ID')}
             </span>
             <FormationBadge formation={formation} showDetail={false} />
-            {squadBusy && (
-              <span className="rounded-md border border-sky-400/60 bg-sky-950/70 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">
-                Sedang Misi (Terkunci)
-              </span>
-            )}
           </div>
 
-          {/* 3 Tactical Team Presets */}
+          {/* 3 Quick Tactical Presets */}
           <div className="flex flex-wrap items-center gap-1">
             {PRESET_IDS.map((pid) => {
               const meta = SQUAD_PRESET_META[pid];
@@ -174,9 +246,8 @@ export const SquadSlotEditor: React.FC<Props> = ({
                 >
                   <button
                     type="button"
-                    disabled={squadBusy}
-                    onClick={() => onApplyPreset(pid, activeSquadId)}
-                    className="inline-flex min-h-[26px] items-center gap-1 px-2 text-[9px] font-bold transition-colors hover:bg-zinc-800 disabled:opacity-40"
+                    onClick={() => onApplyPreset(pid, activeSquad.id)}
+                    className="inline-flex min-h-[26px] items-center gap-1 px-2 text-[9px] font-bold transition-colors hover:bg-zinc-800"
                     style={{ color: meta.color }}
                   >
                     <Check className="h-2.5 w-2.5" />
@@ -184,8 +255,8 @@ export const SquadSlotEditor: React.FC<Props> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onSavePreset(pid, activeSquadId)}
-                    title={`Simpan Regu ${activeSquadId} ke ${meta.name}`}
+                    onClick={() => onSavePreset(pid, activeSquad.id)}
+                    title={`Simpan Regu Utama ke ${meta.name}`}
                     className="inline-flex min-h-[26px] items-center border-l border-zinc-800 px-1.5 text-zinc-400 hover:bg-amber-500/20 hover:text-amber-200"
                   >
                     <Bookmark className="h-2.5 w-2.5" />
@@ -196,13 +267,13 @@ export const SquadSlotEditor: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* 4 Tactical Free Slots (2 Front + 2 Back) */}
-        <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+        {/* 6 Tactical Free Slots: Row 1 = 3 Depan, Row 2 = 3 Belakang */}
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {slots.map((hid, idx) => {
             const hero = hid ? HERO_MAP[hid] : null;
             const st = hid ? allHeroStats[hid] : null;
             const awk = hid ? getHeroAwakeningInfo(state, hid) : null;
-            const isFront = idx < 2;
+            const isFront = idx < 3;
             const isSelected = Boolean(hid && hid === selectedHeroId);
 
             if (!hero) {
@@ -210,15 +281,14 @@ export const SquadSlotEditor: React.FC<Props> = ({
                 <button
                   key={idx}
                   type="button"
-                  disabled={squadBusy}
                   onClick={() => setEditingSlot(idx)}
-                  className="flex min-h-[62px] flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-zinc-700 bg-black/40 p-1.5 text-zinc-400 transition-colors hover:border-amber-400/70 hover:text-amber-200 disabled:opacity-40"
+                  className="flex min-h-[64px] flex-col items-center justify-center gap-0.5 rounded-xl border border-dashed border-zinc-700 bg-black/40 p-1.5 text-zinc-400 transition-colors hover:border-amber-400/70 hover:text-amber-200"
                 >
                   <span className="text-[8px] font-bold uppercase tracking-wider text-zinc-500">
                     {SQUAD_SLOT_LABELS[idx]}
                   </span>
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold">
-                    <Plus className="h-3 w-3" /> Pilih Hero
+                    <Plus className="h-3 w-3" /> Pilih Pendekar
                   </span>
                 </button>
               );
@@ -235,18 +305,18 @@ export const SquadSlotEditor: React.FC<Props> = ({
                   isSelected
                     ? 'border-amber-400 bg-amber-950/35'
                     : isFront
-                      ? 'border-sky-500/30 bg-black/55 hover:border-amber-500/50'
-                      : 'border-purple-500/30 bg-black/55 hover:border-amber-500/50'
+                      ? 'border-sky-500/35 bg-black/55 hover:border-amber-500/50'
+                      : 'border-purple-500/35 bg-black/55 hover:border-amber-500/50'
                 }`}
               >
                 <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-amber-400/60 bg-black">
                   <img src={hero.portrait} alt={hero.name} className="h-full w-full object-cover object-top" />
                   <span
                     className={`absolute inset-x-0 bottom-0 text-center text-[6px] font-black uppercase ${
-                      isFront ? 'bg-sky-900/90 text-sky-200' : 'bg-purple-900/90 text-purple-200'
+                      isFront ? 'bg-sky-900/95 text-sky-200' : 'bg-purple-900/95 text-purple-200'
                     }`}
                   >
-                    {isFront ? `DPN ${idx + 1}` : `BLK ${idx - 1}`}
+                    {isFront ? `DPN ${idx + 1}` : `BLK ${idx - 2}`}
                   </span>
                 </div>
 
@@ -255,45 +325,91 @@ export const SquadSlotEditor: React.FC<Props> = ({
                     <span className="truncate text-[10px] font-bold text-[#f2ece1]">{hero.name}</span>
                     <button
                       type="button"
-                      disabled={squadBusy}
                       aria-label={`Ganti slot ${SQUAD_SLOT_LABELS[idx]}`}
                       title={`Ganti Hero di ${SQUAD_SLOT_LABELS[idx]}`}
                       onClick={(e) => {
                         e.stopPropagation();
                         setEditingSlot(idx);
                       }}
-                      className="rounded border border-zinc-700 bg-zinc-900/90 p-0.5 text-zinc-300 hover:border-amber-400 hover:text-amber-200 disabled:opacity-35"
+                      className="rounded border border-zinc-700 bg-zinc-900/90 p-0.5 text-zinc-300 hover:border-amber-400 hover:text-amber-200"
                     >
                       <RefreshCw className="h-2.5 w-2.5" />
                     </button>
                   </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                  <div className="mt-0.5 flex flex-wrap items-center gap-0.5">
                     <RoleBadge roleId={hero.roleId} compact />
-                    {awk && <HeroStarBadge stars={awk.stars} compact />}
+                    <HeroPathBadge damageType={hero.damageType} compact />
+                    <HeroFactionBadge factionId={hero.faction} compact />
                   </div>
                   <div className="mt-0.5 flex items-center justify-between text-[9px]">
                     <span className="font-bold text-amber-300">
                       {(st?.cp ?? 0).toLocaleString('id-ID')}
                     </span>
-                    {heroIds.length > 1 && !squadBusy && (
-                      <button
-                        type="button"
-                        aria-label={`Kosongkan ${SQUAD_SLOT_LABELS[idx]}`}
-                        title="Kosongkan slot"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSetSlot(activeSquadId, idx, null);
-                        }}
-                        className="text-zinc-500 hover:text-rose-400"
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {awk && <HeroStarBadge stars={awk.stars} compact />}
+                      {heroIds.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label={`Kosongkan ${SQUAD_SLOT_LABELS[idx]}`}
+                          title="Kosongkan slot"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSetSlot(activeSquad.id, idx, null);
+                          }}
+                          className="text-zinc-500 hover:text-rose-400"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
             );
           })}
+        </div>
+
+        {/* Active Role Synergies + 3-Faction Synergies Strip */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-zinc-800/80 pt-1.5 text-[9px]">
+          {synergies.roleSynergies.map((rs) => (
+            <span
+              key={rs.id}
+              title={rs.effectLabel}
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-bold"
+              style={{
+                borderColor: `${rs.color}88`,
+                backgroundColor: `${rs.color}18`,
+                color: rs.color,
+              }}
+            >
+              <Shield className="h-2.5 w-2.5 shrink-0" />
+              <span>{rs.name}</span>
+              <span className="hidden sm:inline font-normal text-zinc-200">({rs.effectLabel})</span>
+            </span>
+          ))}
+          {synergies.factionSynergies.map((fs) => (
+            <span
+              key={fs.factionId}
+              title={fs.effectLabel}
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-bold"
+              style={{
+                borderColor: `${fs.color}88`,
+                backgroundColor: `${fs.color}1a`,
+                color: fs.color,
+              }}
+            >
+              <Layers className="h-2.5 w-2.5 shrink-0" />
+              <span>
+                {fs.shortName} ({fs.tier}/6)
+              </span>
+              <span className="hidden md:inline font-normal text-zinc-200">· {fs.effectLabel}</span>
+            </span>
+          ))}
+          {synergies.roleSynergies.length === 0 && synergies.factionSynergies.length === 0 && (
+            <span className="text-zinc-500">
+              Pasang 6 Role berbeda (Harmoni Enam Jalan), 2+ Role sama, atau 2/4/6 Faksi sama untuk mengaktifkan Sinergi!
+            </span>
+          )}
         </div>
 
         {/* Bottom Strip: Possible Qi Reactions + Non-Blocking Tactical Warnings */}
@@ -324,17 +440,17 @@ export const SquadSlotEditor: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 18-Hero Tactical Picker Modal */}
+      {/* Redesigned 18-Hero Tactical Picker Modal (Filters + Grouping + Specialty Micro-Badges) */}
       {editingSlot !== null && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
-          <div className="obsidian-glass murim-ornate flex max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-500/50 p-3.5 shadow-2xl">
+          <div className="obsidian-glass murim-ornate flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-amber-500/50 p-3.5 shadow-2xl">
             <div className="mb-2 flex items-center justify-between gap-2 shrink-0">
               <div>
                 <h3 className="font-display text-sm font-bold text-amber-200">
-                  Pilih Pendekar — Regu {activeSquadId} ({SQUAD_SLOT_LABELS[editingSlot]})
+                  Pilih Pendekar — Regu Utama ({SQUAD_SLOT_LABELS[editingSlot]})
                 </h3>
                 <p className="text-[10px] text-zinc-400">
-                  Bebas kombinasikan 18 Hero (mis. 2 Penghancur / 2 Tabib). Hero dari regu lain yang siaga akan otomatis bertukar posisi.
+                  Bebas kombinasikan 6 Slot (3 Depan + 3 Belakang) untuk memicu Sinergi Role &amp; Sinergi 3 Faksi Murim.
                 </p>
               </div>
               <button
@@ -347,26 +463,104 @@ export const SquadSlotEditor: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* Role & Qi Element Filters */}
+            {/* Compact Filter + Grouping Controls */}
             <div className="mb-2.5 space-y-1.5 shrink-0">
-              <div className="flex flex-wrap gap-1">
+              {/* Row 1: Grouping Toggle + Path + Function */}
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-black/60 p-0.5 text-[9px] font-bold">
+                  <span className="px-1.5 text-zinc-400">Kelompok:</span>
+                  {(
+                    [
+                      ['all', 'Semua'],
+                      ['role', 'Per Role'],
+                      ['faction', 'Per Faksi'],
+                    ] as [GroupByMode, string][]
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setGroupBy(mode)}
+                      className={`rounded-md px-2 py-0.5 transition-colors ${
+                        groupBy === mode ? 'bg-amber-500/25 text-amber-200' : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1 text-[9px] font-bold">
+                  {(
+                    [
+                      ['all', 'Semua Jalur'],
+                      ['physical', 'Fisik'],
+                      ['qi', 'Qi'],
+                    ] as [HeroDamageType | 'all', string][]
+                  ).map(([p, label]) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setPathFilter(p)}
+                      className={`rounded-md border px-2 py-0.5 ${
+                        pathFilter === p
+                          ? p === 'qi'
+                            ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                            : p === 'physical'
+                              ? 'border-orange-400 bg-orange-500/20 text-orange-200'
+                              : 'border-amber-400 bg-amber-500/20 text-amber-200'
+                          : 'border-zinc-800 bg-black/50 text-zinc-400'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+
+                  <span className="mx-0.5 text-zinc-700">|</span>
+
+                  {(
+                    [
+                      ['all', 'Semua Fungsi'],
+                      ['aoe', 'AoE'],
+                      ['single', 'Tunggal'],
+                      ['heal_buff', 'Heal/Buff'],
+                      ['cc', 'Kontrol'],
+                    ] as [FunctionFilter, string][]
+                  ).map(([fn, label]) => (
+                    <button
+                      key={fn}
+                      type="button"
+                      onClick={() => setFuncFilter(fn)}
+                      className={`rounded-md border px-2 py-0.5 ${
+                        funcFilter === fn
+                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                          : 'border-zinc-800 bg-black/50 text-zinc-400'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Row 2: Role Filter + 3 Faction Filter */}
+              <div className="flex flex-wrap items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setRoleFilter('all')}
-                  className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                  className={`rounded-lg border px-2 py-0.5 text-[9.5px] font-bold ${
                     roleFilter === 'all'
                       ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                       : 'border-zinc-800 bg-black/50 text-zinc-400'
                   }`}
                 >
-                  Semua Role (18)
+                  Semua Role
                 </button>
                 {ROLES.map((r) => (
                   <button
                     key={r.id}
                     type="button"
                     onClick={() => setRoleFilter(r.id)}
-                    className={`rounded-lg border px-2 py-1 text-[10px] font-bold ${
+                    className={`rounded-lg border px-2 py-0.5 text-[9.5px] font-bold ${
                       roleFilter === r.id
                         ? 'border-amber-400 bg-amber-500/20 text-amber-100'
                         : 'border-zinc-800 bg-black/50 text-zinc-400'
@@ -375,114 +569,138 @@ export const SquadSlotEditor: React.FC<Props> = ({
                     {r.name}
                   </button>
                 ))}
-              </div>
-              <div className="flex flex-wrap gap-1">
+                <span className="mx-0.5 text-zinc-700">|</span>
                 <button
                   type="button"
-                  onClick={() => setQiFilter('all')}
-                  className={`rounded-lg border px-2 py-0.5 text-[9px] font-bold ${
-                    qiFilter === 'all'
+                  onClick={() => setFactionFilter('all')}
+                  className={`rounded-lg border px-2 py-0.5 text-[9.5px] font-bold ${
+                    factionFilter === 'all'
                       ? 'border-purple-400 bg-purple-500/20 text-purple-200'
                       : 'border-zinc-800 bg-black/50 text-zinc-400'
                   }`}
                 >
-                  Semua Qi
+                  Semua Faksi
                 </button>
-                {QI_ELEMENTS.map((el) => (
+                {FACTIONS.map((f) => (
                   <button
-                    key={el}
+                    key={f.id}
                     type="button"
-                    onClick={() => setQiFilter(el)}
-                    className={`rounded-lg border px-2 py-0.5 text-[9px] font-bold ${
-                      qiFilter === el
-                        ? QI_ELEMENT_META[el].bgCls
-                        : 'border-zinc-800 bg-black/50 text-zinc-400'
+                    onClick={() => setFactionFilter(f.id)}
+                    className={`rounded-lg border px-2 py-0.5 text-[9.5px] font-bold ${
+                      factionFilter === f.id ? f.badgeCls : 'border-zinc-800 bg-black/50 text-zinc-400'
                     }`}
                   >
-                    Qi {QI_ELEMENT_META[el].name}
+                    {f.shortName}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* 18-Hero Grid */}
-            <div className="grid flex-1 grid-cols-1 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 min-h-0">
-              {filteredPickerHeroes.map((h) => {
-                const awk = getHeroAwakeningInfo(state, h.id);
-                const st = allHeroStats[h.id];
-                const assign = findHeroSquadAssignment(state.squads, h.id);
-                const isHere = assign?.squadId === activeSquadId && assign?.slotIndex === editingSlot;
-                const otherBusy = assign ? isSquadOnActiveExpedition(state, assign.squadId) : false;
-                const disabled = awk.isLocked || otherBusy;
-
-                return (
-                  <button
-                    key={h.id}
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => {
-                      const ok = onSetSlot(activeSquadId, editingSlot, h.id);
-                      if (ok) {
-                        onSelectHero(h.id);
-                        setEditingSlot(null);
-                      }
-                    }}
-                    className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-colors ${
-                      isHere
-                        ? 'border-emerald-400 bg-emerald-950/35'
-                        : disabled
-                          ? 'border-zinc-800/80 bg-black/40 opacity-50 cursor-not-allowed'
-                          : 'border-zinc-800 bg-black/55 hover:border-amber-400/75 hover:bg-amber-950/20'
-                    }`}
-                  >
-                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-amber-400/50 bg-black">
-                      <img
-                        src={h.portrait}
-                        alt={h.name}
-                        className={`h-full w-full object-cover object-top ${awk.isLocked ? 'grayscale opacity-50' : ''}`}
-                      />
+            {/* Grouped / Flat 18-Hero Picker Grid */}
+            <div className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0">
+              {groupedPickerSections.length === 0 && (
+                <div className="py-10 text-center text-xs text-zinc-500">
+                  Tidak ada Pendekar cocok dengan kombinasi filter ini.
+                </div>
+              )}
+              {groupedPickerSections.map((sec) => (
+                <div key={sec.key} className="space-y-1.5">
+                  {sec.title && (
+                    <div
+                      className="flex items-center justify-between border-b border-zinc-800 pb-1 text-[10px] font-black uppercase tracking-wider"
+                      style={{ color: sec.color }}
+                    >
+                      <span>{sec.title}</span>
+                      <span className="text-zinc-400">{sec.heroes.length} Pendekar</span>
                     </div>
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{h.name}</span>
-                        <span
-                          className={`shrink-0 rounded px-1 py-0.2 text-[8px] font-bold ${
-                            awk.isLocked
-                              ? 'bg-zinc-900 text-zinc-400'
-                              : assign
-                                ? assign.squadId === activeSquadId
-                                  ? 'bg-emerald-950 text-emerald-300'
-                                  : otherBusy
-                                    ? 'bg-sky-950 text-sky-300'
-                                    : 'bg-amber-950 text-amber-300'
-                                : 'bg-zinc-900 text-zinc-300'
+                  )}
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {sec.heroes.map((h) => {
+                      const awk = getHeroAwakeningInfo(state, h.id);
+                      const st = allHeroStats[h.id];
+                      const assign = findHeroSquadAssignment(state.squads, h.id);
+                      const isHere = assign?.squadId === activeSquad.id && assign?.slotIndex === editingSlot;
+                      const disabled = awk.isLocked;
+                      const roleMeta = ROLE_MAP[h.roleId];
+
+                      return (
+                        <button
+                          key={h.id}
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => {
+                            const ok = onSetSlot(activeSquad.id, editingSlot, h.id);
+                            if (ok) {
+                              onSelectHero(h.id);
+                              setEditingSlot(null);
+                            }
+                          }}
+                          className={`flex items-center gap-2 rounded-xl border p-2 text-left transition-colors ${
+                            isHere
+                              ? 'border-emerald-400 bg-emerald-950/35'
+                              : disabled
+                                ? 'border-zinc-800/80 bg-black/40 opacity-50 cursor-not-allowed'
+                                : 'border-zinc-800 bg-black/55 hover:border-amber-400/75 hover:bg-amber-950/20'
                           }`}
                         >
-                          {awk.isLocked
-                            ? `${awk.shards}/30`
-                            : assign
-                              ? otherBusy
-                                ? `R${assign.squadId} MISI`
-                                : `Regu ${assign.squadId}`
-                              : 'Cadangan'}
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <RoleBadge roleId={h.roleId} compact />
-                        <span className={`rounded border px-1 text-[8px] font-bold ${QI_ELEMENT_META[h.qiElement].bgCls}`}>
-                          {QI_ELEMENT_META[h.qiElement].name}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between text-[9px]">
-                        <span className="font-bold text-amber-300">
-                          {awk.isLocked ? 'Terkunci (Rekrut di Tab Hero)' : `CP ${(st?.cp ?? 0).toLocaleString('id-ID')}`}
-                        </span>
-                        <HeroStarBadge stars={awk.stars} compact />
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                          <div
+                            className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border bg-black"
+                            style={{ borderColor: `${roleMeta?.color ?? '#fbbf24'}88` }}
+                          >
+                            <img
+                              src={h.portrait}
+                              alt={h.name}
+                              className={`h-full w-full object-cover object-top ${awk.isLocked ? 'grayscale opacity-50' : ''}`}
+                            />
+                            <span className="absolute inset-x-0 bottom-0 bg-black/85 text-center text-[6.5px] font-bold text-zinc-200">
+                              {TARGET_LABEL[h.targetStyle]}
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{h.name}</span>
+                              <span
+                                className={`shrink-0 rounded px-1 py-0.2 text-[8px] font-bold ${
+                                  awk.isLocked
+                                    ? 'bg-zinc-900 text-zinc-400'
+                                    : assign
+                                      ? isHere
+                                        ? 'bg-emerald-950 text-emerald-300'
+                                        : 'bg-amber-950 text-amber-300'
+                                      : 'bg-zinc-900 text-zinc-300'
+                                }`}
+                              >
+                                {awk.isLocked
+                                  ? `${awk.shards}/30`
+                                  : assign
+                                    ? `Slot ${assign.slotIndex + 1}`
+                                    : 'Cadangan'}
+                              </span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-0.5">
+                              <RoleBadge roleId={h.roleId} compact />
+                              <HeroPathBadge damageType={h.damageType} compact />
+                              <HeroFactionBadge factionId={h.faction} compact />
+                              <span className={`rounded border px-1 text-[7.5px] font-bold ${QI_ELEMENT_META[h.qiElement].bgCls}`}>
+                                {QI_ELEMENT_META[h.qiElement].name}
+                              </span>
+                            </div>
+                            <div className="truncate text-[8.5px] text-sky-200/90 font-semibold">
+                              {h.specialtyTag}
+                            </div>
+                            <div className="flex items-center justify-between text-[9px]">
+                              <span className="font-bold text-amber-300">
+                                {awk.isLocked ? 'Terkunci (Rekrut di Tab Hero)' : `CP ${(st?.cp ?? 0).toLocaleString('id-ID')}`}
+                              </span>
+                              <HeroStarBadge stars={awk.stars} compact />
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

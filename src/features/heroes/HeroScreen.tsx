@@ -22,6 +22,7 @@ import {
 import { useGame } from '../../core/GameContext';
 import {
   AWAKENING_STAT_MULTIPLIERS,
+  FACTIONS,
   GEM_META,
   HEROES,
   HERO_MAP,
@@ -43,7 +44,6 @@ import {
   buildEquipmentCpMap,
   calcSectLegionBonus,
   canHeroEquipItem,
-  canUnlockSquad,
   computeAllHeroStats,
   computeHeroStats,
   createEquipmentFilter,
@@ -63,11 +63,12 @@ import {
   getSkillEffectiveValues,
   getSkillScaleLabel,
   getSkillUpgradeCost,
+  getSquadFrontHeroIds,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
   type EquipmentFilterState,
 } from '../../core/engine';
-import type { CraftedItem, HeroRoleId, QiReactionId, RarityId, SlotId, SquadId } from '../../core/types';
+import type { CraftedItem, HeroDamageType, HeroDef, HeroFactionId, HeroRoleId, QiReactionId, RarityId, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -79,16 +80,19 @@ import {
 } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
-import { HeroStarBadge, SquadSlotEditor } from './SquadSlotEditor';
+import { HeroFactionBadge, HeroPathBadge, HeroStarBadge, SquadSlotEditor } from './SquadSlotEditor';
 
-/** Dedicated Tab 3: Full management of 18 Heroes, Free 4-Slot Squads + 3 Presets, 6 gear slots & 10-Star Awakening */
+/** Dedicated Tab 3: Full management of 18 Heroes, 1 Main Squad × 6 Free Slots + 3 Presets, 6 gear slots & 10-Star Awakening */
 export const HeroScreen: React.FC = () => {
   const g = useGame();
-  const { state, repLv } = g;
+  const { state } = g;
 
-  const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
+  const activeSquadId: SquadId = 1;
   const [rosterView, setRosterView] = useState<'squad' | 'all'>('squad');
+  const [rosterGroupBy, setRosterGroupBy] = useState<'all' | 'role' | 'faction'>('all');
   const [rosterRoleFilter, setRosterRoleFilter] = useState<HeroRoleId | 'all'>('all');
+  const [rosterFactionFilter, setRosterFactionFilter] = useState<HeroFactionId | 'all'>('all');
+  const [rosterPathFilter, setRosterPathFilter] = useState<HeroDamageType | 'all'>('all');
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
   const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'meridian' | 'artifact'>('gear');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
@@ -103,18 +107,50 @@ export const HeroScreen: React.FC = () => {
   }, [equipSlot]);
 
   const squads = state.squads ?? [];
-  const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
-  const squadHeroIds = activeSquad?.heroIds ?? SQUAD_UNLOCK_CONFIG[activeSquadId].defaultHeroIds;
+  const activeSquad = squads[0];
+  const squadHeroIds = activeSquad?.heroIds ?? SQUAD_UNLOCK_CONFIG[1].defaultHeroIds;
+  const squadFrontIds = useMemo(
+    () => (activeSquad ? getSquadFrontHeroIds(activeSquad) : []),
+    [activeSquad],
+  );
   const squadHeroes = useMemo(
     () => squadHeroIds.map((id) => HERO_MAP[id]).filter(Boolean),
     [squadHeroIds],
   );
   const displayedHeroes = useMemo(() => {
     if (rosterView === 'squad') return squadHeroes;
-    return HEROES.filter((h) => rosterRoleFilter === 'all' || h.roleId === rosterRoleFilter);
-  }, [rosterRoleFilter, rosterView, squadHeroes]);
+    return HEROES.filter((h) => {
+      if (rosterRoleFilter !== 'all' && h.roleId !== rosterRoleFilter) return false;
+      if (rosterFactionFilter !== 'all' && h.faction !== rosterFactionFilter) return false;
+      if (rosterPathFilter !== 'all' && h.damageType !== rosterPathFilter) return false;
+      return true;
+    });
+  }, [rosterFactionFilter, rosterPathFilter, rosterRoleFilter, rosterView, squadHeroes]);
 
-  const squadFormation = useMemo(() => evaluateSquadFormation(squadHeroIds), [squadHeroIds]);
+  const groupedSidebarHeroes = useMemo((): { key: string; title: string; color: string; heroes: HeroDef[] }[] => {
+    if (rosterView === 'squad' || rosterGroupBy === 'all') {
+      return [{ key: 'flat', title: '', color: '#fbbf24', heroes: displayedHeroes }];
+    }
+    if (rosterGroupBy === 'role') {
+      return ROLES.map((r) => ({
+        key: r.id,
+        title: r.name,
+        color: r.color,
+        heroes: displayedHeroes.filter((h) => h.roleId === r.id),
+      })).filter((sec) => sec.heroes.length > 0);
+    }
+    return FACTIONS.map((f) => ({
+      key: f.id,
+      title: f.shortName,
+      color: f.color,
+      heroes: displayedHeroes.filter((h) => h.faction === f.id),
+    })).filter((sec) => sec.heroes.length > 0);
+  }, [displayedHeroes, rosterGroupBy, rosterView]);
+
+  const squadFormation = useMemo(
+    () => evaluateSquadFormation(squadHeroIds, squadFrontIds),
+    [squadFrontIds, squadHeroIds],
+  );
   const busyHeroIds = useMemo(
     () => new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds)),
     [state.expeditions],
@@ -200,66 +236,29 @@ export const HeroScreen: React.FC = () => {
     [equipSlot, g, selectedHero.id],
   );
 
-  const handleSelectSquad = (sid: SquadId) => {
-    setActiveSquadId(sid);
-    setRosterView('squad');
-    const sq = squads.find((s) => s.id === sid);
-    const firstId = sq?.heroIds?.[0] ?? SQUAD_UNLOCK_CONFIG[sid].defaultHeroIds[0];
-    if (firstId) setSelectedHeroId(firstId);
-  };
-
   return (
-    <div className="tab-enter grid h-full grid-cols-1 gap-2 md:grid-cols-[245px_1fr] lg:grid-cols-[285px_1fr] min-h-0 overflow-hidden">
-      {/* Left: Squad Switcher + 4 Hero Roster Cards */}
+    <div className="tab-enter grid h-full grid-cols-1 gap-2 md:grid-cols-[245px_1fr] lg:grid-cols-[290px_1fr] min-h-0 overflow-hidden">
+      {/* Left: Main 6-Slot Squad vs All 18 Heroes Roster (with Grouping + Path/Faction Filters) */}
       <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-amber-500/30 p-2.5 min-h-0">
-        <div className="grid grid-cols-3 gap-1 shrink-0">
-          {([1, 2, 3] as SquadId[]).map((sid) => {
-            const sq = squads.find((s) => s.id === sid);
-            const unlocked = Boolean(sq?.unlocked);
-            const active = activeSquadId === sid;
-            return (
-              <button
-                key={sid}
-                type="button"
-                onClick={() => handleSelectSquad(sid)}
-                className={`flex flex-col items-center justify-center rounded-xl border px-1 py-1 text-[10px] font-bold transition-all ${
-                  active
-                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                    : unlocked
-                      ? 'btn-murim-obsidian text-zinc-300'
-                      : 'border-zinc-800 bg-black/50 text-zinc-500'
-                }`}
-              >
-                <span>Regu {sid}</span>
-                {!unlocked && (
-                  <span className="inline-flex items-center gap-0.5 text-[8px] text-rose-400">
-                    <Lock className="h-2.5 w-2.5" /> Rep {SQUAD_UNLOCK_CONFIG[sid].reqRepLv}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Toggle Squad (4) vs All 18 Heroes Roster */}
+        {/* Toggle Main Squad (6) vs All 18 Heroes Roster */}
         <div className="grid grid-cols-2 gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setRosterView('squad')}
-            className={`rounded-lg border py-1 text-[10px] font-bold ${
+            className={`rounded-lg border py-1.5 text-[10px] font-bold ${
               rosterView === 'squad'
-                ? 'border-amber-400/80 bg-amber-500/15 text-amber-200'
+                ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
                 : 'border-zinc-800 bg-black/50 text-zinc-400'
             }`}
           >
-            Regu {activeSquadId} ({squadHeroes.length}/4)
+            Regu Utama ({squadHeroes.length}/6)
           </button>
           <button
             type="button"
             onClick={() => setRosterView('all')}
-            className={`rounded-lg border py-1 text-[10px] font-bold ${
+            className={`rounded-lg border py-1.5 text-[10px] font-bold ${
               rosterView === 'all'
-                ? 'border-emerald-400/80 bg-emerald-500/15 text-emerald-200'
+                ? 'border-emerald-400/80 bg-emerald-500/20 text-emerald-200'
                 : 'border-zinc-800 bg-black/50 text-zinc-400'
             }`}
           >
@@ -268,61 +267,128 @@ export const HeroScreen: React.FC = () => {
         </div>
 
         {rosterView === 'all' && (
-          <div className="flex flex-wrap gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setRosterRoleFilter('all')}
-              className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
-                rosterRoleFilter === 'all'
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                  : 'border-zinc-800 bg-black/50 text-zinc-400'
-              }`}
-            >
-              Semua
-            </button>
-            {ROLES.map((r) => (
+          <div className="space-y-1 shrink-0">
+            {/* Grouping + Path row */}
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <div className="inline-flex rounded-md border border-zinc-800 bg-black/55 p-0.5 text-[8px] font-bold">
+                {(
+                  [
+                    ['all', 'Semua'],
+                    ['role', 'Role'],
+                    ['faction', 'Faksi'],
+                  ] as ['all' | 'role' | 'faction', string][]
+                ).map(([m, lbl]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setRosterGroupBy(m)}
+                    className={`rounded px-1.5 py-0.5 ${
+                      rosterGroupBy === m ? 'bg-amber-500/25 text-amber-200' : 'text-zinc-400'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <div className="inline-flex gap-0.5 text-[8px] font-bold">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['physical', 'Fisik'],
+                    ['qi', 'Qi'],
+                  ] as [HeroDamageType | 'all', string][]
+                ).map(([p, lbl]) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setRosterPathFilter(p)}
+                    className={`rounded border px-1.5 py-0.5 ${
+                      rosterPathFilter === p
+                        ? p === 'qi'
+                          ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                          : p === 'physical'
+                            ? 'border-orange-400 bg-orange-500/20 text-orange-200'
+                            : 'border-amber-400 bg-amber-500/20 text-amber-200'
+                        : 'border-zinc-800 bg-black/50 text-zinc-400'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Role filter pills */}
+            <div className="flex flex-wrap gap-1">
               <button
-                key={r.id}
                 type="button"
-                onClick={() => setRosterRoleFilter(r.id)}
+                onClick={() => setRosterRoleFilter('all')}
                 className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
-                  rosterRoleFilter === r.id
+                  rosterRoleFilter === 'all'
                     ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                     : 'border-zinc-800 bg-black/50 text-zinc-400'
                 }`}
               >
-                {r.name}
+                Semua
               </button>
-            ))}
+              {ROLES.map((r) => (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setRosterRoleFilter(r.id)}
+                  className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
+                    rosterRoleFilter === r.id
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-zinc-800 bg-black/50 text-zinc-400'
+                  }`}
+                >
+                  {r.name}
+                </button>
+              ))}
+            </div>
+
+            {/* 3 Faction filter pills */}
+            <div className="flex flex-wrap gap-1">
+              <button
+                type="button"
+                onClick={() => setRosterFactionFilter('all')}
+                className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
+                  rosterFactionFilter === 'all'
+                    ? 'border-purple-400 bg-purple-500/20 text-purple-200'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400'
+                }`}
+              >
+                3 Faksi
+              </button>
+              {FACTIONS.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setRosterFactionFilter(f.id)}
+                  className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
+                    rosterFactionFilter === f.id ? f.badgeCls : 'border-zinc-800 bg-black/50 text-zinc-400'
+                  }`}
+                >
+                  {f.shortName}
+                </button>
+              ))}
+            </div>
           </div>
         )}
 
-        {rosterView === 'squad' && !activeSquad?.unlocked && activeSquadId !== 1 ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-amber-500/40 bg-black/50 p-3 text-center">
-            <Lock className="h-6 w-6 text-amber-400" />
-            <div className="font-display text-xs font-bold text-amber-200">
-              Regu {activeSquadId} Terkunci
-            </div>
-            <p className="text-[10px] text-zinc-300">
-              Rep Lv.{SQUAD_UNLOCK_CONFIG[activeSquadId].reqRepLv} (saat ini Lv.{repLv}) atau Abyss Lt.{SQUAD_UNLOCK_CONFIG[activeSquadId].reqFloor}
-            </p>
-            <div className="text-[11px] font-bold text-amber-300">
-              {SQUAD_UNLOCK_CONFIG[activeSquadId].goldCost.toLocaleString('id-ID')}g
-            </div>
-            <button
-              type="button"
-              disabled={!canUnlockSquad(state, activeSquadId as 2 | 3).ok}
-              onClick={() => g.handleUnlockSquad(activeSquadId as 2 | 3)}
-              className="btn-murim-gold min-h-[36px] w-full rounded-xl text-[11px] font-bold disabled:opacity-40"
-            >
-              Buka Regu {activeSquadId}
-            </button>
-          </div>
-        ) : (
-          <>
-            {rosterView === 'squad' && <FormationBadge formation={squadFormation} showDetail />}
-            <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 min-h-0">
-              {displayedHeroes.map((hero) => {
+        {rosterView === 'squad' && <FormationBadge formation={squadFormation} showDetail />}
+        <div className="flex-1 space-y-2 overflow-y-auto pr-0.5 min-h-0">
+          {groupedSidebarHeroes.map((sec) => (
+            <div key={sec.key} className="space-y-1.5">
+              {sec.title && (
+                <div
+                  className="sticky top-0 z-10 rounded bg-zinc-950/95 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider border-b border-zinc-800"
+                  style={{ color: sec.color }}
+                >
+                  {sec.title} ({sec.heroes.length})
+                </div>
+              )}
+              {sec.heroes.map((hero) => {
                 const st = allHeroStats[hero.id] ?? computeHeroStats(state, hero.id);
                 const awk = getHeroAwakeningInfo(state, hero.id);
                 const readyAwk = awk.stars < MAX_HERO_STARS && awk.shards >= awk.costNext;
@@ -334,9 +400,9 @@ export const HeroScreen: React.FC = () => {
                     key={hero.id}
                     type="button"
                     onClick={() => setSelectedHeroId(hero.id)}
-                    className={`relative flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
+                    className={`relative flex w-full items-center gap-2 rounded-xl border p-2 text-left transition-all ${
                       isActive
-                        ? 'border-amber-400 bg-amber-950/40 shadow-[0_0_14px_rgba(245,158,11,0.22)]'
+                        ? 'border-amber-400 bg-amber-950/40'
                         : awk.isLocked
                           ? 'border-zinc-800/80 bg-black/40 opacity-75 hover:border-amber-500/45'
                           : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/45'
@@ -353,7 +419,7 @@ export const HeroScreen: React.FC = () => {
                       />
                       {isBusy && (
                         <span className="absolute inset-x-0 bottom-0 bg-sky-600/90 text-center text-[7px] font-bold text-white">
-                          MISI
+                          RAID
                         </span>
                       )}
                       {awk.isLocked && (
@@ -367,19 +433,17 @@ export const HeroScreen: React.FC = () => {
                         <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</span>
                         {rosterView === 'all' && (
                           <span className="shrink-0 rounded bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-400">
-                            {awk.isLocked ? 'Terkunci' : assign ? `R${assign.squadId}` : 'Cadangan'}
+                            {awk.isLocked ? 'Terkunci' : assign ? `S${assign.slotIndex + 1}` : 'Cadangan'}
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                        <RoleBadge roleId={hero.roleId} showPosition compact />
-                        <span
-                          className={`rounded border px-1 py-0.2 text-[8px] font-bold ${
-                            QI_ELEMENT_META[hero.qiElement ?? 'bara'].bgCls
-                          }`}
-                        >
-                          {QI_ELEMENT_META[hero.qiElement ?? 'bara'].name}
-                        </span>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-0.5">
+                        <RoleBadge roleId={hero.roleId} compact />
+                        <HeroPathBadge damageType={hero.damageType} compact />
+                        <HeroFactionBadge factionId={hero.faction} compact />
+                      </div>
+                      <div className="mt-0.5 truncate text-[8px] text-sky-200/85 font-semibold">
+                        {hero.specialtyTag}
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
                         <span className="font-bold text-amber-300">
@@ -392,8 +456,8 @@ export const HeroScreen: React.FC = () => {
                 );
               })}
             </div>
-          </>
-        )}
+          ))}
+        </div>
 
         <div className="grid grid-cols-2 gap-1.5 shrink-0">
           <button
@@ -459,6 +523,8 @@ export const HeroScreen: React.FC = () => {
                     {selectedHero.name}
                   </h2>
                   <RoleBadge roleId={selectedHero.roleId} showPosition />
+                  <HeroPathBadge damageType={selectedHero.damageType} />
+                  <HeroFactionBadge factionId={selectedHero.faction} />
                   <span
                     title={heroQiMeta.desc}
                     className={`rounded-md border px-1.5 py-0.5 text-[9px] font-bold ${heroQiMeta.bgCls}`}
@@ -469,12 +535,12 @@ export const HeroScreen: React.FC = () => {
                     {heroAwk.isLocked
                       ? 'Terkunci (★0)'
                       : selectedAssignment
-                        ? `Regu ${selectedAssignment.squadId}`
+                        ? `Regu Utama · Slot ${selectedAssignment.slotIndex + 1}`
                         : 'Cadangan'}
                   </span>
                 </div>
                 <div className="text-[10px] text-zinc-400">
-                  {selectedHero.title} · <strong className="text-zinc-200">{selectedHero.role}</strong>
+                  {selectedHero.title} · <strong className="text-sky-200">{selectedHero.specialtyTag}</strong>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5 text-[9px]">
                   <span className="rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-zinc-200">

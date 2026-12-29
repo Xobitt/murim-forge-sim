@@ -17,6 +17,7 @@ import type {
   SpiritGem,
   SquadFormationResult,
   SquadId,
+  SquadSnapshotV1,
   WorldBossMilestoneDef,
   WorldBossState,
 } from '../types';
@@ -50,10 +51,12 @@ import {
   COMBAT_EFFECTIVE_CAPS,
   canHeroEquipItem,
   computeRoleNormalizedCp,
+  getHeroDamagePath,
   getRoleCombatProfile,
 } from './roleStats';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
-import { calcSectLegionBonus } from './skills';
+import { calcSectLegionBonus, getHeroSkillLevels } from './skills';
+import { evaluateSquadSynergiesPure, getSquadSlots } from './squads';
 import { runBattleSimulation, type BattleWaveUnitSpec } from './battleSim';
 import { incrementQuestProgressPure } from './quests';
 
@@ -500,35 +503,38 @@ export function calcSquadAwakeningAura(state: GameState, heroIds: string[]): Squ
     hpPct: 0,
     healingPowerPct: 0,
   };
+  // v3.5.12a Anti-Power-Creep Lock: each Role's ★4 Squad Aura applies at most 1x per squad (non-stacking!)
+  const seenRoles = new Set<HeroRoleId>();
   for (const hid of heroIds) {
     const h = HERO_MAP[hid];
-    if (!h) continue;
+    if (!h || seenRoles.has(h.roleId)) continue;
     const stars = Math.max(0, Math.min(MAX_HERO_STARS, state.heroAwakening?.[hid]?.stars ?? 0));
     if (stars < 4) continue;
+    seenRoles.add(h.roleId);
     switch (h.roleId) {
       case 'tank':
-        out.defPct += 8;
-        out.dmgRedPct += 4;
+        out.defPct += 6;
+        out.dmgRedPct += 3;
         break;
       case 'fighter':
-        out.atkPct += 8;
+        out.atkPct += 6;
         out.lifestealPct += 2;
         break;
       case 'assassin':
-        out.critDmgPct += 12;
-        out.critPct += 4;
+        out.critDmgPct += 10;
+        out.critPct += 3;
         break;
       case 'breaker':
-        out.skillDmgPct += 8;
-        out.armorPenPct += 4;
+        out.skillDmgPct += 6;
+        out.armorPenPct += 3;
         break;
       case 'controller':
-        out.effectAccPct += 8;
-        out.qiGainPct += 6;
+        out.effectAccPct += 6;
+        out.qiGainPct += 5;
         break;
       case 'support':
-        out.hpPct += 8;
-        out.healingPowerPct += 8;
+        out.hpPct += 6;
+        out.healingPowerPct += 6;
         break;
     }
   }
@@ -536,12 +542,12 @@ export function calcSquadAwakeningAura(state: GameState, heroIds: string[]): Squ
 }
 
 const ROLE_SQUAD_AURA_LABELS: Record<HeroRoleId, string> = {
-  tank: 'Aura Regu ★4: +8% P.DEF & M.DEF + 4% Reduksi DMG seluruh regu',
-  fighter: 'Aura Regu ★4: +8% P.ATK & M.ATK + 2% Lifesteal seluruh regu',
-  assassin: 'Aura Regu ★4: +12% CritDMG & +4% CRIT seluruh regu',
-  breaker: 'Aura Regu ★4: +8% Skill DMG & +4% Penetrasi seluruh regu',
-  controller: 'Aura Regu ★4: +8% Akurasi Efek & +6% Isi Qi seluruh regu',
-  support: 'Aura Regu ★4: +8% HP & +8% Healing Power seluruh regu',
+  tank: 'Aura Regu ★4 (maks 1×/Role): +6% P.DEF & M.DEF + 3% Reduksi DMG seluruh regu',
+  fighter: 'Aura Regu ★4 (maks 1×/Role): +6% P.ATK & M.ATK + 2% Lifesteal seluruh regu',
+  assassin: 'Aura Regu ★4 (maks 1×/Role): +10% CritDMG & +3% CRIT seluruh regu',
+  breaker: 'Aura Regu ★4 (maks 1×/Role): +6% Skill DMG & +3% Penetrasi seluruh regu',
+  controller: 'Aura Regu ★4 (maks 1×/Role): +6% Akurasi Efek & +5% Isi Qi seluruh regu',
+  support: 'Aura Regu ★4 (maks 1×/Role): +6% HP & +6% Healing Power seluruh regu',
 };
 
 const ROLE_RED_STAR_LABELS: Record<HeroRoleId, string> = {
@@ -584,27 +590,30 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
   const active = stars >= 2;
   const bonusScale = stars >= 10 ? 2.6 : stars >= 7 ? 2.2 : stars >= 5 ? 1.8 : stars >= 4 ? 1.45 : stars >= 3 ? 1.2 : 1.0;
 
-  const passiveMap: Record<string, { label: string; raidSpeedPct?: number; rareDropPct?: number; abyssCpPct?: number; bossDmgPct?: number }> = {
-    kael: { label: `Durasi Raid -${Math.round(active ? 10 + bonusScale * 3 : 13)}%`, raidSpeedPct: active ? Math.round(10 + bonusScale * 3) : 0 },
-    vex: { label: `Drop Langka +${Math.round(active ? 12 + bonusScale * 4 : 16)}%`, rareDropPct: active ? Math.round(12 + bonusScale * 4) : 0 },
-    lyra: { label: `CP Menara +${Math.round(active ? 10 + bonusScale * 4 : 14)}%`, abyssCpPct: active ? Math.round(10 + bonusScale * 4) : 0 },
-    aurelia: { label: `DMG World Boss +${Math.round(active ? 12 + bonusScale * 5 : 17)}%`, bossDmgPct: active ? Math.round(12 + bonusScale * 5) : 0 },
-    shen_lei: { label: `DMG World Boss +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, bossDmgPct: active ? Math.round(14 + bonusScale * 5) : 0 },
-    yue_ying: { label: `Drop Langka +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, rareDropPct: active ? Math.round(14 + bonusScale * 5) : 0 },
-    qing_yun: { label: `Durasi Raid -${Math.round(active ? 12 + bonusScale * 3 : 15)}%`, raidSpeedPct: active ? Math.round(12 + bonusScale * 3) : 0 },
-    tie_shan: { label: `CP Menara +${Math.round(active ? 12 + bonusScale * 4 : 16)}%`, abyssCpPct: active ? Math.round(12 + bonusScale * 4) : 0 },
-    xue_ling: { label: `DMG World Boss +${Math.round(active ? 16 + bonusScale * 6 : 22)}%`, bossDmgPct: active ? Math.round(16 + bonusScale * 6) : 0 },
-    mo_yan: { label: `Durasi Raid -${Math.round(active ? 14 + bonusScale * 3 : 17)}%`, raidSpeedPct: active ? Math.round(14 + bonusScale * 3) : 0 },
-    bing_xin: { label: `Drop Langka +${Math.round(active ? 16 + bonusScale * 5 : 21)}%`, rareDropPct: active ? Math.round(16 + bonusScale * 5) : 0 },
-    long_di: { label: `CP Menara +${Math.round(active ? 15 + bonusScale * 5 : 20)}%`, abyssCpPct: active ? Math.round(15 + bonusScale * 5) : 0 },
-    zhen_wu: { label: `CP Menara +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, abyssCpPct: active ? Math.round(14 + bonusScale * 5) : 0 },
-    lin_ying: { label: `Drop Langka +${Math.round(active ? 16 + bonusScale * 5 : 21)}%`, rareDropPct: active ? Math.round(16 + bonusScale * 5) : 0 },
-    su_yan: { label: `DMG World Boss +${Math.round(active ? 16 + bonusScale * 6 : 22)}%`, bossDmgPct: active ? Math.round(16 + bonusScale * 6) : 0 },
-    hua_ling: { label: `CP Menara +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, abyssCpPct: active ? Math.round(14 + bonusScale * 5) : 0 },
-    lei_gang: { label: `DMG World Boss +${Math.round(active ? 16 + bonusScale * 6 : 22)}%`, bossDmgPct: active ? Math.round(16 + bonusScale * 6) : 0 },
-    mei_zhu: { label: `Durasi Raid -${Math.round(active ? 14 + bonusScale * 3 : 17)}%`, raidSpeedPct: active ? Math.round(14 + bonusScale * 3) : 0 },
-  };
-  const p = passiveMap[heroId] ?? { label: '—' };
+  // Data-driven ★2 Passive read directly from `heroes.json` (`passiveAwk`) so new Heroes are 100% plug-and-play!
+  const pDef = hero?.passiveAwk ?? { kind: 'bossDmg' as const, base: 12, step: 4 };
+  const activeVal = Math.round(pDef.base + bonusScale * pDef.step);
+  const previewVal = Math.round(pDef.base + pDef.step);
+  const shownVal = active ? activeVal : previewVal;
+  let passiveLabel = '—';
+  let raidSpeedPct = 0;
+  let rareDropPct = 0;
+  let abyssCpPct = 0;
+  let bossDmgPct = 0;
+  if (pDef.kind === 'raidSpeed') {
+    passiveLabel = `Durasi Raid -${shownVal}%`;
+    raidSpeedPct = active ? activeVal : 0;
+  } else if (pDef.kind === 'rareDrop') {
+    passiveLabel = `Drop Langka +${shownVal}%`;
+    rareDropPct = active ? activeVal : 0;
+  } else if (pDef.kind === 'abyssCp') {
+    passiveLabel = `CP Menara +${shownVal}%`;
+    abyssCpPct = active ? activeVal : 0;
+  } else {
+    passiveLabel = `DMG World Boss +${shownVal}%`;
+    bossDmgPct = active ? activeVal : 0;
+  }
+
   const roleId: HeroRoleId = hero?.roleId ?? 'fighter';
   return {
     stars,
@@ -615,17 +624,17 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
     shards: entry.shards,
     costNext: getHeroAwakeningCost(stars),
     statMult,
-    passiveLabel: p.label,
+    passiveLabel,
     passiveActive: active,
     s2Evolved: stars >= 3,
     squadAuraActive: stars >= 4,
     squadAuraLabel: ROLE_SQUAD_AURA_LABELS[roleId],
     s3Evolved: stars >= 5,
     redStarBonusLabel: ROLE_RED_STAR_LABELS[roleId],
-    raidSpeedPct: p.raidSpeedPct ?? 0,
-    rareDropPct: p.rareDropPct ?? 0,
-    abyssCpPct: p.abyssCpPct ?? 0,
-    bossDmgPct: p.bossDmgPct ?? 0,
+    raidSpeedPct,
+    rareDropPct,
+    abyssCpPct,
+    bossDmgPct,
   };
 }
 
@@ -659,12 +668,14 @@ export function computeHeroStats(
   const codexBonus = shared ? shared.codexBonus : getCodexGlobalBonus(state);
   const meridianInfo = getHeroMeridianInfo(state, heroId);
   const pillBonus = getHeroPillBonus(state, heroId);
-  const legionBonus = shared ? shared.legionBonus : calcSectLegionBonus(state);
-  // Resolve Hero's actual assigned squad (free 4-slot system) so Squad Artifact & ★4 Squad Aura follow placement!
+  // v3.5.12a: Squad Role + 3-Faction Synergies replace legacy global Sect Legion stat bloat!
   const assignedSquad = (state.squads ?? []).find((sq) => sq.heroIds.includes(heroId));
   const squadArt = assignedSquad ? getSquadArtifact(state, assignedSquad.id) : null;
   const squadAura = assignedSquad ? calcSquadAwakeningAura(state, assignedSquad.heroIds) : null;
+  const squadSynergy = assignedSquad ? evaluateSquadSynergiesPure(assignedSquad.heroIds) : null;
+  const synStats = squadSynergy?.statTotals;
   const artStats = squadArt?.stats;
+  const heroPath = getHeroDamagePath(heroId);
 
   // Base 5 Primary Attributes (VIT, STR, AGI, INT, SPI) derived from hero base stats & Role profile
   let rawVit = Math.round((hero.baseStats.def * 0.75 + hero.baseStats.hp * 0.08) * profile.attrWeights.vit);
@@ -678,8 +689,8 @@ export function computeHeroStats(
   let rawPDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
   let rawMDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
   let rawHp = hero.baseStats.hp + meridianInfo.bonus.hp + pillBonus.hp;
-  let rawCrit = hero.baseStats.crit + profile.baseCrit + legionBonus.critPct + (artStats?.crit ?? 0);
-  let rawSpd = hero.baseStats.spd + (artStats?.spd ?? 0);
+  let rawCrit = hero.baseStats.crit + profile.baseCrit + (synStats?.critPct ?? 0) + (artStats?.crit ?? 0);
+  let rawSpd = hero.baseStats.spd + (synStats?.spd ?? 0) + (artStats?.spd ?? 0);
   const codexCritDmgWeight =
     hero.roleId === 'tank' || hero.roleId === 'support'
       ? 0.25
@@ -692,34 +703,35 @@ export function computeHeroStats(
     Math.round(codexBonus.critDmgPct * codexCritDmgWeight) +
     meridianInfo.bonus.critDmg +
     pillBonus.critDmg +
-    Math.round(legionBonus.critDmgPct * 0.35 * codexCritDmgWeight) +
+    (synStats?.critDmgPct ?? 0) +
     Math.round((artStats?.critDmg ?? 0) * 0.45 * codexCritDmgWeight);
   let rawArmorPen =
     profile.baseArmorPen +
     Math.round(codexBonus.armorPenPct * 0.6) +
-    legionBonus.armorPenPct +
+    (synStats?.armorPenPct ?? 0) +
     (artStats?.armorPen ?? 0);
   let rawDmgRed =
     profile.baseDmgRed +
     Math.round(pillBonus.dmgRed * 0.5) +
-    legionBonus.dmgRedPct +
+    (synStats?.dmgRedPct ?? 0) +
     Math.round((artStats?.dmgRed ?? 0) * 0.6);
-  let rawAccBonus = profile.baseAcc + legionBonus.accPct + (artStats?.acc ?? 0);
+  let rawAccBonus = profile.baseAcc + (artStats?.acc ?? 0);
   let rawEva = 3 + profile.baseEva;
   let rawBossDmg = Math.round(awk.bossDmgPct * 0.6) + profile.baseBossDmg + (artStats?.bossDmg ?? 0);
-  // Lifesteal is strictly rare: bruiser natural bonus + capped pills/Onyx/rare sub-stats (NO universal set bonus!)
+  // Lifesteal is strictly rare: bruiser natural bonus + capped pills/Onyx/rare sub-stats/Barisan Baja
   let rawLifesteal =
     profile.baseLifesteal +
     Math.round(pillBonus.lifesteal * 0.35) +
-    Math.round(legionBonus.lifestealPct * 0.4) +
+    (synStats?.lifestealPct ?? 0) +
     Math.round((artStats?.lifesteal ?? 0) * 0.4);
-  let rawSkillDmg = profile.baseSkillDmg;
-  let rawHealingPower = profile.baseHealingPower;
+  let rawSkillDmg = profile.baseSkillDmg + (synStats?.skillDmgPct ?? 0);
+  let rawHealingPower = profile.baseHealingPower + (synStats?.healingPowerPct ?? 0);
   let rawHealingReceived =
-    hero.roleId === 'tank' ? 10 : hero.roleId === 'support' ? 6 : hero.roleId === 'fighter' ? 4 : 0;
+    (hero.roleId === 'tank' ? 10 : hero.roleId === 'support' ? 6 : hero.roleId === 'fighter' ? 4 : 0) +
+    (synStats?.healingReceivedPct ?? 0);
   let rawHpRegen = hero.roleId === 'tank' ? 0.5 : hero.roleId === 'fighter' ? 0.3 : 0;
-  let rawEffectAcc = profile.baseEffectAcc;
-  let rawQiGain = profile.baseQiGain + Math.round(legionBonus.qiGainPct * 0.45);
+  let rawEffectAcc = profile.baseEffectAcc + (synStats?.effectAccPct ?? 0);
+  let rawQiGain = profile.baseQiGain + (synStats?.qiGainPct ?? 0);
   let rawBlock = profile.baseBlockPct;
 
   const setCounts: Record<SetId, number> = {
@@ -811,9 +823,9 @@ export function computeHeroStats(
   rawQiGain += gfStats.qiGainPct ?? 0;
   rawHpRegen += gfStats.hpRegenPct ?? 0;
 
-  let atkPct = gearAtkPct + codexBonus.atkPct + legionBonus.atkPct + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
-  let defPct = gearDefPct + codexBonus.defPct + (squadAura?.defPct ?? 0);
-  let hpPct = gearHpPct + codexBonus.hpPct + legionBonus.hpPct + (artStats?.hpPct ?? 0) + (squadAura?.hpPct ?? 0);
+  let atkPct = gearAtkPct + codexBonus.atkPct + (synStats?.atkPct ?? 0) + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
+  let defPct = gearDefPct + codexBonus.defPct + (synStats?.defPct ?? 0) + (squadAura?.defPct ?? 0);
+  let hpPct = gearHpPct + codexBonus.hpPct + (synStats?.hpPct ?? 0) + (artStats?.hpPct ?? 0) + (squadAura?.hpPct ?? 0);
   let spdPct = 0;
   let setCrit = 0;
   let setCritDmg = 0;
@@ -900,25 +912,32 @@ export function computeHeroStats(
   const intEff = Math.max(0.15, w.int);
   const spiEff = Math.max(0.15, w.spi);
 
-  // Physical vs Magic/Qi Attribute & Defense Split (v3.5.10):
-  // - STR/AGI scale P.ATK; INT/SPI scale M.ATK
-  // - VIT/STR scale P.DEF; VIT/SPI/INT scale M.DEF
-  // - Tank Triad: Kael (1.05 P/M balanced), Tie Shan (1.32 P.DEF / 0.80 M.DEF +10% Block), Zhen Wu (0.80 P.DEF / 1.38 M.DEF)
-  const attrPAtkBonus = Math.round(str * 0.78 * strEff + agi * 0.74 * agiEff);
-  const attrMAtkBonus = Math.round(intStat * 0.78 * intEff + spi * 0.56 * spiEff);
+  // v3.5.12a Adaptive Weapon & Per-Hero Damage Path (`heroes.json` `damageType`):
+  // - Hero's own `damageType` ('physical' | 'qi') routes their Role's primary offensive attribute into P.ATK or M.ATK!
+  //   (e.g. AGI on Qi Assassin Yue Ying drives M.ATK; STR on Qi Fighter Lei Gang drives M.ATK; INT on Phys Mei Zhu drives P.ATK!)
+  // - Balanced Tank Triad: ALL 3 Tanks (Kael, Tie Shan, Zhen Wu) have balanced P.DEF/M.DEF (1.05 / 1.05) — differentiated by kit!
+  const physAttrPool = Math.round(str * 0.78 * strEff + agi * 0.74 * agiEff);
+  const qiAttrPool = Math.round(intStat * 0.78 * intEff + spi * 0.56 * spiEff);
+  const attrPAtkBonus =
+    heroPath === 'physical'
+      ? Math.max(physAttrPool, qiAttrPool)
+      : Math.round(physAttrPool * 0.5);
+  const attrMAtkBonus =
+    heroPath === 'magic'
+      ? Math.max(qiAttrPool, physAttrPool)
+      : Math.round(qiAttrPool * 0.5);
   const attrPDefBonus = Math.round(vit * 0.62 * vitEff + str * 0.14 * strEff);
-  const attrMDefBonus = Math.round(vit * 0.52 * vitEff + spi * 0.36 * spiEff + intStat * 0.16 * intEff);
+  const attrMDefBonus = Math.round(vit * 0.58 * vitEff + spi * 0.32 * spiEff + intStat * 0.14 * intEff);
   const attrHpBonus = Math.round(vit * 3.4 * vitEff + str * 1.15 * strEff + spi * 1.85 * spiEff);
 
-  const heroPDefBias =
-    heroId === 'tie_shan' ? 1.32 : heroId === 'zhen_wu' ? 0.8 : heroId === 'kael' ? 1.05 : 1.0;
-  const heroMDefBias =
-    heroId === 'zhen_wu' ? 1.38 : heroId === 'tie_shan' ? 0.8 : heroId === 'kael' ? 1.05 : 1.0;
-  const tieShanBlockBonus = heroId === 'tie_shan' ? 10 : 0;
+  const tankBalancedBias = hero.roleId === 'tank' ? 1.05 : 1.0;
+  const heroPDefBias = tankBalancedBias;
+  const heroMDefBias = tankBalancedBias;
+  const tieShanBlockBonus = heroId === 'tie_shan' ? 8 : 0;
 
   const pAtk = Math.round((rawPAtk * awkMult + attrPAtkBonus) * (1 + (atkPct + gearPAtkPct) / 100));
   const mAtk = Math.round((rawMAtk * awkMult + attrMAtkBonus) * (1 + (atkPct + gearMAtkPct) / 100));
-  const atk = profile.damagePath === 'magic' ? mAtk : pAtk;
+  const atk = heroPath === 'magic' ? mAtk : pAtk;
   const pDef = Math.round((rawPDef * awkMult + attrPDefBonus) * (1 + (defPct + gearPDefPct) / 100) * profile.defMult * heroPDefBias);
   const mDef = Math.round((rawMDef * awkMult + attrMDefBonus) * (1 + (defPct + gearMDefPct) / 100) * profile.defMult * heroMDefBias);
   const def = Math.round((pDef + mDef) / 2);
@@ -1024,10 +1043,10 @@ export function computeHeroStats(
     Math.round(rawBlock + vitBlockBonus + tieShanBlockBonus + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock),
   );
 
-  const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + legionBonus.finalDmgPct + setFinalDmg;
+  const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + (synStats?.finalDmgPct ?? 0) + setFinalDmg;
   const titleCpPct = shared ? shared.titleCpPct : (getActiveTitle(state)?.cpPct ?? 0);
 
-  // Role-normalized CP (Physical vs Magic/Qi aware!)
+  // Role-normalized CP (Per-Hero Physical vs Qi path aware!)
   const cp = computeRoleNormalizedCp(
     {
       atk,
@@ -1061,6 +1080,7 @@ export function computeHeroStats(
     },
     hero.roleId,
     titleCpPct + cpMultPct + finalDmgPct,
+    heroPath,
   );
 
   const progressionTips = {
@@ -1073,7 +1093,7 @@ export function computeHeroStats(
   };
 
   return {
-    damagePath: profile.damagePath,
+    damagePath: heroPath,
     atk,
     pAtk,
     mAtk,
@@ -1144,7 +1164,7 @@ export function autoEquipHeroPure(state: GameState, heroId: string): GameState {
           canHeroEquipItem(heroId, i) &&
           (assigned.get(i.id) === null || assigned.get(i.id) === heroId),
       )
-      .sort((a, b) => getItemPowerScoreForRole(b, hero.roleId) - getItemPowerScoreForRole(a, hero.roleId))[0];
+      .sort((a, b) => getItemPowerScoreForRole(b, hero.roleId, heroId) - getItemPowerScoreForRole(a, hero.roleId, heroId))[0];
     if (!best) return;
     const prevId = heroLoad[slot];
     if (prevId && prevId !== best.id) assigned.set(prevId, null);
@@ -1157,6 +1177,63 @@ export function autoEquipHeroPure(state: GameState, heroId: string): GameState {
     ...state,
     heroLoadouts: nextLoadouts,
     inventory: state.inventory.map((i) => ({ ...i, equippedBy: assigned.get(i.id) ?? null })),
+  };
+}
+
+/**
+ * Pure ID-Based 6-Slot Squad Snapshot Builder (v3.5.12a -> v3.8 Determinism & v4.0 Online Async Arena):
+ * Captures the exact canonical state of the Main 6-Slot Squad for replay, Arena 6v6, and future server validation.
+ */
+export function buildSquadSnapshotPure(
+  state: GameState,
+  squadId: SquadId = 1,
+  heroStatsMap?: Record<string, HeroComputedStats>,
+  capturedAt = 0,
+): SquadSnapshotV1 {
+  const sq = state.squads.find((s) => s.id === squadId) ?? state.squads[0];
+  const slots = sq ? getSquadSlots(sq) : [null, null, null, null, null, null];
+  const statsMap = heroStatsMap ?? computeAllHeroStats(state);
+  const art = sq ? getSquadArtifact(state, sq.id) : null;
+  const heroIds = slots.filter((id): id is string => Boolean(id));
+  const syn = evaluateSquadSynergiesPure(heroIds);
+
+  const heroes: SquadSnapshotV1['heroes'] = [];
+  let totalCp = 0;
+  slots.forEach((hid, slotIndex) => {
+    if (!hid || !HERO_MAP[hid]) return;
+    const def = HERO_MAP[hid];
+    const cp = statsMap[hid]?.cp ?? 0;
+    totalCp += cp;
+    heroes.push({
+      slotIndex,
+      heroId: hid,
+      roleId: def.roleId,
+      faction: def.faction,
+      damageType: def.damageType,
+      stars: Math.max(0, state.heroAwakening?.[hid]?.stars ?? 1),
+      meridianLevel: state.heroMeridians?.[hid] ?? 0,
+      skillLevels: getHeroSkillLevels(state, hid),
+      skinId: state.equippedSkins?.[hid] ?? def.defaultSkinId ?? `${hid}_default`,
+      equippedItemIds: { ...(state.heroLoadouts?.[hid] ?? {}) },
+      cp,
+    });
+  });
+
+  return {
+    version: 1,
+    capturedAt,
+    workshopName: state.workshopName,
+    squadId: sq?.id ?? 1,
+    artifactId: art?.def.id ?? null,
+    artifactLevel: art?.level ?? 0,
+    companionId: sq?.companionId ?? null,
+    slots,
+    heroes,
+    totalCp,
+    synergies: {
+      roleIds: syn.roleSynergies.map((r) => r.id),
+      factions: syn.factionSynergies.map((f) => ({ factionId: f.factionId, tier: f.tier })),
+    },
   };
 }
 

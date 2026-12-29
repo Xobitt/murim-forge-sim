@@ -1,5 +1,5 @@
 import React from 'react';
-import { Bot, CheckCheck, FlaskConical, Hammer, Lock, Store, Swords, TowerControl, Trash2, X } from 'lucide-react';
+import { Bot, CheckCheck, FlaskConical, Hammer, Store, Swords, TowerControl, Trash2, X } from 'lucide-react';
 import { DUNGEON_DIFFICULTIES, DUNGEONS, getDungeonDifficultyUnlock } from '../core/engine';
 import type { AutomationSettings, AutoShopStrategy, BuffPotionId, DungeonDifficulty, GameState, SafeBulkRarity, SquadId, SquadState } from '../core/types';
 
@@ -98,12 +98,12 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
             </div>
           </div>
 
-          {/* Auto-Raid (All 3 Squads + 4 Dungeon Difficulties) */}
+          {/* Auto-Raid (Single Main 6-Slot Squad Parallel Snapshot) */}
           <div className="sm:col-span-2 rounded-xl border border-sky-500/35 bg-black/50 p-3 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-200">
                 <Swords className="h-4 w-4 text-sky-300" />
-                Auto-Raid Multi-Regu (3 Regu · 4 Kesulitan)
+                Auto-Raid Regu Utama (6 Slot · Paralel Snapshot)
               </div>
               <button
                 type="button"
@@ -117,36 +117,31 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
                 Kecepatan Raid: {auto.raidSpeed}×
               </button>
             </div>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
-              {state.squads.map((sq) => {
-                const diff: DungeonDifficulty = sq.autoRaidDifficulty ?? 'normal';
-                return (
-                  <div
-                    key={sq.id}
-                    className={`rounded-xl border p-2 space-y-1.5 text-[10px] ${
-                      sq.unlocked ? 'border-zinc-800 bg-black/60' : 'border-zinc-800/60 bg-black/35 opacity-60'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold text-[#f2ece1] inline-flex items-center gap-1">
-                        {!sq.unlocked && <Lock className="h-3 w-3 text-rose-400" />}
-                        Regu {sq.id}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!sq.unlocked}
-                        onClick={() => onPatchSquad(sq.id, { autoRaid: !sq.autoRaid })}
-                        className={`min-h-[24px] min-w-[44px] rounded-full border text-[9px] font-bold disabled:opacity-40 ${
-                          sq.autoRaid
-                            ? 'border-emerald-400 bg-emerald-500 text-black'
-                            : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                        }`}
-                      >
-                        {sq.autoRaid ? 'ON' : 'OFF'}
-                      </button>
-                    </div>
+            {state.squads.slice(0, 1).map((sq) => {
+              const diff: DungeonDifficulty = sq.autoRaidDifficulty ?? 'normal';
+              return (
+                <div
+                  key={sq.id}
+                  className="rounded-xl border border-zinc-800 bg-black/60 p-2.5 space-y-2 text-[10px]"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#f2ece1]">
+                      Regu Utama ({sq.heroIds.length}/6 Slot) — Tidak mengunci Abyss, Boss, Raid, maupun Arena 6v6!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onPatchSquad(sq.id, { autoRaid: !sq.autoRaid })}
+                      className={`min-h-[26px] min-w-[52px] rounded-full border text-[9px] font-bold ${
+                        sq.autoRaid
+                          ? 'border-emerald-400 bg-emerald-500 text-black'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                      }`}
+                    >
+                      {sq.autoRaid ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                     <select
-                      disabled={!sq.unlocked}
                       value={sq.autoRaidDungeonId}
                       onChange={(e) => {
                         const newDid = e.target.value;
@@ -156,7 +151,7 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
                           autoRaidDifficulty: stillUnlocked ? diff : 'normal',
                         });
                       }}
-                      className="min-h-[28px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-zinc-200 outline-none disabled:opacity-50"
+                      className="min-h-[30px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-zinc-200 outline-none"
                     >
                       {DUNGEONS.map((d) => (
                         <option key={d.id} value={d.id}>
@@ -165,12 +160,11 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
                       ))}
                     </select>
                     <select
-                      disabled={!sq.unlocked}
                       value={diff}
                       onChange={(e) =>
                         onPatchSquad(sq.id, { autoRaidDifficulty: e.target.value as DungeonDifficulty })
                       }
-                      className="min-h-[28px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-amber-200 outline-none disabled:opacity-50"
+                      className="min-h-[30px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-amber-200 outline-none"
                     >
                       {DUNGEON_DIFFICULTIES.map((df) => {
                         const ul = getDungeonDifficultyUnlock(state, sq.autoRaidDungeonId, df.id);
@@ -182,9 +176,9 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
                       })}
                     </select>
                   </div>
-                );
-              })}
-            </div>
+                </div>
+              );
+            })}
           </div>
 
           {/* Auto-Climb Abyss */}

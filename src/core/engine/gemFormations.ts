@@ -273,7 +273,7 @@ export function computeHeroGemFormationSummary(equippedItems: CraftedItem[]): {
   }
 
   // Healthy caps on stacked combat formation procs so 6x identical seals stay strong without breaking combat!
-  if (combatTotals.trueDmgPhysPct) combatTotals.trueDmgPhysPct = Math.min(18, combatTotals.trueDmgPhysPct);
+  if (combatTotals.trueDmgPhysPct) combatTotals.trueDmgPhysPct = Math.min(20, combatTotals.trueDmgPhysPct);
   if (combatTotals.physMitPct) combatTotals.physMitPct = Math.min(24, combatTotals.physMitPct);
   if (combatTotals.magicMitPct) combatTotals.magicMitPct = Math.min(24, combatTotals.magicMitPct);
   if (combatTotals.allMitPct) combatTotals.allMitPct = Math.min(18, combatTotals.allMitPct);

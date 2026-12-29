@@ -116,7 +116,7 @@ function buildGearedState(heroIds: string[], withGems = true, artifactId: 'furna
 
 describe('v3.5.9 Grand Combat Ecosystem Overhaul', () => {
   it('fixes Abyss Lt.405 forensics: no 1-shot overkill wipe, Tank casts Ult & leads Tanking, Healer heals meaningfully, 12-Gem clears Lt.405', () => {
-    const team = ['kael', 'vex', 'aurelia', 'lyra'];
+    const team = ['kael', 'shen_lei', 'qing_yun', 'vex', 'aurelia', 'lyra'];
     const st0 = buildGearedState(team, false, 'furnace_dragon');
     const st12 = buildGearedState(team, true, 'furnace_dragon');
 

@@ -1,6 +1,7 @@
 import type {
   BlueprintDef,
   CraftedItem,
+  DamagePath,
   HeroRoleId,
   PrimaryAttrKey,
   RoleCombatProfile,
@@ -69,7 +70,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleLabel: 'Khusus Pelindung',
     damagePath: 'physical',
     color: '#38bdf8',
-    primaryStatsLabel: 'VIT · P.DEF · P.ATK · Blokir',
+    primaryStatsLabel: 'VIT · DEF · ATK Adaptif · Blokir',
   },
   twin_daggers: {
     id: 'twin_daggers',
@@ -79,7 +80,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleLabel: 'Khusus Pembunuh',
     damagePath: 'physical',
     color: '#c084fc',
-    primaryStatsLabel: 'AGI · P.ATK · CRIT · SPD',
+    primaryStatsLabel: 'AGI · ATK Adaptif · CRIT · SPD',
   },
   spirit_staff: {
     id: 'spirit_staff',
@@ -89,7 +90,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleLabel: 'Khusus Penghancur',
     damagePath: 'magic',
     color: '#fb7185',
-    primaryStatsLabel: 'INT · M.ATK · Skill DMG · Isi Qi',
+    primaryStatsLabel: 'INT · ATK Adaptif · Skill DMG · Isi Qi',
   },
   jade_fan: {
     id: 'jade_fan',
@@ -99,7 +100,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleLabel: 'Khusus Tabib',
     damagePath: 'magic',
     color: '#34d399',
-    primaryStatsLabel: 'SPI · M.ATK · M.DEF · Healing+',
+    primaryStatsLabel: 'SPI · ATK Adaptif · DEF · Healing+',
   },
   dragon_glaive: {
     id: 'dragon_glaive',
@@ -109,7 +110,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleLabel: 'Khusus Pejuang',
     damagePath: 'physical',
     color: '#f97316',
-    primaryStatsLabel: 'STR · P.ATK · HP · Lifesteal',
+    primaryStatsLabel: 'STR · ATK Adaptif · HP · Lifesteal',
   },
   seal_flute: {
     id: 'seal_flute',
@@ -119,7 +120,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleLabel: 'Khusus Pengendali',
     damagePath: 'magic',
     color: '#2dd4bf',
-    primaryStatsLabel: 'INT · M.ATK · Akurasi Efek · SPD',
+    primaryStatsLabel: 'INT · ATK Adaptif · Akurasi Efek · SPD',
   },
 };
 
@@ -318,6 +319,14 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
 
 export function getRoleCombatProfile(roleId: HeroRoleId): RoleCombatProfile {
   return ROLE_COMBAT_PROFILES[roleId] ?? ROLE_COMBAT_PROFILES.fighter;
+}
+
+/** Data-driven per-Hero Damage Path (v3.5.12a): reads `heroes.json` `damageType` ('physical' | 'qi') */
+export function getHeroDamagePath(heroId: string): DamagePath {
+  const hero = HERO_MAP[heroId];
+  if (hero?.damageType === 'qi') return 'magic';
+  if (hero?.damageType === 'physical') return 'physical';
+  return hero ? getRoleCombatProfile(hero.roleId).damagePath : 'physical';
 }
 
 export function getRoleWeaponClass(roleId: HeroRoleId): WeaponClass {
@@ -595,9 +604,12 @@ export function computeRoleNormalizedCp(
   },
   roleId: HeroRoleId,
   multPct = 0,
+  damagePath?: DamagePath,
 ): number {
+  const effPath = damagePath ?? getRoleCombatProfile(roleId).damagePath;
   const effPAtk = s.pAtk ?? s.atk;
   const effMAtk = s.mAtk ?? s.atk;
+  const effMainAtk = effPath === 'magic' ? effMAtk : effPAtk;
   const effDef = s.pDef !== undefined && s.mDef !== undefined ? Math.round((s.pDef + s.mDef) / 2) : s.def;
   const critScore = Math.min(160, s.crit);
   const critDmgScore = Math.min(450, Math.max(0, s.critDmg - 150));
@@ -614,10 +626,10 @@ export function computeRoleNormalizedCp(
   switch (roleId) {
     case 'tank':
       core =
-        effPAtk * 1.0 +
-        effDef * 0.84 +
-        s.hp * 0.138 +
-        s.vit * 0.64 +
+        effMainAtk * 0.95 +
+        effDef * 0.77 +
+        s.hp * 0.128 +
+        s.vit * 0.6 +
         dmgRedScore * 24 +
         blockScore * 22 +
         healRecvScore * 28 +
@@ -628,7 +640,7 @@ export function computeRoleNormalizedCp(
       break;
     case 'assassin':
       core =
-        effPAtk * 3.15 +
+        effMainAtk * 3.15 +
         effDef * 1.45 +
         s.hp * 0.3 +
         s.agi * 1.25 +
@@ -642,7 +654,7 @@ export function computeRoleNormalizedCp(
       break;
     case 'breaker':
       core =
-        effMAtk * 2.66 +
+        effMainAtk * 2.66 +
         effDef * 1.42 +
         s.hp * 0.29 +
         s.int * 1.08 +
@@ -657,22 +669,22 @@ export function computeRoleNormalizedCp(
       break;
     case 'support':
       core =
-        effMAtk * 0.82 +
-        (s.mDef ?? effDef) * 1.25 +
-        effDef * 0.45 +
-        s.hp * 0.29 +
-        s.spi * 2.65 +
-        s.healingPowerPct * 50 +
+        effMainAtk * 0.88 +
+        (s.mDef ?? effDef) * 1.48 +
+        effDef * 0.55 +
+        s.hp * 0.31 +
+        s.spi * 2.7 +
+        s.healingPowerPct * 56 +
         healRecvScore * 24 +
         regenScore * 200 +
-        s.qiGainPct * 34 +
-        dmgRedScore * 22 +
+        s.qiGainPct * 36 +
+        dmgRedScore * 24 +
         s.spd * 6 +
         s.effectAccPct * 8;
       break;
     case 'fighter':
       core =
-        effPAtk * 1.82 +
+        effMainAtk * 1.82 +
         effDef * 1.32 +
         s.hp * 0.22 +
         s.str * 0.82 +
@@ -687,7 +699,7 @@ export function computeRoleNormalizedCp(
       break;
     case 'controller':
       core =
-        effMAtk * 2.82 +
+        effMainAtk * 2.82 +
         effDef * 1.48 +
         s.hp * 0.29 +
         s.int * 2.22 +

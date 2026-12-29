@@ -16,6 +16,10 @@ import {
   SAVE_V13_BACKUP_KEY,
   SAVE_V14_BACKUP_KEY,
   SAVE_V15_BACKUP_KEY,
+  SAVE_V16_BACKUP_KEY,
+  HEROES,
+  HERO_MAP,
+  MAIN_SQUAD_DEFAULT_SLOTS,
   MAX_HERO_STARS,
   createDailyQuests,
   createWeeklyQuests,
@@ -176,28 +180,96 @@ export function migrateSaveData(raw: unknown): GameState {
   const validDiff = (v: unknown): DungeonDifficulty =>
     v === 'hard' || v === 'nightmare' || v === 'hell' ? v : 'normal';
 
-  const squads =
-    Array.isArray(src.squads) && src.squads.length === 3
-      ? src.squads.map((sq, idx) => {
-          const fallback = createDefaultSquads()[idx];
-          const merged = {
-            ...fallback,
-            ...sq,
-            autoRaidDifficulty: validDiff(sq.autoRaidDifficulty),
-            heroIds: Array.isArray(sq.heroIds) && sq.heroIds.length > 0 ? sq.heroIds : fallback.heroIds,
-          };
-          return syncSquadFromSlots(merged, getSquadSlots(merged));
-        })
-      : createDefaultSquads(Boolean(autoSrc.autoRaid), autoSrc.autoRaidDungeonId || 'crypt_iron');
+  // Resolve unlocked hero pool early so v1–v16 -> v17 squad expansion only auto-fills unlocked Heroes (★1+)!
+  const preMergedAwk = { ...defaults.heroAwakening, ...(src.heroAwakening ?? {}) };
+  const unlockedPool = HEROES.map((h) => h.id).filter((hid) => (preMergedAwk[hid]?.stars ?? 0) >= 1);
 
+  const squads = (() => {
+    const fallbackMain = createDefaultSquads(
+      Boolean(autoSrc.autoRaid),
+      autoSrc.autoRaidDungeonId || 'crypt_iron',
+    )[0];
+    if (!Array.isArray(src.squads) || src.squads.length === 0) {
+      return [fallbackMain];
+    }
+    const rawMain = src.squads.find((s) => s.id === 1) ?? src.squads[0];
+    const seedSlots: (string | null)[] = Array.isArray(rawMain.slots) && rawMain.slots.length > 0
+      ? [...rawMain.slots]
+      : Array.isArray(rawMain.heroIds) && rawMain.heroIds.length > 0
+        ? [...rawMain.heroIds]
+        : [...MAIN_SQUAD_DEFAULT_SLOTS];
+
+    // If migrating from legacy 4-slot squad (schemaVersion < 17 or slots.length < 6), expand to 6 slots
+    // preserving the player's original 4 heroes in slots 0..3 and auto-filling slots 4..5 with unlocked Heroes!
+    const expanded: (string | null)[] = [null, null, null, null, null, null];
+    const used = new Set<string>();
+    for (let i = 0; i < Math.min(6, seedSlots.length); i++) {
+      const hid = seedSlots[i];
+      if (hid && HERO_MAP[hid] && !used.has(hid)) {
+        expanded[i] = hid;
+        used.add(hid);
+      }
+    }
+    if (rawSchemaVersion < 17 || seedSlots.length < 6) {
+      // Prefer unlocked heroes from legacy Squad 2/3, then starter defaults, then any unlocked Hero
+      const legacyOtherIds = src.squads
+        .slice(1)
+        .flatMap((sq) => (Array.isArray(sq.heroIds) ? sq.heroIds : []))
+        .filter((hid) => HERO_MAP[hid] && (preMergedAwk[hid]?.stars ?? 0) >= 1);
+      const fillCandidates = [...legacyOtherIds, ...MAIN_SQUAD_DEFAULT_SLOTS, ...unlockedPool];
+      for (let i = 0; i < 6; i++) {
+        if (expanded[i]) continue;
+        const pick = fillCandidates.find((hid) => !used.has(hid) && (preMergedAwk[hid]?.stars ?? 0) >= 1);
+        if (pick) {
+          expanded[i] = pick;
+          used.add(pick);
+        }
+      }
+    }
+
+    const mergedMain = {
+      ...fallbackMain,
+      ...rawMain,
+      id: 1 as const,
+      name: 'Regu Utama',
+      unlocked: true,
+      companionId: rawMain.companionId ?? null,
+      autoRaidDifficulty: validDiff(rawMain.autoRaidDifficulty),
+    };
+    return [syncSquadFromSlots(mergedMain, expanded)];
+  })();
+
+  const mainSlotsSnapshot = getSquadSlots(squads[0]);
   const squadPresets =
     Array.isArray(src.squadPresets) && src.squadPresets.length === 3
       ? src.squadPresets.map((p, idx) => {
           const fb = createDefaultSquadPresets()[idx];
+          const srcSlots = Array.isArray(p.slots) ? p.slots : [];
+          const padded: (string | null)[] = [null, null, null, null, null, null];
+          const seen = new Set<string>();
+          for (let i = 0; i < Math.min(6, srcSlots.length); i++) {
+            const hid = srcSlots[i];
+            if (hid && HERO_MAP[hid] && !seen.has(hid)) {
+              padded[i] = hid;
+              seen.add(hid);
+            }
+          }
+          // Pad legacy 4-slot presets to 6 slots using Main Squad's additional slots
+          if (srcSlots.length < 6) {
+            for (let i = 0; i < 6; i++) {
+              if (padded[i]) continue;
+              const fill = mainSlotsSnapshot.find((hid) => hid && !seen.has(hid)) ?? null;
+              if (fill) {
+                padded[i] = fill;
+                seen.add(fill);
+              }
+            }
+          }
           return {
             ...fb,
             ...p,
-            slots: Array.isArray(p.slots) && p.slots.length === 4 ? p.slots : fb.slots,
+            slots: padded,
+            companionId: p.companionId ?? null,
           };
         })
       : createDefaultSquadPresets();
@@ -220,6 +292,8 @@ export function migrateSaveData(raw: unknown): GameState {
       highestRating: typeof src.arena.highestRating === 'number' && Number.isFinite(src.arena.highestRating) ? Math.max(800, Math.floor(src.arena.highestRating)) : arenaDefault.highestRating,
       ticketsLeft: isSameDay && typeof src.arena.ticketsLeft === 'number' ? Math.max(0, Math.floor(src.arena.ticketsLeft)) : arenaDefault.ticketsLeft,
       extraTicketsBoughtToday: isSameDay && typeof src.arena.extraTicketsBoughtToday === 'number' ? Math.max(0, Math.floor(src.arena.extraTicketsBoughtToday)) : 0,
+      attackSquadId: 1 as const,
+      defenseSquadId: 1 as const,
       lastDailyKey: today,
       history: Array.isArray(src.arena.history) ? src.arena.history.slice(0, 15) : [],
     };
@@ -255,8 +329,9 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 16,
+    version: 17,
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    equippedSkins: src.equippedSkins && typeof src.equippedSkins === 'object' ? { ...src.equippedSkins } : {},
     arenaCoins:
       typeof src.arenaCoins === 'number' && Number.isFinite(src.arenaCoins) && src.arenaCoins >= 0
         ? Math.floor(src.arenaCoins)
@@ -689,7 +764,9 @@ export function loadAndMigrateFromStorage(): {
                                   ? SAVE_V13_BACKUP_KEY
                                   : oldSchema === 14
                                     ? SAVE_V14_BACKUP_KEY
-                                    : SAVE_V15_BACKUP_KEY;
+                                    : oldSchema === 15
+                                      ? SAVE_V15_BACKUP_KEY
+                                      : SAVE_V16_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

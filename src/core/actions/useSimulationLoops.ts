@@ -8,7 +8,6 @@ import {
   addForgePassXp,
   applyExpeditionClaimPure,
   buildExpedition,
-  computeHeroStats,
   ensureArenaResetPure,
   ensureQuestsResetPure,
   ensureRaidsResetPure,
@@ -256,24 +255,16 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
     return () => window.clearInterval(iv);
   }, [autoShop, setState]);
 
-  // Auto-Climb Abyss loop (picks highest-CP unlocked free squad + supports autoRestockPotions for Qi Pill)
+  // Auto-Climb Abyss loop (v3.5.12a: 1 Main 6-Slot Squad runs in parallel with Snapshot Dungeon Auto-Raid!)
   useEffect(() => {
     if (!autoClimbAbyss) return;
     const iv = window.setInterval(() => {
       let msg: { text: string; tone: 'jade' | 'crimson' } | null = null;
       setState((prev) => {
         if (!prev.automation.autoClimbAbyss) return prev;
-        const busyIds = new Set(prev.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
-        const bestSquadHeroes = prev.squads
-          .filter((sq) => sq.unlocked)
-          .map((sq) => {
-            const free = sq.heroIds.filter((hid) => !busyIds.has(hid));
-            const cp = free.reduce((sum, hid) => sum + computeHeroStats(prev, hid).cp, 0);
-            return { free, cp };
-          })
-          .filter((entry) => entry.free.length > 0)
-          .sort((a, b) => b.cp - a.cp)[0]?.free;
-        if (!bestSquadHeroes || bestSquadHeroes.length === 0) return prev;
+        const mainSquad = prev.squads[0];
+        const bestSquadHeroes = mainSquad && mainSquad.heroIds.length > 0 ? mainSquad.heroIds : [];
+        if (bestSquadHeroes.length === 0) return prev;
 
         const floor = Math.max(1, prev.abyssTower.currentFloor);
         let useQi = false;

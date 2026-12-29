@@ -17,6 +17,7 @@ import type {
   RelicBatchPullSummary,
   RelicGroupedEntry,
   RelicPullResult,
+  RewardBundle,
   SafeBulkRarity,
   SectOrderDef,
   SetId,
@@ -1728,6 +1729,74 @@ export function generateBlackMarketOffers(day: number): BlackMarketOffer[] {
   ];
 }
 
+/**
+ * One-Door Pure Reward Helper (v3.5.12a):
+ * Single modular entry point for granting currencies, materials, consumables, potions, shards, and Spirit Gems
+ * from ANY feature (Gacha, Clan, Events, Story Chapters, Quests, Mail, or future modules) without duplicating state code!
+ */
+export function grantRewardsPure(state: GameState, bundle: RewardBundle): GameState {
+  let nextMats = state.materials;
+  if (bundle.materials && Object.keys(bundle.materials).length > 0) {
+    nextMats = { ...state.materials };
+    (Object.entries(bundle.materials) as [MaterialId, number][]).forEach(([mid, qty]) => {
+      if (qty > 0) nextMats[mid] = (nextMats[mid] ?? 0) + Math.floor(qty);
+    });
+  }
+
+  let nextPotions = state.potions;
+  if (bundle.potions && Object.keys(bundle.potions).length > 0) {
+    nextPotions = { ...state.potions };
+    (Object.entries(bundle.potions) as [Exclude<PotionId, 'stabilizer'>, number][]).forEach(([pid, qty]) => {
+      if (qty > 0) nextPotions[pid] = (nextPotions[pid] ?? 0) + Math.floor(qty);
+    });
+  }
+
+  let nextAwk = state.heroAwakening;
+  if (bundle.shards && bundle.shards.length > 0) {
+    nextAwk = { ...state.heroAwakening };
+    for (const sh of bundle.shards) {
+      if (sh.amount <= 0) continue;
+      const cur = nextAwk[sh.heroId] ?? { stars: 0, shards: 0 };
+      nextAwk[sh.heroId] = { ...cur, shards: cur.shards + Math.floor(sh.amount) };
+    }
+  }
+
+  const hasConsumableDelta =
+    (bundle.stabilizer ?? 0) > 0 || (bundle.reforgeCrystal ?? 0) > 0 || (bundle.starSeal ?? 0) > 0;
+  const nextConsumables = hasConsumableDelta
+    ? {
+        stabilizer: (state.consumables.stabilizer ?? 0) + Math.max(0, Math.floor(bundle.stabilizer ?? 0)),
+        reforgeCrystal: (state.consumables.reforgeCrystal ?? 0) + Math.max(0, Math.floor(bundle.reforgeCrystal ?? 0)),
+        starSeal: (state.consumables.starSeal ?? 0) + Math.max(0, Math.floor(bundle.starSeal ?? 0)),
+      }
+    : state.consumables;
+
+  const nextTickets =
+    (bundle.relicTickets ?? 0) > 0
+      ? { ...state.relicChest, tickets: state.relicChest.tickets + Math.floor(bundle.relicTickets!) }
+      : state.relicChest;
+
+  const nextGems =
+    bundle.gems && bundle.gems.length > 0 ? [...bundle.gems, ...state.gems] : state.gems;
+
+  return {
+    ...state,
+    gold: state.gold + Math.max(0, Math.floor(bundle.gold ?? 0)),
+    jadeCurrency: (state.jadeCurrency ?? 0) + Math.max(0, Math.floor(bundle.jadeCurrency ?? 0)),
+    abyssCoins: (state.abyssCoins ?? 0) + Math.max(0, Math.floor(bundle.abyssCoins ?? 0)),
+    bossMedals: (state.bossMedals ?? 0) + Math.max(0, Math.floor(bundle.bossMedals ?? 0)),
+    arenaCoins: (state.arenaCoins ?? 0) + Math.max(0, Math.floor(bundle.arenaCoins ?? 0)),
+    skillBooks: (state.skillBooks ?? 0) + Math.max(0, Math.floor(bundle.skillBooks ?? 0)),
+    transferScrolls: (state.transferScrolls ?? 0) + Math.max(0, Math.floor(bundle.transferScrolls ?? 0)),
+    materials: nextMats,
+    potions: nextPotions,
+    consumables: nextConsumables,
+    heroAwakening: nextAwk,
+    relicChest: nextTickets,
+    gems: nextGems,
+  };
+}
+
 export function createInitialState(): GameState {
   const starterSword = createCraftedItem(BLUEPRINT_MAP['iw_weapon'], 78, 1, 'rare');
   starterSword.locked = false;
@@ -1736,7 +1805,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 16,
+    version: 17,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1863,6 +1932,7 @@ export function createInitialState(): GameState {
     heroMeridians: createDefaultHeroMeridians(),
     permanentPills: createDefaultPermanentPills(),
     heroPillsConsumed: createDefaultHeroPillsConsumed(),
+    equippedSkins: {},
     artifacts: createDefaultArtifactsState(),
     lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },

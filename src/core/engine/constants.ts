@@ -19,9 +19,11 @@ import type {
   EnemyArchetypeId,
   EnemyCaste,
   EnemyDef,
+  FactionDef,
   GameState,
   HeroAwakeningEntry,
   HeroDef,
+  HeroFactionId,
   HeroRoleId,
   InboxMail,
   ItemInfoDef,
@@ -61,7 +63,88 @@ export const SAVE_V12_BACKUP_KEY = 'murim_forge_save_v12_backup';
 export const SAVE_V13_BACKUP_KEY = 'murim_forge_save_v13_backup';
 export const SAVE_V14_BACKUP_KEY = 'murim_forge_save_v14_backup';
 export const SAVE_V15_BACKUP_KEY = 'murim_forge_save_v15_backup';
-export const CURRENT_SCHEMA_VERSION = 16;
+export const SAVE_V16_BACKUP_KEY = 'murim_forge_save_v16_backup';
+export const CURRENT_SCHEMA_VERSION = 17;
+
+/** 3 Great Murim Factions (v3.5.12a) — 6 Heroes per Faction (1 of each Role), 2/4/6 Synergy Tiers */
+export const FACTIONS: FactionDef[] = [
+  {
+    id: 'naga_kaisar',
+    name: 'Sekte Naga Kaisar',
+    shortName: 'Naga Kaisar',
+    color: '#fbbf24',
+    badgeCls: 'border-amber-400/55 bg-amber-950/55 text-amber-200',
+    tagline: 'Barisan Kekaisaran · Perisai Awal, HP & Daya Gempur Seimbang',
+    bonuses: [
+      { pieces: 2, label: 'ATK +6% · HP +6%', atkPct: 6, hpPct: 6 },
+      { pieces: 4, label: 'ATK +12% · HP +12% · Perisai Awal +8% HP', atkPct: 12, hpPct: 12, startShieldPct: 8 },
+      {
+        pieces: 6,
+        label: 'ATK +20% · HP +18% · Perisai Awal +14% HP · Final DMG +6%',
+        atkPct: 20,
+        hpPct: 18,
+        startShieldPct: 14,
+        finalDmgPct: 6,
+      },
+    ],
+  },
+  {
+    id: 'giok_abadi',
+    name: 'Paviliun Giok Abadi',
+    shortName: 'Giok Abadi',
+    color: '#34d399',
+    badgeCls: 'border-emerald-400/55 bg-emerald-950/55 text-emerald-200',
+    tagline: 'Aliran Spiritual · Isi Qi Cepat, Pemulihan & Reaksi Qi',
+    bonuses: [
+      { pieces: 2, label: 'Isi Qi +6% · Healing +8%', qiGainPct: 6, healingPowerPct: 8 },
+      {
+        pieces: 4,
+        label: 'Isi Qi +12% · Healing +14% · Akurasi Efek +10%',
+        qiGainPct: 12,
+        healingPowerPct: 14,
+        effectAccPct: 10,
+      },
+      {
+        pieces: 6,
+        label: 'Isi Qi +20% · Healing +22% · Akurasi Efek +18% · Reaksi Qi +8%',
+        qiGainPct: 20,
+        healingPowerPct: 22,
+        effectAccPct: 18,
+        reactionDmgPct: 8,
+      },
+    ],
+  },
+  {
+    id: 'gerhana_murim',
+    name: 'Ordo Gerhana Murim',
+    shortName: 'Gerhana Murim',
+    color: '#c084fc',
+    badgeCls: 'border-purple-400/55 bg-purple-950/55 text-purple-200',
+    tagline: 'Bayangan Pemburu · CRIT, Crit DMG, Penetrasi & Eksekusi',
+    bonuses: [
+      { pieces: 2, label: 'CRIT +6% · Penetrasi +8%', critPct: 6, armorPenPct: 8 },
+      {
+        pieces: 4,
+        label: 'CRIT +10% · Crit DMG +18% · Penetrasi +14% · SPD +10',
+        critPct: 10,
+        critDmgPct: 18,
+        armorPenPct: 14,
+        spd: 10,
+      },
+      {
+        pieces: 6,
+        label: 'CRIT +15% · Crit DMG +30% · Penetrasi +22% · SPD +18 · Eksekusi +8%',
+        critPct: 15,
+        critDmgPct: 30,
+        armorPenPct: 22,
+        spd: 18,
+        executeDmgPct: 8,
+      },
+    ],
+  },
+];
+
+export const FACTION_MAP = Object.fromEntries(FACTIONS.map((f) => [f.id, f])) as Record<HeroFactionId, FactionDef>;
 
 export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
   {
@@ -430,11 +513,10 @@ export interface SubStatPoolEntry {
 }
 
 /**
- * Recalibrated v3.5.6 Sub-Stat Gacha Pool (scales strictly by Tier T1..T5 & Grade B..SSS, NO +90 multiplier!):
- * - T5 tierMult = 1.48, SSS gradeMult = 2.40 (combined ~3.55x):
- *   * Primary Attr & Core % (vitPct..hpPct): T5 SSS = +10%..+16%
- *   * Rate Stats (crit, dmgRed, blockPct, eva, armorPen, acc, effectAccPct, qiGainPct): T5 SSS = +8%..+14% (lifesteal: +3%..+6%)
- *   * Multipliers (critDmg, skillDmgPct, healingPowerPct, bossDmg): T5 SSS = +18%..+28%
+ * Universal v3.5.12a Sub-Stat Gacha Pool:
+ * - Zero dead path-locked P.ATK%/M.ATK%/P.DEF%/M.DEF% sub-stats!
+ * - Uses universal `atkPct` (boosts both P.ATK & M.ATK) and `defPct` (boosts both P.DEF & M.DEF)
+ *   so armor and adaptive weapons stay 100% transferable across Physical & Qi Heroes!
  */
 export const SUBSTAT_POOL: SubStatPoolEntry[] = [
   { key: 'vitPct', label: 'VIT', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
@@ -442,13 +524,9 @@ export const SUBSTAT_POOL: SubStatPoolEntry[] = [
   { key: 'agiPct', label: 'AGI', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
   { key: 'intPct', label: 'INT', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
   { key: 'spiPct', label: 'SPI', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
-  { key: 'atkPct', label: 'ATK', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
-  { key: 'pAtkPct', label: 'P.ATK', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
-  { key: 'mAtkPct', label: 'M.ATK', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
+  { key: 'atkPct', label: 'ATK', min: 3.1, max: 4.8, suffix: '%', tierScale: 'attr' },
   { key: 'hpPct', label: 'HP', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
-  { key: 'defPct', label: 'DEF', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
-  { key: 'pDefPct', label: 'P.DEF', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
-  { key: 'mDefPct', label: 'M.DEF', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
+  { key: 'defPct', label: 'DEF', min: 3.1, max: 4.8, suffix: '%', tierScale: 'attr' },
   { key: 'critDmg', label: 'Crit DMG', min: 3.4, max: 5.4, suffix: '%', tierScale: 'burst' },
   { key: 'skillDmgPct', label: 'Skill DMG', min: 3.0, max: 4.8, suffix: '%', tierScale: 'burst' },
   { key: 'healingPowerPct', label: 'Healing Power', min: 5.1, max: 7.9, suffix: '%', tierScale: 'burst' },
@@ -471,24 +549,24 @@ export const SUBSTAT_POOL_MAP = Object.fromEntries(
   SUBSTAT_POOL.map((e) => [e.key, e]),
 ) as Record<SubStat['key'], SubStatPoolEntry>;
 
-/** Role-aware Weapon Sub-Stat Gacha pools (v3.5.10 Physical vs Magic/Qi clean pools — ZERO cross-path junk!) */
+/** Adaptive-path Role Weapon Sub-Stat pools (v3.5.12a: uses universal ATK% & DEF% so 1 weapon fits Physical & Qi Heroes of its Role!) */
 export const WEAPON_CLASS_SUBSTAT_KEYS: Record<WeaponClass, SubStat['key'][]> = {
-  shieldblade: ['vitPct', 'pDefPct', 'mDefPct', 'hpPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct'],
-  twin_daggers: ['agiPct', 'pAtkPct', 'crit', 'critDmg', 'armorPen', 'spd', 'eva', 'bossDmg'],
-  spirit_staff: ['intPct', 'mAtkPct', 'skillDmgPct', 'critDmg', 'crit', 'qiGainPct', 'armorPen', 'bossDmg'],
-  jade_fan: ['spiPct', 'mDefPct', 'hpPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'spd', 'healingReceivedPct'],
-  dragon_glaive: ['strPct', 'pAtkPct', 'hpPct', 'lifesteal', 'crit', 'armorPen', 'hpRegenPct', 'bossDmg'],
-  seal_flute: ['intPct', 'mAtkPct', 'effectAccPct', 'spd', 'acc', 'qiGainPct', 'skillDmgPct', 'armorPen'],
+  shieldblade: ['vitPct', 'defPct', 'hpPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct'],
+  twin_daggers: ['agiPct', 'atkPct', 'crit', 'critDmg', 'armorPen', 'spd', 'eva', 'bossDmg'],
+  spirit_staff: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg', 'crit', 'qiGainPct', 'armorPen', 'bossDmg'],
+  jade_fan: ['spiPct', 'defPct', 'hpPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'spd', 'healingReceivedPct'],
+  dragon_glaive: ['strPct', 'atkPct', 'hpPct', 'lifesteal', 'crit', 'armorPen', 'hpRegenPct', 'bossDmg'],
+  seal_flute: ['intPct', 'atkPct', 'effectAccPct', 'spd', 'acc', 'qiGainPct', 'skillDmgPct', 'armorPen'],
 };
 
-/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds & Physical/Qi specialization */
+/** Universal Non-Weapon Slot Sub-Stat pools (v3.5.12a: zero dead P.ATK/M.ATK/P.DEF/M.DEF sub-stats!) */
 export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
-  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'pAtkPct', 'mAtkPct', 'pDefPct', 'mDefPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
-  helm: ['vitPct', 'hpPct', 'pDefPct', 'mDefPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'intPct', 'eva', 'acc'],
-  armor: ['vitPct', 'hpPct', 'pDefPct', 'mDefPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
-  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'pDefPct', 'mDefPct', 'qiGainPct', 'effectAccPct'],
-  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'pAtkPct', 'mAtkPct', 'atkPct', 'strPct', 'agiPct', 'intPct', 'bossDmg', 'lifesteal', 'vitPct', 'pDefPct', 'mDefPct', 'defPct', 'hpPct', 'spiPct', 'dmgRed', 'blockPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct'],
-  amulet: ['vitPct', 'mDefPct', 'pDefPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
+  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'atkPct', 'defPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
+  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'intPct', 'eva', 'acc'],
+  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
+  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
+  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'intPct', 'bossDmg', 'lifesteal', 'vitPct', 'defPct', 'hpPct', 'spiPct', 'dmgRed', 'blockPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct'],
+  amulet: ['vitPct', 'defPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
 };
 
 export function getSubStatKeysForItem(slot: SlotId, weaponClass?: WeaponClass): SubStat['key'][] {
@@ -726,43 +804,42 @@ export function isTierUnlocked(state: GameState, tier: number): { unlocked: bool
   return { unlocked: false, reason: 'Butuh Rep Lv.12 (1.450 Rep) atau Abyss Lt.60' };
 }
 
+export const MAIN_SQUAD_DEFAULT_SLOTS: string[] = [
+  'kael',
+  'shen_lei',
+  'qing_yun',
+  'vex',
+  'aurelia',
+  'lyra',
+];
+
 export const SQUAD_UNLOCK_CONFIG: Record<
   SquadId,
   { name: string; reqRepLv: number; reqFloor: number; goldCost: number; defaultHeroIds: string[] }
 > = {
-  1: { name: 'Regu 1', reqRepLv: 1, reqFloor: 0, goldCost: 0, defaultHeroIds: ['kael', 'vex', 'lyra', 'aurelia'] },
-  2: { name: 'Regu 2', reqRepLv: 5, reqFloor: 20, goldCost: 25000, defaultHeroIds: ['shen_lei', 'yue_ying', 'qing_yun', 'tie_shan'] },
-  3: { name: 'Regu 3', reqRepLv: 10, reqFloor: 50, goldCost: 150000, defaultHeroIds: ['xue_ling', 'mo_yan', 'bing_xin', 'long_di'] },
+  1: {
+    name: 'Regu Utama',
+    reqRepLv: 1,
+    reqFloor: 0,
+    goldCost: 0,
+    defaultHeroIds: [...MAIN_SQUAD_DEFAULT_SLOTS],
+  },
+  2: { name: 'Regu 2 (Legacy)', reqRepLv: 5, reqFloor: 20, goldCost: 25000, defaultHeroIds: ['shen_lei', 'yue_ying', 'qing_yun', 'tie_shan'] },
+  3: { name: 'Regu 3 (Legacy)', reqRepLv: 10, reqFloor: 50, goldCost: 150000, defaultHeroIds: ['xue_ling', 'mo_yan', 'bing_xin', 'long_di'] },
 };
 
+/** v3.5.12a: Single Main Squad with 6 Free Tactical Slots (3 Depan + 3 Belakang) */
 export function createDefaultSquads(seedAutoRaid = false, seedDungeonId = 'crypt_iron'): SquadState[] {
   return [
     {
       id: 1,
-      name: 'Regu 1',
+      name: 'Regu Utama',
       unlocked: true,
-      heroIds: [...SQUAD_UNLOCK_CONFIG[1].defaultHeroIds],
-      slots: [...SQUAD_UNLOCK_CONFIG[1].defaultHeroIds],
+      heroIds: [...MAIN_SQUAD_DEFAULT_SLOTS],
+      slots: [...MAIN_SQUAD_DEFAULT_SLOTS],
+      companionId: null,
       autoRaid: seedAutoRaid,
       autoRaidDungeonId: seedDungeonId,
-    },
-    {
-      id: 2,
-      name: 'Regu 2',
-      unlocked: false,
-      heroIds: [...SQUAD_UNLOCK_CONFIG[2].defaultHeroIds],
-      slots: [...SQUAD_UNLOCK_CONFIG[2].defaultHeroIds],
-      autoRaid: false,
-      autoRaidDungeonId: 'jade_pagoda',
-    },
-    {
-      id: 3,
-      name: 'Regu 3',
-      unlocked: false,
-      heroIds: [...SQUAD_UNLOCK_CONFIG[3].defaultHeroIds],
-      slots: [...SQUAD_UNLOCK_CONFIG[3].defaultHeroIds],
-      autoRaid: false,
-      autoRaidDungeonId: 'dragon_sanctum',
     },
   ];
 }
@@ -891,7 +968,7 @@ export function createDefaultAutomation(): AutomationSettings {
     autoShopMaxRarity: 'rare',
     autoRaid: false,
     autoRaidDungeonId: 'crypt_iron',
-    autoRaidHeroIds: ['kael', 'vex'],
+    autoRaidHeroIds: [...MAIN_SQUAD_DEFAULT_SLOTS],
     autoClimbAbyss: false,
     raidSpeed: 1,
     autoPotionQi: true,
@@ -907,12 +984,13 @@ export function createDefaultAutomation(): AutomationSettings {
 
 export function createDefaultAwakening(): Record<string, HeroAwakeningEntry> {
   const lockedSet = new Set<string>(STARTER_LOCKED_NEW_HEROES);
+  const starterMainSet = new Set<string>(MAIN_SQUAD_DEFAULT_SLOTS);
   const out: Record<string, HeroAwakeningEntry> = {};
   HEROES.forEach((h) => {
     if (lockedSet.has(h.id)) {
       out[h.id] = { stars: 0, shards: 15 }; // 15/30 shards toward recruiting at ★1
     } else {
-      out[h.id] = { stars: 1, shards: h.squadId === 1 ? 5 : 3 };
+      out[h.id] = { stars: 1, shards: starterMainSet.has(h.id) ? 5 : 3 };
     }
   });
   return out;

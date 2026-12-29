@@ -345,21 +345,29 @@ export const InventoryTab: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Rekomendasi Role & Hero (v3.5.8) */}
+                {/* Identitas Equipment: Senjata Role Eksklusif vs Equipment Universal (v3.5.12a) */}
                 {(() => {
                   const rec = getEquipmentRecommendationPure(selected);
                   return (
                     <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 px-2.5 py-2 space-y-1">
                       <div className="flex items-center justify-between gap-1 text-[10px]">
                         <span className="font-bold uppercase tracking-wider text-sky-300">
-                          {rec.isExclusiveWeapon ? 'Senjata Eksklusif Role' : 'Rekomendasi Role & Hero'}
+                          {rec.isExclusiveWeapon ? 'Senjata Eksklusif Role (Adaptif Fisik/Qi)' : 'Equipment Universal'}
                         </span>
                         <span className="font-bold" style={{ color: rec.primaryRoleColor }}>
-                          {rec.roles.map((r) => r.roleName).join(' & ')}
+                          {rec.isExclusiveWeapon ? rec.primaryRoleName : 'Semua Pendekar'}
                         </span>
                       </div>
                       <div className="text-[10px] text-zinc-200 leading-snug">
-                        Hero cocok: <strong className="text-amber-200">{rec.heroNames.join(', ')}</strong>
+                        {rec.isExclusiveWeapon ? (
+                          <>
+                            Pengguna: <strong className="text-amber-200">{rec.heroNames.join(', ')}</strong>
+                          </>
+                        ) : (
+                          <>
+                            Arah Build Saat Ini: <strong className="text-sky-200">{rec.buildDirectionLabel ?? 'Serba Guna'}</strong>
+                          </>
+                        )}
                       </div>
                       {rec.recommendedSubStats.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 pt-0.5">

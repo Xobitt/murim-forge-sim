@@ -592,18 +592,18 @@ export function resolveStatGuideTarget(statKey?: string): { tab: StatGuideTab; h
 const ALL_ROLE_IDS: HeroRoleId[] = ['tank', 'assassin', 'breaker', 'support', 'fighter', 'controller'];
 
 export const ROLE_IDEAL_SUBSTAT_PRIORITY: Record<HeroRoleId, SubStat['key'][]> = {
-  tank: ['vitPct', 'pDefPct', 'mDefPct', 'dmgRed', 'hpPct', 'healingReceivedPct', 'hpRegenPct', 'blockPct'],
-  assassin: ['agiPct', 'pAtkPct', 'critDmg', 'crit', 'armorPen', 'bossDmg', 'eva', 'acc'],
-  breaker: ['intPct', 'mAtkPct', 'skillDmgPct', 'bossDmg', 'critDmg', 'armorPen', 'qiGainPct', 'crit'],
-  support: ['spiPct', 'healingPowerPct', 'mDefPct', 'qiGainPct', 'hpPct', 'dmgRed', 'healingReceivedPct', 'vitPct'],
-  fighter: ['strPct', 'pAtkPct', 'lifesteal', 'armorPen', 'hpPct', 'critDmg', 'hpRegenPct', 'crit'],
-  controller: ['intPct', 'mAtkPct', 'effectAccPct', 'qiGainPct', 'acc', 'skillDmgPct', 'spd', 'hpPct'],
+  tank: ['vitPct', 'defPct', 'dmgRed', 'hpPct', 'healingReceivedPct', 'hpRegenPct', 'blockPct', 'qiGainPct'],
+  assassin: ['agiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'bossDmg', 'eva', 'spd'],
+  breaker: ['intPct', 'atkPct', 'skillDmgPct', 'bossDmg', 'critDmg', 'armorPen', 'qiGainPct', 'crit'],
+  support: ['spiPct', 'healingPowerPct', 'defPct', 'qiGainPct', 'hpPct', 'dmgRed', 'healingReceivedPct', 'vitPct'],
+  fighter: ['strPct', 'atkPct', 'lifesteal', 'armorPen', 'hpPct', 'critDmg', 'hpRegenPct', 'crit'],
+  controller: ['intPct', 'atkPct', 'effectAccPct', 'qiGainPct', 'acc', 'skillDmgPct', 'spd', 'hpPct'],
 };
 
 const GEM_RECOMMENDED_ROLES: Record<GemKind, HeroRoleId[]> = {
-  ruby: ['fighter', 'assassin'],
+  ruby: ['assassin', 'fighter'],
   sapphire: ['breaker', 'controller'],
-  onyx: ['assassin', 'controller', 'fighter'],
+  onyx: ['assassin', 'fighter', 'controller'],
   jade: ['tank', 'fighter'],
   amethyst: ['support', 'tank'],
   topaz: ['controller', 'support', 'breaker'],
@@ -611,6 +611,28 @@ const GEM_RECOMMENDED_ROLES: Record<GemKind, HeroRoleId[]> = {
 
 function getHeroNamesForRole(roleId: HeroRoleId, heroes: HeroDef[]): string[] {
   return heroes.filter((h) => h.roleId === roleId).map((h) => h.name);
+}
+
+function getBuildDirectionForUniversalItem(item: CraftedItem): string {
+  let offScore = 0;
+  let defScore = 0;
+  let utilScore = 0;
+  for (const sub of item.subStats ?? []) {
+    if (['atkPct', 'crit', 'critDmg', 'armorPen', 'bossDmg', 'skillDmgPct', 'strPct', 'agiPct', 'lifesteal'].includes(sub.key)) {
+      offScore += 1;
+    } else if (['defPct', 'hpPct', 'vitPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'eva'].includes(sub.key)) {
+      defScore += 1;
+    } else {
+      utilScore += 1;
+    }
+  }
+  if (defScore > offScore && defScore >= utilScore) return 'Pertahanan / Sustain';
+  if (offScore > defScore && offScore >= utilScore) return 'Serangan / Burst';
+  if (utilScore > 0 && utilScore >= offScore && utilScore >= defScore) return 'Qi / Kontrol / Tabib';
+  if (item.slot === 'ring') return 'Serangan / Serba Guna';
+  if (item.slot === 'boots') return 'Tempo / Mobilitas';
+  if (item.slot === 'amulet') return 'Qi / Pertahanan';
+  return 'Pertahanan / Serba Guna';
 }
 
 /**
@@ -631,10 +653,10 @@ export function getRoleRecommendedSubStatKeys(
 }
 
 /**
- * Deterministic Role & Hero recommendation for any Equipment item:
- * - Weapon: strictly recommends its exclusive WeaponClass Role + all 3 Heroes of that Role.
- * - Armor/Accessory: scores all 6 Roles via `getItemPowerScoreForRole` (base + sub-stats + gems)
- *   and returns the top 1–2 best fitting Roles + their Hero names + ideal sub-stats.
+ * Deterministic Role & Hero recommendation for any Equipment item (v3.5.12a):
+ * - Weapon: strictly recommends its exclusive WeaponClass Role + all 3 Heroes of that Role (path-adaptive!).
+ * - 5 Non-Weapon Slots (Helm, Armor, Boots, Ring, Amulet): marked as 100% `Equipment Universal`
+ *   with a dynamic build-direction hint instead of misleading Role lock labels!
  */
 export function getEquipmentRecommendationPure(
   item: CraftedItem,
@@ -656,13 +678,14 @@ export function getEquipmentRecommendationPure(
     };
     return {
       isExclusiveWeapon: true,
+      isUniversalEquipment: false,
       primaryRoleId: roleId,
       primaryRoleName: roleMeta.name,
       primaryRoleColor: roleMeta.color,
       roles: [roleEntry],
       heroNames,
-      shortLabel: `${roleMeta.name} • ${heroNames.join(', ')}`,
-      detailLabel: `Khusus ${roleMeta.name} (${heroNames.join(', ')})`,
+      shortLabel: `Khusus ${roleMeta.name} • ${heroNames.join(', ')}`,
+      detailLabel: `Khusus ${roleMeta.name} (${heroNames.join(', ')}) · Jalur Adaptif Fisik/Qi`,
       recommendedSubStats: getRoleRecommendedSubStatKeys(roleId, 'weapon', wc),
     };
   }
@@ -684,31 +707,62 @@ export function getEquipmentRecommendationPure(
     secondary && primary.score > 0 && secondary.score >= primary.score * 0.9;
   const roles = includeSecondary ? [primary, secondary] : [primary];
   const heroNames = roles.flatMap((r) => r.heroNames);
-  const shortHeroes = includeSecondary
-    ? [...primary.heroNames.slice(0, 2), ...secondary.heroNames.slice(0, 2)]
-    : primary.heroNames;
-  const rolesJoined = roles.map((r) => r.roleName).join(' & ');
+  const direction = getBuildDirectionForUniversalItem(item);
 
   return {
     isExclusiveWeapon: false,
+    isUniversalEquipment: true,
+    buildDirectionLabel: direction,
     primaryRoleId: primary.roleId,
-    primaryRoleName: primary.roleName,
-    primaryRoleColor: primary.color,
+    primaryRoleName: 'Universal',
+    primaryRoleColor: '#38bdf8',
     roles,
     heroNames,
-    shortLabel: `${rolesJoined} • ${shortHeroes.join(', ')}`,
-    detailLabel: `${rolesJoined} (${heroNames.join(', ')})`,
+    shortLabel: `Equipment Universal · ${direction}`,
+    detailLabel: `Equipment Universal (Semua Pendekar) · Arah: ${direction}`,
     recommendedSubStats: getRoleRecommendedSubStatKeys(primary.roleId, item.slot),
   };
 }
 
 /**
- * Deterministic Role & Hero recommendation for each Spirit Gem color.
+ * Deterministic Path- & Role-aware Hero recommendation for each Spirit Gem color (v3.5.12a):
+ * - Ruby → Physical Path Heroes (Vex, Lin Ying, Shen Lei, Long Di, Bing Xin, Mei Zhu)
+ * - Sapphire → Qi Path Heroes (Aurelia, Mo Yan, Su Yan, Yue Ying, Lei Gang, Qing Yun)
+ * - Onyx → Universal Tempo & Penetration (Pembunuh, Pejuang, Pengendali)
+ * - Jade → Physical Fortress (Pelindung, Pejuang)
+ * - Amethyst → Anti-Qi & Pemulihan (Tabib, Pelindung)
+ * - Topaz → Kontrol, Baterai Qi & Sustain (Pengendali, Tabib, Penghancur)
  */
 export function getGemRecommendationPure(
   kind: GemKind,
   heroes: HeroDef[] = HEROES,
 ): GemRecommendation {
+  if (kind === 'ruby') {
+    const physDps = heroes.filter((h) => h.damageType === 'physical' && h.roleId !== 'tank');
+    const heroNames = physDps.map((h) => h.name);
+    const preview = heroNames.slice(0, 4);
+    return {
+      kind,
+      roleIds: ['assassin', 'fighter'],
+      roleNames: ['Jalur Fisik'],
+      heroNames,
+      shortLabel: `Jalur Fisik (${preview.join(', ')}${heroNames.length > 4 ? ', ...' : ''})`,
+      detailLabel: `Jalur Fisik Murni • ${heroNames.join(', ')}`,
+    };
+  }
+  if (kind === 'sapphire') {
+    const qiDps = heroes.filter((h) => h.damageType === 'qi' && h.roleId !== 'tank');
+    const heroNames = qiDps.map((h) => h.name);
+    const preview = heroNames.slice(0, 4);
+    return {
+      kind,
+      roleIds: ['breaker', 'controller'],
+      roleNames: ['Jalur Qi'],
+      heroNames,
+      shortLabel: `Jalur Qi (${preview.join(', ')}${heroNames.length > 4 ? ', ...' : ''})`,
+      detailLabel: `Jalur Qi/Magic Murni • ${heroNames.join(', ')}`,
+    };
+  }
   const roleIds = GEM_RECOMMENDED_ROLES[kind] ?? ['fighter'];
   const roleNames = roleIds.map((r) => ROLE_MAP[r].name);
   const heroNames = roleIds.flatMap((r) => getHeroNamesForRole(r, heroes));

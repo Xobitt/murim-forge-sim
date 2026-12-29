@@ -94,7 +94,7 @@ describe('v3.5 Part 2: 4v4 PvP BattleSim, Murim Arena, Arena Coin Shop & Daily/W
     const r2 = runPvpBattleSimulation(spec);
     expect(r1).toEqual(r2);
     expect(r1.mode).toBe('arena');
-    expect(r1.heroSummaries).toHaveLength(4);
+    expect(r1.heroSummaries).toHaveLength(6);
     expect(r1.totalDamage).toBeGreaterThan(0);
     expect(r1.durationSec).toBeGreaterThan(0);
     expect(r1.durationSec).toBeLessThanOrEqual(60);
@@ -115,7 +115,7 @@ describe('v3.5 Part 2: 4v4 PvP BattleSim, Murim Arena, Arena Coin Shop & Daily/W
 
     const opps = services.arena.getOpponents(state.arena.rating, 8000, state.arena.refreshSeed);
     expect(opps).toHaveLength(3);
-    expect(opps[0].heroIds).toHaveLength(4);
+    expect(opps[0].heroIds).toHaveLength(6);
 
     // Fight easiest opponent
     const fight = fightArenaOpponentPure(state, opps[0], dk, wk, 999);

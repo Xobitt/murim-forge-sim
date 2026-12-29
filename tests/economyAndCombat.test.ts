@@ -265,19 +265,21 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       it.equippedBy = 'vex';
       return it;
     });
-    // Socket a T5 Ruby + T5 Jade to verify v3.5.6 impactful % Spirit Gems & star scaling
+    // Socket a T5 Ruby + T5 Jade to verify v3.5.12a clean % Spirit Gems (ZERO dead STR%/VIT%/SPI%) & star scaling
     gear[0].gems = [createGem('ruby', 5, 2), createGem('jade', 5, 0)];
     const rubyT5s2 = getGemEffectiveStats('ruby', 5, 2);
-    expect(rubyT5s2.strPct).toBe(Math.round(7 * 1.52)); // T5 STR% 7% * (1 + 2*0.26)
-    expect(rubyT5s2.pAtkPct).toBe(Math.round(7 * 1.52)); // T5 P.ATK% 7% * (1 + 2*0.26)
-    expect(rubyT5s2.critDmg).toBe(Math.round(3 * 1.4)); // T5 CritDMG 3% * (1 + 2*0.20)
+    expect(rubyT5s2.strPct).toBeUndefined();
+    expect(rubyT5s2.pAtkPct).toBe(Math.round(13 * 1.52)); // T5 P.ATK% 13% * (1 + 2*0.26)
+    expect(rubyT5s2.critDmg).toBe(Math.round(6 * 1.4)); // T5 CritDMG 6% * (1 + 2*0.20)
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
-    expect(jadeT5.vitPct).toBe(5);
-    expect(jadeT5.pDefPct).toBe(7);
-    expect(jadeT5.blockPct).toBe(3);
+    expect(jadeT5.vitPct).toBeUndefined();
+    expect(jadeT5.hpPct).toBe(10);
+    expect(jadeT5.pDefPct).toBe(11);
+    expect(jadeT5.blockPct).toBe(5);
     const amethystT5 = getGemEffectiveStats('amethyst', 5, 0);
-    expect(amethystT5.spiPct).toBe(7);
-    expect(amethystT5.mDefPct).toBe(7);
+    expect(amethystT5.spiPct).toBeUndefined();
+    expect(amethystT5.mDefPct).toBe(11);
+    expect(amethystT5.healingPowerPct).toBe(12);
     expect(amethystT5.healingReceivedPct).toBe(6);
 
     const loadout = Object.fromEntries(gear.map((g) => [g.slot, g.id]));
@@ -871,20 +873,15 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(salv.count).toBe(1);
     expect(salv.state.inventory.map((i) => i.id)).toEqual([enhancedRare.id, starredCommon.id]);
 
-    // [A3] Sect Legion bonuses from backup Heroes (tie_shan, yue_ying, long_di) directly boost Kael's computeHeroStats().cp
-    const kaelBefore = computeHeroStats(base, 'kael');
-    const legionState = {
+    // [A3] v3.5.12a: Squad Synergies (Role + 3-Faction) directly boost Hero CP & stats (replacing global Sect Legion stat bloat)
+    const soloSquadState = {
       ...base,
-      heroAwakening: {
-        ...base.heroAwakening,
-        tie_shan: { stars: 5, shards: 0 }, // tank ★5
-        yue_ying: { stars: 5, shards: 0 }, // assassin ★5
-        long_di: { stars: 5, shards: 0 }, // fighter ★5
-      },
+      squads: [{ ...base.squads[0], heroIds: ['kael'], slots: ['kael', null, null, null, null, null] }],
     };
-    const kaelAfter = computeHeroStats(legionState, 'kael');
-    expect(kaelAfter.cp).toBeGreaterThan(kaelBefore.cp);
-    expect(kaelAfter.critDmg).toBeGreaterThan(kaelBefore.critDmg);
+    const kaelSolo = computeHeroStats(soloSquadState, 'kael');
+    const kaelFullSynergy = computeHeroStats(base, 'kael'); // Starter 6-slot has Harmoni Enam Jalan + 4pc Naga Kaisar!
+    expect(kaelFullSynergy.cp).toBeGreaterThan(kaelSolo.cp);
+    expect(kaelFullSynergy.atk).toBeGreaterThan(kaelSolo.atk);
 
     // [A4] Codex Stage 2 updates live on Mythic batchForgePure & ★3 ascendItemPure (persists even if item is removed)
     const bp = BLUEPRINT_MAP.iw_weapon;

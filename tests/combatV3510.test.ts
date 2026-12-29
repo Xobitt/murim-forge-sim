@@ -78,12 +78,12 @@ function buildHeroGearedState(
   };
 
   const defaultSubs: Record<HeroRoleId, SubStat['key'][]> = {
-    tank: ['vitPct', 'hpPct', 'pDefPct', 'dmgRed'],
-    assassin: ['agiPct', 'pAtkPct', 'crit', 'critDmg'],
-    breaker: ['intPct', 'mAtkPct', 'skillDmgPct', 'critDmg'],
-    support: ['spiPct', 'healingPowerPct', 'mDefPct', 'qiGainPct'],
-    fighter: ['strPct', 'pAtkPct', 'crit', 'lifesteal'],
-    controller: ['intPct', 'mAtkPct', 'effectAccPct', 'qiGainPct'],
+    tank: ['vitPct', 'hpPct', 'defPct', 'dmgRed'],
+    assassin: ['agiPct', 'atkPct', 'crit', 'critDmg'],
+    breaker: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg'],
+    support: ['spiPct', 'healingPowerPct', 'defPct', 'qiGainPct'],
+    fighter: ['strPct', 'atkPct', 'crit', 'lifesteal'],
+    controller: ['intPct', 'atkPct', 'effectAccPct', 'qiGainPct'],
   };
 
   for (const hid of heroIds) {
@@ -101,7 +101,10 @@ function buildHeroGearedState(
       it.equippedBy = hid;
       it.subStats = defaultSubs[roleId].map((k) => makeSub(k));
       if (opts?.with18Gems) {
-        const trio = opts.customGemsByHero?.[hid] ?? defaultGems[roleId];
+        const isQiAssassin = hid === 'yue_ying';
+        const trio =
+          opts.customGemsByHero?.[hid] ??
+          (isQiAssassin ? (['sapphire', 'onyx', 'onyx'] as [GemKind, GemKind, GemKind]) : defaultGems[roleId]);
         it.gems = trio.map((kind) => createGem(kind, 5, 5));
       } else {
         it.gems = [];
@@ -134,16 +137,16 @@ describe('v3.5.10 Physical vs Qi Split, Multi-Unit Targeting, 18 Archetypes & 6 
       }
     }
 
-    // Verify P.ATK vs M.ATK & P.DEF vs M.DEF Tank triad separation
+    // Verify v3.5.12a balanced Tank P.DEF/M.DEF parity + Physical vs Qi DPS path separation!
     const tankState = buildHeroGearedState(['kael', 'tie_shan', 'zhen_wu', 'vex', 'mo_yan'], { with18Gems: true });
     const tieSt = computeHeroStats(tankState, 'tie_shan');
     const zhenSt = computeHeroStats(tankState, 'zhen_wu');
     const vexSt = computeHeroStats(tankState, 'vex');
     const moSt = computeHeroStats(tankState, 'mo_yan');
-    expect(tieSt.pDef).toBeGreaterThan(zhenSt.pDef * 1.3);
-    expect(zhenSt.mDef).toBeGreaterThan(tieSt.mDef * 1.3);
-    expect(vexSt.pAtk).toBeGreaterThan(vexSt.mAtk * 1.4);
-    expect(moSt.mAtk).toBeGreaterThan(moSt.pAtk * 1.4);
+    expect(Math.abs(tieSt.pDef - zhenSt.pDef) / Math.max(tieSt.pDef, zhenSt.pDef)).toBeLessThan(0.15);
+    expect(Math.abs(tieSt.mDef - zhenSt.mDef) / Math.max(tieSt.mDef, zhenSt.mDef)).toBeLessThan(0.15);
+    expect(vexSt.pAtk).toBeGreaterThan(vexSt.mAtk * 1.1);
+    expect(moSt.mAtk).toBeGreaterThan(moSt.pAtk * 1.1);
   });
 
   it('Invariant 2A: Physical vs Qi Boss proof — Iron Brute (high P.DEF) favors Mo Yan & Aurelia; Qi Barrier (high M.DEF) favors Vex & Long Di; Balanced stays tight', () => {

@@ -37,10 +37,10 @@ import {
   QI_REACTIONS,
   ROLE_MAP,
   SQUAD_UNLOCK_CONFIG,
-  canUnlockSquad,
   computeAllHeroStats,
   evaluateRoleMatchup,
   evaluateSquadFormation,
+  evaluateSquadSynergiesPure,
   getAbyssDailySweepPreview,
   getAbyssFloorEncounter,
   getAbyssFloorInfo,
@@ -48,8 +48,8 @@ import {
   getDungeonDifficultyUnlock,
   getDungeonEffectiveStats,
   getEnemyResistances,
-  getReputationLevel,
   getSquadArtifact,
+  getSquadFrontHeroIds,
   getSquadPossibleReactions,
   getSquadTacticalWarnings,
   getWorldBossCycleProfile,
@@ -131,14 +131,13 @@ export const ExpeditionTab: React.FC<Props> = ({
   onClaimBossReward,
   onPatchAutomation,
   onPatchSquad,
-  onUnlockSquad,
   onOpenRelicChest,
   onOpenHeroes,
   onToast,
 }) => {
   const { nowTs: now } = useTick();
   const [mode, setMode] = useState<ExpMode>('dungeons');
-  const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
+  const activeSquadId: SquadId = 1;
   const [showReport, setShowReport] = useState(false);
   const [customReport, setCustomReport] = useState<BattleSimReport | null>(null);
 
@@ -150,12 +149,13 @@ export const ExpeditionTab: React.FC<Props> = ({
   const selectedDiff: DungeonDifficulty = state.selectedDungeonDifficulty ?? 'normal';
   const selectedDiffDef = DUNGEON_DIFFICULTY_MAP[selectedDiff] ?? DUNGEON_DIFFICULTY_MAP.normal;
 
-  const repLv = getReputationLevel(state.reputation);
   const squads = state.squads ?? [];
-  const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
-  const selectedParty = activeSquad?.heroIds ?? SQUAD_UNLOCK_CONFIG[activeSquadId].defaultHeroIds;
-  const activeFormation = evaluateSquadFormation(selectedParty);
-  const busyHeroIds = new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
+  const activeSquad = squads[0];
+  const selectedParty = activeSquad?.heroIds ?? SQUAD_UNLOCK_CONFIG[1].defaultHeroIds;
+  const activeFrontIds = activeSquad ? getSquadFrontHeroIds(activeSquad) : [];
+  const activeFormation = evaluateSquadFormation(selectedParty, activeFrontIds);
+  const activeSynergies = evaluateSquadSynergiesPure(selectedParty);
+  const hasRunningDungeon = state.expeditions.some((e) => !e.completed && (e.squadId ?? 1) === 1);
   const completedExpsCount = state.expeditions.filter((e) => e.completed).length;
 
   // Precompute all 18 Hero stats ONCE per hero-state change (zero recompute on 1s useTick()!)
@@ -177,17 +177,12 @@ export const ExpeditionTab: React.FC<Props> = ({
     ],
   );
 
-  // Always compute TRUE full squad CP (even while deployed!) so CP never falsely shows 0
+  // Always compute TRUE full squad CP; Parallel Snapshot Auto-Raid NEVER locks Abyss/Boss/Arena/Raid!
   const squadFullCp = selectedParty.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
   const squadEffectiveCp = Math.round(squadFullCp * activeFormation.cpMult);
-  const availableParty = selectedParty.filter((id) => !busyHeroIds.has(id));
-  const isSquadBusy = Boolean(activeSquad?.unlocked) && availableParty.length === 0;
+  const isSquadBusy = hasRunningDungeon;
 
   const handleLaunch = (dungeonId: string) => {
-    if (!activeSquad?.unlocked) {
-      onToast(`Buka Regu ${activeSquadId} terlebih dahulu!`, 'crimson');
-      return;
-    }
     const unlock = getDungeonDifficultyUnlock(state, dungeonId, selectedDiff);
     if (!unlock.unlocked) {
       onToast(
@@ -196,15 +191,15 @@ export const ExpeditionTab: React.FC<Props> = ({
       );
       return;
     }
-    if (availableParty.length === 0) {
-      onToast(`Regu ${activeSquadId} sedang menjalankan misi!`, 'amber');
+    if (hasRunningDungeon) {
+      onToast('Ekspedisi Dungeon sedang berjalan! Abyss, Boss, Raid & Arena tetap bebas dimainkan paralel.', 'amber');
       return;
     }
     audioEngine.playGong('medium');
-    onPatchSquad(activeSquadId, { autoRaidDungeonId: dungeonId, autoRaidDifficulty: selectedDiff });
-    onStartExpedition(dungeonId, availableParty, activeSquadId, selectedDiff);
+    onPatchSquad(1, { autoRaidDungeonId: dungeonId, autoRaidDifficulty: selectedDiff });
+    onStartExpedition(dungeonId, selectedParty, 1, selectedDiff);
     onToast(
-      `Regu ${activeSquadId} [${activeFormation.name}] berangkat ke ${DUNGEON_MAP[dungeonId].name} [${selectedDiffDef.label}]!`,
+      `Regu Utama (6 Slot) [${activeFormation.name}] berangkat ke ${DUNGEON_MAP[dungeonId].name} [${selectedDiffDef.label}]!`,
       'jade',
     );
   };
@@ -240,14 +235,14 @@ export const ExpeditionTab: React.FC<Props> = ({
 
   return (
     <div className="tab-enter grid h-full grid-cols-1 gap-2.5 md:grid-cols-[0.88fr_1.22fr] min-h-0">
-      {/* Left: 3 Squad Command Cards w/ Formation Badges + Active Expeditions */}
+      {/* Left: Single Main 6-Slot Squad Command Card w/ Synergies + Parallel Active Expeditions */}
       <section className="obsidian-glass murim-ornate flex flex-col gap-2 rounded-2xl border border-amber-500/25 p-2.5 min-h-0 overflow-y-auto">
         <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
           <div>
             <h2 className="font-display text-xs lg:text-sm font-bold text-amber-300">
-              Komando 3 Regu Paralel
+              Regu Utama (6 Slot Paralel)
             </h2>
-            <p className="text-[9px] text-zinc-400">Ubah 4 slot bebas &amp; Preset di Tab Hero</p>
+            <p className="text-[9px] text-zinc-400">Ubah 6 slot bebas &amp; 3 Preset di Tab Hero</p>
           </div>
           <div className="flex items-center gap-1.5">
             {state.lastBattleReport && (
@@ -279,181 +274,145 @@ export const ExpeditionTab: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* 3 Compact Squad Summary Cards with Live Formation Badge */}
-        <div className="space-y-2">
-          {([1, 2, 3] as SquadId[]).map((sid) => {
-            const sq = squads.find((s) => s.id === sid);
-            const cfg = SQUAD_UNLOCK_CONFIG[sid];
-            const unlocked = Boolean(sq?.unlocked);
-            const activeExp = state.expeditions.find((e) => !e.completed && (e.squadId ?? 1) === sid);
-            const remSec = activeExp ? Math.max(0, Math.ceil((activeExp.startedAt + activeExp.durationMs - now) / 1000)) : 0;
-            const sqParty = sq?.heroIds && sq.heroIds.length > 0 ? sq.heroIds : cfg.defaultHeroIds;
-            const heroes = sqParty.map((id) => HERO_MAP[id]).filter(Boolean);
-            const sqForm = evaluateSquadFormation(sqParty);
-            const sqWarnings = getSquadTacticalWarnings(sqParty);
-            const sqCp = sqParty.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
-            const sqArt = getSquadArtifact(state, sid);
-            const sqReactions = getSquadPossibleReactions(sqParty);
-            const isSelected = activeSquadId === sid;
+        {/* Single Main 6-Slot Squad Command Card (3 Depan + 3 Belakang + Live Synergies) */}
+        {(() => {
+          const sq = activeSquad;
+          const activeExp = state.expeditions.find((e) => !e.completed && (e.squadId ?? 1) === 1);
+          const remSec = activeExp ? Math.max(0, Math.ceil((activeExp.startedAt + activeExp.durationMs - now) / 1000)) : 0;
+          const heroes = selectedParty.map((id) => HERO_MAP[id]).filter(Boolean);
+          const sqWarnings = getSquadTacticalWarnings(selectedParty);
+          const sqArt = getSquadArtifact(state, 1);
+          const sqReactions = getSquadPossibleReactions(selectedParty);
+          const statusLabel = sq?.autoRaid
+            ? activeExp
+              ? `Auto-Raid Paralel • ${remSec}d`
+              : 'Auto-Raid • Siap'
+            : activeExp
+              ? `Dungeon Paralel • ${remSec}d`
+              : 'Siaga';
 
-            const statusLabel = !unlocked
-              ? `Terkunci • Rep Lv.${cfg.reqRepLv}`
-              : sq?.autoRaid
-                ? activeExp
-                  ? `Auto-Raid • ${remSec}d`
-                  : 'Auto-Raid • Siap'
-                : activeExp
-                  ? `Misi • ${remSec}d`
-                  : 'Siaga';
-
-            return (
-              <div
-                key={sid}
-                onClick={() => setActiveSquadId(sid)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => e.key === 'Enter' && setActiveSquadId(sid)}
-                className={`rounded-2xl border p-2.5 transition-all cursor-pointer space-y-1.5 ${
-                  isSelected
-                    ? 'border-amber-400 bg-amber-950/35 shadow-[0_0_16px_rgba(245,158,11,0.2)]'
-                    : unlocked
-                      ? 'border-zinc-800 bg-black/45 hover:border-amber-500/45'
-                      : 'border-zinc-800/70 bg-black/35 opacity-85'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display text-xs font-bold text-[#f2ece1]">Regu {sid}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[8px] font-bold border ${
-                        !unlocked
-                          ? 'border-rose-500/40 bg-rose-950/60 text-rose-300'
-                          : sq?.autoRaid
-                            ? 'border-emerald-400/50 bg-emerald-950/60 text-emerald-300'
-                            : activeExp
-                              ? 'border-sky-400/50 bg-sky-950/60 text-sky-300'
-                              : 'border-zinc-700 bg-zinc-900 text-zinc-300'
-                      }`}
-                    >
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <span className="text-[10px] font-bold text-amber-300">
-                    CP {sqCp.toLocaleString('id-ID')}
+          return (
+            <div className="rounded-2xl border border-amber-400/75 bg-amber-950/25 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-display text-xs font-bold text-[#f2ece1]">Regu Utama ({heroes.length}/6)</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[8px] font-bold border ${
+                      sq?.autoRaid
+                        ? 'border-emerald-400/50 bg-emerald-950/60 text-emerald-300'
+                        : activeExp
+                          ? 'border-sky-400/50 bg-sky-950/60 text-sky-300'
+                          : 'border-zinc-700 bg-zinc-900 text-zinc-300'
+                    }`}
+                  >
+                    {statusLabel}
                   </span>
                 </div>
+                <span className="text-[11px] font-black text-amber-300">
+                  CP {squadFullCp.toLocaleString('id-ID')}
+                </span>
+              </div>
 
-                {/* 4 Hero Mini Avatars with Role Color Rim */}
-                <div className="flex items-center gap-2">
-                  {heroes.map((h) => {
-                    const inParty = sqParty.includes(h.id);
-                    const busy = busyHeroIds.has(h.id);
-                    const role = ROLE_MAP[h.roleId];
-                    return (
-                      <button
-                        key={h.id}
-                        type="button"
-                        disabled={!unlocked || busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setActiveSquadId(sid);
-                        }}
-                        title={`${h.name} (${role?.name} · ${role?.position === 'front' ? 'Depan' : 'Belakang'}) · CP ${(allHeroStats[h.id]?.cp ?? 0).toLocaleString('id-ID')}`}
-                        className={`relative h-10 w-10 overflow-hidden rounded-full border-2 bg-black transition-transform hover:scale-105 ${
-                          busy
-                            ? 'border-sky-400'
-                            : inParty && unlocked
-                              ? ''
-                              : 'border-zinc-700 opacity-45'
-                        }`}
-                        style={!busy && inParty && unlocked ? { borderColor: role?.color ?? '#fbbf24' } : undefined}
+              {/* 6 Hero Mini Avatars (3 Depan + 3 Belakang) */}
+              <div className="grid grid-cols-6 gap-1.5">
+                {heroes.map((h, idx) => {
+                  const role = ROLE_MAP[h.roleId];
+                  const isFront = idx < 3;
+                  return (
+                    <div
+                      key={h.id}
+                      title={`${h.name} (${role?.name} · ${isFront ? 'Depan' : 'Belakang'}) · ${h.specialtyTag} · CP ${(allHeroStats[h.id]?.cp ?? 0).toLocaleString('id-ID')}`}
+                      className="flex flex-col items-center gap-0.5"
+                    >
+                      <div
+                        className="relative h-10 w-10 overflow-hidden rounded-full border-2 bg-black"
+                        style={{ borderColor: role?.color ?? '#fbbf24' }}
                       >
                         <img src={h.portrait} alt={h.name} className="h-full w-full object-cover object-top" />
                         <span
-                          className="absolute inset-x-0 bottom-0 bg-black/80 text-center text-[6px] font-black uppercase"
-                          style={{ color: role?.color ?? '#fbbf24' }}
+                          className={`absolute inset-x-0 bottom-0 text-center text-[6px] font-black uppercase ${
+                            isFront ? 'bg-sky-950/90 text-sky-200' : 'bg-purple-950/90 text-purple-200'
+                          }`}
                         >
-                          {role?.position === 'front' ? 'DPN' : 'BLK'}
+                          {isFront ? 'DPN' : 'BLK'}
                         </span>
-                      </button>
-                    );
-                  })}
+                      </div>
+                      <span className="max-w-full truncate text-[8px] font-semibold text-zinc-200">{h.name}</span>
+                    </div>
+                  );
+                })}
+              </div>
 
-                  {!unlocked && sid !== 1 && (
-                    <button
-                      type="button"
-                      disabled={!canUnlockSquad(state, sid as 2 | 3).ok}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onUnlockSquad(sid as 2 | 3);
-                      }}
-                      className="btn-murim-gold ml-auto inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[9px] font-bold disabled:opacity-40"
+              {/* Active Formation + Role & 3-Faction Synergies + Artifact */}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-1">
+                  <FormationBadge formation={activeFormation} showDetail={false} />
+                  {activeSynergies.roleSynergies.map((rs) => (
+                    <span
+                      key={rs.id}
+                      title={rs.effectLabel}
+                      className="rounded-md border px-1.5 py-0.5 text-[8px] font-bold"
+                      style={{ borderColor: `${rs.color}77`, backgroundColor: `${rs.color}18`, color: rs.color }}
                     >
-                      <Lock className="h-3 w-3" /> {cfg.goldCost.toLocaleString('id-ID')}g
-                    </button>
+                      {rs.name}
+                    </span>
+                  ))}
+                  {activeSynergies.factionSynergies.map((fs) => (
+                    <span
+                      key={fs.factionId}
+                      title={fs.effectLabel}
+                      className="rounded-md border px-1.5 py-0.5 text-[8px] font-bold"
+                      style={{ borderColor: `${fs.color}77`, backgroundColor: `${fs.color}18`, color: fs.color }}
+                    >
+                      {fs.shortName} {fs.tier}/6
+                    </span>
+                  ))}
+                  {sqArt ? (
+                    <span
+                      title={`Pusaka Regu: ${sqArt.def.name} Lv.${sqArt.level} (${sqArt.def.battleEffectLabel})`}
+                      className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-950/45 px-1.5 py-0.5 text-[8px] font-bold text-emerald-200"
+                    >
+                      <img src={sqArt.def.icon} alt={sqArt.def.name} className="h-3 w-3 object-contain" />
+                      <span className="max-w-[92px] truncate">{sqArt.def.name}</span>
+                      <span className="text-amber-300">Lv.{sqArt.level}</span>
+                    </span>
+                  ) : (
+                    <span className="rounded-md border border-zinc-800 bg-black/50 px-1.5 py-0.5 text-[8px] text-zinc-500">
+                      Tanpa Pusaka
+                    </span>
                   )}
                 </div>
-
-                {unlocked ? (
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-1">
-                      <FormationBadge formation={sqForm} showDetail={false} />
-                      {sqWarnings.length > 0 && (
+                {sqWarnings.length > 0 && (
+                  <div className="text-[8.5px] text-amber-200/90">⚠ {sqWarnings[0]}</div>
+                )}
+                {sqReactions.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {sqReactions.map((rid) => {
+                      const rDef = QI_REACTIONS[rid];
+                      return (
                         <span
-                          title={sqWarnings.join(' · ')}
-                          className="rounded-md border border-amber-500/45 bg-amber-950/45 px-1.5 py-0.5 text-[8px] font-bold text-amber-200"
+                          key={rid}
+                          title={`${rDef.elementsLabel}: ${rDef.desc}`}
+                          className="rounded border px-1 py-0.2 text-[7px] font-bold"
+                          style={{
+                            borderColor: `${rDef.color}66`,
+                            backgroundColor: `${rDef.color}18`,
+                            color: rDef.color,
+                          }}
                         >
-                          ⚠ {sqWarnings.length === 2 ? 'No Tank/Tabib' : sqWarnings[0].includes('Pelindung') ? 'No Tank' : 'No Tabib'}
+                          {rDef.name}
                         </span>
-                      )}
-                      {sqArt ? (
-                        <span
-                          title={`Pusaka Regu: ${sqArt.def.name} Lv.${sqArt.level} (${sqArt.def.battleEffectLabel})`}
-                          className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-950/45 px-1.5 py-0.5 text-[8px] font-bold text-emerald-200"
-                        >
-                          <img src={sqArt.def.icon} alt={sqArt.def.name} className="h-3 w-3 object-contain" />
-                          <span className="max-w-[92px] truncate">{sqArt.def.name}</span>
-                          <span className="text-amber-300">Lv.{sqArt.level}</span>
-                        </span>
-                      ) : (
-                        <span className="rounded-md border border-zinc-800 bg-black/50 px-1.5 py-0.5 text-[8px] text-zinc-500">
-                          Tanpa Pusaka
-                        </span>
-                      )}
-                    </div>
-                    {sqReactions.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1">
-                        {sqReactions.map((rid) => {
-                          const rDef = QI_REACTIONS[rid];
-                          return (
-                            <span
-                              key={rid}
-                              title={`${rDef.elementsLabel}: ${rDef.desc}`}
-                              className="rounded border px-1 py-0.2 text-[7px] font-bold"
-                              style={{
-                                borderColor: `${rDef.color}66`,
-                                backgroundColor: `${rDef.color}18`,
-                                color: rDef.color,
-                              }}
-                            >
-                              {rDef.name}
-                            </span>
-                          );
-                        })}
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
-                ) : (
-                  sid !== 1 && (
-                    <div className="text-[9px] text-zinc-400">
-                      Syarat: Rep Lv.{cfg.reqRepLv} (kini Lv.{repLv}) atau Abyss Lt.{cfg.reqFloor} (kini Lt.{state.abyssTower.highestFloor})
-                    </div>
-                  )
                 )}
               </div>
-            );
-          })}
-        </div>
+              <p className="text-[8.5px] text-emerald-300/85">
+                ✦ Auto-Raid berjalan lewat snapshot paralel — Abyss, World Boss, Raid &amp; Arena 6v6 tetap terbuka penuh!
+              </p>
+            </div>
+          );
+        })()}
 
         {/* Compact 1-Row-Per-Squad Active Expeditions Box + Klaim Semua */}
         {state.expeditions.length > 0 && (
@@ -1047,14 +1006,14 @@ export const ExpeditionTab: React.FC<Props> = ({
 
               <button
                 type="button"
-                disabled={!activeSquad?.unlocked || isSquadBusy}
+                disabled={selectedParty.length === 0}
                 onClick={() => {
                   audioEngine.playGong(abyssInfo.isBoss ? 'grand' : 'medium');
-                  onChallengeAbyss(abyssFloor, availableParty);
+                  onChallengeAbyss(abyssFloor, selectedParty);
                 }}
                 className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-500 to-amber-500 text-xs font-bold text-black hover:brightness-110 disabled:opacity-45"
               >
-                <Flame className="inline h-4 w-4 mr-1" /> {isSquadBusy ? 'Regu Sedang Misi' : `Tantang Lantai ${abyssFloor} (${abyssEncounter.casteLabel})`}
+                <Flame className="inline h-4 w-4 mr-1" /> Tantang Lantai {abyssFloor} ({abyssEncounter.casteLabel})
               </button>
 
               {state.abyssTower.lastRunLog.length > 0 && (
@@ -1166,14 +1125,14 @@ export const ExpeditionTab: React.FC<Props> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={boss.attacksLeft <= 0 || isSquadBusy || !activeSquad?.unlocked}
+                  disabled={boss.attacksLeft <= 0 || selectedParty.length === 0}
                   onClick={() => {
                     audioEngine.playGong('grand');
-                    onAttackBoss(availableParty);
+                    onAttackBoss(selectedParty);
                   }}
                   className="min-h-[44px] rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 text-xs font-bold text-black hover:brightness-110 disabled:opacity-45"
                 >
-                  {isSquadBusy ? 'Regu Sedang Misi' : `Serang 60d (Regu ${activeSquadId})`}
+                  Serang 60d (Regu Utama)
                 </button>
                 <button
                   type="button"

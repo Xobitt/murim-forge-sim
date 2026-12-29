@@ -6,7 +6,6 @@ import {
   Clock,
   Flame,
   Gift,
-  Lock,
   Sparkles,
   Swords,
   Zap,
@@ -63,11 +62,9 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
     (m) => raids.weeklyBestTotalDamage >= m.scoreThreshold && !weeklyClaimedSet.has(m.id),
   ).length;
 
-  const unlockedSquads = state.squads.filter((s) => s.unlocked).length;
-
   return (
     <div className="space-y-2">
-      {/* Sub-mode switcher: Raid Harian (6/6) | Raid Mingguan (Estafet 3 Regu) */}
+      {/* Sub-mode switcher: Raid Harian (6/6) | Raid Mingguan (3 Fase) */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-black/55 p-1.5">
         <div className="grid grid-cols-2 gap-1 flex-1 min-w-[220px]">
           <button
@@ -90,7 +87,7 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                 : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            Raid Mingguan (3 Regu)
+            Raid Mingguan (3 Fase)
             {claimableWeeklyMs > 0 && (
               <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
                 {claimableWeeklyMs}
@@ -210,7 +207,7 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                       className="btn-murim-obsidian inline-flex min-h-[32px] items-center gap-1 rounded-lg border-amber-500/45 px-3 text-[11px] font-bold text-amber-200 disabled:opacity-35"
                     >
                       <Swords className="h-3.5 w-3.5" />
-                      Tantang (R{activeSquadId})
+                      Tantang (6 Slot)
                     </button>
                     <button
                       type="button"
@@ -244,14 +241,14 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h3 className="font-display text-sm font-bold text-purple-200 flex items-center gap-1.5">
                     <Flame className="h-4 w-4 text-rose-400" />
-                    Kaisar Gerhana Hampa — Estafet 3 Regu
+                    Kaisar Gerhana Hampa — 3 Fase Kolosal
                   </h3>
                   <span className="rounded border border-purple-400/50 bg-purple-950/60 px-1.5 py-0.2 text-[9px] font-bold text-purple-200">
                     Percobaan {raids.weeklyMaxAttempts - raids.weeklyAttemptsUsed}/{raids.weeklyMaxAttempts}
                   </span>
                 </div>
                 <p className="text-[10px] text-zinc-400">
-                  Total Skor = Damage Regu 1 + Regu 2 + Regu 3 (masing-masing 60d Unlimited HP). Regu aktif: {unlockedSquads}/3.
+                  Total Skor = Damage Fase 1 + Fase 2 + Fase 3 memakai Regu Utama 6 Slot (tukar Preset Fisik/Qi antar percobaan!).
                 </p>
               </div>
               <button
@@ -261,7 +258,7 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                 className="btn-murim-gold inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold text-black disabled:opacity-40"
               >
                 <Swords className="h-4 w-4" />
-                Mulai Estafet 3 Regu
+                Mulai 3 Fase (Regu Utama)
               </button>
             </div>
 
@@ -282,11 +279,10 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
             </div>
           </div>
 
-          {/* 3 Consecutive Phase Cards (Regu 1 / Regu 2 / Regu 3) */}
+          {/* 3 Consecutive Phase Cards (1 Main 6-Slot Squad) */}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {phases.map((ph) => {
-              const sq = state.squads.find((s) => s.id === ph.squadId);
-              const unlocked = Boolean(sq?.unlocked);
+              const sq = state.squads[0];
               const sqCp = sq
                 ? sq.heroIds.reduce((sum, hid) => sum + (allHeroStats[hid]?.cp ?? 0), 0)
                 : 0;
@@ -297,9 +293,7 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
               return (
                 <div
                   key={ph.phase}
-                  className={`obsidian-glass flex flex-col justify-between gap-2 rounded-xl border p-2.5 ${
-                    unlocked ? 'border-purple-500/40' : 'border-zinc-800 opacity-75'
-                  }`}
+                  className="obsidian-glass flex flex-col justify-between gap-2 rounded-xl border border-purple-500/40 p-2.5"
                 >
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2">
@@ -313,7 +307,7 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                       <div className="min-w-0 leading-tight">
                         <div className="text-[11px] font-bold text-amber-200 truncate">{ph.title}</div>
                         <div className="text-[9px] font-bold text-purple-300">
-                          Regu {ph.squadId} · {unlocked ? `CP ${sqCp.toLocaleString('id-ID')}` : 'Terkunci'}
+                          Regu Utama · CP {sqCp.toLocaleString('id-ID')}
                         </div>
                       </div>
                     </div>
@@ -338,25 +332,17 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                   </div>
 
                   <div className="flex items-center justify-between gap-1.5 border-t border-zinc-800/80 pt-1.5 text-[10px]">
-                    {unlocked ? (
-                      <>
-                        <span className="font-bold text-emerald-300">
-                          {bestDmg > 0 ? `${bestDmg.toLocaleString('id-ID')} DMG` : 'Belum diuji'}
-                        </span>
-                        {report && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenReport(report)}
-                            className="inline-flex items-center gap-0.5 rounded-md border border-emerald-500/45 bg-emerald-950/50 px-2 py-0.5 text-[9px] font-bold text-emerald-200 hover:brightness-110"
-                          >
-                            <BarChart3 className="h-3 w-3" /> DPS
-                          </button>
-                        )}
-                      </>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-[9px] text-zinc-500">
-                        <Lock className="h-3 w-3" /> Buka Regu {ph.squadId} di sidebar kiri
-                      </span>
+                    <span className="font-bold text-emerald-300">
+                      {bestDmg > 0 ? `${bestDmg.toLocaleString('id-ID')} DMG` : 'Belum diuji'}
+                    </span>
+                    {report && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenReport(report)}
+                        className="inline-flex items-center gap-0.5 rounded-md border border-emerald-500/45 bg-emerald-950/50 px-2 py-0.5 text-[9px] font-bold text-emerald-200 hover:brightness-110"
+                      >
+                        <BarChart3 className="h-3 w-3" /> DPS
+                      </button>
                     )}
                   </div>
                 </div>

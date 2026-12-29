@@ -544,10 +544,18 @@ export const ReforgeStation: React.FC<Props> = ({
                       </div>
                       {selectedEquipRec && (
                         <div className="text-[10px] font-semibold text-sky-200">
-                          {selectedEquipRec.isExclusiveWeapon ? 'Khusus: ' : 'Cocok: '}
-                          <span style={{ color: selectedEquipRec.primaryRoleColor }} className="font-bold">
-                            {selectedEquipRec.shortLabel}
-                          </span>
+                          {selectedEquipRec.isExclusiveWeapon ? (
+                            <>
+                              Senjata Role:{' '}
+                              <span style={{ color: selectedEquipRec.primaryRoleColor }} className="font-bold">
+                                {selectedEquipRec.shortLabel}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded border border-sky-400/50 bg-sky-950/50 px-1.5 py-0.2 text-[9.5px] font-bold text-sky-200">
+                              {selectedEquipRec.shortLabel}
+                            </span>
+                          )}
                         </div>
                       )}
                     </div>

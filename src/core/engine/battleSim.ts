@@ -16,7 +16,8 @@ import type {
 } from '../types';
 import { HERO_MAP } from './constants';
 import { ARTIFACT_MAP, getSquadArtifact } from './progression';
-import { COMBAT_EFFECTIVE_CAPS, computeDefMitigation, getRoleCombatProfile } from './roleStats';
+import { COMBAT_EFFECTIVE_CAPS, computeDefMitigation, getHeroDamagePath, getRoleCombatProfile } from './roleStats';
+import { evaluateSquadSynergiesPure } from './squads';
 import {
   QI_REACTIONS,
   QI_REACTION_COOLDOWN_SEC,
@@ -201,23 +202,26 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const abyssMult = input.mode === 'abyss' && input.abyssBonusPct ? 1 + input.abyssBonusPct / 100 : 1.0;
   const teamBossMult = input.mode === 'boss' && input.teamBossDmgBonusPct ? 1 + input.teamBossDmgBonusPct / 100 : 1.0;
 
+  const squadSynergyCombat = evaluateSquadSynergiesPure(input.heroIds).combatBonus;
+
+  const frontSliceCount = matchedSquad?.slots && matchedSquad.slots.length >= 6 ? 3 : 2;
   const explicitFront = input.frontHeroIds
     ? new Set(input.frontHeroIds)
     : matchedSquad?.slots && matchedSquad.slots.length >= 2 && matchedSquad.slots.some((id) => id && input.heroIds.includes(id))
-      ? new Set(matchedSquad.slots.slice(0, 2).filter((id): id is string => Boolean(id)))
+      ? new Set(matchedSquad.slots.slice(0, frontSliceCount).filter((id): id is string => Boolean(id)))
       : null;
 
   const squad: SimHero[] = input.heroIds
     .filter((id) => Boolean(HERO_MAP[id]) && Boolean(input.heroStatsMap[id]))
     .map((id) => {
       const hero = HERO_MAP[id];
-      const profile = getRoleCombatProfile(hero.roleId);
+      const heroPath = getHeroDamagePath(id);
       const baseSt = input.heroStatsMap[id];
       const offMult = (1 + input.formationAtkPct / 100) * qiPillMult * abyssMult;
       // Preserve synthetic caller overrides (e.g. `{ ...heroSt, def: 100 }` or `{ ...heroSt, atk: 5000 }`) cleanly!
       const rawPAtk = getHeroPAtk(baseSt);
       const rawMAtk = getHeroMAtk(baseSt);
-      const expectedPrimaryAtk = profile.damagePath === 'magic' ? rawMAtk : rawPAtk;
+      const expectedPrimaryAtk = heroPath === 'magic' ? rawMAtk : rawPAtk;
       const atkOverrideRatio =
         expectedPrimaryAtk > 0 && Math.abs(baseSt.atk - expectedPrimaryAtk) > 2
           ? baseSt.atk / expectedPrimaryAtk
@@ -239,10 +243,10 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const mAtk = Math.round(baseMAtk * offMult);
       const stats: HeroComputedStats = {
         ...baseSt,
-        damagePath: profile.damagePath,
+        damagePath: heroPath,
         pAtk,
         mAtk,
-        atk: profile.damagePath === 'magic' ? mAtk : pAtk,
+        atk: heroPath === 'magic' ? mAtk : pAtk,
         pDef: basePDef,
         mDef: baseMDef,
         def: Math.round((basePDef + baseMDef) / 2),
@@ -256,25 +260,35 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         acc: Math.max(100, baseSt.acc),
       };
       const maxHp = Math.max(200, stats.hp * 2);
+      const startShield =
+        squadSynergyCombat.startShieldPct > 0
+          ? Math.round(maxHp * (squadSynergyCombat.startShieldPct / 100))
+          : 0;
       const actionInterval = Math.max(1.0, Math.min(2.0, 2.05 - stats.spd * 0.0022));
       const spdOverflowCritDmg = stats.spd > 477 ? Math.min(25, Math.round((stats.spd - 477) * 0.08)) : 0;
       const isFrontLine = explicitFront
         ? explicitFront.has(id)
         : hero.roleId === 'tank' || hero.roleId === 'fighter';
+      const mergedFormationCombat: GemFormationCombatBonus = {
+        ...(baseSt.gemFormationCombat ?? {}),
+        executeDmgPct: (baseSt.gemFormationCombat?.executeDmgPct ?? 0) + squadSynergyCombat.executeDmgPct,
+        debuffedTargetDmgPct:
+          (baseSt.gemFormationCombat?.debuffedTargetDmgPct ?? 0) + squadSynergyCombat.debuffedTargetDmgPct,
+      };
       return {
         heroId: id,
         name: hero.name,
         roleId: hero.roleId,
-        damagePath: profile.damagePath,
+        damagePath: heroPath,
         qiElement: hero.qiElement,
         stars: Math.max(1, input.state.heroAwakening?.[id]?.stars ?? 1),
         isFrontLine,
         stats,
-        formationCombat: baseSt.gemFormationCombat ?? {},
+        formationCombat: mergedFormationCombat,
         skillLevels: getHeroSkillLevels(input.state, id),
         maxHp,
         hp: maxHp,
-        shield: 0,
+        shield: startShield,
         qi: 20,
         s2Cd: 0.5,
         actionTimer: 0.5,
@@ -740,7 +754,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       }
 
       const roleProfile = getRoleCombatProfile(hero.roleId);
-      const damageType: DamageType = skill.damageType ?? roleProfile.damagePath;
+      const damageType: DamageType = skill.damageType === 'true' ? 'true' : hero.damagePath;
       const targetPattern: TargetPattern =
         skill.targetPattern ?? (skill.effect === 'aoe_sweep' ? 'aoe' : 'single');
       const targets = pickTargetsForPattern(targetPattern);
@@ -949,7 +963,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             totalReactions += 1;
             reactionBreakdown[react] = (reactionBreakdown[react] ?? 0) + 1;
             const rDef = QI_REACTIONS[react];
-            const sealReactMult = 1 + (hero.formationCombat.aoeAndReactionPct ?? 0) / 100;
+            const sealReactMult =
+              1 + ((hero.formationCombat.aoeAndReactionPct ?? 0) + squadSynergyCombat.reactionDmgPct) / 100;
             reactionMult = rDef.damageMult * roleProfile.reactionBonusMult * suYanReactAmp * sealReactMult;
 
             if (react === 'uap_meleleh') {
@@ -1475,11 +1490,12 @@ interface PvpTeamRuntime {
 }
 
 function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
+  const synergyCombat = evaluateSquadSynergiesPure(spec.heroIds).combatBonus;
   const heroes: PvpHero[] = spec.heroIds
     .filter((id) => Boolean(HERO_MAP[id]) && Boolean(spec.heroStatsMap[id]))
     .map((id) => {
       const hero = HERO_MAP[id];
-      const profile = getRoleCombatProfile(hero.roleId);
+      const heroPath = getHeroDamagePath(id);
       const base = spec.heroStatsMap[id];
       const pAtk = Math.round(getHeroPAtk(base) * (1 + spec.formationAtkPct / 100));
       const mAtk = Math.round(getHeroMAtk(base) * (1 + spec.formationAtkPct / 100));
@@ -1487,10 +1503,10 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
       const mDef = getHeroMDef(base);
       const stats: HeroComputedStats = {
         ...base,
-        damagePath: profile.damagePath,
+        damagePath: heroPath,
         pAtk,
         mAtk,
-        atk: profile.damagePath === 'magic' ? mAtk : pAtk,
+        atk: heroPath === 'magic' ? mAtk : pAtk,
         pDef,
         mDef,
         def: Math.round((pDef + mDef) / 2),
@@ -1502,6 +1518,10 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         lifesteal: Math.max(0, base.lifesteal),
       };
       const maxHp = Math.max(1200, Math.round(stats.hp * 6.0));
+      const startShield =
+        synergyCombat.startShieldPct > 0
+          ? Math.round(maxHp * (synergyCombat.startShieldPct / 100))
+          : 0;
       const actionInterval = Math.max(1.0, Math.min(2.0, 2.05 - stats.spd * 0.0022));
       const spdOverflowCritDmg = stats.spd > 477 ? Math.min(25, Math.round((stats.spd - 477) * 0.08)) : 0;
       const isFrontLine = spec.frontHeroIds
@@ -1512,16 +1532,20 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         heroId: id,
         name: hero.name,
         roleId: hero.roleId,
-        damagePath: profile.damagePath,
+        damagePath: heroPath,
         qiElement: hero.qiElement,
         stars: Math.max(1, spec.heroStars?.[id] ?? 1),
         isFrontLine,
         stats,
-        formationCombat: base.gemFormationCombat ?? {},
+        formationCombat: {
+          ...(base.gemFormationCombat ?? {}),
+          executeDmgPct: (base.gemFormationCombat?.executeDmgPct ?? 0) + synergyCombat.executeDmgPct,
+          debuffedTargetDmgPct: (base.gemFormationCombat?.debuffedTargetDmgPct ?? 0) + synergyCombat.debuffedTargetDmgPct,
+        },
         skillLevels: spec.skillLevels[id] ?? [1, 1, 1],
         maxHp,
         hp: maxHp,
-        shield: 0,
+        shield: startShield,
         qi: 20,
         s2Cd: 0.5,
         actionTimer: side === 'atk' ? 0.5 : 0.65,
@@ -1582,7 +1606,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     timeSec: 0,
     kind: 'wave',
     actorName: input.defender.name,
-    text: `Duel 4v4 dimulai: ${input.attacker.name} [${input.attacker.formationName}] vs ${input.defender.name} [${input.defender.formationName}]!`,
+    text: `Duel ${atkTeam.heroes.length}v${defTeam.heroes.length} dimulai: ${input.attacker.name} [${input.attacker.formationName}] vs ${input.defender.name} [${input.defender.formationName}]!`,
   });
 
   const pickTarget = (enemyTeam: PvpTeamRuntime, attackerRole: PvpHero['roleId']): PvpHero | null => {
@@ -1747,7 +1771,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       }
 
       const roleProfile = getRoleCombatProfile(hero.roleId);
-      const damageType: DamageType = skill.damageType ?? roleProfile.damagePath;
+      const damageType: DamageType = skill.damageType === 'true' ? 'true' : hero.damagePath;
       const targetPattern: TargetPattern =
         skill.targetPattern ?? (skill.effect === 'aoe_sweep' ? 'aoe' : 'single');
 
@@ -2036,13 +2060,14 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
   const mvpHeroId = heroSummaries[0]?.heroId ?? input.attacker.heroIds[0] ?? 'kael';
   const artDef = input.attacker.artifactId ? ARTIFACT_MAP[input.attacker.artifactId] : null;
 
+  const vsTag = `${atkTeam.heroes.length}v${defTeam.heroes.length}`;
   pushEvent({
     timeSec: endTime,
     kind: 'result',
     actorName: input.title,
     text: victory
-      ? `MENANG 4v4 (${endTime.toFixed(1)}d) — ${atkTotalDmg.toLocaleString('id-ID')} DMG (Sisa HP ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}%)!`
-      : `KALAH 4v4 (${endTime.toFixed(1)}d) — ${atkTotalDmg.toLocaleString('id-ID')} DMG (Sisa HP ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}%).`,
+      ? `MENANG ${vsTag} (${endTime.toFixed(1)}d) — ${atkTotalDmg.toLocaleString('id-ID')} DMG (Sisa HP ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}%)!`
+      : `KALAH ${vsTag} (${endTime.toFixed(1)}d) — ${atkTotalDmg.toLocaleString('id-ID')} DMG (Sisa HP ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}%).`,
   });
 
   return {

@@ -54,8 +54,8 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
                   ? 'SERANGAN BOSS'
                   : report.mode === 'arena'
                     ? report.victory
-                      ? 'MENANG ARENA 4v4'
-                      : 'KALAH ARENA 4v4'
+                      ? 'MENANG ARENA 6v6'
+                      : 'KALAH ARENA 6v6'
                     : report.unlimitedHp
                       ? 'RAID ESTAFET'
                       : report.victory

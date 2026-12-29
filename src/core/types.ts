@@ -130,13 +130,161 @@ export interface AbyssMilestoneDef {
   gold: number;
 }
 
+export type HeroFactionId = 'naga_kaisar' | 'giok_abadi' | 'gerhana_murim';
+export type HeroDamageType = 'physical' | 'qi';
+export type HeroTargetStyle = 'single' | 'cleave' | 'aoe' | 'team';
+export type HeroSupportStyle = 'healer' | 'buffer' | 'battery';
+export type HeroRarityTier = 'SR' | 'SSR';
+
+export interface HeroPassiveAwkDef {
+  kind: 'raidSpeed' | 'rareDrop' | 'abyssCp' | 'bossDmg';
+  base: number;
+  step: number;
+}
+
+export interface FactionBonusTier {
+  pieces: 2 | 4 | 6;
+  label: string;
+  atkPct?: number;
+  hpPct?: number;
+  defPct?: number;
+  critPct?: number;
+  critDmgPct?: number;
+  armorPenPct?: number;
+  spd?: number;
+  qiGainPct?: number;
+  healingPowerPct?: number;
+  effectAccPct?: number;
+  finalDmgPct?: number;
+  startShieldPct?: number;
+  reactionDmgPct?: number;
+  executeDmgPct?: number;
+}
+
+export interface FactionDef {
+  id: HeroFactionId;
+  name: string;
+  shortName: string;
+  color: string;
+  badgeCls: string;
+  tagline: string;
+  bonuses: FactionBonusTier[];
+}
+
+export type SquadRoleSynergyId =
+  | 'harmoni_enam_jalan'
+  | 'benteng_ganda'
+  | 'badai_qi'
+  | 'taring_kembar'
+  | 'barisan_baja'
+  | 'berkah_abadi'
+  | 'jerat_takdir';
+
+export interface ActiveRoleSynergy {
+  id: SquadRoleSynergyId;
+  name: string;
+  color: string;
+  effectLabel: string;
+}
+
+export interface ActiveFactionSynergy {
+  factionId: HeroFactionId;
+  name: string;
+  shortName: string;
+  color: string;
+  count: number;
+  tier: 2 | 4 | 6;
+  effectLabel: string;
+}
+
+export interface SquadSynergyCombatBonus {
+  startShieldPct: number;
+  reactionDmgPct: number;
+  executeDmgPct: number;
+  debuffedTargetDmgPct: number;
+}
+
+export interface SquadSynergySummary {
+  roleSynergies: ActiveRoleSynergy[];
+  factionSynergies: ActiveFactionSynergy[];
+  statTotals: {
+    atkPct: number;
+    hpPct: number;
+    defPct: number;
+    critPct: number;
+    critDmgPct: number;
+    armorPenPct: number;
+    dmgRedPct: number;
+    spd: number;
+    lifestealPct: number;
+    skillDmgPct: number;
+    healingPowerPct: number;
+    healingReceivedPct: number;
+    effectAccPct: number;
+    qiGainPct: number;
+    finalDmgPct: number;
+  };
+  combatBonus: SquadSynergyCombatBonus;
+}
+
+export interface SquadSnapshotHeroEntry {
+  slotIndex: number;
+  heroId: string;
+  roleId: HeroRoleId;
+  faction: HeroFactionId;
+  damageType: HeroDamageType;
+  stars: number;
+  meridianLevel: number;
+  skillLevels: [number, number, number];
+  skinId: string;
+  equippedItemIds: Partial<Record<SlotId, string>>;
+  cp: number;
+}
+
+export interface SquadSnapshotV1 {
+  version: 1;
+  capturedAt: number;
+  workshopName: string;
+  squadId: SquadId;
+  artifactId: ArtifactId | null;
+  artifactLevel: number;
+  companionId: string | null;
+  slots: (string | null)[];
+  heroes: SquadSnapshotHeroEntry[];
+  totalCp: number;
+  synergies: {
+    roleIds: SquadRoleSynergyId[];
+    factions: { factionId: HeroFactionId; tier: 2 | 4 | 6 }[];
+  };
+}
+
+export interface RewardBundle {
+  gold?: number;
+  jadeCurrency?: number;
+  abyssCoins?: number;
+  bossMedals?: number;
+  arenaCoins?: number;
+  skillBooks?: number;
+  transferScrolls?: number;
+  relicTickets?: number;
+  stabilizer?: number;
+  reforgeCrystal?: number;
+  starSeal?: number;
+  materials?: Partial<Record<MaterialId, number>>;
+  potions?: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
+  shards?: { heroId: string; amount: number }[];
+  gems?: SpiritGem[];
+}
+
 export interface SquadState {
   id: SquadId;
   name: string;
   unlocked: boolean;
   heroIds: string[];
-  /** Positional 4-slot tactical layout: [Front 1, Front 2, Back 1, Back 2] */
+  /** Positional 6-slot tactical layout: [Depan 1, Depan 2, Depan 3, Belakang 1, Belakang 2, Belakang 3] */
   slots?: (string | null)[];
+  /** Future v3.7 Companion Spirit hook */
+  companionId?: string | null;
   autoRaid: boolean;
   autoRaidDungeonId: string;
   autoRaidDifficulty?: DungeonDifficulty;
@@ -149,6 +297,8 @@ export interface SquadPreset {
   name: string;
   slots: (string | null)[];
   artifactId: ArtifactId | null;
+  /** Future v3.7 Companion Spirit hook */
+  companionId?: string | null;
 }
 
 export interface BatchForgeSummary {
@@ -984,6 +1134,15 @@ export interface HeroDef {
   role: string;
   roleId: HeroRoleId;
   qiElement: QiElement;
+  damageType: HeroDamageType;
+  faction: HeroFactionId;
+  specialtyTag: string;
+  targetStyle: HeroTargetStyle;
+  supportStyle?: HeroSupportStyle;
+  rarityTier?: HeroRarityTier;
+  modelKey?: string;
+  defaultSkinId?: string;
+  passiveAwk?: HeroPassiveAwkDef;
   squadId?: SquadId;
   baseStats: Required<Pick<Stats, 'atk' | 'def' | 'hp' | 'crit' | 'spd'>>;
   bio: string;
@@ -1638,6 +1797,8 @@ export interface GameState {
   heroMeridians: Record<string, number>; // 0..30 per hero (6 realms × 5 nodes)
   permanentPills: Record<PermanentPillId, number>;
   heroPillsConsumed: Record<string, Record<PermanentPillId, number>>;
+  /** Future v3.7 Hero Costume / Skin hook (heroId -> skinId) */
+  equippedSkins?: Record<string, string>;
   artifacts: ArtifactsState;
   lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
@@ -1756,6 +1917,8 @@ export interface RoleRecommendationEntry {
 
 export interface EquipmentRecommendation {
   isExclusiveWeapon: boolean;
+  isUniversalEquipment?: boolean;
+  buildDirectionLabel?: string;
   primaryRoleId: HeroRoleId;
   primaryRoleName: string;
   primaryRoleColor: string;

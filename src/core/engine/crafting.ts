@@ -868,6 +868,74 @@ export function batchForgePure(
   };
 }
 
+/**
+ * Converts legacy v3.5.10 path-locked sub-stats (`pAtkPct`/`mAtkPct` → `atkPct`, `pDefPct`/`mDefPct` → `defPct`)
+ * and enforces the `MAX_DUPLICATE_SUBSTATS_PER_ITEM = 2` invariant without ever losing a player's Grade (B..SSS)!
+ */
+export function normalizeLegacySubStatsPure(
+  rawSubs: SubStat[],
+  slot: SlotId,
+  tier: number,
+  weaponClass?: WeaponClass,
+): SubStat[] {
+  const counts = new Map<SubStat['key'], number>();
+  const validPool = getSubStatKeysForItem(slot, weaponClass);
+  const out: SubStat[] = [];
+
+  for (const s of rawSubs) {
+    let mappedKey: SubStat['key'] = s.key;
+    if (mappedKey === 'pAtkPct' || mappedKey === 'mAtkPct') mappedKey = 'atkPct';
+    else if (mappedKey === 'pDefPct' || mappedKey === 'mDefPct') mappedKey = 'defPct';
+
+    const grade = inferSubStatGrade(
+      { ...s, key: mappedKey },
+      tier,
+    );
+
+    const curCount = counts.get(mappedKey) ?? 0;
+    if (curCount >= MAX_DUPLICATE_SUBSTATS_PER_ITEM) {
+      // Preserve player's exact Grade & lock while converting 3rd+ duplicate into a clean valid slot stat
+      const altKey =
+        validPool.find((k) => (counts.get(k) ?? 0) < MAX_DUPLICATE_SUBSTATS_PER_ITEM && k !== mappedKey) ??
+        validPool[0];
+      const altDef = SUBSTAT_POOL_MAP[altKey] ?? SUBSTAT_POOL_MAP.atkPct;
+      const tierMult = getSubStatTierMultiplier(tier);
+      const gradeMult = SUBSTAT_GRADE_META[grade].mult;
+      const midVal = ((altDef.min + altDef.max) / 2) * tierMult * gradeMult;
+      const value =
+        altDef.key === 'hpRegenPct'
+          ? Math.max(0.2, Math.round(midVal * 10) / 10)
+          : Math.max(1, Math.round(midVal));
+      counts.set(altDef.key, (counts.get(altDef.key) ?? 0) + 1);
+      out.push({
+        key: altDef.key,
+        label: altDef.label,
+        value,
+        suffix: altDef.suffix,
+        grade,
+        locked: Boolean(s.locked),
+      });
+    } else {
+      const def = SUBSTAT_POOL_MAP[mappedKey];
+      const baseLine: SubStat = {
+        ...s,
+        key: mappedKey,
+        label: def ? def.label : (s.label || mappedKey),
+        suffix: def ? def.suffix : (s.suffix ?? ''),
+        grade,
+        locked: Boolean(s.locked),
+      };
+      counts.set(mappedKey, curCount + 1);
+      out.push({
+        ...baseLine,
+        value: normalizeSubStatValue(baseLine, tier),
+      });
+    }
+  }
+
+  return out;
+}
+
 export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   const bp = (raw.blueprintId && BLUEPRINT_MAP[raw.blueprintId]) || BLUEPRINTS[0];
   const stars = typeof raw.stars === 'number' && Number.isFinite(raw.stars)
@@ -880,7 +948,7 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   const qualityScore = typeof raw.qualityScore === 'number' ? raw.qualityScore : 70;
   const rMeta = RARITY_META[rarity];
 
-  // Auto-normalize baseStats for v3.5.7: backfill full Mythic/Legendary base VIT on shieldblades, buffed seal_flutes, & neutral amulets
+  // Auto-normalize baseStats for v3.5.7+: backfill full Mythic/Legendary base VIT on shieldblades, buffed seal_flutes, & neutral amulets
   const rawBase: Stats = {};
   (Object.entries(bp.baseStats) as [keyof Stats, number][]).forEach(([k, bpVal]) => {
     const targetVal = scaleBlueprintBaseStat(k, bpVal, rMeta.statMult, qualityScore);
@@ -900,13 +968,9 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
 
   const weaponClass = slot === 'weapon' ? (getWeaponClassForBlueprint(bp) ?? raw.weaponClass ?? 'dragon_glaive') : undefined;
 
-  // Auto-normalize subStats: preserve grade B..SSS & lock, tame legacy over-inflated values to healthy Tier bands
+  // Auto-normalize subStats (v3.5.12a: converts legacy pAtkPct/mAtkPct -> atkPct & pDefPct/mDefPct -> defPct with safe max-2x dedup!)
   const normalizedSubs: SubStat[] = Array.isArray(raw.subStats)
-    ? raw.subStats.map((s) => {
-        const grade = inferSubStatGrade(s, tier);
-        const withGrade = { ...s, grade, locked: Boolean(s.locked) };
-        return { ...withGrade, value: normalizeSubStatValue(withGrade, tier) };
-      })
+    ? normalizeLegacySubStatsPure(raw.subStats, slot, tier, weaponClass)
     : [];
   const targetLines = getSubStatLineCount(rarity);
   if (normalizedSubs.length < targetLines) {
@@ -920,11 +984,7 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   }
 
   const normalizedPending = Array.isArray(raw.pendingReforge)
-    ? raw.pendingReforge.map((s) => ({
-        ...s,
-        grade: inferSubStatGrade(s, tier),
-        locked: Boolean(s.locked),
-      }))
+    ? normalizeLegacySubStatsPure(raw.pendingReforge, slot, tier, weaponClass)
     : null;
 
   return {

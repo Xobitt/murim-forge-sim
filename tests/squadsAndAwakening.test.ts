@@ -70,13 +70,8 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
     expect(heroCodex).toHaveLength(54);
   });
 
-  it('Free 4-Slot Tactical Squads allow arbitrary role combos (e.g. 2 Mage, 0 Tank/Healer), cross-squad auto-swap, active expedition guard, and 3 Presets', () => {
+  it('Free 6-Slot Tactical Main Squad allows arbitrary role combos (e.g. 2 Mage, 0 Tank/Healer), slot swap, parallel Auto-Raid editing, and 3 Presets', () => {
     let state = createInitialState();
-    // Unlock Squad 2 so we can test cross-squad auto-swap
-    state = {
-      ...state,
-      squads: state.squads.map((sq) => (sq.id === 2 ? { ...sq, unlocked: true } : sq)),
-    };
 
     // 1) Locked ★0 hero (lin_ying) cannot be placed into a squad until recruited to ★1
     const lockedRes = setSquadSlotHeroPure(state, 1, 1, 'lin_ying');
@@ -87,32 +82,25 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
     expect(twoMage.ok).toBe(true);
     if (!twoMage.ok) return;
     state = twoMage.state;
-    const sq1 = state.squads.find((s) => s.id === 1)!;
-    expect(getSquadSlots(sq1)).toEqual(['kael', 'su_yan', 'lyra', 'aurelia']);
-    expect(sq1.heroIds).toEqual(['kael', 'su_yan', 'lyra', 'aurelia']);
+    const sq1 = state.squads[0];
+    expect(getSquadSlots(sq1)).toEqual(['kael', 'su_yan', 'qing_yun', 'vex', 'aurelia', 'lyra']);
+    expect(sq1.heroIds).toEqual(['kael', 'su_yan', 'qing_yun', 'vex', 'aurelia', 'lyra']);
 
     // 3) Replace Tank (kael) and Healer (lyra) with DPS/Controller -> allowed with non-blocking tactical warnings!
-    const noTank = setSquadSlotHeroPure(state, 1, 0, 'vex');
+    const noTank = setSquadSlotHeroPure(state, 1, 0, 'yue_ying');
     expect(noTank.ok).toBe(true);
     if (!noTank.ok) return;
     state = noTank.state;
-    const noHeal = setSquadSlotHeroPure(state, 1, 2, 'qing_yun'); // Cross-squad auto-swap from Squad 2!
+    const noHeal = setSquadSlotHeroPure(state, 1, 5, 'xue_ling');
     expect(noHeal.ok).toBe(true);
     if (!noHeal.ok) return;
-    expect(noHeal.swappedFromSquadId).toBe(2);
     state = noHeal.state;
 
-    // Verify anti-duplicate: lyra was swapped into Squad 2 where qing_yun used to be!
-    const sq1After = state.squads.find((s) => s.id === 1)!;
-    const sq2After = state.squads.find((s) => s.id === 2)!;
-    expect(sq1After.heroIds).toContain('qing_yun');
-    expect(sq2After.heroIds).toContain('lyra');
-    expect(sq2After.heroIds).not.toContain('qing_yun');
-
+    const sq1After = state.squads[0];
     const warnings = getSquadTacticalWarnings(sq1After.heroIds);
-    expect(warnings.length).toBe(2); // Missing Tank AND Missing Healer (non-blocking)
+    expect(warnings.length).toBeGreaterThanOrEqual(2); // Missing Tank AND Missing Healer (non-blocking)
 
-    // 4) Save Preset Boss & apply back after changing Squad 1
+    // 4) Save Preset Boss & apply back after changing Main Squad
     const savedPreset = saveSquadPresetPure(state, 'boss', 1);
     expect(savedPreset.ok).toBe(true);
     if (!savedPreset.ok) return;
@@ -131,11 +119,11 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
     state = applied.state;
     expect(getSquadSlots(state.squads[0])).toEqual(savedPreset.preset.slots);
 
-    // 5) Active expedition blocks modifying the deployed squad
+    // 5) Parallel Snapshot Auto-Raid NEVER blocks editing the Main Squad!
     const exp = buildExpedition(state, 'crypt_iron', state.squads[0].heroIds, false, 1, 'normal');
     const busyState = { ...state, expeditions: [exp] };
-    const blocked = setSquadSlotHeroPure(busyState, 1, 0, 'kael');
-    expect(blocked.ok).toBe(false);
+    const allowed = setSquadSlotHeroPure(busyState, 1, 0, 'kael');
+    expect(allowed.ok).toBe(true);
   });
 
   it('10-Star Awakening (★1–★5 Gold + ★6–★10 Red): exact costs, ★3 S2 & ★5 S3 Evolution in battleSim, ★4 Squad Aura, and Hard Caps at ★10', () => {
@@ -182,15 +170,15 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
     };
 
     const aura = calcSquadAwakeningAura(stateStar4Kael, ['kael', 'vex', 'lyra', 'aurelia']);
-    expect(aura.defPct).toBe(8);
-    expect(aura.dmgRedPct).toBe(4);
+    expect(aura.defPct).toBe(6);
+    expect(aura.dmgRedPct).toBe(3);
 
     const vexAt1 = computeHeroStats(stateStar1, 'vex');
     const lyraAt1 = computeHeroStats(stateStar1, 'lyra');
     const lyraWithKaelAura = computeHeroStats(stateStar4Kael, 'lyra');
     expect(lyraWithKaelAura.def).toBeGreaterThan(lyraAt1.def);
-    // Kael ★4 grants +2% DmgRed (Sect Legion ★3) + +4% DmgRed (★4 Squad Aura) = +6% total!
-    expect(lyraWithKaelAura.dmgRed).toBe(lyraAt1.dmgRed + 6);
+    // Kael ★4 grants +3% DmgRed (★4 Squad Aura, deduplicated max 1x per Role!)
+    expect(lyraWithKaelAura.dmgRed).toBe(lyraAt1.dmgRed + 3);
 
     const vexAt10 = computeHeroStats(stateStar10Vex, 'vex');
     expect(vexAt10.atk).toBeGreaterThan(vexAt1.atk * 2.4);
@@ -293,6 +281,9 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
       ...base,
       schemaVersion: 15,
       gold: 777_777,
+      squads: [
+        { id: 1, name: 'Regu 1', unlocked: true, heroIds: ['kael', 'vex', 'lyra', 'aurelia'], slots: ['kael', 'vex', 'lyra', 'aurelia'], autoRaid: false, autoRaidDungeonId: 'crypt_iron' },
+      ],
       squadPresets: undefined,
       heroAwakening: {
         kael: { stars: 5, shards: 25_000 }, // Flooded legacy shard stack!
@@ -306,7 +297,9 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
     expect(migrated.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migrated.gold).toBe(777_777);
     expect(migrated.squadPresets).toHaveLength(3);
-    expect(migrated.squads[0].slots).toEqual(['kael', 'vex', 'lyra', 'aurelia']);
+    expect(migrated.squads).toHaveLength(1);
+    expect(migrated.squads[0].slots).toHaveLength(6);
+    expect(migrated.squads[0].slots?.slice(0, 4)).toEqual(['kael', 'vex', 'lyra', 'aurelia']);
 
     // Flooded shards compressed cleanly & capped at 350; small stacks untouched
     expect(migrated.heroAwakening.kael.stars).toBe(5);

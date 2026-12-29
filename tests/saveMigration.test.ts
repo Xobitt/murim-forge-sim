@@ -61,7 +61,8 @@ describe('saveMigration (v1–v14 -> v15)', () => {
     expect(migrated.inventory[0].locked).toBe(true);
     expect(migrated.inventory[0].icon).toBe('/assets/weapons/wpn_shieldblade_t1.webp');
     expect(migrated.heroLoadouts.kael?.weapon).toBe('old_itm_1');
-    expect(migrated.squads).toHaveLength(3);
+    expect(migrated.squads).toHaveLength(1);
+    expect(migrated.squads[0].slots).toHaveLength(6);
     expect(migrated.consumables.starSeal).toBe(1);
     expect(migrated.jadeCurrency).toBe(0);
     expect(migrated.vipPoints).toBe(0);

@@ -12,9 +12,9 @@ import type {
 } from '../types';
 import { HEROES, HERO_MAP, getReputationLevel, getTodayKey, getWeekKey } from './constants';
 import { createSeededRng, runPvpBattleSimulation } from './battleSim';
-import { computeHeroStats, evaluateSquadFormation } from './combat';
+import { buildSquadSnapshotPure, computeHeroStats, evaluateSquadFormation } from './combat';
 import { getSquadArtifact } from './progression';
-import { computeRoleNormalizedCp, getRoleCombatProfile } from './roleStats';
+import { computeRoleNormalizedCp, getHeroDamagePath, getRoleCombatProfile } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 import { getHeroSkillLevels } from './skills';
 
@@ -184,12 +184,12 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
   const qiGainPct = Math.round(profile.baseQiGain + Math.min(35, logCp * 5));
   const blockPct = Math.round(profile.baseBlockPct + (def.roleId === 'tank' ? Math.min(38, logCp * 6) : 0));
 
-  const pAtk = profile.damagePath === 'physical' ? atk : Math.round(atk * 0.55);
-  const mAtk = profile.damagePath === 'magic' ? atk : Math.round(atk * 0.55);
-  const pDefBias = heroId === 'tie_shan' ? 1.3 : heroId === 'zhen_wu' ? 0.8 : 1.0;
-  const mDefBias = heroId === 'zhen_wu' ? 1.35 : heroId === 'tie_shan' ? 0.8 : 1.0;
-  const pDef = Math.max(15, Math.round(defStat * pDefBias));
-  const mDef = Math.max(15, Math.round(defStat * mDefBias));
+  const heroPath = getHeroDamagePath(heroId);
+  const pAtk = heroPath === 'physical' ? atk : Math.round(atk * 0.55);
+  const mAtk = heroPath === 'magic' ? atk : Math.round(atk * 0.55);
+  const tankBias = def.roleId === 'tank' ? 1.05 : 1.0;
+  const pDef = Math.max(15, Math.round(defStat * tankBias));
+  const mDef = Math.max(15, Math.round(defStat * tankBias));
 
   const cp = computeRoleNormalizedCp(
     {
@@ -223,10 +223,12 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
       qiGainPct,
     },
     def.roleId,
+    0,
+    heroPath,
   );
 
   return {
-    damagePath: profile.damagePath,
+    damagePath: heroPath,
     atk,
     pAtk,
     mAtk,
@@ -263,14 +265,14 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
   };
 }
 
-/** Pure deterministic opponent generator around player rating & squad CP (3 rival 4-Hero squads) */
+/** Pure deterministic opponent generator around player rating & squad CP (3 rival 6-Hero 3+3 squads) */
 export function generateArenaOpponentsPure(
   rating: number,
   playerSquadCp: number,
   seed: number,
 ): ArenaOpponent[] {
   const rng = createSeededRng((Math.floor(rating) * 31 + Math.floor(seed) * 997 + 17) >>> 0);
-  const baseCp = Math.max(900, playerSquadCp || 1200);
+  const baseCp = Math.max(1400, playerSquadCp || 1800);
   const tiers = [
     { ratingOffset: -35, cpMult: 0.84, winDelta: 22, loseDelta: -10 },
     { ratingOffset: 25, cpMult: 0.99, winDelta: 26, loseDelta: -10 },
@@ -286,7 +288,7 @@ export function generateArenaOpponentsPure(
     const league = getArenaLeague(oppRating);
     const sectName = RIVAL_SECT_NAMES[Math.floor(rng() * RIVAL_SECT_NAMES.length)];
 
-    // Pick balanced 2 Front + 2 Back 4-Hero rival squad
+    // Pick balanced 3 Front + 3 Back 6-Hero rival squad (Arena 6v6!)
     const chosen: string[] = [];
     const pickUnique = (pool: string[]) => {
       const candidates = pool.filter((id) => !chosen.includes(id));
@@ -295,11 +297,13 @@ export function generateArenaOpponentsPure(
     };
     chosen.push(pickUnique(frontPool));
     chosen.push(pickUnique(frontPool));
+    chosen.push(pickUnique(frontPool));
+    chosen.push(pickUnique(backPool));
     chosen.push(pickUnique(backPool));
     chosen.push(pickUnique(backPool));
 
-    const targetSquadCp = Math.max(800, Math.round(baseCp * tier.cpMult * (0.97 + rng() * 0.06)));
-    const perHeroCp = targetSquadCp / 4;
+    const targetSquadCp = Math.max(1200, Math.round(baseCp * tier.cpMult * (0.97 + rng() * 0.06)));
+    const perHeroCp = targetSquadCp / 6;
     const heroStatsMap: Record<string, HeroComputedStats> = {};
     const skillLevels: Record<string, [number, number, number]> = {};
     const skLv = Math.max(1, Math.min(10, 1 + Math.floor((oppRating - 950) / 160)));
@@ -479,13 +483,22 @@ export function fightArenaOpponentPure(
 
   const atkSquad =
     synced.squads.find((s) => s.id === synced.arena.attackSquadId && s.unlocked) ?? synced.squads[0];
-  const atkHeroIds = atkSquad.heroIds.length > 0 ? atkSquad.heroIds : ['kael', 'vex', 'lyra', 'aurelia'];
+  const snapshot = buildSquadSnapshotPure(synced, atkSquad.id);
+  const atkHeroIds =
+    snapshot.heroes.length > 0
+      ? snapshot.heroes.map((h) => h.heroId)
+      : atkSquad.heroIds.length > 0
+        ? atkSquad.heroIds
+        : ['kael', 'shen_lei', 'lyra', 'vex', 'aurelia', 'qing_yun'];
   const atkFrontIds =
-    atkSquad.slots && atkSquad.slots.length >= 2
-      ? atkSquad.slots.slice(0, 2).filter((id): id is string => Boolean(id))
-      : undefined;
+    snapshot.slots.length >= 6
+      ? snapshot.slots.slice(0, 3).filter((id): id is string => Boolean(id))
+      : atkSquad.slots && atkSquad.slots.length >= 2
+        ? atkSquad.slots.slice(0, 2).filter((id): id is string => Boolean(id))
+        : undefined;
+  const defFrontIds = opponent.heroIds.length >= 6 ? opponent.heroIds.slice(0, 3) : undefined;
   const atkForm = evaluateSquadFormation(atkHeroIds, atkFrontIds);
-  const defForm = evaluateSquadFormation(opponent.heroIds);
+  const defForm = evaluateSquadFormation(opponent.heroIds, defFrontIds);
 
   const atkStatsMap: Record<string, HeroComputedStats> = {};
   const atkSkillLevels: Record<string, [number, number, number]> = {};
@@ -499,7 +512,7 @@ export function fightArenaOpponentPure(
   const atkArtifact = getSquadArtifact(synced, atkSquad.id);
 
   const report = runPvpBattleSimulation({
-    title: `Arena 4v4: ${synced.workshopName} vs ${opponent.sectName}`,
+    title: `Arena ${atkHeroIds.length}v${opponent.heroIds.length}: ${synced.workshopName} vs ${opponent.sectName}`,
     attacker: {
       name: synced.workshopName,
       heroIds: atkHeroIds,
@@ -520,6 +533,7 @@ export function fightArenaOpponentPure(
     defender: {
       name: opponent.sectName,
       heroIds: opponent.heroIds,
+      frontHeroIds: defFrontIds,
       heroStatsMap: opponent.heroStatsMap,
       skillLevels: opponent.skillLevels,
       formationName: defForm.name,

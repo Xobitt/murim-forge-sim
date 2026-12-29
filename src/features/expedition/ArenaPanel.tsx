@@ -21,12 +21,14 @@ import {
   QI_ELEMENT_META,
   ROLE_MAP,
   evaluateSquadFormation,
+  evaluateSquadSynergiesPure,
   formatDurationCompact,
   getArenaLeague,
   getNextArenaLeague,
+  getSquadFrontHeroIds,
 } from '../../core/engine';
 import { services } from '../../services';
-import type { BattleSimReport, HeroComputedStats, SquadId } from '../../core/types';
+import type { BattleSimReport, HeroComputedStats } from '../../core/types';
 
 interface Props {
   allHeroStats: Record<string, HeroComputedStats>;
@@ -41,7 +43,6 @@ export const ArenaPanel: React.FC<Props> = ({ allHeroStats, onOpenReport }) => {
     handleRefreshArenaOpponents,
     handleBuyArenaTicket,
     handleClaimArenaSalary,
-    handleSetArenaSquad,
   } = useGame();
   const { nowTs } = useTick();
   const [showLeaderboard, setShowLeaderboard] = useState(false);
@@ -53,11 +54,14 @@ export const ArenaPanel: React.FC<Props> = ({ allHeroStats, onOpenReport }) => {
   const nextLeague = getNextArenaLeague(arena.rating);
   const salaryClaimed = arena.dailyRewardClaimedDate === dailyKey;
 
-  const atkSquad = state.squads.find((s) => s.id === arena.attackSquadId && s.unlocked) ?? state.squads[0];
+  const atkSquad = state.squads[0];
+  const atkFrontIds = useMemo(() => (atkSquad ? getSquadFrontHeroIds(atkSquad) : []), [atkSquad]);
+  const atkSynergies = useMemo(() => evaluateSquadSynergiesPure(atkSquad?.heroIds ?? []), [atkSquad?.heroIds]);
   const atkCp = useMemo(() => {
-    const raw = atkSquad.heroIds.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
-    return Math.round(raw * evaluateSquadFormation(atkSquad.heroIds).cpMult);
-  }, [allHeroStats, atkSquad.heroIds]);
+    const ids = atkSquad?.heroIds ?? [];
+    const raw = ids.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
+    return Math.round(raw * evaluateSquadFormation(ids, atkFrontIds).cpMult);
+  }, [allHeroStats, atkFrontIds, atkSquad?.heroIds]);
 
   const opponents = useMemo(
     () => services.arena.getOpponents(arena.rating, atkCp, arena.refreshSeed),
@@ -87,7 +91,7 @@ export const ArenaPanel: React.FC<Props> = ({ allHeroStats, onOpenReport }) => {
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <h3 className="font-display text-xs sm:text-sm font-bold text-amber-200">
-                  Arena Murim 4v4
+                  Arena Murim 6v6
                 </h3>
                 <span className={`rounded-md border px-1.5 py-0.2 text-[9px] font-black ${league.badgeCls}`}>
                   Liga {league.name}
@@ -153,60 +157,31 @@ export const ArenaPanel: React.FC<Props> = ({ allHeroStats, onOpenReport }) => {
           </div>
         </div>
 
-        {/* Attack / Defense Squad Selectors + Leaderboard Toggle */}
+        {/* Main 6-Slot Squad Status + Leaderboard Toggle */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/80 pt-2 text-[10px]">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex items-center gap-1">
-              <Swords className="h-3 w-3 text-rose-300" />
-              <span className="text-zinc-400">Serang:</span>
-              {([1, 2, 3] as SquadId[]).map((sid) => {
-                const sq = state.squads.find((s) => s.id === sid);
-                const unlocked = Boolean(sq?.unlocked);
-                return (
-                  <button
-                    key={`atk_${sid}`}
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => handleSetArenaSquad('attack', sid)}
-                    className={`rounded-md border px-2 py-0.5 font-bold ${
-                      arena.attackSquadId === sid
-                        ? 'border-rose-400 bg-rose-500/25 text-rose-100'
-                        : unlocked
-                          ? 'border-zinc-700 bg-zinc-900/70 text-zinc-300 hover:border-zinc-500'
-                          : 'border-zinc-800 bg-zinc-950/60 text-zinc-600'
-                    }`}
-                  >
-                    R{sid}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex items-center gap-1">
-              <Shield className="h-3 w-3 text-sky-300" />
-              <span className="text-zinc-400">Bertahan:</span>
-              {([1, 2, 3] as SquadId[]).map((sid) => {
-                const sq = state.squads.find((s) => s.id === sid);
-                const unlocked = Boolean(sq?.unlocked);
-                return (
-                  <button
-                    key={`def_${sid}`}
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => handleSetArenaSquad('defense', sid)}
-                    className={`rounded-md border px-2 py-0.5 font-bold ${
-                      arena.defenseSquadId === sid
-                        ? 'border-sky-400 bg-sky-500/25 text-sky-100'
-                        : unlocked
-                          ? 'border-zinc-700 bg-zinc-900/70 text-zinc-300 hover:border-zinc-500'
-                          : 'border-zinc-800 bg-zinc-950/60 text-zinc-600'
-                    }`}
-                  >
-                    R{sid}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/45 bg-amber-950/45 px-2 py-0.5 font-bold text-amber-200">
+              <Shield className="h-3 w-3 text-amber-300" />
+              Regu Utama ({atkSquad?.heroIds.length ?? 0}/6 · CP {atkCp.toLocaleString('id-ID')})
+            </span>
+            {atkSynergies.roleSynergies.slice(0, 2).map((rs) => (
+              <span
+                key={rs.id}
+                className="rounded border px-1.5 py-0.5 text-[9px] font-bold"
+                style={{ borderColor: `${rs.color}66`, color: rs.color, backgroundColor: `${rs.color}18` }}
+              >
+                {rs.name}
+              </span>
+            ))}
+            {atkSynergies.factionSynergies.slice(0, 1).map((fs) => (
+              <span
+                key={fs.factionId}
+                className="rounded border px-1.5 py-0.5 text-[9px] font-bold"
+                style={{ borderColor: `${fs.color}66`, color: fs.color, backgroundColor: `${fs.color}18` }}
+              >
+                {fs.shortName} {fs.tier}/6
+              </span>
+            ))}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -307,7 +282,7 @@ export const ArenaPanel: React.FC<Props> = ({ allHeroStats, onOpenReport }) => {
                     className="btn-murim-gold inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-black disabled:opacity-40"
                   >
                     <Swords className="h-3.5 w-3.5" />
-                    Tantang 4v4
+                    Tantang 6v6
                   </button>
                 </div>
               </div>
