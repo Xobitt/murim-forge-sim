@@ -31,7 +31,7 @@ const SIZE_CLS: Record<NonNullable<EnemyPortraitProps['size']>, string> = {
 };
 
 /**
- * Renders `/assets/enemies/{portraitKey}.webp` with a Murim-styled SVG emblem fallback
+ * Renders `/assets/bosses/{portraitKey}.webp` with a Murim-styled SVG emblem fallback
  * so missing or failed images never cause broken <img> or console errors.
  */
 export const EnemyPortrait: React.FC<EnemyPortraitProps> = ({
@@ -44,7 +44,7 @@ export const EnemyPortrait: React.FC<EnemyPortraitProps> = ({
   className = '',
 }) => {
   const [failed, setFailed] = useState(false);
-  const src = `/assets/enemies/${portraitKey}.webp`;
+  const src = `/assets/bosses/${portraitKey}.webp`;
   const casteMeta = caste ? ENEMY_CASTE_META[caste] : null;
   const isBoss = caste === 'boss' || caste === 'miniboss';
 

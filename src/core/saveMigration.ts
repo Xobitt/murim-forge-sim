@@ -226,7 +226,7 @@ export function migrateSaveData(raw: unknown): GameState {
     Array.isArray(src.customers) && src.customers.length > 0 ? src.customers : defaults.customers;
   const normalizedCustomers = rawCustomers.map((c) => ({
     ...c,
-    portrait: toWebpPath(typeof c.portrait === 'string' ? c.portrait : '/assets/portraits/char_swordsman.webp'),
+    portrait: toWebpPath(typeof c.portrait === 'string' ? c.portrait : '/assets/heroes/hero_kael.webp'),
   }));
 
   const arenaDefault = createDefaultArenaState(today);
@@ -419,7 +419,7 @@ export function migrateSaveData(raw: unknown): GameState {
             ...l,
             assetKind: l.assetKind ?? 'equipment',
             title: l.title ?? l.item?.name ?? 'Item Lelang',
-            icon: toWebpPath(l.icon ?? l.item?.icon ?? '/assets/icons/ironwolf_weapon.webp'),
+            icon: toWebpPath(l.item?.icon ?? l.icon ?? '/assets/weapons/wpn_shieldblade_t1.webp'),
             item: l.item ? sanitizeItem(l.item) : undefined,
             gem: l.gem ? (sanitizeGem(l.gem) ?? undefined) : undefined,
             rarity: l.rarity ?? l.item?.rarity ?? 'rare',
@@ -429,7 +429,7 @@ export function migrateSaveData(raw: unknown): GameState {
       marketListings: Array.isArray(src.auction?.marketListings)
         ? src.auction.marketListings.map((m) => ({
             ...m,
-            icon: toWebpPath(typeof m.icon === 'string' ? m.icon : '/assets/icons/ironwolf_weapon.webp'),
+            icon: toWebpPath(typeof m.icon === 'string' ? m.icon : '/assets/weapons/wpn_shieldblade_t1.webp'),
             item: m.item ? sanitizeItem(m.item) : undefined,
             gem: m.gem ? (sanitizeGem(m.gem) ?? undefined) : undefined,
           }))

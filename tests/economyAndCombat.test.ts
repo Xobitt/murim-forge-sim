@@ -458,7 +458,7 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
 
   it('v3.4p1 4-caste enemy catalog, role matchups, and deterministic Abyss Floor encounters work cleanly', () => {
     expect(ENEMY_ARCHETYPES).toHaveLength(5);
-    expect(ENEMIES).toHaveLength(11);
+    expect(ENEMIES).toHaveLength(12);
     const castes = new Set(ENEMIES.map((e) => e.caste));
     expect(castes).toEqual(new Set(['minion', 'elite', 'miniboss', 'boss']));
 

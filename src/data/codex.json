@@ -44,7 +44,7 @@
       "targetValue": 1,
       "title": "Penakluk Crypt of Iron (T1)",
       "desc": "Selesaikan ekspedisi Crypt of Iron minimal 1×.",
-      "icon": "/assets/enemies/boss_crypt_iron.webp",
+      "icon": "/assets/bosses/boss_crypt_iron.webp",
       "points": 4,
       "bonus": { "atkPct": 2, "hpPct": 2 }
     },
@@ -55,7 +55,7 @@
       "targetValue": 1,
       "title": "Penakluk Jade Pagoda (T2)",
       "desc": "Selesaikan ekspedisi Jade Pagoda minimal 1×.",
-      "icon": "/assets/enemies/boss_jade_pagoda.webp",
+      "icon": "/assets/bosses/boss_jade_pagoda.webp",
       "points": 5,
       "bonus": { "defPct": 3, "hpPct": 3 }
     },
@@ -66,7 +66,7 @@
       "targetValue": 1,
       "title": "Penakluk Asura Abyss (T3)",
       "desc": "Selesaikan ekspedisi Asura Abyss minimal 1×.",
-      "icon": "/assets/enemies/boss_asura_abyss.webp",
+      "icon": "/assets/bosses/boss_asura_abyss.webp",
       "points": 6,
       "bonus": { "atkPct": 4, "critDmgPct": 10 }
     },
@@ -77,7 +77,7 @@
       "targetValue": 1,
       "title": "Penakluk Dragon Sanctum (T4)",
       "desc": "Selesaikan ekspedisi Dragon Sanctum minimal 1×.",
-      "icon": "/assets/enemies/boss_dragon_sanctum.webp",
+      "icon": "/assets/bosses/boss_dragon_sanctum.webp",
       "points": 8,
       "bonus": { "armorPenPct": 4, "critDmgPct": 14 }
     },
@@ -88,7 +88,7 @@
       "targetValue": 1,
       "title": "Penakluk Sovereign Void (T5)",
       "desc": "Selesaikan ekspedisi Sovereign Void minimal 1×.",
-      "icon": "/assets/enemies/boss_sovereign_void.webp",
+      "icon": "/assets/bosses/boss_sovereign_void.webp",
       "points": 10,
       "bonus": { "finalDmgPct": 4, "atkPct": 5 }
     },
@@ -98,7 +98,7 @@
       "targetValue": 10,
       "title": "Menara Abyss Lantai 10",
       "desc": "Capai rekor Menara Abyss Lantai 10.",
-      "icon": "/assets/enemies/mob_iron_guard.webp",
+      "icon": "/assets/bosses/boss_iron_guard.webp",
       "points": 4,
       "bonus": { "hpPct": 3, "defPct": 2 }
     },
@@ -108,7 +108,7 @@
       "targetValue": 25,
       "title": "Menara Abyss Lantai 25",
       "desc": "Capai rekor Menara Abyss Lantai 25.",
-      "icon": "/assets/enemies/mob_jade_golem.webp",
+      "icon": "/assets/bosses/boss_jade_golem.webp",
       "points": 6,
       "bonus": { "atkPct": 3, "critDmgPct": 10 }
     },
@@ -118,7 +118,7 @@
       "targetValue": 50,
       "title": "Menara Abyss Lantai 50",
       "desc": "Capai rekor Menara Abyss Lantai 50.",
-      "icon": "/assets/enemies/mob_void_warden.webp",
+      "icon": "/assets/bosses/boss_void_warden.webp",
       "points": 8,
       "bonus": { "armorPenPct": 4, "finalDmgPct": 2 }
     },
@@ -128,7 +128,7 @@
       "targetValue": 75,
       "title": "Menara Abyss Lantai 75",
       "desc": "Capai rekor Menara Abyss Lantai 75.",
-      "icon": "/assets/enemies/boss_asura_abyss.webp",
+      "icon": "/assets/bosses/boss_asura_abyss.webp",
       "points": 10,
       "bonus": { "critDmgPct": 18, "atkPct": 5 }
     },
@@ -138,7 +138,7 @@
       "targetValue": 100,
       "title": "Menara Abyss Lantai 100",
       "desc": "Capai rekor Menara Abyss Lantai 100.",
-      "icon": "/assets/enemies/boss_dragon_sanctum.webp",
+      "icon": "/assets/bosses/boss_dragon_sanctum.webp",
       "points": 12,
       "bonus": { "finalDmgPct": 4, "hpPct": 8 }
     },
@@ -148,7 +148,7 @@
       "targetValue": 150,
       "title": "Menara Abyss Lantai 150",
       "desc": "Capai rekor Menara Abyss Lantai 150.",
-      "icon": "/assets/enemies/boss_tian_mo.webp",
+      "icon": "/assets/bosses/boss_tian_mo.webp",
       "points": 15,
       "bonus": { "finalDmgPct": 6, "critDmgPct": 25 }
     }

@@ -3,210 +3,318 @@
     "id": "kael",
     "name": "Kael",
     "title": "Pendekar Pedang Obsidian",
-    "portrait": "/assets/portraits/char_swordsman.webp",
+    "portrait": "/assets/heroes/hero_kael.webp",
     "role": "Vanguard",
     "roleId": "tank",
     "qiElement": "bara",
     "squadId": 1,
-    "baseStats": { "atk": 55, "def": 36, "hp": 380, "crit": 10, "spd": 18 },
+    "baseStats": {
+      "atk": 55,
+      "def": 36,
+      "hp": 380,
+      "crit": 10,
+      "spd": 18
+    },
     "bio": "Mantel merahnya ternoda ratusan duel sekte. Andal menahan serangan baris depan."
   },
   {
     "id": "vex",
     "name": "Vex",
     "title": "Pembunuh Bayangan Giok",
-    "portrait": "/assets/portraits/char_assassin.webp",
+    "portrait": "/assets/heroes/hero_vex.webp",
     "role": "Striker",
     "roleId": "assassin",
     "qiElement": "bayangan",
     "squadId": 1,
-    "baseStats": { "atk": 68, "def": 20, "hp": 265, "crit": 20, "spd": 32 },
+    "baseStats": {
+      "atk": 68,
+      "def": 20,
+      "hp": 265,
+      "crit": 20,
+      "spd": 32
+    },
     "bio": "Bertopeng iblis dengan anting giok menyala. Ahli serangan kritis cepat."
   },
   {
     "id": "lyra",
     "name": "Lyra",
     "title": "Kultivator Kabut Zamrud",
-    "portrait": "/assets/portraits/char_cultivator.webp",
+    "portrait": "/assets/heroes/hero_lyra.webp",
     "role": "Mystic",
     "roleId": "support",
     "qiElement": "langit",
     "squadId": 1,
-    "baseStats": { "atk": 58, "def": 26, "hp": 320, "crit": 12, "spd": 26 },
+    "baseStats": {
+      "atk": 58,
+      "def": 26,
+      "hp": 320,
+      "crit": 12,
+      "spd": 26
+    },
     "bio": "Memadukan teknik qi kuno dan kipas giok untuk melindungi regu di abyss."
   },
   {
     "id": "aurelia",
     "name": "Aurelia",
     "title": "Jenderal Kekaisaran Phoenix",
-    "portrait": "/assets/portraits/char_general.webp",
+    "portrait": "/assets/heroes/hero_aurelia.webp",
     "role": "Warlord",
     "roleId": "breaker",
     "qiElement": "guntur",
     "squadId": 1,
-    "baseStats": { "atk": 66, "def": 32, "hp": 340, "crit": 14, "spd": 22 },
+    "baseStats": {
+      "atk": 66,
+      "def": 32,
+      "hp": 340,
+      "crit": 14,
+      "spd": 22
+    },
     "bio": "Berzirah emas kusam dan merah tua. Pengendali petir penghancur bos."
   },
   {
     "id": "shen_lei",
     "name": "Shen Lei",
     "title": "Empu Tombak Baja",
-    "portrait": "/assets/portraits/char_spearmaster.webp",
+    "portrait": "/assets/heroes/hero_shen_lei.webp",
     "role": "Lancer",
     "roleId": "fighter",
     "qiElement": "guntur",
     "squadId": 2,
-    "baseStats": { "atk": 84, "def": 46, "hp": 490, "crit": 14, "spd": 24 },
+    "baseStats": {
+      "atk": 84,
+      "def": 46,
+      "hp": 490,
+      "crit": 14,
+      "spd": 24
+    },
     "bio": "Master tombak veteran berjanggut perak. Tusukannya menembus zirah naga."
   },
   {
     "id": "yue_ying",
     "name": "Yue Ying",
     "title": "Pengintai Belati Ganda",
-    "portrait": "/assets/portraits/char_rogue.webp",
+    "portrait": "/assets/heroes/hero_yue_ying.webp",
     "role": "Assassin",
     "roleId": "assassin",
     "qiElement": "embun",
     "squadId": 2,
-    "baseStats": { "atk": 96, "def": 30, "hp": 370, "crit": 24, "spd": 42 },
+    "baseStats": {
+      "atk": 96,
+      "def": 30,
+      "hp": 370,
+      "crit": 24,
+      "spd": 42
+    },
     "bio": "Pita merah berkibar dalam gelap. Menghabisi musuh sebelum sempat bereaksi."
   },
   {
     "id": "qing_yun",
     "name": "Qing Yun",
     "title": "Pendeta Petir Tao",
-    "portrait": "/assets/portraits/char_taoist.webp",
+    "portrait": "/assets/heroes/hero_qing_yun.webp",
     "role": "Sage",
     "roleId": "controller",
     "qiElement": "embun",
     "squadId": 2,
-    "baseStats": { "atk": 84, "def": 36, "hp": 430, "crit": 16, "spd": 32 },
+    "baseStats": {
+      "atk": 84,
+      "def": 36,
+      "hp": 430,
+      "crit": 16,
+      "spd": 32
+    },
     "bio": "Menguasai jimat petir kuno yang memanggil badai biru dan mengunci lawan."
   },
   {
     "id": "tie_shan",
     "name": "Tie Shan",
     "title": "Benteng Perisai Obsidian",
-    "portrait": "/assets/portraits/char_guardian.webp",
+    "portrait": "/assets/heroes/hero_tie_shan.webp",
     "role": "Guardian",
     "roleId": "tank",
     "qiElement": "bara",
     "squadId": 2,
-    "baseStats": { "atk": 72, "def": 72, "hp": 720, "crit": 8, "spd": 16 },
+    "baseStats": {
+      "atk": 72,
+      "def": 72,
+      "hp": 720,
+      "crit": 8,
+      "spd": 16
+    },
     "bio": "Raksasa berzirah kuningan-obsidian yang tak pernah mundur selangkah pun."
   },
   {
     "id": "xue_ling",
     "name": "Xue Ling",
     "title": "Permaisuri Suling Bulan Darah",
-    "portrait": "/assets/portraits/char_empress.webp",
+    "portrait": "/assets/heroes/hero_xue_ling.webp",
     "role": "Empress",
     "roleId": "controller",
     "qiElement": "embun",
     "squadId": 3,
-    "baseStats": { "atk": 124, "def": 54, "hp": 600, "crit": 20, "spd": 38 },
+    "baseStats": {
+      "atk": 124,
+      "def": 54,
+      "hp": 600,
+      "crit": 20,
+      "spd": 38
+    },
     "bio": "Penguasa sekte terlarang berjubah hitam-merah. Alunan kutukannya melumpuhkan musuh."
   },
   {
     "id": "mo_yan",
     "name": "Mo Yan",
     "title": "Pemanah Hampa Bertopeng",
-    "portrait": "/assets/portraits/char_archer.webp",
+    "portrait": "/assets/heroes/hero_mo_yan.webp",
     "role": "Phantom",
     "roleId": "breaker",
     "qiElement": "bara",
     "squadId": 3,
-    "baseStats": { "atk": 148, "def": 42, "hp": 510, "crit": 26, "spd": 44 },
+    "baseStats": {
+      "atk": 148,
+      "def": 42,
+      "hp": 510,
+      "crit": 26,
+      "spd": 44
+    },
     "bio": "Mata ungu menyala dari balik tudung obsidian. Ledakan apinya menghanguskan barisan musuh."
   },
   {
     "id": "bing_xin",
     "name": "Bing Xin",
     "title": "Grandmaster Giok Beku",
-    "portrait": "/assets/portraits/char_grandmaster.webp",
+    "portrait": "/assets/heroes/hero_bing_xin.webp",
     "role": "Archmage",
     "roleId": "support",
     "qiElement": "embun",
     "squadId": 3,
-    "baseStats": { "atk": 124, "def": 62, "hp": 690, "crit": 16, "spd": 32 },
+    "baseStats": {
+      "atk": 124,
+      "def": 62,
+      "hp": 690,
+      "crit": 16,
+      "spd": 32
+    },
     "bio": "Tetua bijak berambut putih yang memulihkan regu dengan kristal giok beku."
   },
   {
     "id": "long_di",
     "name": "Long Di",
     "title": "Panglima Raja Naga",
-    "portrait": "/assets/portraits/char_dragonking.webp",
+    "portrait": "/assets/heroes/hero_long_di.webp",
     "role": "Sovereign",
     "roleId": "fighter",
     "qiElement": "langit",
     "squadId": 3,
-    "baseStats": { "atk": 152, "def": 88, "hp": 960, "crit": 18, "spd": 28 },
+    "baseStats": {
+      "atk": 152,
+      "def": 88,
+      "hp": 960,
+      "crit": 18,
+      "spd": 28
+    },
     "bio": "Berzirah emas kaisar dengan mata bara amber. Aura rajanya menggetarkan dunia."
   },
   {
     "id": "zhen_wu",
     "name": "Zhen Wu",
     "title": "Penjaga Gerbang Giok",
-    "portrait": "/assets/portraits/char_guardian.webp",
+    "portrait": "/assets/heroes/hero_zhen_wu.webp",
     "role": "Bulwark",
     "roleId": "tank",
     "qiElement": "langit",
-    "baseStats": { "atk": 64, "def": 68, "hp": 680, "crit": 8, "spd": 17 },
+    "baseStats": {
+      "atk": 64,
+      "def": 68,
+      "hp": 680,
+      "crit": 8,
+      "spd": 17
+    },
     "bio": "Tetua gerbang utara yang memantulkan serangan musuh dengan perisai Qi Langit."
   },
   {
     "id": "lin_ying",
     "name": "Lin Ying",
     "title": "Bayangan Kilat Senyap",
-    "portrait": "/assets/portraits/char_rogue.webp",
+    "portrait": "/assets/heroes/hero_lin_ying.webp",
     "role": "Nightblade",
     "roleId": "assassin",
     "qiElement": "guntur",
-    "baseStats": { "atk": 112, "def": 32, "hp": 390, "crit": 26, "spd": 46 },
+    "baseStats": {
+      "atk": 112,
+      "def": 32,
+      "hp": 390,
+      "crit": 26,
+      "spd": 46
+    },
     "bio": "Pembunuh bertopeng petir yang menghabisi target sekarat dan memutar ulang jurus seketika."
   },
   {
     "id": "su_yan",
     "name": "Su Yan",
     "title": "Petapa Api Langit",
-    "portrait": "/assets/portraits/char_empress.webp",
+    "portrait": "/assets/heroes/hero_su_yan.webp",
     "role": "Pyromancer",
     "roleId": "breaker",
     "qiElement": "bara",
-    "baseStats": { "atk": 118, "def": 34, "hp": 410, "crit": 20, "spd": 30 },
+    "baseStats": {
+      "atk": 118,
+      "def": 34,
+      "hp": 410,
+      "crit": 20,
+      "spd": 30
+    },
     "bio": "Pengendali tongkat api kuno yang memicu reaksi berantai AoE pembakar."
   },
   {
     "id": "hua_ling",
     "name": "Hua Ling",
     "title": "Tabib Teratai Giok",
-    "portrait": "/assets/portraits/char_cultivator.webp",
+    "portrait": "/assets/heroes/hero_hua_ling.webp",
     "role": "Herbalist",
     "roleId": "support",
     "qiElement": "langit",
-    "baseStats": { "atk": 76, "def": 42, "hp": 520, "crit": 12, "spd": 30 },
+    "baseStats": {
+      "atk": 76,
+      "def": 42,
+      "hp": 520,
+      "crit": 12,
+      "spd": 30
+    },
     "bio": "Master ramuan teratai yang menyembuhkan luka terus-menerus dan menggandakan Skill DMG regu."
   },
   {
     "id": "lei_gang",
     "name": "Lei Gang",
     "title": "Pendekar Guntur Besi",
-    "portrait": "/assets/portraits/char_spearmaster.webp",
+    "portrait": "/assets/heroes/hero_lei_gang.webp",
     "role": "Berserker",
     "roleId": "fighter",
     "qiElement": "guntur",
-    "baseStats": { "atk": 126, "def": 64, "hp": 720, "crit": 16, "spd": 26 },
+    "baseStats": {
+      "atk": 126,
+      "def": 64,
+      "hp": 720,
+      "crit": 16,
+      "spd": 26
+    },
     "bio": "Pejuang guntur liar; semakin tipis nyawanya, semakin ganas Lifesteal dan hantamannya."
   },
   {
     "id": "mei_zhu",
     "name": "Mei Zhu",
     "title": "Suling Bayangan Malam",
-    "portrait": "/assets/portraits/char_taoist.webp",
+    "portrait": "/assets/heroes/hero_mei_zhu.webp",
     "role": "Hexweaver",
     "roleId": "controller",
     "qiElement": "bayangan",
-    "baseStats": { "atk": 106, "def": 44, "hp": 510, "crit": 16, "spd": 40 },
+    "baseStats": {
+      "atk": 106,
+      "def": 44,
+      "hp": 510,
+      "crit": 16,
+      "spd": 40
+    },
     "bio": "Alunan suling bayangannya membungkam jurus Bos, meretakkan zirah, dan memperlambat lawan."
   }
 ]

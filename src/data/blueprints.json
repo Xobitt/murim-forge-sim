@@ -6,10 +6,18 @@
     "slot": "weapon",
     "weaponClass": "shieldblade",
     "tier": 1,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
+    "icon": "/assets/weapons/wpn_shieldblade_t1.webp",
     "tint": "none",
-    "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 16, "def": 26, "hp": 135, "blockPct": 6, "dmgRed": 3 },
+    "materials": {
+      "iron_ore": 4
+    },
+    "baseStats": {
+      "atk": 16,
+      "def": 26,
+      "hp": 135,
+      "blockPct": 6,
+      "dmgRed": 3
+    },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -21,10 +29,19 @@
     "slot": "weapon",
     "weaponClass": "twin_daggers",
     "tier": 1,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
+    "icon": "/assets/weapons/wpn_twin_daggers_t1.webp",
     "tint": "none",
-    "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 28, "agi": 18, "crit": 6, "critDmg": 12, "spd": 8, "armorPen": 4 },
+    "materials": {
+      "iron_ore": 4
+    },
+    "baseStats": {
+      "atk": 28,
+      "agi": 18,
+      "crit": 6,
+      "critDmg": 12,
+      "spd": 8,
+      "armorPen": 4
+    },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -36,10 +53,18 @@
     "slot": "weapon",
     "weaponClass": "spirit_staff",
     "tier": 1,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
+    "icon": "/assets/weapons/wpn_spirit_staff_t1.webp",
     "tint": "none",
-    "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 26, "int": 20, "skillDmgPct": 10, "qiGainPct": 6, "armorPen": 4 },
+    "materials": {
+      "iron_ore": 4
+    },
+    "baseStats": {
+      "atk": 26,
+      "int": 20,
+      "skillDmgPct": 10,
+      "qiGainPct": 6,
+      "armorPen": 4
+    },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -51,10 +76,18 @@
     "slot": "weapon",
     "weaponClass": "jade_fan",
     "tier": 1,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
+    "icon": "/assets/weapons/wpn_jade_fan_t1.webp",
     "tint": "none",
-    "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 14, "spi": 22, "hp": 110, "healingPowerPct": 14, "qiGainPct": 6 },
+    "materials": {
+      "iron_ore": 4
+    },
+    "baseStats": {
+      "atk": 14,
+      "spi": 22,
+      "hp": 110,
+      "healingPowerPct": 14,
+      "qiGainPct": 6
+    },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -66,10 +99,18 @@
     "slot": "weapon",
     "weaponClass": "dragon_glaive",
     "tier": 1,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
+    "icon": "/assets/weapons/wpn_dragon_glaive_t1.webp",
     "tint": "none",
-    "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 24, "str": 18, "hp": 95, "lifesteal": 3, "armorPen": 3 },
+    "materials": {
+      "iron_ore": 4
+    },
+    "baseStats": {
+      "atk": 24,
+      "str": 18,
+      "hp": 95,
+      "lifesteal": 3,
+      "armorPen": 3
+    },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -81,10 +122,18 @@
     "slot": "weapon",
     "weaponClass": "seal_flute",
     "tier": 1,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
+    "icon": "/assets/weapons/wpn_seal_flute_t1.webp",
     "tint": "none",
-    "materials": { "iron_ore": 4 },
-    "baseStats": { "atk": 20, "int": 16, "effectAccPct": 12, "spd": 8, "acc": 8 },
+    "materials": {
+      "iron_ore": 4
+    },
+    "baseStats": {
+      "atk": 20,
+      "int": 16,
+      "effectAccPct": 12,
+      "spd": 8,
+      "acc": 8
+    },
     "basePrice": 110,
     "masteryRequired": 3,
     "difficulty": 1
@@ -97,8 +146,14 @@
     "tier": 1,
     "icon": "/assets/icons/ironwolf_helm.webp",
     "tint": "none",
-    "materials": { "iron_ore": 3 },
-    "baseStats": { "def": 16, "hp": 95, "dmgRed": 2 },
+    "materials": {
+      "iron_ore": 3
+    },
+    "baseStats": {
+      "def": 16,
+      "hp": 95,
+      "dmgRed": 2
+    },
     "basePrice": 90,
     "masteryRequired": 3,
     "difficulty": 1
@@ -111,8 +166,14 @@
     "tier": 1,
     "icon": "/assets/icons/ironwolf_armor.webp",
     "tint": "none",
-    "materials": { "iron_ore": 5 },
-    "baseStats": { "def": 26, "hp": 150, "dmgRed": 3 },
+    "materials": {
+      "iron_ore": 5
+    },
+    "baseStats": {
+      "def": 26,
+      "hp": 150,
+      "dmgRed": 3
+    },
     "basePrice": 125,
     "masteryRequired": 3,
     "difficulty": 1
@@ -125,8 +186,15 @@
     "tier": 1,
     "icon": "/assets/icons/ironwolf_boots.webp",
     "tint": "none",
-    "materials": { "iron_ore": 3 },
-    "baseStats": { "def": 10, "spd": 9, "agi": 8, "eva": 2 },
+    "materials": {
+      "iron_ore": 3
+    },
+    "baseStats": {
+      "def": 10,
+      "spd": 9,
+      "agi": 8,
+      "eva": 2
+    },
     "basePrice": 85,
     "masteryRequired": 3,
     "difficulty": 1
@@ -139,8 +207,17 @@
     "tier": 1,
     "icon": "/assets/icons/ironwolf_ring.webp",
     "tint": "none",
-    "materials": { "iron_ore": 2, "enhance_stone": 1 },
-    "baseStats": { "atk": 12, "crit": 4, "armorPen": 3, "effectAccPct": 4, "critDmg": 8 },
+    "materials": {
+      "iron_ore": 2,
+      "enhance_stone": 1
+    },
+    "baseStats": {
+      "atk": 12,
+      "crit": 4,
+      "armorPen": 3,
+      "effectAccPct": 4,
+      "critDmg": 8
+    },
     "basePrice": 95,
     "masteryRequired": 3,
     "difficulty": 1
@@ -153,13 +230,21 @@
     "tier": 1,
     "icon": "/assets/icons/ironwolf_amulet.webp",
     "tint": "none",
-    "materials": { "iron_ore": 2, "enhance_stone": 1 },
-    "baseStats": { "hp": 110, "skillDmgPct": 5, "healingPowerPct": 6, "qiGainPct": 4, "dmgRed": 2 },
+    "materials": {
+      "iron_ore": 2,
+      "enhance_stone": 1
+    },
+    "baseStats": {
+      "hp": 110,
+      "skillDmgPct": 5,
+      "healingPowerPct": 6,
+      "qiGainPct": 4,
+      "dmgRed": 2
+    },
     "basePrice": 100,
     "masteryRequired": 3,
     "difficulty": 1
   },
-
   {
     "id": "js_weapon",
     "name": "Jade Sovereign Spirit Fan",
@@ -167,10 +252,20 @@
     "slot": "weapon",
     "weaponClass": "jade_fan",
     "tier": 2,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
-    "tint": "jade",
-    "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 28, "spi": 44, "hp": 225, "healingPowerPct": 22, "qiGainPct": 9 },
+    "icon": "/assets/weapons/wpn_jade_fan_t2.webp",
+    "tint": "none",
+    "materials": {
+      "iron_ore": 5,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 28,
+      "spi": 44,
+      "hp": 225,
+      "healingPowerPct": 22,
+      "qiGainPct": 9
+    },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -182,10 +277,20 @@
     "slot": "weapon",
     "weaponClass": "shieldblade",
     "tier": 2,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
-    "tint": "jade",
-    "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 32, "def": 52, "hp": 280, "blockPct": 9, "dmgRed": 5 },
+    "icon": "/assets/weapons/wpn_shieldblade_t2.webp",
+    "tint": "none",
+    "materials": {
+      "iron_ore": 5,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 32,
+      "def": 52,
+      "hp": 280,
+      "blockPct": 9,
+      "dmgRed": 5
+    },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -197,10 +302,21 @@
     "slot": "weapon",
     "weaponClass": "twin_daggers",
     "tier": 2,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
-    "tint": "jade",
-    "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 56, "agi": 36, "crit": 8, "critDmg": 18, "spd": 12, "armorPen": 6 },
+    "icon": "/assets/weapons/wpn_twin_daggers_t2.webp",
+    "tint": "none",
+    "materials": {
+      "iron_ore": 5,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 56,
+      "agi": 36,
+      "crit": 8,
+      "critDmg": 18,
+      "spd": 12,
+      "armorPen": 6
+    },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -212,10 +328,20 @@
     "slot": "weapon",
     "weaponClass": "spirit_staff",
     "tier": 2,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
-    "tint": "jade",
-    "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 52, "int": 40, "skillDmgPct": 16, "qiGainPct": 9, "armorPen": 6 },
+    "icon": "/assets/weapons/wpn_spirit_staff_t2.webp",
+    "tint": "none",
+    "materials": {
+      "iron_ore": 5,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 52,
+      "int": 40,
+      "skillDmgPct": 16,
+      "qiGainPct": 9,
+      "armorPen": 6
+    },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -227,10 +353,20 @@
     "slot": "weapon",
     "weaponClass": "dragon_glaive",
     "tier": 2,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
-    "tint": "jade",
-    "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 48, "str": 36, "hp": 195, "lifesteal": 4, "armorPen": 5 },
+    "icon": "/assets/weapons/wpn_dragon_glaive_t2.webp",
+    "tint": "none",
+    "materials": {
+      "iron_ore": 5,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 48,
+      "str": 36,
+      "hp": 195,
+      "lifesteal": 4,
+      "armorPen": 5
+    },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -242,10 +378,20 @@
     "slot": "weapon",
     "weaponClass": "seal_flute",
     "tier": 2,
-    "icon": "/assets/icons/ironwolf_weapon.webp",
-    "tint": "jade",
-    "materials": { "iron_ore": 5, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 40, "int": 32, "effectAccPct": 18, "spd": 13, "acc": 12 },
+    "icon": "/assets/weapons/wpn_seal_flute_t2.webp",
+    "tint": "none",
+    "materials": {
+      "iron_ore": 5,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 40,
+      "int": 32,
+      "effectAccPct": 18,
+      "spd": 13,
+      "acc": 12
+    },
     "basePrice": 360,
     "masteryRequired": 3,
     "difficulty": 2
@@ -258,8 +404,15 @@
     "tier": 2,
     "icon": "/assets/icons/ironwolf_helm.webp",
     "tint": "jade",
-    "materials": { "iron_ore": 4, "jade_crystal": 2 },
-    "baseStats": { "def": 28, "hp": 180, "dmgRed": 3 },
+    "materials": {
+      "iron_ore": 4,
+      "jade_crystal": 2
+    },
+    "baseStats": {
+      "def": 28,
+      "hp": 180,
+      "dmgRed": 3
+    },
     "basePrice": 280,
     "masteryRequired": 3,
     "difficulty": 2
@@ -272,8 +425,16 @@
     "tier": 2,
     "icon": "/assets/icons/ironwolf_armor.webp",
     "tint": "jade",
-    "materials": { "iron_ore": 6, "jade_crystal": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 46, "hp": 280, "dmgRed": 5 },
+    "materials": {
+      "iron_ore": 6,
+      "jade_crystal": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "def": 46,
+      "hp": 280,
+      "dmgRed": 5
+    },
     "basePrice": 390,
     "masteryRequired": 3,
     "difficulty": 2
@@ -286,8 +447,16 @@
     "tier": 2,
     "icon": "/assets/icons/ironwolf_boots.webp",
     "tint": "jade",
-    "materials": { "iron_ore": 3, "jade_crystal": 2 },
-    "baseStats": { "def": 18, "spd": 16, "agi": 16, "eva": 4 },
+    "materials": {
+      "iron_ore": 3,
+      "jade_crystal": 2
+    },
+    "baseStats": {
+      "def": 18,
+      "spd": 16,
+      "agi": 16,
+      "eva": 4
+    },
     "basePrice": 260,
     "masteryRequired": 3,
     "difficulty": 2
@@ -300,8 +469,18 @@
     "tier": 2,
     "icon": "/assets/icons/ironwolf_ring.webp",
     "tint": "jade",
-    "materials": { "iron_ore": 2, "jade_crystal": 2, "enhance_stone": 1 },
-    "baseStats": { "atk": 22, "crit": 6, "armorPen": 5, "effectAccPct": 7, "critDmg": 12 },
+    "materials": {
+      "iron_ore": 2,
+      "jade_crystal": 2,
+      "enhance_stone": 1
+    },
+    "baseStats": {
+      "atk": 22,
+      "crit": 6,
+      "armorPen": 5,
+      "effectAccPct": 7,
+      "critDmg": 12
+    },
     "basePrice": 310,
     "masteryRequired": 3,
     "difficulty": 2
@@ -314,13 +493,22 @@
     "tier": 2,
     "icon": "/assets/icons/ironwolf_amulet.webp",
     "tint": "jade",
-    "materials": { "iron_ore": 2, "jade_crystal": 2, "enhance_stone": 1 },
-    "baseStats": { "hp": 210, "skillDmgPct": 8, "healingPowerPct": 11, "qiGainPct": 6, "dmgRed": 3 },
+    "materials": {
+      "iron_ore": 2,
+      "jade_crystal": 2,
+      "enhance_stone": 1
+    },
+    "baseStats": {
+      "hp": 210,
+      "skillDmgPct": 8,
+      "healingPowerPct": 11,
+      "qiGainPct": 6,
+      "dmgRed": 3
+    },
     "basePrice": 320,
     "masteryRequired": 3,
     "difficulty": 2
   },
-
   {
     "id": "ca_weapon",
     "name": "Crimson Asura Dragon Glaive",
@@ -328,10 +516,21 @@
     "slot": "weapon",
     "weaponClass": "dragon_glaive",
     "tier": 3,
-    "icon": "/assets/icons/crimsonasura_weapon.webp",
+    "icon": "/assets/weapons/wpn_dragon_glaive_t3.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 102, "str": 76, "hp": 410, "lifesteal": 5, "armorPen": 8, "bossDmg": 10 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 102,
+      "str": 76,
+      "hp": 410,
+      "lifesteal": 5,
+      "armorPen": 8,
+      "bossDmg": 10
+    },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -343,10 +542,20 @@
     "slot": "weapon",
     "weaponClass": "shieldblade",
     "tier": 3,
-    "icon": "/assets/icons/crimsonasura_weapon.webp",
+    "icon": "/assets/weapons/wpn_shieldblade_t3.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 64, "def": 108, "hp": 580, "blockPct": 12, "dmgRed": 7 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 64,
+      "def": 108,
+      "hp": 580,
+      "blockPct": 12,
+      "dmgRed": 7
+    },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -358,10 +567,21 @@
     "slot": "weapon",
     "weaponClass": "twin_daggers",
     "tier": 3,
-    "icon": "/assets/icons/crimsonasura_weapon.webp",
+    "icon": "/assets/weapons/wpn_twin_daggers_t3.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 116, "agi": 78, "crit": 11, "critDmg": 24, "spd": 18, "armorPen": 9 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 116,
+      "agi": 78,
+      "crit": 11,
+      "critDmg": 24,
+      "spd": 18,
+      "armorPen": 9
+    },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -373,10 +593,20 @@
     "slot": "weapon",
     "weaponClass": "spirit_staff",
     "tier": 3,
-    "icon": "/assets/icons/crimsonasura_weapon.webp",
+    "icon": "/assets/weapons/wpn_spirit_staff_t3.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 108, "int": 84, "skillDmgPct": 22, "qiGainPct": 12, "armorPen": 9 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 108,
+      "int": 84,
+      "skillDmgPct": 22,
+      "qiGainPct": 12,
+      "armorPen": 9
+    },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -388,10 +618,20 @@
     "slot": "weapon",
     "weaponClass": "jade_fan",
     "tier": 3,
-    "icon": "/assets/icons/crimsonasura_weapon.webp",
+    "icon": "/assets/weapons/wpn_jade_fan_t3.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 58, "spi": 92, "hp": 460, "healingPowerPct": 30, "qiGainPct": 12 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 58,
+      "spi": 92,
+      "hp": 460,
+      "healingPowerPct": 30,
+      "qiGainPct": 12
+    },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -403,10 +643,20 @@
     "slot": "weapon",
     "weaponClass": "seal_flute",
     "tier": 3,
-    "icon": "/assets/icons/crimsonasura_weapon.webp",
+    "icon": "/assets/weapons/wpn_seal_flute_t3.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 84, "int": 68, "effectAccPct": 24, "spd": 18, "acc": 16 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 84,
+      "int": 68,
+      "effectAccPct": 24,
+      "spd": 18,
+      "acc": 16
+    },
     "basePrice": 980,
     "masteryRequired": 3,
     "difficulty": 3
@@ -419,8 +669,16 @@
     "tier": 3,
     "icon": "/assets/icons/crimsonasura_helm.webp",
     "tint": "none",
-    "materials": { "demon_core": 2, "phoenix_ingot": 2, "jade_crystal": 2 },
-    "baseStats": { "def": 56, "hp": 350, "dmgRed": 5 },
+    "materials": {
+      "demon_core": 2,
+      "phoenix_ingot": 2,
+      "jade_crystal": 2
+    },
+    "baseStats": {
+      "def": 56,
+      "hp": 350,
+      "dmgRed": 5
+    },
     "basePrice": 790,
     "masteryRequired": 3,
     "difficulty": 3
@@ -433,8 +691,16 @@
     "tier": 3,
     "icon": "/assets/icons/crimsonasura_armor.webp",
     "tint": "none",
-    "materials": { "demon_core": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 88, "hp": 540, "dmgRed": 8 },
+    "materials": {
+      "demon_core": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "def": 88,
+      "hp": 540,
+      "dmgRed": 8
+    },
     "basePrice": 1060,
     "masteryRequired": 3,
     "difficulty": 3
@@ -447,8 +713,16 @@
     "tier": 3,
     "icon": "/assets/icons/crimsonasura_boots.webp",
     "tint": "none",
-    "materials": { "demon_core": 2, "phoenix_ingot": 2 },
-    "baseStats": { "def": 36, "spd": 22, "agi": 34, "eva": 6 },
+    "materials": {
+      "demon_core": 2,
+      "phoenix_ingot": 2
+    },
+    "baseStats": {
+      "def": 36,
+      "spd": 22,
+      "agi": 34,
+      "eva": 6
+    },
     "basePrice": 740,
     "masteryRequired": 3,
     "difficulty": 3
@@ -461,8 +735,18 @@
     "tier": 3,
     "icon": "/assets/icons/crimsonasura_ring.webp",
     "tint": "none",
-    "materials": { "demon_core": 2, "phoenix_ingot": 1, "jade_crystal": 2 },
-    "baseStats": { "atk": 46, "crit": 8, "armorPen": 7, "effectAccPct": 10, "critDmg": 16 },
+    "materials": {
+      "demon_core": 2,
+      "phoenix_ingot": 1,
+      "jade_crystal": 2
+    },
+    "baseStats": {
+      "atk": 46,
+      "crit": 8,
+      "armorPen": 7,
+      "effectAccPct": 10,
+      "critDmg": 16
+    },
     "basePrice": 840,
     "masteryRequired": 3,
     "difficulty": 3
@@ -475,13 +759,22 @@
     "tier": 3,
     "icon": "/assets/icons/crimsonasura_amulet.webp",
     "tint": "none",
-    "materials": { "demon_core": 2, "phoenix_ingot": 2, "jade_crystal": 1 },
-    "baseStats": { "hp": 410, "skillDmgPct": 12, "healingPowerPct": 15, "qiGainPct": 9, "dmgRed": 4 },
+    "materials": {
+      "demon_core": 2,
+      "phoenix_ingot": 2,
+      "jade_crystal": 1
+    },
+    "baseStats": {
+      "hp": 410,
+      "skillDmgPct": 12,
+      "healingPowerPct": 15,
+      "qiGainPct": 9,
+      "dmgRed": 4
+    },
     "basePrice": 880,
     "masteryRequired": 3,
     "difficulty": 3
   },
-
   {
     "id": "cd_weapon",
     "name": "Celestial Dragon Qi Staff",
@@ -489,10 +782,21 @@
     "slot": "weapon",
     "weaponClass": "spirit_staff",
     "tier": 4,
-    "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
+    "icon": "/assets/weapons/wpn_spirit_staff_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 215, "int": 165, "skillDmgPct": 28, "qiGainPct": 15, "armorPen": 12, "bossDmg": 16 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 215,
+      "int": 165,
+      "skillDmgPct": 28,
+      "qiGainPct": 15,
+      "armorPen": 12,
+      "bossDmg": 16
+    },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -504,10 +808,20 @@
     "slot": "weapon",
     "weaponClass": "shieldblade",
     "tier": 4,
-    "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
+    "icon": "/assets/weapons/wpn_shieldblade_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 128, "def": 215, "hp": 1160, "blockPct": 15, "dmgRed": 9 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 128,
+      "def": 215,
+      "hp": 1160,
+      "blockPct": 15,
+      "dmgRed": 9
+    },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -519,10 +833,21 @@
     "slot": "weapon",
     "weaponClass": "twin_daggers",
     "tier": 4,
-    "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
+    "icon": "/assets/weapons/wpn_twin_daggers_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 230, "agi": 155, "crit": 13, "critDmg": 30, "spd": 24, "armorPen": 12 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 230,
+      "agi": 155,
+      "crit": 13,
+      "critDmg": 30,
+      "spd": 24,
+      "armorPen": 12
+    },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -534,10 +859,20 @@
     "slot": "weapon",
     "weaponClass": "jade_fan",
     "tier": 4,
-    "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
+    "icon": "/assets/weapons/wpn_jade_fan_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 115, "spi": 182, "hp": 940, "healingPowerPct": 38, "qiGainPct": 15 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 115,
+      "spi": 182,
+      "hp": 940,
+      "healingPowerPct": 38,
+      "qiGainPct": 15
+    },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -549,10 +884,21 @@
     "slot": "weapon",
     "weaponClass": "dragon_glaive",
     "tier": 4,
-    "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
+    "icon": "/assets/weapons/wpn_dragon_glaive_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 205, "str": 152, "hp": 840, "lifesteal": 6, "armorPen": 11, "bossDmg": 14 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 205,
+      "str": 152,
+      "hp": 840,
+      "lifesteal": 6,
+      "armorPen": 11,
+      "bossDmg": 14
+    },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -564,10 +910,20 @@
     "slot": "weapon",
     "weaponClass": "seal_flute",
     "tier": 4,
-    "icon": "/assets/icons/sets/celestialdragon_weapon.webp",
+    "icon": "/assets/weapons/wpn_seal_flute_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 2, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 168, "int": 138, "effectAccPct": 30, "spd": 24, "acc": 20 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 168,
+      "int": 138,
+      "effectAccPct": 30,
+      "spd": 24,
+      "acc": 20
+    },
     "basePrice": 2450,
     "masteryRequired": 3,
     "difficulty": 4
@@ -580,8 +936,15 @@
     "tier": 4,
     "icon": "/assets/icons/sets/celestialdragon_helm.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "phoenix_ingot": 2 },
-    "baseStats": { "def": 112, "hp": 720, "dmgRed": 7 },
+    "materials": {
+      "dragon_scale": 2,
+      "phoenix_ingot": 2
+    },
+    "baseStats": {
+      "def": 112,
+      "hp": 720,
+      "dmgRed": 7
+    },
     "basePrice": 1950,
     "masteryRequired": 3,
     "difficulty": 4
@@ -594,8 +957,16 @@
     "tier": 4,
     "icon": "/assets/icons/sets/celestialdragon_armor.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "phoenix_ingot": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 175, "hp": 1120, "dmgRed": 10 },
+    "materials": {
+      "dragon_scale": 3,
+      "phoenix_ingot": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "def": 175,
+      "hp": 1120,
+      "dmgRed": 10
+    },
     "basePrice": 2650,
     "masteryRequired": 3,
     "difficulty": 4
@@ -608,8 +979,16 @@
     "tier": 4,
     "icon": "/assets/icons/sets/celestialdragon_boots.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "def": 74, "spd": 32, "agi": 68, "eva": 8 },
+    "materials": {
+      "dragon_scale": 2,
+      "demon_core": 2
+    },
+    "baseStats": {
+      "def": 74,
+      "spd": 32,
+      "agi": 68,
+      "eva": 8
+    },
     "basePrice": 1820,
     "masteryRequired": 3,
     "difficulty": 4
@@ -622,8 +1001,17 @@
     "tier": 4,
     "icon": "/assets/icons/sets/celestialdragon_ring.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "phoenix_ingot": 1 },
-    "baseStats": { "atk": 96, "crit": 10, "armorPen": 10, "effectAccPct": 14, "critDmg": 22 },
+    "materials": {
+      "dragon_scale": 2,
+      "phoenix_ingot": 1
+    },
+    "baseStats": {
+      "atk": 96,
+      "crit": 10,
+      "armorPen": 10,
+      "effectAccPct": 14,
+      "critDmg": 22
+    },
     "basePrice": 2100,
     "masteryRequired": 3,
     "difficulty": 4
@@ -636,13 +1024,21 @@
     "tier": 4,
     "icon": "/assets/icons/sets/celestialdragon_amulet.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "phoenix_ingot": 2 },
-    "baseStats": { "hp": 840, "skillDmgPct": 16, "healingPowerPct": 20, "qiGainPct": 11, "dmgRed": 6 },
+    "materials": {
+      "dragon_scale": 2,
+      "phoenix_ingot": 2
+    },
+    "baseStats": {
+      "hp": 840,
+      "skillDmgPct": 16,
+      "healingPowerPct": 20,
+      "qiGainPct": 11,
+      "dmgRed": 6
+    },
     "basePrice": 2250,
     "masteryRequired": 3,
     "difficulty": 4
   },
-
   {
     "id": "vp_weapon",
     "name": "Void Phantom Twin Daggers",
@@ -650,10 +1046,21 @@
     "slot": "weapon",
     "weaponClass": "twin_daggers",
     "tier": 4,
-    "icon": "/assets/icons/sets/voidphantom_weapon.webp",
+    "icon": "/assets/weapons/wpn_twin_daggers_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 225, "agi": 168, "crit": 14, "critDmg": 32, "spd": 26, "armorPen": 12 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 225,
+      "agi": 168,
+      "crit": 14,
+      "critDmg": 32,
+      "spd": 26,
+      "armorPen": 12
+    },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -665,10 +1072,20 @@
     "slot": "weapon",
     "weaponClass": "shieldblade",
     "tier": 4,
-    "icon": "/assets/icons/sets/voidphantom_weapon.webp",
+    "icon": "/assets/weapons/wpn_shieldblade_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 124, "def": 208, "hp": 1120, "blockPct": 15, "dmgRed": 9 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 124,
+      "def": 208,
+      "hp": 1120,
+      "blockPct": 15,
+      "dmgRed": 9
+    },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -680,10 +1097,20 @@
     "slot": "weapon",
     "weaponClass": "spirit_staff",
     "tier": 4,
-    "icon": "/assets/icons/sets/voidphantom_weapon.webp",
+    "icon": "/assets/weapons/wpn_spirit_staff_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 212, "int": 168, "skillDmgPct": 28, "qiGainPct": 16, "armorPen": 12 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 212,
+      "int": 168,
+      "skillDmgPct": 28,
+      "qiGainPct": 16,
+      "armorPen": 12
+    },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -695,10 +1122,20 @@
     "slot": "weapon",
     "weaponClass": "jade_fan",
     "tier": 4,
-    "icon": "/assets/icons/sets/voidphantom_weapon.webp",
+    "icon": "/assets/weapons/wpn_jade_fan_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 112, "spi": 180, "hp": 920, "healingPowerPct": 38, "qiGainPct": 16 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 112,
+      "spi": 180,
+      "hp": 920,
+      "healingPowerPct": 38,
+      "qiGainPct": 16
+    },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -710,10 +1147,20 @@
     "slot": "weapon",
     "weaponClass": "dragon_glaive",
     "tier": 4,
-    "icon": "/assets/icons/sets/voidphantom_weapon.webp",
+    "icon": "/assets/weapons/wpn_dragon_glaive_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 200, "str": 154, "hp": 820, "lifesteal": 6, "armorPen": 12 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 200,
+      "str": 154,
+      "hp": 820,
+      "lifesteal": 6,
+      "armorPen": 12
+    },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -725,10 +1172,20 @@
     "slot": "weapon",
     "weaponClass": "seal_flute",
     "tier": 4,
-    "icon": "/assets/icons/sets/voidphantom_weapon.webp",
+    "icon": "/assets/weapons/wpn_seal_flute_t4.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "atk": 165, "int": 142, "effectAccPct": 32, "spd": 28, "acc": 22 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "atk": 165,
+      "int": 142,
+      "effectAccPct": 32,
+      "spd": 28,
+      "acc": 22
+    },
     "basePrice": 2520,
     "masteryRequired": 3,
     "difficulty": 4
@@ -741,8 +1198,16 @@
     "tier": 4,
     "icon": "/assets/icons/sets/voidphantom_helm.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "def": 96, "hp": 620, "dmgRed": 5, "eva": 5 },
+    "materials": {
+      "dragon_scale": 2,
+      "demon_core": 2
+    },
+    "baseStats": {
+      "def": 96,
+      "hp": 620,
+      "dmgRed": 5,
+      "eva": 5
+    },
     "basePrice": 1980,
     "masteryRequired": 3,
     "difficulty": 4
@@ -755,8 +1220,16 @@
     "tier": 4,
     "icon": "/assets/icons/sets/voidphantom_armor.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 3, "demon_core": 3, "blueprint_scroll": 1 },
-    "baseStats": { "def": 144, "hp": 940, "dmgRed": 8 },
+    "materials": {
+      "dragon_scale": 3,
+      "demon_core": 3,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "def": 144,
+      "hp": 940,
+      "dmgRed": 8
+    },
     "basePrice": 2580,
     "masteryRequired": 3,
     "difficulty": 4
@@ -769,8 +1242,16 @@
     "tier": 4,
     "icon": "/assets/icons/sets/voidphantom_boots.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "def": 64, "spd": 40, "agi": 78, "eva": 10 },
+    "materials": {
+      "dragon_scale": 2,
+      "demon_core": 2
+    },
+    "baseStats": {
+      "def": 64,
+      "spd": 40,
+      "agi": 78,
+      "eva": 10
+    },
     "basePrice": 1880,
     "masteryRequired": 3,
     "difficulty": 4
@@ -783,8 +1264,17 @@
     "tier": 4,
     "icon": "/assets/icons/sets/voidphantom_ring.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "demon_core": 1 },
-    "baseStats": { "atk": 92, "crit": 11, "armorPen": 10, "effectAccPct": 15, "critDmg": 24 },
+    "materials": {
+      "dragon_scale": 2,
+      "demon_core": 1
+    },
+    "baseStats": {
+      "atk": 92,
+      "crit": 11,
+      "armorPen": 10,
+      "effectAccPct": 15,
+      "critDmg": 24
+    },
     "basePrice": 2150,
     "masteryRequired": 3,
     "difficulty": 4
@@ -797,13 +1287,21 @@
     "tier": 4,
     "icon": "/assets/icons/sets/voidphantom_amulet.webp",
     "tint": "none",
-    "materials": { "dragon_scale": 2, "demon_core": 2 },
-    "baseStats": { "hp": 740, "skillDmgPct": 16, "healingPowerPct": 18, "qiGainPct": 12, "dmgRed": 5 },
+    "materials": {
+      "dragon_scale": 2,
+      "demon_core": 2
+    },
+    "baseStats": {
+      "hp": 740,
+      "skillDmgPct": 16,
+      "healingPowerPct": 18,
+      "qiGainPct": 12,
+      "dmgRed": 5
+    },
     "basePrice": 2280,
     "masteryRequired": 3,
     "difficulty": 4
   },
-
   {
     "id": "ps_weapon",
     "name": "Primordial Sovereign Dragon Glaive",
@@ -811,10 +1309,21 @@
     "slot": "weapon",
     "weaponClass": "dragon_glaive",
     "tier": 5,
-    "icon": "/assets/icons/sets/primordial_weapon.webp",
+    "icon": "/assets/weapons/wpn_dragon_glaive_t5.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 410, "str": 310, "hp": 1680, "lifesteal": 7, "armorPen": 14, "bossDmg": 20 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "atk": 410,
+      "str": 310,
+      "hp": 1680,
+      "lifesteal": 7,
+      "armorPen": 14,
+      "bossDmg": 20
+    },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -826,10 +1335,20 @@
     "slot": "weapon",
     "weaponClass": "shieldblade",
     "tier": 5,
-    "icon": "/assets/icons/sets/primordial_weapon.webp",
+    "icon": "/assets/weapons/wpn_shieldblade_t5.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 250, "def": 430, "hp": 2300, "blockPct": 18, "dmgRed": 12 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "atk": 250,
+      "def": 430,
+      "hp": 2300,
+      "blockPct": 18,
+      "dmgRed": 12
+    },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -841,10 +1360,21 @@
     "slot": "weapon",
     "weaponClass": "twin_daggers",
     "tier": 5,
-    "icon": "/assets/icons/sets/primordial_weapon.webp",
+    "icon": "/assets/weapons/wpn_twin_daggers_t5.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 455, "agi": 330, "crit": 16, "critDmg": 38, "spd": 34, "armorPen": 16 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "atk": 455,
+      "agi": 330,
+      "crit": 16,
+      "critDmg": 38,
+      "spd": 34,
+      "armorPen": 16
+    },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -856,10 +1386,21 @@
     "slot": "weapon",
     "weaponClass": "spirit_staff",
     "tier": 5,
-    "icon": "/assets/icons/sets/primordial_weapon.webp",
+    "icon": "/assets/weapons/wpn_spirit_staff_t5.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 430, "int": 345, "skillDmgPct": 36, "qiGainPct": 18, "armorPen": 15, "bossDmg": 20 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "atk": 430,
+      "int": 345,
+      "skillDmgPct": 36,
+      "qiGainPct": 18,
+      "armorPen": 15,
+      "bossDmg": 20
+    },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -871,10 +1412,20 @@
     "slot": "weapon",
     "weaponClass": "jade_fan",
     "tier": 5,
-    "icon": "/assets/icons/sets/primordial_weapon.webp",
+    "icon": "/assets/weapons/wpn_jade_fan_t5.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 225, "spi": 370, "hp": 1900, "healingPowerPct": 48, "qiGainPct": 18 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "atk": 225,
+      "spi": 370,
+      "hp": 1900,
+      "healingPowerPct": 48,
+      "qiGainPct": 18
+    },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -886,10 +1437,20 @@
     "slot": "weapon",
     "weaponClass": "seal_flute",
     "tier": 5,
-    "icon": "/assets/icons/sets/primordial_weapon.webp",
+    "icon": "/assets/weapons/wpn_seal_flute_t5.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "atk": 335, "int": 285, "effectAccPct": 38, "spd": 36, "acc": 26 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "atk": 335,
+      "int": 285,
+      "effectAccPct": 38,
+      "spd": 36,
+      "acc": 26
+    },
     "basePrice": 6200,
     "masteryRequired": 3,
     "difficulty": 5
@@ -902,8 +1463,16 @@
     "tier": 5,
     "icon": "/assets/icons/sets/primordial_helm.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 2, "dragon_scale": 2, "blueprint_scroll": 1 },
-    "baseStats": { "def": 230, "hp": 1500, "dmgRed": 9 },
+    "materials": {
+      "celestial_essence": 2,
+      "dragon_scale": 2,
+      "blueprint_scroll": 1
+    },
+    "baseStats": {
+      "def": 230,
+      "hp": 1500,
+      "dmgRed": 9
+    },
     "basePrice": 5100,
     "masteryRequired": 3,
     "difficulty": 5
@@ -916,8 +1485,16 @@
     "tier": 5,
     "icon": "/assets/icons/sets/primordial_armor.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 3, "dragon_scale": 3, "blueprint_scroll": 2 },
-    "baseStats": { "def": 360, "hp": 2300, "dmgRed": 13 },
+    "materials": {
+      "celestial_essence": 3,
+      "dragon_scale": 3,
+      "blueprint_scroll": 2
+    },
+    "baseStats": {
+      "def": 360,
+      "hp": 2300,
+      "dmgRed": 13
+    },
     "basePrice": 6800,
     "masteryRequired": 3,
     "difficulty": 5
@@ -930,8 +1507,16 @@
     "tier": 5,
     "icon": "/assets/icons/sets/primordial_boots.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 2, "dragon_scale": 2 },
-    "baseStats": { "def": 160, "spd": 52, "agi": 155, "eva": 11 },
+    "materials": {
+      "celestial_essence": 2,
+      "dragon_scale": 2
+    },
+    "baseStats": {
+      "def": 160,
+      "spd": 52,
+      "agi": 155,
+      "eva": 11
+    },
     "basePrice": 4800,
     "masteryRequired": 3,
     "difficulty": 5
@@ -944,8 +1529,17 @@
     "tier": 5,
     "icon": "/assets/icons/sets/primordial_ring.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 2, "dragon_scale": 2 },
-    "baseStats": { "atk": 205, "crit": 13, "armorPen": 14, "effectAccPct": 18, "critDmg": 28 },
+    "materials": {
+      "celestial_essence": 2,
+      "dragon_scale": 2
+    },
+    "baseStats": {
+      "atk": 205,
+      "crit": 13,
+      "armorPen": 14,
+      "effectAccPct": 18,
+      "critDmg": 28
+    },
     "basePrice": 5400,
     "masteryRequired": 3,
     "difficulty": 5
@@ -958,8 +1552,18 @@
     "tier": 5,
     "icon": "/assets/icons/sets/primordial_amulet.webp",
     "tint": "none",
-    "materials": { "celestial_essence": 2, "dragon_scale": 2, "phoenix_ingot": 2 },
-    "baseStats": { "hp": 1800, "skillDmgPct": 22, "healingPowerPct": 26, "qiGainPct": 14, "dmgRed": 8 },
+    "materials": {
+      "celestial_essence": 2,
+      "dragon_scale": 2,
+      "phoenix_ingot": 2
+    },
+    "baseStats": {
+      "hp": 1800,
+      "skillDmgPct": 22,
+      "healingPowerPct": 26,
+      "qiGainPct": 14,
+      "dmgRed": 8
+    },
     "basePrice": 5800,
     "masteryRequired": 3,
     "difficulty": 5

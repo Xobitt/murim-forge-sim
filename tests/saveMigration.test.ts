@@ -59,7 +59,7 @@ describe('saveMigration (v1–v14 -> v15)', () => {
     expect(migrated.inventory[0].enhanceLevel).toBe(10);
     expect(migrated.inventory[0].stars).toBe(0);
     expect(migrated.inventory[0].locked).toBe(true);
-    expect(migrated.inventory[0].icon).toBe('/assets/icons/ironwolf_weapon.webp');
+    expect(migrated.inventory[0].icon).toBe('/assets/weapons/wpn_shieldblade_t1.webp');
     expect(migrated.heroLoadouts.kael?.weapon).toBe('old_itm_1');
     expect(migrated.squads).toHaveLength(3);
     expect(migrated.consumables.starSeal).toBe(1);
@@ -362,15 +362,15 @@ describe('saveMigration (v1–v14 -> v15)', () => {
     expect(migrated.gold).toBe(88888);
     expect(migrated.inventory[0].stars).toBe(1);
     expect(migrated.inventory[0].enhanceLevel).toBe(30);
-    expect(migrated.inventory[0].icon).toBe('/assets/icons/sets/primordial_weapon.webp');
+    expect(migrated.inventory[0].icon).toBe('/assets/weapons/wpn_dragon_glaive_t5.webp');
     expect(migrated.gems[0].stars).toBe(2);
     expect(migrated.consumables.stabilizer).toBe(5);
     expect(migrated.consumables.reforgeCrystal).toBe(3);
     expect(migrated.consumables.starSeal).toBe(1);
-    expect(migrated.customers[0].portrait).toBe('/assets/portraits/char_swordsman.webp');
+    expect(migrated.customers[0].portrait).toBe('/assets/heroes/hero_kael.webp');
     expect(migrated.blackMarket.offers[0].icon).toBe('/assets/icons/items/item_stabilizer.webp');
-    expect(migrated.auction.listings[0].icon).toBe('/assets/icons/crimsonasura_weapon.webp');
-    expect(migrated.auction.listings[0].item?.icon).toBe('/assets/icons/crimsonasura_weapon.webp');
+    expect(migrated.auction.listings[0].icon).toBe('/assets/weapons/wpn_shieldblade_t3.webp');
+    expect(migrated.auction.listings[0].item?.icon).toBe('/assets/weapons/wpn_dragon_glaive_t5.webp');
     expect(migrated.auction.marketListings?.[0].icon).toBe('/assets/icons/mat_dragon_scale.webp');
   });
 

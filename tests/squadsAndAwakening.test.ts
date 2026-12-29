@@ -41,7 +41,7 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
     const roleCounts: Record<string, number> = {};
     HEROES.forEach((h) => {
       roleCounts[h.roleId] = (roleCounts[h.roleId] ?? 0) + 1;
-      expect(h.portrait).toMatch(/^\/assets\/portraits\/.+\.webp$/);
+      expect(h.portrait).toMatch(/^\/assets\/heroes\/hero_.+\.webp$/);
       expect(getHeroRequiredWeaponClass(h.id)).toBeTruthy();
 
       const kit = SKILL_KIT_MAP[h.id];

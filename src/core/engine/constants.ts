@@ -137,9 +137,38 @@ export const DUNGEON_DIFFICULTY_MAP = Object.fromEntries(
   DUNGEON_DIFFICULTIES.map((d) => [d.id, d]),
 ) as Record<DungeonDifficulty, DungeonDifficultyDef>;
 
-/** Normalize legacy persisted .png asset paths to .webp */
+const LEGACY_PORTRAIT_MAP: Record<string, string> = {
+  '/assets/portraits/char_swordsman.webp': '/assets/heroes/hero_kael.webp',
+  '/assets/portraits/char_assassin.webp': '/assets/heroes/hero_vex.webp',
+  '/assets/portraits/char_cultivator.webp': '/assets/heroes/hero_lyra.webp',
+  '/assets/portraits/char_general.webp': '/assets/heroes/hero_aurelia.webp',
+  '/assets/portraits/char_spearmaster.webp': '/assets/heroes/hero_shen_lei.webp',
+  '/assets/portraits/char_rogue.webp': '/assets/heroes/hero_yue_ying.webp',
+  '/assets/portraits/char_taoist.webp': '/assets/heroes/hero_qing_yun.webp',
+  '/assets/portraits/char_guardian.webp': '/assets/heroes/hero_tie_shan.webp',
+  '/assets/portraits/char_empress.webp': '/assets/heroes/hero_xue_ling.webp',
+  '/assets/portraits/char_archer.webp': '/assets/heroes/hero_mo_yan.webp',
+  '/assets/portraits/char_grandmaster.webp': '/assets/heroes/hero_bing_xin.webp',
+  '/assets/portraits/char_dragonking.webp': '/assets/heroes/hero_long_di.webp',
+};
+
+const LEGACY_WEAPON_ICON_MAP: Record<string, string> = {
+  '/assets/icons/ironwolf_weapon.webp': '/assets/weapons/wpn_shieldblade_t1.webp',
+  '/assets/icons/crimsonasura_weapon.webp': '/assets/weapons/wpn_shieldblade_t3.webp',
+  '/assets/icons/sets/celestialdragon_weapon.webp': '/assets/weapons/wpn_shieldblade_t4.webp',
+  '/assets/icons/sets/voidphantom_weapon.webp': '/assets/weapons/wpn_twin_daggers_t4.webp',
+  '/assets/icons/sets/primordial_weapon.webp': '/assets/weapons/wpn_dragon_glaive_t5.webp',
+};
+
+/** Normalize legacy persisted .png / pre-v3.5.5p3 asset paths to active .webp paths (0 HTTP 404) */
 export function toWebpPath(path: string): string {
-  return path.replace(/\.png$/i, '.webp');
+  const webp = path.replace(/\.png$/i, '.webp');
+  if (LEGACY_PORTRAIT_MAP[webp]) return LEGACY_PORTRAIT_MAP[webp];
+  if (LEGACY_WEAPON_ICON_MAP[webp]) return LEGACY_WEAPON_ICON_MAP[webp];
+  if (webp.startsWith('/assets/enemies/')) {
+    return webp.replace('/assets/enemies/mob_', '/assets/bosses/boss_').replace('/assets/enemies/', '/assets/bosses/');
+  }
+  return webp;
 }
 
 export const ITEM_ICONS = {
@@ -309,32 +338,32 @@ export const WORKSHOP_META: Record<
   },
 };
 
-// 24 unique Murim customer personas across the 4 portraits (prevents duplicate names/portraits in queue)
+// 24 unique Murim customer personas using the unified v3.5.5p3 Hero portraits (prevents duplicate names/portraits in queue)
 export const CUSTOMER_POOL = [
-  { name: 'Wei Long', title: 'Pengawal Menara Barat', portrait: '/assets/portraits/char_swordsman.webp' },
-  { name: 'Jin Feng', title: 'Pendekar Bebas', portrait: '/assets/portraits/char_swordsman.webp' },
-  { name: 'Zhao Wu', title: 'Tetua Pedang Besi', portrait: '/assets/portraits/char_swordsman.webp' },
-  { name: 'Bai Han', title: 'Ksatria Kabut Utara', portrait: '/assets/portraits/char_swordsman.webp' },
-  { name: 'Gu Chen', title: 'Pengembara Bilah Hitam', portrait: '/assets/portraits/char_swordsman.webp' },
-  { name: 'Li Xuan', title: 'Kapten Sekte Langit', portrait: '/assets/portraits/char_swordsman.webp' },
-  { name: 'Shen Yue', title: 'Bayangan Paviliun', portrait: '/assets/portraits/char_assassin.webp' },
-  { name: 'Xiao Hei', title: 'Mata-Mata Sekte', portrait: '/assets/portraits/char_assassin.webp' },
-  { name: 'Mo Ying', title: 'Pembunuh Bulan Sabit', portrait: '/assets/portraits/char_assassin.webp' },
-  { name: 'Ye Feng', title: 'Kurir Malam Giok', portrait: '/assets/portraits/char_assassin.webp' },
-  { name: 'Rui Xie', title: 'Pemburu Buronan', portrait: '/assets/portraits/char_assassin.webp' },
-  { name: 'Tang Jiu', title: 'Ahli Jarum Beracun', portrait: '/assets/portraits/char_assassin.webp' },
-  { name: 'Mei Lin', title: 'Utusan Gunung Giok', portrait: '/assets/portraits/char_cultivator.webp' },
-  { name: 'Qiu Lan', title: 'Tabib Rohani', portrait: '/assets/portraits/char_cultivator.webp' },
-  { name: 'Su Wan', title: 'Pendeta Alkimia', portrait: '/assets/portraits/char_cultivator.webp' },
-  { name: 'Hua Yao', title: 'Penjaga Formasi', portrait: '/assets/portraits/char_cultivator.webp' },
-  { name: 'Ning Xue', title: 'Sarjana Qi Zamrud', portrait: '/assets/portraits/char_cultivator.webp' },
-  { name: 'Yu Zhen', title: 'Sastrawati Pedang', portrait: '/assets/portraits/char_cultivator.webp' },
-  { name: 'Jenderal Hua', title: 'Panglima Perbatasan', portrait: '/assets/portraits/char_general.webp' },
-  { name: 'Kapten Lian', title: 'Komandan Istana', portrait: '/assets/portraits/char_general.webp' },
-  { name: 'Nyonya Feng', title: 'Bangsawan Selatan', portrait: '/assets/portraits/char_general.webp' },
-  { name: 'Surya Wei', title: 'Inspektur Kekaisaran', portrait: '/assets/portraits/char_general.webp' },
-  { name: 'Panglima Qin', title: 'Penjaga Gerbang Emas', portrait: '/assets/portraits/char_general.webp' },
-  { name: 'Laksamana Mei', title: 'Penguasa Sungai Merah', portrait: '/assets/portraits/char_general.webp' },
+  { name: 'Wei Long', title: 'Pengawal Menara Barat', portrait: '/assets/heroes/hero_kael.webp' },
+  { name: 'Jin Feng', title: 'Pendekar Bebas', portrait: '/assets/heroes/hero_kael.webp' },
+  { name: 'Zhao Wu', title: 'Tetua Pedang Besi', portrait: '/assets/heroes/hero_kael.webp' },
+  { name: 'Bai Han', title: 'Ksatria Kabut Utara', portrait: '/assets/heroes/hero_kael.webp' },
+  { name: 'Gu Chen', title: 'Pengembara Bilah Hitam', portrait: '/assets/heroes/hero_kael.webp' },
+  { name: 'Li Xuan', title: 'Kapten Sekte Langit', portrait: '/assets/heroes/hero_kael.webp' },
+  { name: 'Shen Yue', title: 'Bayangan Paviliun', portrait: '/assets/heroes/hero_vex.webp' },
+  { name: 'Xiao Hei', title: 'Mata-Mata Sekte', portrait: '/assets/heroes/hero_vex.webp' },
+  { name: 'Mo Ying', title: 'Pembunuh Bulan Sabit', portrait: '/assets/heroes/hero_vex.webp' },
+  { name: 'Ye Feng', title: 'Kurir Malam Giok', portrait: '/assets/heroes/hero_vex.webp' },
+  { name: 'Rui Xie', title: 'Pemburu Buronan', portrait: '/assets/heroes/hero_vex.webp' },
+  { name: 'Tang Jiu', title: 'Ahli Jarum Beracun', portrait: '/assets/heroes/hero_vex.webp' },
+  { name: 'Mei Lin', title: 'Utusan Gunung Giok', portrait: '/assets/heroes/hero_lyra.webp' },
+  { name: 'Qiu Lan', title: 'Tabib Rohani', portrait: '/assets/heroes/hero_lyra.webp' },
+  { name: 'Su Wan', title: 'Pendeta Alkimia', portrait: '/assets/heroes/hero_lyra.webp' },
+  { name: 'Hua Yao', title: 'Penjaga Formasi', portrait: '/assets/heroes/hero_lyra.webp' },
+  { name: 'Ning Xue', title: 'Sarjana Qi Zamrud', portrait: '/assets/heroes/hero_lyra.webp' },
+  { name: 'Yu Zhen', title: 'Sastrawati Pedang', portrait: '/assets/heroes/hero_lyra.webp' },
+  { name: 'Jenderal Hua', title: 'Panglima Perbatasan', portrait: '/assets/heroes/hero_aurelia.webp' },
+  { name: 'Kapten Lian', title: 'Komandan Istana', portrait: '/assets/heroes/hero_aurelia.webp' },
+  { name: 'Nyonya Feng', title: 'Bangsawan Selatan', portrait: '/assets/heroes/hero_aurelia.webp' },
+  { name: 'Surya Wei', title: 'Inspektur Kekaisaran', portrait: '/assets/heroes/hero_aurelia.webp' },
+  { name: 'Panglima Qin', title: 'Penjaga Gerbang Emas', portrait: '/assets/heroes/hero_aurelia.webp' },
+  { name: 'Laksamana Mei', title: 'Penguasa Sungai Merah', portrait: '/assets/heroes/hero_aurelia.webp' },
 ];
 
 export const ARCHETYPES: { type: CustomerArchetype; mult: number; patience: number; weight: number }[] = [

@@ -43,7 +43,7 @@
       "title": "Kroco Makam Baja",
       "caste": "minion",
       "archetype": "brute",
-      "portraitKey": "mob_iron_guard",
+      "portraitKey": "boss_iron_guard",
       "modelKey": "clay_mob_iron_guard",
       "accentColor": "#94a3b8"
     },
@@ -53,7 +53,7 @@
       "title": "Penyergap Sekte Gelap",
       "caste": "minion",
       "archetype": "skirmisher",
-      "portraitKey": "mob_mist_assassin",
+      "portraitKey": "boss_mist_assassin",
       "modelKey": "clay_mob_mist_assassin",
       "accentColor": "#a855f7"
     },
@@ -63,7 +63,7 @@
       "title": "Pemuja Tengkorak Merah",
       "caste": "elite",
       "archetype": "hexer",
-      "portraitKey": "mob_blood_hexer",
+      "portraitKey": "boss_blood_hexer",
       "modelKey": "clay_mob_blood_hexer",
       "accentColor": "#fb7185"
     },
@@ -73,7 +73,7 @@
       "title": "Penjaga Prasasti Kuno",
       "caste": "elite",
       "archetype": "destroyer",
-      "portraitKey": "mob_jade_golem",
+      "portraitKey": "boss_jade_golem",
       "modelKey": "clay_mob_jade_golem",
       "accentColor": "#10b981"
     },
@@ -83,7 +83,7 @@
       "title": "Ksatria Topeng Emas",
       "caste": "miniboss",
       "archetype": "overlord",
-      "portraitKey": "mob_void_warden",
+      "portraitKey": "boss_void_warden",
       "modelKey": "clay_mob_void_warden",
       "accentColor": "#eab308"
     },
@@ -146,6 +146,16 @@
       "portraitKey": "boss_tian_mo",
       "modelKey": "clay_boss_tian_mo",
       "accentColor": "#f43f5e"
+    },
+    {
+      "id": "boss_eclipse_emperor",
+      "name": "Kaisar Gerhana Hampa",
+      "title": "Raid Mingguan · Penguasa 3 Fase",
+      "caste": "boss",
+      "archetype": "overlord",
+      "portraitKey": "boss_eclipse_emperor",
+      "modelKey": "clay_boss_eclipse_emperor",
+      "accentColor": "#c084fc"
     }
   ]
 }

@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 16`, v3.5.5 Part 2: 18-Hero Roster across 6 Roles, Free 4-Slot Tactical Squads + 3 Presets, & 10-Star Awakening + Rare Shard Economy). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 16`, v3.5.5 Part 3: Unified Dark Murim WebP Art Redesign — 18 Heroes, 12 Bosses/Enemies, 30 Tiered Role Weapons & Pruned `public/assets/`). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`, `user-scalable=no`), `Cinzel` display font, obsidian theme-color.
@@ -46,7 +46,7 @@ Compact feature-sliced layout (`schemaVersion: 16`, v3.5.5 Part 2: 18-Hero Roste
 - `src/hooks/useHoldRepeat.ts` — Universal progressive Hold-to-Repeat pointer hook.
 
 ## `src/data/` (Data-Driven JSON Tables, all `.webp`)
-- `blueprints.json` (66 T1–T5 blueprints incl. 6 Role-Bound Weapon Classes across all 6 sets), `sets.json` (6 sets, no universal Lifesteal), `materials.json` (8 materials), `potions.json`, `roles.json` (6 calibrated Hero Roles), `heroes.json` (18 heroes — exact 3 per Role w/ `roleId` & `qiElement`), `skills.json` (72 skills S1–S4 w/ `animKey`/`vfxKey`), `codex.json` (5 Gelar Empu + Conquest milestones), `artifacts.json` (5 Squad Artifacts), `enemies.json` (11 enemies across 4 castes & 5 archetypes), `dungeons.json` (5 recalibrated dungeons w/ structured 3-wave encounters), `events.json`.
+- `blueprints.json` (66 T1–T5 blueprints incl. 6 Role-Bound Weapon Classes mapped to `/assets/weapons/wpn_<class>_t<1-5>.webp`), `sets.json` (6 sets, no universal Lifesteal), `materials.json` (8 materials), `potions.json`, `roles.json` (6 calibrated Hero Roles), `heroes.json` (18 heroes mapped to `/assets/heroes/hero_<id>.webp` — exact 3 per Role w/ `roleId` & `qiElement`), `skills.json` (72 skills S1–S4 w/ `animKey`/`vfxKey`), `codex.json` (5 Gelar Empu + Conquest milestones), `artifacts.json` (5 Squad Artifacts), `enemies.json` (12 enemies incl. `boss_eclipse_emperor` mapped to `/assets/bosses/<portraitKey>.webp`), `dungeons.json` (5 recalibrated dungeons w/ structured 3-wave encounters), `events.json`.
 
 ## `src/services/` (Offline-First → Online-Ready Layer)
 - `types.ts` (full `ITimeService`, `IArenaService`, `IRaidService`, `IAuctionService`, `IBillingService`, `ISaveService`, etc.), `index.ts`, `local/` (`timeService`, `arenaService`, `raidService`, `saveService`, `leaderboardService`, `auctionService`, `worldFeedService`, `worldBossService`, `billingService`), `remote/README.md`.
@@ -67,5 +67,5 @@ Compact feature-sliced layout (`schemaVersion: 16`, v3.5.5 Part 2: 18-Hero Roste
 ## `tests/` (Vitest Core Regression & Purity Suite — `npm test`)
 - `enginePurity.test.ts` (0 React/DOM/browser/local-service leaks), `saveMigration.test.ts` (v1–v15 → v16 + retroactive Codex), `roleRecalibration.test.ts` (v3.5.5 Part 1 6 Roles, Hard Caps, 6 Weapon Classes, Role-scaled battleSim), `squadsAndAwakening.test.ts` (v3.5.5 Part 2 18 Heroes 6×3, Free 4-Slot Squads & Presets, 10-Star Awakening & Evolution, Rare Shard Economy, v15→v16 compression), `ascension.test.ts`, `economyAndCombat.test.ts`, `battleSim.test.ts`, `progression.test.ts`, `itemFilters.test.ts`, `questsAndTime.test.ts`, `arenaAndRaids.test.ts`.
 
-## `public/assets/` (Compressed WebP Media + BGM)
-- `bg/` (`.webp`), `portraits/` (12 `.webp`), `enemies/` (11 `.webp`), `icons/` (equip, 8 mat, `skill_book.webp`), `icons/sets/` (18 `.webp`), `icons/gems/` (4 `.webp`), `icons/items/` (6 `.webp`), `audio/bgm_forge.mp3`.
+## `public/assets/` (Pruned, 0 Orphans, 108 Total Files: 107 `.webp` + 1 BGM `.mp3`)
+- `heroes/` (18 unified `512×512` `<65 KB` Hero portraits `hero_<id>.webp`), `bosses/` (12 unified `512×512` `<65 KB` Boss/Enemy portraits `boss_<id>.webp`), `weapons/` (30 tiered `256×256` `<28 KB` Role weapon icons `wpn_<class>_t<1-5>.webp`), `bg/` (3 `.webp`), `icons/` (10 T1/T3 armor-acc + 8 mat + `skill_book.webp`), `icons/sets/` (15 T4/T5 armor-acc `.webp`), `icons/gems/` (4 `.webp`), `icons/items/` (6 `.webp`), `audio/bgm_forge.mp3`.
