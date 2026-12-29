@@ -268,8 +268,8 @@ export const RARITY_META: Record<
 > = {
   common: {
     label: 'Common',
-    color: '#cbd5e1',
-    border: 'border-slate-500/50',
+    color: '#94a3b8',
+    border: 'border-slate-500/75',
     bg: 'bg-slate-800/40',
     statMult: 1.0,
     priceMult: 1.0,
@@ -277,7 +277,7 @@ export const RARITY_META: Record<
   rare: {
     label: 'Rare',
     color: '#38bdf8',
-    border: 'border-sky-400/60',
+    border: 'border-sky-400/85',
     bg: 'bg-sky-950/40',
     statMult: 1.22,
     priceMult: 1.38,
@@ -285,7 +285,7 @@ export const RARITY_META: Record<
   epic: {
     label: 'Epic',
     color: '#c084fc',
-    border: 'border-purple-400/70',
+    border: 'border-purple-500/90',
     bg: 'bg-purple-950/45',
     statMult: 1.48,
     priceMult: 1.9,
@@ -293,16 +293,16 @@ export const RARITY_META: Record<
   legendary: {
     label: 'Legendary',
     color: '#fbbf24',
-    border: 'border-amber-400/80',
+    border: 'border-amber-400',
     bg: 'bg-amber-950/45',
     statMult: 1.82,
     priceMult: 2.8,
   },
   mythic: {
     label: 'Mythic',
-    color: '#fb7185',
-    border: 'border-rose-400/90',
-    bg: 'bg-rose-950/55',
+    color: '#f43f5e',
+    border: 'border-rose-500',
+    bg: 'bg-rose-950/60',
     statMult: 2.25,
     priceMult: 4.2,
   },

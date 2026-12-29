@@ -659,7 +659,7 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     }
   });
 
-  const weaponClass = slot === 'weapon' ? (raw.weaponClass ?? getWeaponClassForBlueprint(bp)) : undefined;
+  const weaponClass = slot === 'weapon' ? (getWeaponClassForBlueprint(bp) ?? raw.weaponClass ?? 'dragon_glaive') : undefined;
 
   // Auto-normalize subStats: assign grade B..SSS if missing & top up Mythic/Legendary/Rare lines to v3.3.2 line count
   const normalizedSubs: SubStat[] = Array.isArray(raw.subStats)

@@ -44,10 +44,11 @@ import {
   randInt,
   uid,
 } from './constants';
-import { GEM_KINDS, createGem, getItemEffectiveStats } from './enhance';
+import { GEM_KINDS, createGem, getItemEffectiveStats, getItemPowerScore } from './enhance';
 import {
   STAT_HARD_CAPS,
   applyStatHardCaps,
+  canHeroEquipItem,
   getRoleCombatProfile,
 } from './roleStats';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
@@ -938,6 +939,38 @@ export function computeAllHeroStats(state: GameState): Record<string, HeroComput
 export function getTotalRosterCp(state: GameState): number {
   const shared = createHeroStatsSharedContext(state);
   return HEROES.reduce((sum, h) => sum + computeHeroStats(state, h.id, shared).cp, 0);
+}
+
+/** Pure Auto-Equip for a Hero strictly enforcing `canHeroEquipItem()` (role-exclusive weapons) */
+export function autoEquipHeroPure(state: GameState, heroId: string): GameState {
+  if (!HERO_MAP[heroId]) return state;
+  const nextLoadouts = { ...state.heroLoadouts };
+  const heroLoad = { ...(nextLoadouts[heroId] ?? {}) };
+  const assigned = new Map<string, string | null>();
+  state.inventory.forEach((i) => assigned.set(i.id, i.equippedBy));
+
+  SLOT_ORDER.forEach((slot) => {
+    const best = state.inventory
+      .filter(
+        (i) =>
+          i.slot === slot &&
+          canHeroEquipItem(heroId, i) &&
+          (assigned.get(i.id) === null || assigned.get(i.id) === heroId),
+      )
+      .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a))[0];
+    if (!best) return;
+    const prevId = heroLoad[slot];
+    if (prevId && prevId !== best.id) assigned.set(prevId, null);
+    heroLoad[slot] = best.id;
+    assigned.set(best.id, heroId);
+  });
+
+  nextLoadouts[heroId] = heroLoad;
+  return {
+    ...state,
+    heroLoadouts: nextLoadouts,
+    inventory: state.inventory.map((i) => ({ ...i, equippedBy: assigned.get(i.id) ?? null })),
+  };
 }
 
 /** Checks if a given difficulty (Normal -> Hard -> Nightmare -> Hell) is unlocked on a dungeon */

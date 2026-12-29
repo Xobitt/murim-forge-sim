@@ -52,7 +52,12 @@ import type { BuffPotionId, BulkPercent, InventorySubTab, MaterialId, SafeBulkRa
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { GemFilterBar } from '../../components/GemFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
-import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import {
+  ItemIcon,
+  getEnhanceBadgeClass,
+  getRaritySlotClass,
+  getTierBadgeClass,
+} from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 
 const BAG_CATEGORY_PILLS: { id: MaterialBagCategory; label: string }[] = [
@@ -290,17 +295,27 @@ export const InventoryTab: React.FC = () => {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <div
-                      className={`relative h-14 w-14 shrink-0 rounded-xl border-2 bg-black/70 p-1 ${RARITY_META[selected.rarity].border} ${getEnhanceGlowClass(selected.enhanceLevel)}`}
+                      className={`rpg-slot relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border p-1 ${getRaritySlotClass(selected.rarity)}`}
                     >
                       <ItemIcon icon={selected.icon} tint={selected.tint} alt={selected.name} className="h-full w-full" />
+                      <span className={`absolute bottom-0.5 left-0.5 rounded border px-0.5 text-[6.5px] font-black ${getTierBadgeClass(selected.tier)}`}>
+                        T{selected.tier}
+                      </span>
                     </div>
                     <div className="min-w-0">
-                      <div className="font-display text-sm font-bold text-[#f2ece1] leading-tight">
+                      <div className="font-display text-sm font-bold leading-tight" style={{ color: RARITY_META[selected.rarity].color }}>
                         {selected.name}
-                        {selected.enhanceLevel > 0 && <span className="ml-1 text-amber-300">+{selected.enhanceLevel}</span>}
+                        {selected.enhanceLevel > 0 && (
+                          <span className={`ml-1.5 inline-block rounded border px-1 py-0 text-[10px] font-black align-middle ${getEnhanceBadgeClass(selected.enhanceLevel)}`}>
+                            +{selected.enhanceLevel}
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-zinc-400">
-                        <span style={{ color: RARITY_META[selected.rarity].color }}>{RARITY_META[selected.rarity].label}</span>
+                        <span className={`rounded border px-1 text-[8px] font-black ${getTierBadgeClass(selected.tier)}`}>
+                          T{selected.tier}
+                        </span>
+                        <span className="font-bold" style={{ color: RARITY_META[selected.rarity].color }}>{RARITY_META[selected.rarity].label}</span>
                         <span>· {SLOT_LABELS[selected.slot]}</span>
                         {(selected.stars ?? 0) > 0 && (
                           <span className={selected.stars >= 4 ? 'text-rose-300 font-bold' : 'text-amber-300 font-bold'}>

@@ -29,7 +29,7 @@ import type { BatchAscensionSummary, CraftedItem, GameState, GemKind, RarityId, 
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { GemFilterBar } from '../../components/GemFilterBar';
-import { ItemIcon } from '../../components/ItemCard';
+import { ItemIcon, getRaritySlotClass, getTierBadgeClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { OwnershipBadge } from '../../components/EquipmentMeta';
 
@@ -593,9 +593,12 @@ export const AscensionAltar: React.FC<Props> = ({
               <span className="font-display text-lg font-bold text-amber-400">→</span>
 
               <div className="flex flex-col items-center gap-1 text-center">
-                <div className="rpg-slot rpg-slot-star5 relative flex h-14 w-14 lg:h-16 lg:w-16 items-center justify-center rounded-2xl border-2 border-amber-400 p-1.5">
+                <div className={`rpg-slot relative flex h-14 w-14 lg:h-16 lg:w-16 items-center justify-center overflow-hidden rounded-2xl border p-1.5 ${getRaritySlotClass(mainItem.rarity)}`}>
                   <ItemIcon icon={mainItem.icon} tint={mainItem.tint} alt={mainItem.name} className="h-full w-full" />
-                  <span className="absolute -bottom-1.5 rounded bg-gradient-to-r from-amber-500 to-rose-500 px-1 text-[8px] font-black text-black">
+                  <span className={`absolute left-1 top-1 rounded border px-0.5 text-[7px] font-black ${getTierBadgeClass(mainItem.tier)}`}>
+                    T{mainItem.tier}
+                  </span>
+                  <span className="absolute bottom-0.5 right-0.5 rounded bg-gradient-to-r from-amber-500 to-rose-500 px-1 text-[8px] font-black text-black">
                     {itemInfo.maxed ? 'MAX' : `★${itemInfo.nextStars}`}
                   </span>
                 </div>

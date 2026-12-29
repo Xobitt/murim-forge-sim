@@ -6,6 +6,7 @@ import {
   SETS,
   STAT_HARD_CAPS,
   WEAPON_CLASS_ORDER,
+  autoEquipHeroPure,
   canHeroEquipItem,
   computeDefMitigation,
   computeHeroStats,
@@ -223,35 +224,43 @@ describe('v3.5.5 Part 1: Grand Stat Recalibration, Hard Caps, 6 Weapon Classes &
       });
     });
 
-    // Kael (tank -> shieldblade) accepts shieldblade, rejects twin_daggers & jade_fan
-    const shieldblade = createCraftedItem(BLUEPRINT_MAP.ps_shieldblade, 95, 5, 'mythic');
-    const daggers = createCraftedItem(BLUEPRINT_MAP.ps_twin_daggers, 95, 5, 'mythic');
-    const fan = createCraftedItem(BLUEPRINT_MAP.ps_jade_fan, 95, 5, 'mythic');
-    const armor = createCraftedItem(BLUEPRINT_MAP.ps_armor, 95, 5, 'mythic');
+    // Full 6x6 matrix: EVERY Role accepts ONLY its own 1 weaponClass and rejects the other 5!
+    const roleHeroPairs = [
+      { heroId: 'kael', expected: 'shieldblade' },
+      { heroId: 'vex', expected: 'twin_daggers' },
+      { heroId: 'aurelia', expected: 'spirit_staff' },
+      { heroId: 'lyra', expected: 'jade_fan' },
+      { heroId: 'shen_lei', expected: 'dragon_glaive' },
+      { heroId: 'qing_yun', expected: 'seal_flute' },
+    ] as const;
 
-    expect(canHeroEquipItem('kael', shieldblade)).toBe(true);
-    expect(canHeroEquipItem('kael', daggers)).toBe(false);
-    expect(canHeroEquipItem('kael', fan)).toBe(false);
+    const allSixT5Weapons = WEAPON_CLASS_ORDER.map((wc) => {
+      const bp = findWeaponBlueprintForSetAndClass('primordial', wc)!;
+      const it = createCraftedItem(bp, 95, 5, 'mythic');
+      it.enhanceLevel = wc === 'dragon_glaive' ? 90 : 15; // Make wrong weapon higher CP to prove Auto-Equip still rejects it!
+      return it;
+    });
 
-    // Vex (assassin -> twin_daggers) accepts daggers, rejects shieldblade
-    expect(canHeroEquipItem('vex', daggers)).toBe(true);
-    expect(canHeroEquipItem('vex', shieldblade)).toBe(false);
+    roleHeroPairs.forEach(({ heroId, expected }) => {
+      allSixT5Weapons.forEach((wpn) => {
+        expect(canHeroEquipItem(heroId, wpn)).toBe(wpn.weaponClass === expected);
+      });
 
-    // Lyra (support -> jade_fan) accepts fan, rejects daggers
-    expect(canHeroEquipItem('lyra', fan)).toBe(true);
-    expect(canHeroEquipItem('lyra', daggers)).toBe(false);
+      // Verify autoEquipHeroPure strictly equips ONLY the Hero's Role weaponClass even when another class has higher CP (+90)!
+      const st = createInitialState();
+      st.inventory = allSixT5Weapons.map((w) => ({ ...w, id: `${heroId}_${w.weaponClass}`, equippedBy: null }));
+      st.heroLoadouts = { ...st.heroLoadouts, [heroId]: {} };
+      const afterAuto = autoEquipHeroPure(st, heroId);
+      const eqId = afterAuto.heroLoadouts[heroId]?.weapon;
+      const eqItem = afterAuto.inventory.find((i) => i.id === eqId);
+      expect(eqItem?.weaponClass).toBe(expected);
+    });
 
     // Armor/Accessories remain cross-role compatible!
+    const armor = createCraftedItem(BLUEPRINT_MAP.ps_armor, 95, 5, 'mythic');
     expect(canHeroEquipItem('kael', armor)).toBe(true);
     expect(canHeroEquipItem('vex', armor)).toBe(true);
     expect(canHeroEquipItem('lyra', armor)).toBe(true);
-
-    // Auto-Equip selection picks the highest-CP compatible weapon only
-    const candidates = [daggers, shieldblade, fan];
-    const bestForKael = candidates
-      .filter((i) => i.slot === 'weapon' && canHeroEquipItem('kael', i))
-      .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a))[0];
-    expect(bestForKael?.weaponClass).toBe('shieldblade');
 
     // All 66 blueprints exist and are valid
     expect(BLUEPRINTS.length).toBe(66);

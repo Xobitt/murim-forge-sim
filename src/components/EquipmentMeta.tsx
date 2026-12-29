@@ -1,7 +1,16 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
-import { HERO_MAP, RARITY_META, SET_MAP, getItemMaxSockets, getItemPowerScore } from '../core/engine';
+import {
+  HERO_MAP,
+  RARITY_META,
+  SET_MAP,
+  WEAPON_CLASS_META,
+  getItemMaxSockets,
+  getItemPowerScore,
+  getItemWeaponClass,
+} from '../core/engine';
 import type { CraftedItem } from '../core/types';
+import { getTierBadgeClass } from './ItemCard';
 
 export type EquipOwnershipFilter = 'all' | 'equipped' | 'free';
 
@@ -67,9 +76,20 @@ export const EquipmentBadgeRow: React.FC<{ item: CraftedItem }> = ({ item }) => 
   const maxSockets = getItemMaxSockets(item.rarity);
   const usedSockets = item.gems?.length ?? 0;
   const st = item.stars ?? 0;
+  const wClass = getItemWeaponClass(item);
+  const wMeta = wClass ? WEAPON_CLASS_META[wClass] : null;
 
   return (
     <div className="flex flex-wrap items-center gap-1 text-[9px]">
+      <span className={`rounded border px-1 py-0.2 text-[8px] font-black ${getTierBadgeClass(item.tier)}`}>
+        T{item.tier}
+      </span>
+      <span
+        className="rounded border px-1 py-0.2 text-[8px] font-black uppercase"
+        style={{ borderColor: `${rMeta.color}88`, color: rMeta.color, backgroundColor: `${rMeta.color}18` }}
+      >
+        {rMeta.label}
+      </span>
       <OwnershipBadge item={item} compact />
       {item.locked && (
         <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/50 bg-amber-950/60 px-1 py-0.2 font-bold text-amber-300">
@@ -93,8 +113,15 @@ export const EquipmentBadgeRow: React.FC<{ item: CraftedItem }> = ({ item }) => 
           {usedSockets}/{maxSockets}
         </span>
       )}
-      <span className="font-semibold" style={{ color: rMeta.color }}>{rMeta.label}</span>
-      <span className="opacity-75" style={{ color: sMeta.color }}>· {sMeta.name}</span>
+      <span className="opacity-85" style={{ color: sMeta.color }}>· {sMeta.name}</span>
+      {wMeta && (
+        <span
+          className="rounded border px-1 py-0.2 text-[8px] font-bold"
+          style={{ borderColor: `${wMeta.color}66`, color: wMeta.color, backgroundColor: `${wMeta.color}16` }}
+        >
+          {wMeta.name} · {wMeta.roleLabel}
+        </span>
+      )}
     </div>
   );
 };

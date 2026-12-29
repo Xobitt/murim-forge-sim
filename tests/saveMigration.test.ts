@@ -265,6 +265,38 @@ describe('saveMigration (v1–v14 -> v15)', () => {
     expect(compMail).toBeDefined();
     expect(compMail?.rewardReforge).toBe(150);
     expect(compMail?.rewardTransferScrolls).toBe(5);
+
+    // v3.5.5b Idempotent Equipped-Weapon Sanitizer: even an ALREADY-v16 save where Kael (tank)
+    // wears a dragon_glaive +90 ★5 Mythic auto-converts it to shieldblade T5 keeping +90 ★5, gems, subStats & lock!
+    const wrongKaelWeapon = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 99, 5, 'mythic'); // dragon_glaive
+    wrongKaelWeapon.enhanceLevel = 90;
+    wrongKaelWeapon.stars = 5;
+    wrongKaelWeapon.locked = true;
+    wrongKaelWeapon.equippedBy = 'kael';
+    wrongKaelWeapon.gems = [createGem('ruby', 5, 5), createGem('sapphire', 5, 5)];
+    const origSubStats = [...wrongKaelWeapon.subStats];
+
+    const v16WrongEquip = {
+      ...base,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+      inventory: [wrongKaelWeapon],
+      heroLoadouts: { ...base.heroLoadouts, kael: { weapon: wrongKaelWeapon.id } },
+    };
+    const sanitized = migrateSaveData(v16WrongEquip);
+    const fixedKaelWep = sanitized.inventory.find((i) => i.id === wrongKaelWeapon.id)!;
+    expect(fixedKaelWep.weaponClass).toBe('shieldblade');
+    expect(fixedKaelWep.blueprintId).toBe('ps_shieldblade');
+    expect(fixedKaelWep.icon).toBe('/assets/weapons/wpn_shieldblade_t5.webp');
+    expect(fixedKaelWep.enhanceLevel).toBe(90);
+    expect(fixedKaelWep.stars).toBe(5);
+    expect(fixedKaelWep.rarity).toBe('mythic');
+    expect(fixedKaelWep.locked).toBe(true);
+    expect(fixedKaelWep.gems).toHaveLength(2);
+    expect(fixedKaelWep.subStats).toEqual(origSubStats);
+
+    // Idempotent second run changes nothing
+    const sanitizedTwice = migrateSaveData(sanitized);
+    expect(sanitizedTwice.inventory[0]).toEqual(fixedKaelWep);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

@@ -23,7 +23,12 @@ import type { CraftedItem, GameState, TransferEnhancePreview } from '../../core/
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
-import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import {
+  ItemIcon,
+  getEnhanceBadgeClass,
+  getRaritySlotClass,
+  getTierBadgeClass,
+} from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { OwnershipBadge } from '../../components/EquipmentMeta';
 
@@ -723,11 +728,14 @@ export const EnhanceStation: React.FC<Props> = ({
                 )}
                 <div
                   key={strikeKey}
-                  className={`rpg-slot relative flex h-20 w-20 lg:h-24 lg:w-24 items-center justify-center rounded-2xl border-2 p-2 ${RARITY_META[selected.rarity].border} ${getEnhanceGlowClass(selected.enhanceLevel)} ${strikeKey > 0 ? (floatPop?.ok ? 'strike-flash' : 'shatter-shake') : ''}`}
+                  className={`rpg-slot relative flex h-20 w-20 lg:h-24 lg:w-24 items-center justify-center overflow-hidden rounded-2xl border p-2 ${getRaritySlotClass(selected.rarity)} ${strikeKey > 0 ? (floatPop?.ok ? 'strike-flash' : 'shatter-shake') : ''}`}
                 >
                   <ItemIcon icon={selected.icon} tint={selected.tint} alt={selected.name} className="h-full w-full" />
+                  <span className={`absolute bottom-1 left-1 rounded border px-1 text-[8px] font-black ${getTierBadgeClass(selected.tier)}`}>
+                    T{selected.tier}
+                  </span>
                   {selected.enhanceLevel > 0 && (
-                    <span className="absolute -right-1.5 -top-1.5 rounded-md bg-gradient-to-r from-amber-500 to-rose-500 px-1.5 py-0.5 text-[10px] font-black text-black shadow">
+                    <span className={`absolute right-1 top-1 rounded border px-1.5 py-0.5 text-[10px] font-black ${getEnhanceBadgeClass(selected.enhanceLevel)}`}>
                       +{selected.enhanceLevel}
                     </span>
                   )}

@@ -1,8 +1,22 @@
 import React from 'react';
 import { Lock } from 'lucide-react';
-import { GEM_META, HERO_MAP, RARITY_META, getItemMaxSockets, getItemPowerScore } from '../core/engine';
+import {
+  GEM_META,
+  HERO_MAP,
+  RARITY_META,
+  WEAPON_CLASS_META,
+  getItemMaxSockets,
+  getItemPowerScore,
+  getItemWeaponClass,
+} from '../core/engine';
 import type { CraftedItem } from '../core/types';
-import { ItemIcon, getEnhanceGlowClass } from './ItemCard';
+import {
+  ItemIcon,
+  WEAPON_CLASS_MICRO_CODE,
+  getEnhanceBadgeClass,
+  getRaritySlotClass,
+  getTierBadgeClass,
+} from './ItemCard';
 
 interface Props {
   item: CraftedItem;
@@ -22,20 +36,13 @@ interface Props {
   dimmed?: boolean;
 }
 
-function getSlotGlow(item: CraftedItem): string {
-  if ((item.stars ?? 0) >= 5) return 'rpg-slot-star5';
-  if (item.rarity === 'mythic') return 'rpg-slot-mythic';
-  if (item.rarity === 'legendary') return 'rpg-slot-legendary';
-  if (item.rarity === 'epic') return 'rpg-slot-epic';
-  return '';
-}
-
 /**
- * Icon-first recessed square RPG item slot:
- * - Top-left: 20px circular Hero portrait (cyan ring) when equipped + tiny lock
- * - Top-right: dark +Lv pill
- * - Center: crisp item icon (no per-tile CSS drop-shadow filter pass)
- * - Bottom: gold/rose stars + tiny colored socket dots
+ * Icon-first recessed square RPG item slot (v3.5.5b orthogonal visual language):
+ * - Frame border & tint: STRICTLY Rarity (Common Slate · Rare Sky · Epic Purple · Legendary Gold · Mythic Ruby Crimson)
+ * - Top-left: Equipped Hero avatar + lock (or micro Weapon-Class role pill when free)
+ * - Top-right: 6-tier independent +N Enhance pill OR ×N duplicate stack pill
+ * - Bottom-left: Crisp T1–T5 Tier badge
+ * - Bottom-right: ★N stars + socket dots
  */
 export const ItemSlotTile: React.FC<Props> = React.memo(
   ({ item, selected, onClick, onSelect, powerScore, stackCount = 1, badgeText, badgeTone = 'amber', badgeBottom, dimmed }) => {
@@ -44,11 +51,12 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
     const stars = Math.min(5, item.stars ?? 0);
     const maxSockets = getItemMaxSockets(item.rarity);
     const gems = item.gems ?? [];
-    const glow = getEnhanceGlowClass(item.enhanceLevel);
-    const slotGlow = getSlotGlow(item);
     const cp = powerScore ?? getItemPowerScore(item);
+    const wClass = getItemWeaponClass(item);
+    const wMeta = wClass ? WEAPON_CLASS_META[wClass] : null;
     const stackSuffix = stackCount > 1 ? ` (×${stackCount})` : '';
-    const tooltip = `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''}${stackSuffix} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
+    const wSuffix = wMeta ? ` · ${wMeta.name} (${wMeta.roleLabel})` : '';
+    const tooltip = `[T${item.tier} ${rMeta.label}] ${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''}${stackSuffix}${wSuffix} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
 
     const handlePress = () => {
       if (onSelect) onSelect(item.id);
@@ -61,66 +69,76 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
           type="button"
           title={tooltip}
           onClick={handlePress}
-          className={`rpg-slot group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition-[border-color,filter] duration-120 ${rMeta.border} ${slotGlow} ${glow} ${
-            selected
-              ? 'ring-2 ring-amber-400 border-amber-300 z-10'
-              : 'hover:border-amber-400/80 hover:brightness-110'
+          className={`rpg-slot group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition-[filter] duration-120 ${getRaritySlotClass(item.rarity)} ${
+            selected ? 'ring-2 ring-white/95 z-10' : 'hover:brightness-115'
           } ${dimmed ? 'opacity-50' : ''}`}
         >
-        {/* Top-left: 20px circular Hero mini avatar + optional lock */}
-        <div className="pointer-events-none absolute left-1 top-1 z-10 flex items-center gap-0.5">
-          {hero && (
-            <img
-              src={hero.portrait}
-              alt={hero.name}
-              className="h-5 w-5 rounded-full border border-cyan-400 bg-black object-cover"
-            />
-          )}
-          {item.locked && (
-            <span className="flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-black/90 text-amber-300">
-              <Lock className="h-2.5 w-2.5" />
+          {/* Top-left: Equipped Hero mini avatar + Lock + micro Weapon-Class tag */}
+          <div className="pointer-events-none absolute left-1 top-1 z-10 flex flex-col items-start gap-0.5">
+            {(hero || item.locked) && (
+              <div className="flex items-center gap-0.5">
+                {hero && (
+                  <img
+                    src={hero.portrait}
+                    alt={hero.name}
+                    className="h-[18px] w-[18px] rounded-full border border-cyan-400 bg-black object-cover object-top"
+                  />
+                )}
+                {item.locked && (
+                  <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-amber-400/60 bg-black/90 text-amber-300">
+                    <Lock className="h-2 w-2" />
+                  </span>
+                )}
+              </div>
+            )}
+            {wClass && wMeta && (
+              <span
+                className="rounded border px-0.5 text-[6.5px] font-black leading-tight tracking-tight bg-black/88"
+                style={{ borderColor: `${wMeta.color}99`, color: wMeta.color }}
+              >
+                {WEAPON_CLASS_MICRO_CODE[wClass]}
+              </span>
+            )}
+          </div>
+
+          {/* Top-right: Independent 6-tier +N Enhance pill OR ×N duplicate stack pill */}
+          {item.enhanceLevel > 0 ? (
+            <span
+              className={`pointer-events-none absolute right-1 top-1 z-10 rounded border px-1 py-0 text-[8.5px] font-black leading-tight ${getEnhanceBadgeClass(item.enhanceLevel)}`}
+            >
+              +{item.enhanceLevel}
             </span>
-          )}
-        </div>
+          ) : stackCount > 1 ? (
+            <span className="pointer-events-none absolute right-1 top-1 z-10 rounded border border-amber-400/65 bg-black/92 px-1 py-0 text-[8.5px] font-black leading-tight text-amber-200">
+              ×{stackCount}
+            </span>
+          ) : null}
 
-        {/* Top-right: +Enhance level pill OR ×N duplicate stack pill (stacked items are always +0) */}
-        {item.enhanceLevel > 0 ? (
+          {/* Center Item Icon (zero per-tile CSS drop-shadow filter pass) */}
+          <ItemIcon
+            icon={item.icon}
+            tint={item.tint}
+            alt={item.name}
+            className="h-[68%] w-[68%]"
+          />
+
+          {/* Bottom-left: Crisp T1–T5 Tier badge (never collides with avatar or +N) */}
           <span
-            className={`pointer-events-none absolute right-1 top-1 z-10 rounded px-1 py-0 text-[9px] font-black leading-tight border ${
-              item.enhanceLevel >= 15
-                ? 'border-amber-300/80 bg-rose-950/95 text-amber-200'
-                : item.enhanceLevel >= 10
-                  ? 'border-emerald-400/70 bg-emerald-950/95 text-emerald-200'
-                  : 'border-amber-500/60 bg-black/90 text-amber-300'
-            }`}
+            className={`pointer-events-none absolute bottom-1 left-1 z-10 rounded border px-1 py-0 text-[7px] font-black leading-tight ${getTierBadgeClass(item.tier)}`}
           >
-            +{item.enhanceLevel}
+            T{item.tier}
           </span>
-        ) : stackCount > 1 ? (
-          <span className="pointer-events-none absolute right-1 top-1 z-10 rounded border border-amber-400/65 bg-black/92 px-1 py-0 text-[9px] font-black leading-tight text-amber-200">
-            ×{stackCount}
-          </span>
-        ) : null}
 
-        {/* Center Item Icon (zero per-tile CSS drop-shadow filter pass) */}
-        <ItemIcon
-          icon={item.icon}
-          tint={item.tint}
-          alt={item.name}
-          className="h-[72%] w-[72%]"
-        />
-
-        {/* Bottom: Stars + Socket Dots + Optional primitive or custom badge */}
-        <div className="pointer-events-none absolute inset-x-0.5 bottom-0.5 z-10 flex flex-col items-center gap-0.5">
+          {/* Bottom-right: Stars + Socket Dots */}
           {(stars > 0 || maxSockets > 0) && (
-            <div className="flex items-center justify-center gap-1 rounded-md bg-black/80 px-1 py-0.2">
+            <div className="pointer-events-none absolute bottom-1 right-1 z-10 flex items-center gap-0.5 rounded bg-black/85 px-1 py-0.2">
               {stars > 0 && (
                 <span
-                  className={`text-[8px] font-bold leading-none tracking-tighter ${
+                  className={`text-[7.5px] font-black leading-none ${
                     stars >= 4 ? 'text-rose-300' : 'text-amber-300'
                   }`}
                 >
-                  {'★'.repeat(stars)}
+                  ★{stars}
                 </span>
               )}
               {maxSockets > 0 && (
@@ -141,19 +159,24 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
               )}
             </div>
           )}
-          {badgeText && (
-            <span
-              className={`rounded px-1 text-[7px] font-bold ${
-                badgeTone === 'emerald'
-                  ? 'bg-emerald-950/95 text-emerald-300 border border-emerald-500/50'
-                  : 'bg-black/88 text-amber-300'
-              }`}
-            >
-              {badgeText}
-            </span>
+
+          {/* Optional bottom-center pill (e.g., CP delta / shop price) */}
+          {(badgeText || badgeBottom) && (
+            <div className="pointer-events-none absolute inset-x-1 bottom-4 z-10 flex flex-col items-center">
+              {badgeText && (
+                <span
+                  className={`rounded px-1 text-[7px] font-bold ${
+                    badgeTone === 'emerald'
+                      ? 'bg-emerald-950/95 text-emerald-300 border border-emerald-500/50'
+                      : 'bg-black/90 text-amber-300'
+                  }`}
+                >
+                  {badgeText}
+                </span>
+              )}
+              {badgeBottom}
+            </div>
           )}
-          {badgeBottom}
-        </div>
         </button>
       </div>
     );

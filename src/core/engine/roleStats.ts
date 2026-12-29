@@ -4,11 +4,12 @@ import type {
   HeroRoleId,
   PrimaryAttrKey,
   RoleCombatProfile,
+  SlotId,
   StatCapFlags,
   WeaponClass,
   WeaponClassMeta,
 } from '../types';
-import { BLUEPRINTS, HERO_MAP } from './constants';
+import { BLUEPRINTS, BLUEPRINT_MAP, HERO_MAP } from './constants';
 
 // ============================================================================
 // 1. HARD CAPS FOR PERCENTAGE STATS (v3.5.5 PART 1 GRAND STAT RECALIBRATION)
@@ -292,10 +293,14 @@ export function getRoleCombatProfile(roleId: HeroRoleId): RoleCombatProfile {
   return ROLE_COMBAT_PROFILES[roleId] ?? ROLE_COMBAT_PROFILES.fighter;
 }
 
+export function getRoleWeaponClass(roleId: HeroRoleId): WeaponClass {
+  return getRoleCombatProfile(roleId).weaponClass;
+}
+
 export function getHeroRequiredWeaponClass(heroId: string): WeaponClass {
   const hero = HERO_MAP[heroId];
   if (!hero) return 'dragon_glaive';
-  return getRoleCombatProfile(hero.roleId).weaponClass;
+  return getRoleWeaponClass(hero.roleId);
 }
 
 export function getWeaponClassForBlueprint(
@@ -313,9 +318,11 @@ export function getWeaponClassForBlueprint(
 
 export function getItemWeaponClass(item: Pick<CraftedItem, 'slot' | 'weaponClass' | 'blueprintId'>): WeaponClass | undefined {
   if (item.slot !== 'weapon') return undefined;
+  const bp = BLUEPRINT_MAP[item.blueprintId] ?? BLUEPRINTS.find((b) => b.id === item.blueprintId);
+  const bpClass = getWeaponClassForBlueprint(bp);
+  if (bpClass) return bpClass;
   if (item.weaponClass && WEAPON_CLASS_META[item.weaponClass]) return item.weaponClass;
-  const bp = BLUEPRINTS.find((b) => b.id === item.blueprintId);
-  return getWeaponClassForBlueprint(bp) ?? 'dragon_glaive';
+  return 'dragon_glaive';
 }
 
 /**
@@ -324,16 +331,19 @@ export function getItemWeaponClass(item: Pick<CraftedItem, 'slot' | 'weaponClass
  * - Weapon slot MUST match the Hero's Role required `WeaponClass`!
  */
 export function canHeroEquipItem(
-  heroId: string,
+  heroOrId: string | { id: string; roleId: HeroRoleId },
   item: Pick<CraftedItem, 'slot' | 'weaponClass' | 'blueprintId'>,
 ): boolean {
   if (item.slot !== 'weapon') return true;
-  const required = getHeroRequiredWeaponClass(heroId);
+  const required =
+    typeof heroOrId === 'string'
+      ? getHeroRequiredWeaponClass(heroOrId)
+      : getRoleWeaponClass(heroOrId.roleId);
   const actual = getItemWeaponClass(item);
   return actual === required;
 }
 
-/** Finds the matching weapon Blueprint for a given `(setId, weaponClass)` (used in v14->v15 migration & Forge) */
+/** Finds the matching weapon Blueprint for a given `(setId, weaponClass)` */
 export function findWeaponBlueprintForSetAndClass(
   setId: string,
   weaponClass: WeaponClass,
@@ -341,6 +351,88 @@ export function findWeaponBlueprintForSetAndClass(
   return BLUEPRINTS.find(
     (b) => b.slot === 'weapon' && b.setId === setId && getWeaponClassForBlueprint(b) === weaponClass,
   );
+}
+
+/** Fallback: finds a weapon Blueprint matching `(tier, weaponClass)` when set lookup misses */
+export function findWeaponBlueprintForTierAndClass(
+  tier: number,
+  weaponClass: WeaponClass,
+): BlueprintDef | undefined {
+  return (
+    BLUEPRINTS.find(
+      (b) => b.slot === 'weapon' && b.tier === tier && getWeaponClassForBlueprint(b) === weaponClass,
+    ) ?? BLUEPRINTS.find((b) => b.slot === 'weapon' && getWeaponClassForBlueprint(b) === weaponClass)
+  );
+}
+
+/**
+ * Idempotent Equipped-Weapon Sanitizer (safe to run on EVERY save load/import without resetting data):
+ * - Ensures every weapon in inventory has a valid `weaponClass` matching its blueprint.
+ * - For every weapon currently equipped on a Hero (via `item.equippedBy` OR `heroLoadouts[heroId].weapon`),
+ *   verifies `weaponClass === getRoleWeaponClass(hero.roleId)`. If mismatched (legacy or corrupted save),
+ *   auto-converts `blueprintId`, `name`, `weaponClass`, and `icon` to the Hero Role's weapon class on the
+ *   SAME Set/Tier while preserving 100% of `enhanceLevel`, `stars`, `rarity`, `subStats`, `gems`, and `locked`!
+ */
+export function sanitizeEquippedWeaponsPure(
+  inventory: CraftedItem[],
+  heroLoadouts: Record<string, Partial<Record<SlotId, string>>>,
+  resanitizeItem: (raw: Partial<CraftedItem>) => CraftedItem,
+): { inventory: CraftedItem[]; convertedCount: number } {
+  const loadoutOwnerByItemId = new Map<string, string>();
+  Object.entries(heroLoadouts ?? {}).forEach(([hid, load]) => {
+    if (load?.weapon && HERO_MAP[hid]) {
+      loadoutOwnerByItemId.set(load.weapon, hid);
+    }
+  });
+
+  let convertedCount = 0;
+  const nextInventory = inventory.map((item) => {
+    if (item.slot !== 'weapon') return item;
+
+    const ownerHeroId =
+      (item.equippedBy && HERO_MAP[item.equippedBy] ? item.equippedBy : null) ??
+      loadoutOwnerByItemId.get(item.id) ??
+      null;
+
+    // Ensure non-equipped weapons still carry accurate weaponClass matching their blueprint
+    const curBp = BLUEPRINT_MAP[item.blueprintId];
+    const bpClass = getWeaponClassForBlueprint(curBp);
+    if (!ownerHeroId) {
+      if (bpClass && item.weaponClass !== bpClass) {
+        return { ...item, weaponClass: bpClass, icon: curBp.icon, tint: curBp.tint };
+      }
+      return item;
+    }
+
+    const reqClass = getHeroRequiredWeaponClass(ownerHeroId);
+    const needsConvert = item.weaponClass !== reqClass || bpClass !== reqClass;
+    if (!needsConvert) {
+      return item.equippedBy === ownerHeroId ? item : { ...item, equippedBy: ownerHeroId };
+    }
+
+    const targetBp =
+      findWeaponBlueprintForSetAndClass(item.setId, reqClass) ??
+      findWeaponBlueprintForTierAndClass(item.tier, reqClass);
+    convertedCount += 1;
+    if (!targetBp) {
+      return { ...item, weaponClass: reqClass, equippedBy: ownerHeroId };
+    }
+
+    return resanitizeItem({
+      ...item,
+      blueprintId: targetBp.id,
+      name: targetBp.name,
+      setId: targetBp.setId,
+      tier: targetBp.tier,
+      weaponClass: reqClass,
+      icon: targetBp.icon,
+      tint: 'none',
+      equippedBy: ownerHeroId,
+      baseStats: undefined, // Recompute Role-accurate base stats while keeping 100% of +lv/stars/rarity/subStats/gems/locked!
+    });
+  });
+
+  return { inventory: nextInventory, convertedCount };
 }
 
 /**

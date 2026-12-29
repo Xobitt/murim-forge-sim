@@ -16,7 +16,6 @@ import {
   SAVE_V13_BACKUP_KEY,
   SAVE_V14_BACKUP_KEY,
   SAVE_V15_BACKUP_KEY,
-  HERO_MAP,
   MAX_HERO_STARS,
   createDailyQuests,
   createWeeklyQuests,
@@ -37,15 +36,14 @@ import {
   createMigrationV15Mail,
   createMigrationV16Mail,
   createWelcomeMail,
-  findWeaponBlueprintForSetAndClass,
   generateBlackMarketOffers,
   generateCustomer,
   generateSectOrders,
-  getHeroRequiredWeaponClass,
   getSquadSlots,
   getTodayKey,
   getWeekKey,
   getVipTierInfo,
+  sanitizeEquippedWeaponsPure,
   sanitizeGem,
   sanitizeItem,
   scanCodexRetroactive,
@@ -96,30 +94,13 @@ export function migrateSaveData(raw: unknown): GameState {
   const migratingToV15 = rawSchemaVersion < 15;
   const migratingToV16 = rawSchemaVersion < 16;
 
-  const inventory = Array.isArray(src.inventory)
-    ? src.inventory.map((rawIt) => {
-        const clean = sanitizeItem(rawIt);
-        // v14 -> v15 Migration: auto-convert equipped weapons to match their Hero's Role weaponClass
-        // while preserving 100% of enhanceLevel, stars, rarity, gems, subStats, and locked state!
-        if (migratingToV15 && clean.slot === 'weapon' && clean.equippedBy && HERO_MAP[clean.equippedBy]) {
-          const reqClass = getHeroRequiredWeaponClass(clean.equippedBy);
-          if (clean.weaponClass !== reqClass) {
-            const targetBp = findWeaponBlueprintForSetAndClass(clean.setId, reqClass);
-            if (targetBp) {
-              return sanitizeItem({
-                ...clean,
-                blueprintId: targetBp.id,
-                name: targetBp.name,
-                weaponClass: reqClass,
-                baseStats: undefined,
-              });
-            }
-            return { ...clean, weaponClass: reqClass };
-          }
-        }
-        return clean;
-      })
+  const heroLoadouts = { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) };
+  const rawSanitizedInventory = Array.isArray(src.inventory)
+    ? src.inventory.map((rawIt) => sanitizeItem(rawIt))
     : defaults.inventory;
+  // Idempotent Equipped-Weapon Sanitizer (runs safely on EVERY load/import for v1–v16+):
+  // Guarantees every Hero's equipped weapon matches their Role's exact weaponClass while keeping 100% of +lv/stars/rarity/gems/subStats!
+  const { inventory } = sanitizeEquippedWeaponsPure(rawSanitizedInventory, heroLoadouts, sanitizeItem);
 
   const today = getTodayKey();
   const weekKey = getWeekKey();
@@ -191,7 +172,6 @@ export function migrateSaveData(raw: unknown): GameState {
       ? src.claimedWeeklyMilestones.filter((n): n is number => typeof n === 'number')
       : [];
 
-  const heroLoadouts = { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) };
   const autoSrc = src.automation ?? defaults.automation;
   const validDiff = (v: unknown): DungeonDifficulty =>
     v === 'hard' || v === 'nightmare' || v === 'hell' ? v : 'normal';

@@ -68,7 +68,12 @@ import type { CraftedItem, HeroRoleId, QiReactionId, RarityId, SlotId, SquadId }
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
-import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
+import {
+  ItemIcon,
+  getEnhanceBadgeClass,
+  getRaritySlotClass,
+  getTierBadgeClass,
+} from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
 import { HeroStarBadge, SquadSlotEditor } from './SquadSlotEditor';
@@ -554,23 +559,26 @@ export const HeroScreen: React.FC = () => {
                       type="button"
                       onClick={() => setEquipSlot(slot)}
                       title={`${SLOT_LABELS[slot]}${item ? `: ${item.name} (+${item.enhanceLevel})` : ' (Kosong — ketuk untuk pasang)'}`}
-                      className={`rpg-slot relative flex aspect-square flex-col items-center justify-center rounded-xl border p-1 transition-all ${
+                      className={`rpg-slot relative flex aspect-square flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition-all ${
                         item
-                          ? `${RARITY_META[item.rarity].border} ${getEnhanceGlowClass(item.enhanceLevel)} hover:scale-105`
+                          ? `${getRaritySlotClass(item.rarity)} hover:scale-105`
                           : 'border-dashed border-zinc-700 hover:border-amber-400/70'
                       }`}
                     >
                       {item ? (
                         <>
-                          <ItemIcon icon={item.icon} tint={item.tint} alt={item.name} className="h-[72%] w-[72%]" />
+                          <ItemIcon icon={item.icon} tint={item.tint} alt={item.name} className="h-[68%] w-[68%]" />
+                          <span className={`absolute bottom-0.5 left-0.5 rounded border px-0.5 text-[6.5px] font-black leading-tight ${getTierBadgeClass(item.tier)}`}>
+                            T{item.tier}
+                          </span>
                           {item.enhanceLevel > 0 && (
-                            <span className="absolute right-0.5 top-0.5 rounded bg-black/90 px-0.5 text-[7px] font-bold text-amber-300 border border-amber-500/40">
+                            <span className={`absolute right-0.5 top-0.5 rounded border px-0.5 text-[7px] font-black leading-tight ${getEnhanceBadgeClass(item.enhanceLevel)}`}>
                               +{item.enhanceLevel}
                             </span>
                           )}
                           {(item.stars ?? 0) > 0 && (
                             <span
-                              className={`absolute bottom-0.5 left-0.5 rounded px-0.5 text-[7px] font-bold ${
+                              className={`absolute bottom-0.5 right-0.5 rounded px-0.5 text-[7px] font-bold ${
                                 (item.stars ?? 0) >= 4 ? 'bg-rose-950/95 text-rose-200' : 'bg-black/90 text-amber-300'
                               }`}
                             >
@@ -1217,7 +1225,19 @@ export const HeroScreen: React.FC = () => {
                 <h3 className="font-display text-sm font-bold text-amber-200">
                   {equippedSlotItem ? `Inspektor & Ganti ${SLOT_LABELS[equipSlot]}` : `Pilih ${SLOT_LABELS[equipSlot]}`} — {HERO_MAP[selectedHero.id].name}
                 </h3>
-                <p className="text-[9px] text-zinc-400">Tekan Esc atau tombol × untuk menutup</p>
+                <p className="text-[9px] text-zinc-400">
+                  {equipSlot === 'weapon' ? (
+                    <>
+                      Menampilkan khusus{' '}
+                      <strong style={{ color: reqWeaponMeta.color }}>
+                        {reqWeaponMeta.name} ({reqWeaponMeta.roleLabel})
+                      </strong>{' '}
+                      · Tekan Esc untuk menutup
+                    </>
+                  ) : (
+                    'Tekan Esc atau tombol × untuk menutup'
+                  )}
+                </p>
               </div>
               <button
                 type="button"
@@ -1236,30 +1256,41 @@ export const HeroScreen: React.FC = () => {
                   <div className="space-y-2.5">
                     <div className="flex items-start gap-2.5">
                       <div
-                        className={`rpg-slot relative flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border-2 p-1.5 ${RARITY_META[equippedSlotItem.rarity].border} ${getEnhanceGlowClass(equippedSlotItem.enhanceLevel)}`}
+                        className={`rpg-slot relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border p-1.5 ${getRaritySlotClass(equippedSlotItem.rarity)}`}
                       >
                         <ItemIcon icon={equippedSlotItem.icon} tint={equippedSlotItem.tint} alt={equippedSlotItem.name} className="h-full w-full" />
+                        <span className={`absolute bottom-0.5 left-0.5 rounded border px-1 text-[7px] font-black ${getTierBadgeClass(equippedSlotItem.tier)}`}>
+                          T{equippedSlotItem.tier}
+                        </span>
                         {equippedSlotItem.enhanceLevel > 0 && (
-                          <span className="absolute right-0.5 top-0.5 rounded bg-black/95 px-1 text-[8px] font-bold text-amber-300">
+                          <span className={`absolute right-0.5 top-0.5 rounded border px-1 text-[8px] font-black ${getEnhanceBadgeClass(equippedSlotItem.enhanceLevel)}`}>
                             +{equippedSlotItem.enhanceLevel}
                           </span>
                         )}
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="font-display text-sm font-bold leading-tight text-[#f2ece1]">
+                        <div className="font-display text-sm font-bold leading-tight" style={{ color: RARITY_META[equippedSlotItem.rarity].color }}>
                           {equippedSlotItem.name}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[9px]">
+                          <span className={`rounded border px-1 text-[8px] font-black ${getTierBadgeClass(equippedSlotItem.tier)}`}>
+                            T{equippedSlotItem.tier}
+                          </span>
                           <span className="font-bold" style={{ color: RARITY_META[equippedSlotItem.rarity].color }}>
                             {RARITY_META[equippedSlotItem.rarity].label}
                           </span>
                           <span className="text-zinc-500">·</span>
-                          <span className="text-zinc-300">T{equippedSlotItem.tier} {SET_MAP[equippedSlotItem.setId]?.name}</span>
+                          <span className="text-zinc-300">{SET_MAP[equippedSlotItem.setId]?.name}</span>
                           <span className="text-zinc-500">·</span>
                           <span className="text-amber-300 font-bold">
                             ★{equippedSlotItem.stars ?? 0} (+{equippedSlotItem.enhanceLevel}/{getItemMaxEnhance(equippedSlotItem.stars ?? 0)})
                           </span>
                         </div>
+                        {equippedSlotItem.slot === 'weapon' && (
+                          <div className="mt-0.5 text-[9px] font-bold" style={{ color: reqWeaponMeta.color }}>
+                            {reqWeaponMeta.name} · {reqWeaponMeta.roleLabel}
+                          </div>
+                        )}
                         <div className="mt-1 font-display text-xs font-black text-amber-300">
                           CP {equippedSlotCp.toLocaleString('id-ID')}
                         </div>

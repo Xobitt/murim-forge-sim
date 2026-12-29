@@ -5,12 +5,13 @@ import {
   MAX_HERO_STARS,
   PASS_XP_REWARDS,
   POTION_MAP,
-  SLOT_ORDER,
+  ROLE_MAP,
   SQUAD_UNLOCK_CONFIG,
   WEAPON_CLASS_META,
   addForgePassXp,
   applyExpeditionClaimPure,
   applySquadPresetPure,
+  autoEquipHeroPure,
   buildExpedition,
   calcWorldBossDamage,
   canHeroEquipItem,
@@ -22,7 +23,6 @@ import {
   claimWorldBossMilestonePure,
   getHeroAwakeningInfo,
   getHeroRequiredWeaponClass,
-  getItemPowerScore,
   incrementQuestProgressPure,
   runAbyssBattle,
   saveSquadPresetPure,
@@ -153,9 +153,11 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     if (itemId) {
       const candidate = stateRef.current.inventory.find((i) => i.id === itemId);
       if (candidate && !canHeroEquipItem(heroId, candidate)) {
+        const hero = HERO_MAP[heroId];
+        const roleName = hero ? ROLE_MAP[hero.roleId]?.name ?? hero.role : 'Hero';
         const reqMeta = WEAPON_CLASS_META[getHeroRequiredWeaponClass(heroId)];
         pushToast(
-          `${HERO_MAP[heroId]?.name ?? 'Hero'} hanya bisa memakai senjata ${reqMeta.name} (${reqMeta.roleLabel})!`,
+          `${hero?.name ?? 'Hero'} (${roleName}) hanya bisa memakai ${reqMeta.name}!`,
           'crimson',
         );
         return;
@@ -185,29 +187,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   }, [pushToast, setState, stateRef]);
 
   const handleAutoEquipHero = useCallback((heroId: string) => {
-    setState((prev) => {
-      const nextLoadouts = { ...prev.heroLoadouts };
-      const heroLoad = { ...(nextLoadouts[heroId] ?? {}) };
-      const assigned = new Map<string, string | null>();
-      prev.inventory.forEach((i) => assigned.set(i.id, i.equippedBy));
-      SLOT_ORDER.forEach((slot) => {
-        const best = prev.inventory
-          .filter(
-            (i) =>
-              i.slot === slot &&
-              canHeroEquipItem(heroId, i) &&
-              (assigned.get(i.id) === null || assigned.get(i.id) === heroId),
-          )
-          .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a))[0];
-        if (!best) return;
-        const prevId = heroLoad[slot];
-        if (prevId && prevId !== best.id) assigned.set(prevId, null);
-        heroLoad[slot] = best.id;
-        assigned.set(best.id, heroId);
-      });
-      nextLoadouts[heroId] = heroLoad;
-      return { ...prev, heroLoadouts: nextLoadouts, inventory: prev.inventory.map((i) => ({ ...i, equippedBy: assigned.get(i.id) ?? null })) };
-    });
+    setState((prev) => autoEquipHeroPure(prev, heroId));
   }, [setState]);
 
   const handleUnequipAllHero = useCallback((heroId: string) => {
