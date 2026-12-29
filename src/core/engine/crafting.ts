@@ -35,7 +35,7 @@ import {
   toWebpPath,
   uid,
 } from './constants';
-import { getItemMaxEnhance, getItemPowerScore, sanitizeGem } from './enhance';
+import { getItemMaxEnhance, getItemPowerScore, getSubStatTierMultiplier, normalizeSubStatValue, sanitizeGem } from './enhance';
 import { getWeaponClassForBlueprint } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 
@@ -101,10 +101,7 @@ function rollSingleSubStat(
   const def = SUBSTAT_POOL_MAP[pickKey] ?? SUBSTAT_POOL_MAP.critDmg;
   const grade = rollSubStatGrade(rng);
   const gradeMult = SUBSTAT_GRADE_META[grade].mult;
-  const tierMult =
-    def.tierScale === 'burst'
-      ? 1 + (Math.max(1, tier) - 1) * 0.45
-      : 1 + (Math.max(1, tier) - 1) * 0.25;
+  const tierMult = getSubStatTierMultiplier(tier);
   const baseRoll = def.min + rng() * (def.max - def.min);
   const value = Math.max(1, Math.round(baseRoll * tierMult * gradeMult));
   return {
@@ -124,10 +121,7 @@ export function inferSubStatGrade(sub: SubStat, tier: number): SubStatGrade {
     // Legacy flat atk/def/hp sub-stat heuristic
     return sub.value >= 120 ? 'S' : sub.value >= 40 ? 'A' : 'B';
   }
-  const tierMult =
-    def.tierScale === 'burst'
-      ? 1 + (Math.max(1, tier) - 1) * 0.45
-      : 1 + (Math.max(1, tier) - 1) * 0.25;
+  const tierMult = getSubStatTierMultiplier(tier);
   const mid = ((def.min + def.max) / 2) * tierMult;
   const ratio = sub.value / Math.max(1, mid);
   if (ratio >= 2.05) return 'SSS';
@@ -661,13 +655,13 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
 
   const weaponClass = slot === 'weapon' ? (getWeaponClassForBlueprint(bp) ?? raw.weaponClass ?? 'dragon_glaive') : undefined;
 
-  // Auto-normalize subStats: assign grade B..SSS if missing & top up Mythic/Legendary/Rare lines to v3.3.2 line count
+  // Auto-normalize subStats: preserve grade B..SSS & lock, tame legacy over-inflated values to healthy v3.5.6 Tier bands
   const normalizedSubs: SubStat[] = Array.isArray(raw.subStats)
-    ? raw.subStats.map((s) => ({
-        ...s,
-        grade: inferSubStatGrade(s, tier),
-        locked: Boolean(s.locked),
-      }))
+    ? raw.subStats.map((s) => {
+        const grade = inferSubStatGrade(s, tier);
+        const withGrade = { ...s, grade, locked: Boolean(s.locked) };
+        return { ...withGrade, value: normalizeSubStatValue(withGrade, tier) };
+      })
     : [];
   const targetLines = getSubStatLineCount(rarity);
   if (normalizedSubs.length < targetLines) {

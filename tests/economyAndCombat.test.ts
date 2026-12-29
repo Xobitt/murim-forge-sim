@@ -265,14 +265,16 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       it.equippedBy = 'vex';
       return it;
     });
-    // Socket a T5 Ruby + T5 Jade to verify v3.5.5 specialized gems & damped star scaling
+    // Socket a T5 Ruby + T5 Jade to verify v3.5.6 impactful % Spirit Gems & star scaling
     gear[0].gems = [createGem('ruby', 5, 2), createGem('jade', 5, 0)];
     const rubyT5s2 = getGemEffectiveStats('ruby', 5, 2);
-    expect(rubyT5s2.str).toBe(Math.round(60 * 1.6)); // T5 STR 60 * (1 + 2*0.30)
-    expect(rubyT5s2.crit).toBe(Math.round(8 * 1.24)); // T5 CRIT 8% * (1 + 2*0.12)
+    expect(rubyT5s2.strPct).toBe(Math.round(10 * 1.56)); // T5 STR% 10% * (1 + 2*0.28)
+    expect(rubyT5s2.atkPct).toBe(Math.round(10 * 1.56)); // T5 ATK% 10% * (1 + 2*0.28)
+    expect(rubyT5s2.crit).toBe(Math.round(8 * 1.44)); // T5 CRIT 8% * (1 + 2*0.22)
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
-    expect(jadeT5.def).toBe(50);
-    expect(jadeT5.healingPowerPct).toBe(16);
+    expect(jadeT5.vitPct).toBe(10);
+    expect(jadeT5.defPct).toBe(10);
+    expect(jadeT5.blockPct).toBe(6);
 
     const loadout = Object.fromEntries(gear.map((g) => [g.slot, g.id]));
     const s1 = {
@@ -298,10 +300,17 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
   });
 
   it('evaluates all 4 RPG counter-stat pairs (Anti-Crit/CritDMG, ArmorPen/DmgRed, Acc/Eva, Lifesteal/Anti-Heal)', () => {
-    // T1-T2 beginner-friendly 0%, T5 Sovereign Void recalibrated v3.5.5 resistances
-    expect(getEnemyResistances({ kind: 'dungeon', tier: 2 })).toEqual({ critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 });
+    // T1-T2 beginner-friendly 0%, T5 Sovereign Void v3.5.6 resistances incl. Enemy armorPen & acc
+    expect(getEnemyResistances({ kind: 'dungeon', tier: 2 })).toEqual({
+      critRes: 0,
+      antiHeal: 0,
+      dmgRed: 0,
+      eva: 0,
+      armorPen: 0,
+      acc: 0,
+    });
     const t5Res = getEnemyResistances({ kind: 'dungeon', tier: 5 });
-    expect(t5Res).toEqual({ critRes: 45, antiHeal: 22, dmgRed: 35, eva: 22 });
+    expect(t5Res).toEqual({ critRes: 45, antiHeal: 22, dmgRed: 35, eva: 22, armorPen: 30, acc: 24 });
 
     const baseHero = computeHeroStats(createInitialState(), 'kael');
     const weakSquad = [{ ...baseHero, crit: 35, critDmg: 160, armorPen: 5, dmgRed: 10, acc: 100, eva: 5, lifesteal: 10 }];
@@ -328,7 +337,7 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(strongRes.combatMult).toBeGreaterThan(weakRes.combatMult * 3);
   });
 
-  it('v3.5.5 recalibrated scaling keeps T5 +45 ★2 & Awakening ★5 Hero stats strictly within Hard Caps', () => {
+  it('v3.5.6 recalibrated scaling keeps T5 +45 ★2 & Awakening ★5 Hero raw stats in healthy balanced ranges', () => {
     const base = createInitialState();
     const psIds = ['ps_weapon', 'ps_helm', 'ps_armor', 'ps_boots', 'ps_ring', 'ps_amulet'] as const;
     const gear = psIds.map((id) => {
@@ -349,14 +358,16 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       'long_di',
     );
 
-    expect(st.crit).toBeLessThanOrEqual(100);
+    expect(st.vit).toBeGreaterThan(0);
+    expect(st.cappedFlags).toBeUndefined();
     expect(st.crit).toBeGreaterThanOrEqual(45);
+    expect(st.crit).toBeLessThan(180);
     expect(st.critDmg).toBeGreaterThanOrEqual(200);
-    expect(st.critDmg).toBeLessThanOrEqual(450);
-    expect(st.lifesteal).toBeLessThanOrEqual(25);
-    expect(st.dmgRed).toBeLessThanOrEqual(65);
-    expect(st.eva).toBeLessThanOrEqual(45);
-    expect(st.bossDmg).toBeLessThanOrEqual(150);
+    expect(st.critDmg).toBeLessThan(500);
+    expect(st.lifesteal).toBeLessThanOrEqual(35);
+    expect(st.dmgRed).toBeLessThan(110);
+    expect(st.eva).toBeLessThan(65);
+    expect(st.bossDmg).toBeLessThanOrEqual(160);
     expect(st.spd).toBeLessThan(600);
   });
 

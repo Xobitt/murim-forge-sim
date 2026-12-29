@@ -8,7 +8,7 @@ export type WeaponClass =
   | 'dragon_glaive'
   | 'seal_flute';
 
-export type PrimaryAttrKey = 'str' | 'agi' | 'int' | 'spi' | 'def';
+export type PrimaryAttrKey = 'vit' | 'str' | 'agi' | 'int' | 'spi';
 
 export interface WeaponClassMeta {
   id: WeaponClass;
@@ -48,7 +48,7 @@ export interface RoleCombatProfile {
   baseEffectAcc: number;
   baseQiGain: number;
   baseBlockPct: number;
-  attrWeights: { str: number; agi: number; int: number; spi: number };
+  attrWeights: { vit: number; str: number; agi: number; int: number; spi: number };
 }
 
 export interface StatCapFlags {
@@ -697,6 +697,7 @@ export interface Stats {
   atk?: number;
   def?: number;
   hp?: number;
+  vit?: number;
   str?: number;
   agi?: number;
   int?: number;
@@ -704,6 +705,7 @@ export interface Stats {
   atkPct?: number;
   defPct?: number;
   hpPct?: number;
+  vitPct?: number;
   strPct?: number;
   agiPct?: number;
   intPct?: number;
@@ -729,6 +731,10 @@ export interface EnemyResistances {
   antiHeal: number;
   dmgRed: number;
   eva: number;
+  /** Enemy Armor Penetration cutting Hero DMG Reduction & Block in battleSim */
+  armorPen?: number;
+  /** Enemy Accuracy cutting Hero Evasion in battleSim */
+  acc?: number;
 }
 
 export interface BlueprintDef {
@@ -755,6 +761,7 @@ export interface SubStat {
     | 'atkPct'
     | 'defPct'
     | 'hpPct'
+    | 'vitPct'
     | 'strPct'
     | 'agiPct'
     | 'intPct'
@@ -1549,6 +1556,7 @@ export interface HeroComputedStats {
   atk: number;
   def: number;
   hp: number;
+  vit: number;
   str: number;
   agi: number;
   int: number;

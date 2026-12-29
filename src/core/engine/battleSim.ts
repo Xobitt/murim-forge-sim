@@ -12,7 +12,7 @@ import type {
 } from '../types';
 import { HERO_MAP } from './constants';
 import { ARTIFACT_MAP, getSquadArtifact } from './progression';
-import { STAT_HARD_CAPS, computeDefMitigation, getRoleCombatProfile } from './roleStats';
+import { COMBAT_EFFECTIVE_CAPS, computeDefMitigation, getRoleCombatProfile } from './roleStats';
 import {
   QI_REACTIONS,
   QI_REACTION_COOLDOWN_SEC,
@@ -133,13 +133,14 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         ...baseSt,
         atk: Math.round(baseSt.atk * (1 + input.formationAtkPct / 100) * qiPillMult * abyssMult),
         hp: Math.round(baseSt.hp * (1 + input.formationHpPct / 100) * qiPillMult * abyssMult),
-        crit: Math.min(STAT_HARD_CAPS.crit, baseSt.crit),
-        critDmg: Math.min(STAT_HARD_CAPS.critDmgMax, Math.max(STAT_HARD_CAPS.critDmgMin, baseSt.critDmg + input.formationCritDmgPct)),
-        dmgRed: Math.min(STAT_HARD_CAPS.dmgRed, baseSt.dmgRed + input.formationDmgRedPct + (input.useQiPill ? 8 : 0)),
-        eva: Math.min(STAT_HARD_CAPS.eva, baseSt.eva),
-        lifesteal: Math.min(STAT_HARD_CAPS.lifesteal, baseSt.lifesteal),
-        armorPen: Math.min(STAT_HARD_CAPS.armorPen, baseSt.armorPen),
-        acc: Math.min(STAT_HARD_CAPS.acc, baseSt.acc),
+        // Preserve full UNCAPPED Raw Stats; Enemy Counter-Stats are subtracted BEFORE COMBAT_EFFECTIVE_CAPS!
+        crit: Math.max(0, baseSt.crit),
+        critDmg: Math.max(COMBAT_EFFECTIVE_CAPS.critDmgMin, baseSt.critDmg + input.formationCritDmgPct),
+        dmgRed: Math.max(0, baseSt.dmgRed + input.formationDmgRedPct + (input.useQiPill ? 8 : 0)),
+        eva: Math.max(0, baseSt.eva),
+        lifesteal: Math.max(0, baseSt.lifesteal),
+        armorPen: Math.max(0, baseSt.armorPen),
+        acc: Math.max(100, baseSt.acc),
       };
       const maxHp = Math.max(200, stats.hp * 2);
       // Faster SPD acts more frequently (between 1.0s and 2.0s)
@@ -310,6 +311,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           antiHeal: Math.round(input.enemyResistances.antiHeal * enrageCounterMult + maxEnragePhase * 2),
           dmgRed: Math.round(input.enemyResistances.dmgRed * enrageCounterMult + maxEnragePhase * 2),
           eva: Math.round(input.enemyResistances.eva * enrageCounterMult + maxEnragePhase * 2),
+          armorPen: Math.round((input.enemyResistances.armorPen ?? 0) * enrageCounterMult + maxEnragePhase * 2),
+          acc: Math.round((input.enemyResistances.acc ?? 0) * enrageCounterMult + maxEnragePhase * 1.5),
         }
       : input.enemyResistances;
 
@@ -435,11 +438,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           supportDmgBuffUntil = Math.max(supportDmgBuffUntil, t + 6);
         }
       } else if (skill.effect === 'team_shield') {
+        const vitShieldBonus = hero.roleId === 'tank' ? (hero.stats.vit ?? 0) * 3.5 : 0;
         const shieldBase = Math.round(
-          (hero.maxHp * (eff.effectValue / 100) + (hero.stats.spi ?? 0) * 2.5) *
+          (hero.maxHp * (eff.effectValue / 100) + vitShieldBonus + (hero.stats.spi ?? 0) * 2.5) *
             (1 + (hero.stats.healingPowerPct ?? 0) / 100),
         );
-        const capPct = hero.roleId === 'support' ? 0.35 : 0.2;
+        const capPct = hero.roleId === 'support' ? 0.35 : hero.roleId === 'tank' ? 0.3 : 0.2;
         aliveHeroes.forEach((ally) => {
           const cap = Math.round(ally.maxHp * capPct);
           const before = ally.shield;
@@ -555,29 +559,35 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const berserkPct = hero.heroId === 'lei_gang' && hero.hp / hero.maxHp < 0.6 ? 22 : 0;
       const dmgPctBucket = 1 + (atkBuffPct + bossPct + roleExecPct + skillExecPct + aoePct + berserkPct) / 100;
 
-      // Bucket 3: CritMult (strictly hard-capped CRIT <= 100% & Crit DMG 150..450%)
-      const netCrit = Math.max(0, Math.min(STAT_HARD_CAPS.crit, hero.stats.crit) - activeRes.critRes);
-      const critChance = Math.min(100, netCrit);
+      // Bucket 3: Raw Stat vs Enemy Counter-Stat -> Effective Combat Ceiling
+      // Overstacking CRIT > 100% counters Enemy Anti-Crit; Assassin excess > 100% converts 0.5x to Crit DMG!
+      const netCrit = Math.max(0, hero.stats.crit - activeRes.critRes);
+      const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
       const isCrit = rng() * 100 < critChance;
-      const effCritDmg = Math.min(
-        STAT_HARD_CAPS.critDmgMax,
-        hero.stats.critDmg + (teamCritBuffUntil >= t ? 25 : 0),
+      const assassinOverflowCritDmg =
+        hero.roleId === 'assassin' && netCrit > COMBAT_EFFECTIVE_CAPS.crit
+          ? Math.min(50, Math.round((netCrit - COMBAT_EFFECTIVE_CAPS.crit) * 0.5))
+          : 0;
+      const effCritDmg = Math.max(
+        COMBAT_EFFECTIVE_CAPS.critDmgMin,
+        hero.stats.critDmg + (teamCritBuffUntil >= t ? 25 : 0) + assassinOverflowCritDmg,
       );
-      const critBucket = isCrit ? Math.max(1.2, effCritDmg / 100) : 1.0;
+      const critBucket = isCrit ? effCritDmg / 100 : 1.0;
 
       // Bucket 4: Accuracy vs Evasion
       const hitChance = Math.max(30, Math.min(100, hero.stats.acc - activeRes.eva));
       const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
 
-      // Bucket 5: DEF / Penetrasi (Armor Break -30% enemy Zirah + Armor Pen)
+      // Bucket 5: DEF / Penetrasi (Armor Break -30% enemy Zirah + Effective Armor Pen <= 85%)
       const brokenEnemyRed =
         armorBreakUntil >= t
           ? Math.max(0, Math.round(activeRes.dmgRed * 0.7 - 10))
           : activeRes.dmgRed;
-      const effEnemyRed = Math.max(0, brokenEnemyRed - hero.stats.armorPen);
+      const effArmorPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, hero.stats.armorPen);
+      const effEnemyRed = Math.max(0, brokenEnemyRed - effArmorPen);
       const shatterPct =
-        hero.stats.armorPen > brokenEnemyRed
-          ? Math.min(25, (hero.stats.armorPen - brokenEnemyRed) * 0.3)
+        effArmorPen > brokenEnemyRed
+          ? Math.min(25, (effArmorPen - brokenEnemyRed) * 0.3)
           : 0;
       const defPenBucket = Math.max(0.3, 1 - Math.min(65, effEnemyRed) / 100) * (1 + shatterPct / 100);
 
@@ -605,7 +615,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       applyEnemyDamage(finalDamage, t, curWave.enemyName);
       hero.totalDamage += finalDamage;
 
-      // Lifesteal sustain (strictly capped <= 25% so Healer stays essential!)
+      // Lifesteal sustain: Raw Lifesteal - Enemy Anti-Heal, THEN capped at 25% effective!
       const asuraAntiHealCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
       const effAntiHeal = Math.max(
         0,
@@ -614,7 +624,10 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100),
         ),
       );
-      const netLifesteal = Math.max(0, Math.min(STAT_HARD_CAPS.lifesteal, hero.stats.lifesteal) - effAntiHeal);
+      const netLifesteal = Math.min(
+        COMBAT_EFFECTIVE_CAPS.lifesteal,
+        Math.max(0, hero.stats.lifesteal - effAntiHeal),
+      );
       if (netLifesteal > 0) {
         const leach = Math.round((finalDamage * netLifesteal) / 340);
         const before = hero.hp;
@@ -663,11 +676,21 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         const enemyScaleK = Math.max(150, curWave.atk * enrageAtkMult * 1.4);
 
         const dealEnemyHit = (target: SimHero, atkMult: number) => {
-          const effEva = Math.min(STAT_HARD_CAPS.eva, target.stats.eva);
+          const effEva = Math.min(
+            COMBAT_EFFECTIVE_CAPS.eva,
+            Math.max(0, target.stats.eva - (activeRes.acc ?? 0)),
+          );
           if (rng() * 100 < effEva * 0.65) return;
-          const effRed = Math.min(STAT_HARD_CAPS.dmgRed, target.stats.dmgRed);
-          const defMit = computeDefMitigation(target.stats.def, enemyScaleK, 0);
-          const blockCut = rng() * 100 < Math.min(STAT_HARD_CAPS.blockPct, target.stats.blockPct ?? 0) ? 0.65 : 1.0;
+          const effRed = Math.min(
+            COMBAT_EFFECTIVE_CAPS.dmgRed,
+            Math.max(0, target.stats.dmgRed - (activeRes.armorPen ?? 0)),
+          );
+          const defMit = computeDefMitigation(target.stats.def, enemyScaleK, (activeRes.armorPen ?? 0) * 0.5);
+          const effBlock = Math.min(
+            COMBAT_EFFECTIVE_CAPS.blockPct,
+            Math.max(0, (target.stats.blockPct ?? 0) - Math.round((activeRes.armorPen ?? 0) * 0.7)),
+          );
+          const blockCut = rng() * 100 < effBlock ? 0.65 : 1.0;
           const debuffMult = teamDebuffActiveUntil >= t ? 1.15 : 1.0;
           const rawIn = curWave.atk * atkMult * enrageAtkMult * (1 - effRed / 100) * (1 - defMit) * blockCut * exposureMult * debuffMult;
           let dmgIn = Math.max(1, Math.round(rawIn));
@@ -830,11 +853,11 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         ...base,
         atk: Math.round(base.atk * (1 + spec.formationAtkPct / 100)),
         hp: Math.round(base.hp * (1 + spec.formationHpPct / 100)),
-        crit: Math.min(STAT_HARD_CAPS.crit, base.crit),
-        critDmg: Math.min(STAT_HARD_CAPS.critDmgMax, Math.max(STAT_HARD_CAPS.critDmgMin, base.critDmg + spec.formationCritDmgPct)),
-        dmgRed: Math.min(STAT_HARD_CAPS.dmgRed, base.dmgRed + spec.formationDmgRedPct),
-        eva: Math.min(STAT_HARD_CAPS.eva, base.eva),
-        lifesteal: Math.min(STAT_HARD_CAPS.lifesteal, base.lifesteal),
+        crit: Math.max(0, base.crit),
+        critDmg: Math.max(COMBAT_EFFECTIVE_CAPS.critDmgMin, base.critDmg + spec.formationCritDmgPct),
+        dmgRed: Math.max(0, base.dmgRed + spec.formationDmgRedPct),
+        eva: Math.max(0, base.eva),
+        lifesteal: Math.max(0, base.lifesteal),
       };
       // Arena durability multiplier so 4v4 fights unfold across 12–45s with real skill/ult/Qi cycles
       const maxHp = Math.max(800, Math.round(stats.hp * 4.2));
@@ -1158,21 +1181,31 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       const execPct = (skill.effect === 'execute' && targetHpRatio <= 0.45 ? (eff.effectValue || 30) : 0) + roleExec;
       const dmgPctBucket = 1 + (atkBuffPct + execPct) / 100;
 
-      const critChance = Math.min(STAT_HARD_CAPS.crit, Math.max(0, hero.stats.crit));
+      const netCrit = Math.max(0, hero.stats.crit);
+      const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
       const isCrit = rng() * 100 < critChance;
-      const effCritDmg = Math.min(STAT_HARD_CAPS.critDmgMax, hero.stats.critDmg + (team.teamCritBuffUntil >= t ? 25 : 0));
-      const critBucket = isCrit ? Math.max(1.2, effCritDmg / 100) : 1.0;
+      const assassinOverflow =
+        hero.roleId === 'assassin' && netCrit > COMBAT_EFFECTIVE_CAPS.crit
+          ? Math.min(50, Math.round((netCrit - COMBAT_EFFECTIVE_CAPS.crit) * 0.5))
+          : 0;
+      const effCritDmg = Math.max(
+        COMBAT_EFFECTIVE_CAPS.critDmgMin,
+        hero.stats.critDmg + (team.teamCritBuffUntil >= t ? 25 : 0) + assassinOverflow,
+      );
+      const critBucket = isCrit ? effCritDmg / 100 : 1.0;
 
-      const hitChance = Math.max(30, Math.min(100, hero.stats.acc - Math.min(STAT_HARD_CAPS.eva, target.stats.eva) * 0.7));
+      const effTargetEva = Math.min(COMBAT_EFFECTIVE_CAPS.eva, Math.max(0, target.stats.eva - Math.max(0, hero.stats.acc - 100) * 0.5));
+      const hitChance = Math.max(30, Math.min(100, 100 - effTargetEva * 0.7));
       const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
 
       const targetRed =
         target.armorBreakUntil >= t
           ? Math.max(0, Math.round(target.stats.dmgRed * 0.7 - 10))
           : target.stats.dmgRed;
-      const effRed = Math.max(0, Math.min(STAT_HARD_CAPS.dmgRed, targetRed));
+      const effPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, hero.stats.armorPen);
+      const effRed = Math.min(COMBAT_EFFECTIVE_CAPS.dmgRed, Math.max(0, targetRed - effPen * 0.4));
       const brokenDef = target.stats.def * (target.armorBreakUntil >= t ? 0.7 : 1);
-      const defMit = computeDefMitigation(brokenDef, Math.max(200, hero.stats.atk * 1.1), hero.stats.armorPen);
+      const defMit = computeDefMitigation(brokenDef, Math.max(200, hero.stats.atk * 1.1), effPen);
       const defPenBucket = Math.max(0.25, (1 - effRed / 100) * (1 - defMit));
 
       const thunderExtraBurst =
@@ -1201,10 +1234,11 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         hero.totalDamage += finalDamage;
       }
 
-      // Lifesteal
+      // Lifesteal (bounded by COMBAT_EFFECTIVE_CAPS.lifesteal = 25%)
       const antiHealMult = hero.antiHealDebuffUntil >= t ? 0.5 : 1.0;
-      if (hero.stats.lifesteal > 0) {
-        const leach = Math.round(((finalDamage * Math.min(35, hero.stats.lifesteal)) / 300) * antiHealMult);
+      const effLs = Math.min(COMBAT_EFFECTIVE_CAPS.lifesteal, hero.stats.lifesteal);
+      if (effLs > 0) {
+        const leach = Math.round(((finalDamage * effLs) / 300) * antiHealMult);
         const before = hero.hp;
         hero.hp = Math.min(hero.maxHp, hero.hp + leach);
         hero.totalHeal += hero.hp - before;

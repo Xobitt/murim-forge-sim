@@ -7,9 +7,10 @@ import type {
   RarityId,
   SpiritGem,
   Stats,
+  SubStat,
   TransferEnhancePreview,
 } from '../types';
-import { PASS_XP_REWARDS, uid } from './constants';
+import { PASS_XP_REWARDS, SUBSTAT_GRADE_META, SUBSTAT_POOL_MAP, uid } from './constants';
 
 export const GEM_META: Record<
   GemKind,
@@ -29,7 +30,7 @@ export const GEM_META: Record<
     bg: 'rgba(244,63,94,0.18)',
     statLabel: (t) => getGemStatLabel('ruby', t, 0),
     stats: (t) => {
-      const s: Stats = { str: t * 12, atk: t * 10 };
+      const s: Stats = { strPct: t * 2, atkPct: t * 2 };
       if (t >= 3) s.crit = t >= 5 ? 8 : t === 4 ? 5 : 3;
       return s;
     },
@@ -41,8 +42,8 @@ export const GEM_META: Record<
     bg: 'rgba(56,189,248,0.18)',
     statLabel: (t) => getGemStatLabel('sapphire', t, 0),
     stats: (t) => {
-      const s: Stats = { int: t * 12, skillDmgPct: t * 4 };
-      if (t >= 3) s.qiGainPct = t >= 5 ? 11 : t === 4 ? 7 : 4;
+      const s: Stats = { intPct: t * 2, spiPct: t * 2, skillDmgPct: Math.round(t * 2.5), healingPowerPct: Math.round(t * 2.5) };
+      if (t >= 3) s.qiGainPct = t >= 5 ? 8 : t === 4 ? 5 : 3;
       return s;
     },
   },
@@ -53,8 +54,8 @@ export const GEM_META: Record<
     bg: 'rgba(16,185,129,0.18)',
     statLabel: (t) => getGemStatLabel('jade', t, 0),
     stats: (t) => {
-      const s: Stats = { def: t * 10, hp: t * 60 };
-      if (t >= 3) s.healingPowerPct = t >= 5 ? 16 : t === 4 ? 10 : 6;
+      const s: Stats = { vitPct: t * 2, hpPct: t * 2, defPct: t * 2 };
+      if (t >= 3) s.blockPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
       return s;
     },
   },
@@ -65,11 +66,12 @@ export const GEM_META: Record<
     bg: 'rgba(192,132,252,0.18)',
     statLabel: (t) => getGemStatLabel('onyx', t, 0),
     stats: (t) => {
-      const s: Stats = { agi: t * 12, spd: t * 4 };
+      const s: Stats = { agiPct: t * 2, spd: t * 4 };
       if (t >= 3) {
-        s.armorPen = t >= 5 ? 10 : t === 4 ? 7 : 4;
-        s.lifesteal = t >= 5 ? 3 : t === 4 ? 2 : 1;
+        s.armorPen = t >= 5 ? 8 : t === 4 ? 5 : 3;
+        s.acc = t >= 5 ? 10 : t === 4 ? 6 : 4;
       }
+      if (t >= 5) s.lifesteal = 3;
       return s;
     },
   },
@@ -98,21 +100,34 @@ export function sanitizeGem(raw: Partial<SpiritGem> | null | undefined): SpiritG
   };
 }
 
-const GEM_FLAT_KEYS = new Set<keyof Stats>(['atk', 'def', 'hp', 'str', 'agi', 'int', 'spi', 'spd']);
+const GEM_PCT_SCALE_KEYS = new Set<keyof Stats>([
+  'vitPct',
+  'strPct',
+  'agiPct',
+  'intPct',
+  'spiPct',
+  'atkPct',
+  'defPct',
+  'hpPct',
+  'spd',
+  'skillDmgPct',
+  'healingPowerPct',
+]);
 
 export function getGemStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.3;
+  return 1 + s * 0.28;
 }
 
 export function getGemEffectiveStats(kind: GemKind, tier: number, stars = 0): Stats {
   const base = GEM_META[kind]?.stats(tier) ?? {};
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  const flatMult = 1 + s * 0.3;
-  const rateMult = 1 + s * 0.12;
+  const primaryMult = 1 + s * 0.28; // T5 ★0 = 10% -> T5 ★5 = 24%
+  const rateMult = 1 + s * 0.22;    // Secondary rate stats scale cleanly up to 2.1x at ★5
   const out: Stats = {};
   (Object.entries(base) as [keyof Stats, number][]).forEach(([k, v]) => {
-    out[k] = Math.round(v * (GEM_FLAT_KEYS.has(k) ? flatMult : rateMult));
+    const mult = k === 'lifesteal' ? 1 + s * 0.2 : GEM_PCT_SCALE_KEYS.has(k) ? primaryMult : rateMult;
+    out[k] = Math.round(v * mult);
   });
   return out;
 }
@@ -120,24 +135,23 @@ export function getGemEffectiveStats(kind: GemKind, tier: number, stars = 0): St
 export function getGemStatLabel(kind: GemKind, tier: number, stars = 0): string {
   const s = getGemEffectiveStats(kind, tier, stars);
   const parts: string[] = [];
-  if (s.str) parts.push(`STR +${s.str}`);
-  if (s.atk) parts.push(`ATK +${s.atk}`);
-  if (s.int) parts.push(`INT +${s.int}`);
-  if (s.agi) parts.push(`AGI +${s.agi}`);
-  if (s.spi) parts.push(`SPI +${s.spi}`);
-  if (s.def) parts.push(`DEF +${s.def}`);
-  if (s.hp) parts.push(`HP +${s.hp}`);
+  if (s.vitPct) parts.push(`VIT +${s.vitPct}%`);
+  if (s.strPct) parts.push(`STR +${s.strPct}%`);
+  if (s.agiPct) parts.push(`AGI +${s.agiPct}%`);
+  if (s.intPct) parts.push(`INT +${s.intPct}%`);
+  if (s.spiPct) parts.push(`SPI +${s.spiPct}%`);
+  if (s.atkPct) parts.push(`ATK +${s.atkPct}%`);
+  if (s.defPct) parts.push(`DEF +${s.defPct}%`);
+  if (s.hpPct) parts.push(`HP +${s.hpPct}%`);
   if (s.spd) parts.push(`SPD +${s.spd}`);
   if (s.crit) parts.push(`CRIT +${s.crit}%`);
+  if (s.blockPct) parts.push(`Blokir +${s.blockPct}%`);
   if (s.skillDmgPct) parts.push(`SkillDMG +${s.skillDmgPct}%`);
-  if (s.qiGainPct) parts.push(`Isi Qi +${s.qiGainPct}%`);
   if (s.healingPowerPct) parts.push(`Heal +${s.healingPowerPct}%`);
+  if (s.qiGainPct) parts.push(`Isi Qi +${s.qiGainPct}%`);
   if (s.armorPen) parts.push(`Pen +${s.armorPen}%`);
-  if (s.dmgRed) parts.push(`Reduksi +${s.dmgRed}%`);
-  if (s.critDmg) parts.push(`CritDMG +${s.critDmg}%`);
   if (s.acc) parts.push(`Akurasi +${s.acc}%`);
   if (s.lifesteal) parts.push(`LS +${s.lifesteal}%`);
-  if (s.eva) parts.push(`Hindaran +${s.eva}%`);
   return parts.join(', ');
 }
 
@@ -423,35 +437,54 @@ export function getTotalEnhanceStonesInvested(item: CraftedItem): number {
  * - Crit DMG & Boss DMG: controlled growth so endgame stays within healthy 150%–450% Crit DMG & <=150% Boss DMG.
  * - Rate & Role Utility Stats: gentle damped scaling so Hard Caps feel rewarding without stat explosion.
  */
-const CORE_FLAT_KEYS = new Set<keyof Stats>(['atk', 'def', 'hp', 'str', 'agi', 'int', 'spi']);
-const PCT_SUBSTAT_KEYS = new Set<keyof Stats>(['atkPct', 'defPct', 'hpPct', 'strPct', 'agiPct', 'intPct', 'spiPct']);
+const CORE_FLAT_KEYS = new Set<keyof Stats>(['atk', 'def', 'hp', 'vit', 'str', 'agi', 'int', 'spi']);
+
+export function getSubStatTierMultiplier(tier: number): number {
+  return 1 + (Math.max(1, Math.min(5, Math.floor(tier))) - 1) * 0.12;
+}
+
+/**
+ * Normalizes a Sub-Stat value to its healthy v3.5.6 Tier × Grade band so legacy saves
+ * with pre-v3.5.6 inflated rolls (+57% ATK% / +229% CritDMG) immediately read cleanly
+ * WITHOUT altering the player's earned B..SSS grade or lock state!
+ */
+export function normalizeSubStatValue(sub: SubStat, tier: number): number {
+  const def = SUBSTAT_POOL_MAP[sub.key];
+  if (!def) return sub.value;
+  const tierMult = getSubStatTierMultiplier(tier);
+  const sssMax = Math.max(1, Math.round(def.max * tierMult * SUBSTAT_GRADE_META.SSS.mult));
+  if (sub.value <= sssMax) return sub.value;
+  // Clamp legacy inflated sub-stat to the exact top of its earned Grade band
+  const gradeMult = SUBSTAT_GRADE_META[sub.grade ?? 'S']?.mult ?? 1.25;
+  return Math.max(1, Math.round(def.max * tierMult * gradeMult));
+}
 
 export function getDampedRateEnhanceMultiplier(level: number): number {
-  return 1 + Math.min(90, Math.max(0, level)) * 0.006;
+  return 1 + Math.min(90, Math.max(0, level)) * 0.005;
 }
 
 export function getDampedRateStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.05;
+  return 1 + s * 0.04;
 }
 
 export function getCritDmgEnhanceMultiplier(level: number): number {
   const lv = Math.min(90, Math.max(0, level));
-  return 1 + lv * 0.008;
+  return 1 + lv * 0.006;
 }
 
 export function getCritDmgStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.08;
+  return 1 + s * 0.06;
 }
 
 export function getBossDmgEnhanceMultiplier(level: number): number {
-  return 1 + Math.min(90, Math.max(0, level)) * 0.008;
+  return 1 + Math.min(90, Math.max(0, level)) * 0.006;
 }
 
 export function getBossDmgStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.06;
+  return 1 + s * 0.05;
 }
 
 export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
@@ -462,14 +495,14 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
   const bossDmgMult = getBossDmgEnhanceMultiplier(lv) * getBossDmgStarMultiplier(stars);
   const rateMult = getDampedRateEnhanceMultiplier(lv) * getDampedRateStarMultiplier(stars);
 
-  // Sub-stat scaling is gently damped so Gacha grades (B..SSS) stay the main driver
-  const subFlatMult = (1 + Math.min(90, lv) * 0.015) * (1 + stars * 0.08);
-  const subPctMult = (1 + Math.min(90, lv) * 0.003) * (1 + stars * 0.03);
+  // v3.5.6: Sub-Stats B..SSS scale strictly by Tier & Grade (1.0x — NOT inflated by +90 ★5!)
+  const subFlatLegacyMult = (1 + Math.min(90, lv) * 0.01) * (1 + stars * 0.05);
 
   const out: Required<Stats> = {
     atk: 0,
     def: 0,
     hp: 0,
+    vit: 0,
     str: 0,
     agi: 0,
     int: 0,
@@ -477,6 +510,7 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     atkPct: 0,
     defPct: 0,
     hpPct: 0,
+    vitPct: 0,
     strPct: 0,
     agiPct: 0,
     intPct: 0,
@@ -513,11 +547,9 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
   (item.subStats ?? []).forEach((s) => {
     if (!(s.key in out)) return;
     if (CORE_FLAT_KEYS.has(s.key)) {
-      out[s.key] += Math.round(s.value * subFlatMult);
-    } else if (PCT_SUBSTAT_KEYS.has(s.key)) {
-      out[s.key] += Math.round(s.value * subPctMult);
+      out[s.key] += Math.round(s.value * subFlatLegacyMult);
     } else {
-      out[s.key] += Math.round(s.value * subPctMult);
+      out[s.key] += normalizeSubStatValue(s, item.tier);
     }
   });
 
@@ -535,24 +567,24 @@ export function getItemPowerScore(item: CraftedItem): number {
   const s = getItemEffectiveStats(item);
   return Math.round(
     s.atk * 2.8 +
-      s.def * 2.4 +
-      s.hp * 0.42 +
-      (s.str + s.agi + s.int + s.spi) * 2.4 +
-      (s.atkPct + s.defPct + s.hpPct + s.strPct + s.agiPct + s.intPct + s.spiPct) * 18 +
-      s.crit * 14 +
-      s.critDmg * 8 +
-      s.armorPen * 14 +
-      s.dmgRed * 18 +
-      s.blockPct * 14 +
-      s.acc * 5 +
-      s.eva * 14 +
-      s.spd * 5 +
-      s.bossDmg * 7 +
-      s.lifesteal * 14 +
-      s.skillDmgPct * 11 +
-      s.healingPowerPct * 11 +
-      s.effectAccPct * 10 +
-      s.qiGainPct * 12,
+      s.def * 2.1 +
+      s.hp * 0.36 +
+      (s.vit + s.str + s.agi + s.int + s.spi) * 2.3 +
+      (s.atkPct + s.defPct + s.hpPct + s.vitPct + s.strPct + s.agiPct + s.intPct + s.spiPct) * 24 +
+      s.crit * 18 +
+      s.critDmg * 10 +
+      s.armorPen * 18 +
+      s.dmgRed * 20 +
+      s.blockPct * 18 +
+      s.acc * 7 +
+      s.eva * 16 +
+      s.spd * 6 +
+      s.bossDmg * 9 +
+      s.lifesteal * 18 +
+      s.skillDmgPct * 14 +
+      s.healingPowerPct * 14 +
+      s.effectAccPct * 13 +
+      s.qiGainPct * 15,
   );
 }
 

@@ -54,6 +54,9 @@ const InboxModal = lazy(() =>
 const SettingsModal = lazy(() =>
   import('./features/home/SettingsModal').then((m) => ({ default: m.SettingsModal })),
 );
+const StatGuideModal = lazy(() =>
+  import('./components/StatGuideModal').then((m) => ({ default: m.StatGuideModal })),
+);
 
 const MurimFallback: React.FC = () => (
   <div className="flex h-full w-full items-center justify-center">
@@ -66,13 +69,15 @@ const MurimFallback: React.FC = () => (
 
 export function App() {
   const g = useGame();
-  const hasOpenModal = Object.values(g.modals).some(Boolean) || Boolean(g.inspectItemId);
+  const hasOpenModal =
+    Object.values(g.modals).some(Boolean) || Boolean(g.inspectItemId) || Boolean(g.statGuideFocus);
 
   useAndroidLifecycle({
     onPersist: g.persistNow,
     hasOpenModal,
     closeTopModal: () => {
-      if (g.inspectItemId) g.closeItemInfo();
+      if (g.statGuideFocus) g.closeStatGuide();
+      else if (g.inspectItemId) g.closeItemInfo();
       else g.closeTopModal();
     },
     activeTab: g.activeTab,
@@ -221,6 +226,18 @@ export function App() {
         {g.modals.upgrades && <UpgradeModal />}
         {g.modals.topUp && <TopUpModal />}
         {g.modals.goldExchange && <GoldExchangeModal />}
+        {g.statGuideFocus && (
+          <StatGuideModal
+            statKey={g.statGuideFocus.statKey}
+            heroId={g.statGuideFocus.heroId}
+            state={g.state}
+            onNavigate={(tab, forgeSubTab) => {
+              if (forgeSubTab) g.setForgeSubTab(forgeSubTab);
+              g.setActiveTab(tab);
+            }}
+            onClose={g.closeStatGuide}
+          />
+        )}
       </Suspense>
       {g.inspectItemId && (
         <MaterialInfoModal

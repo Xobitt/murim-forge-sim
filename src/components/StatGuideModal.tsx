@@ -1,0 +1,482 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight, BookOpen, Compass, Shield, Sparkles, Swords, X } from 'lucide-react';
+import {
+  COMBAT_STAT_GUIDES,
+  HERO_MAP,
+  PRIMARY_ATTR_GUIDES,
+  ROLE_BUILD_GUIDES,
+  WEAPON_CLASS_META,
+  computeHeroStats,
+  getHeroRequiredWeaponClass,
+  getRoleCombatProfile,
+  resolveStatGuideTarget,
+  type StatGuideTab,
+} from '../core/engine';
+import type { ForgeSubTab, GameState, HeroComputedStats, TabId } from '../core/types';
+
+interface Props {
+  statKey?: string;
+  heroId?: string;
+  state: GameState;
+  onNavigate: (tab: TabId, forgeSubTab?: ForgeSubTab) => void;
+  onClose: () => void;
+}
+
+const CATEGORY_META: Record<'core' | 'offense' | 'defense' | 'tactical', { label: string; cls: string }> = {
+  core: { label: 'Stat Inti', cls: 'border-zinc-700 bg-zinc-900 text-zinc-200' },
+  offense: { label: 'Serangan', cls: 'border-rose-500/45 bg-rose-950/45 text-rose-200' },
+  defense: { label: 'Pertahanan', cls: 'border-sky-500/45 bg-sky-950/45 text-sky-200' },
+  tactical: { label: 'Taktis & Qi', cls: 'border-emerald-500/45 bg-emerald-950/45 text-emerald-200' },
+};
+
+function formatHeroStatValue(stats: HeroComputedStats, key: string): string | null {
+  switch (key) {
+    case 'vit': return stats.vit.toLocaleString('id-ID');
+    case 'str': return stats.str.toLocaleString('id-ID');
+    case 'agi': return stats.agi.toLocaleString('id-ID');
+    case 'int': return stats.int.toLocaleString('id-ID');
+    case 'spi': return stats.spi.toLocaleString('id-ID');
+    case 'atk': return stats.atk.toLocaleString('id-ID');
+    case 'def': return stats.def.toLocaleString('id-ID');
+    case 'hp': return stats.hp.toLocaleString('id-ID');
+    case 'spd': return stats.spd.toLocaleString('id-ID');
+    case 'crit': return `${stats.crit}%`;
+    case 'critDmg': return `${stats.critDmg}%`;
+    case 'armorPen': return `${stats.armorPen}%`;
+    case 'bossDmg': return `+${stats.bossDmg}%`;
+    case 'dmgRed': return `${stats.dmgRed}%`;
+    case 'blockPct': return `${stats.blockPct}%`;
+    case 'eva': return `${stats.eva}%`;
+    case 'lifesteal': return `${stats.lifesteal}%`;
+    case 'acc': return `${stats.acc}%`;
+    case 'skillDmgPct': return `+${stats.skillDmgPct}%`;
+    case 'healingPowerPct': return `+${stats.healingPowerPct}%`;
+    case 'effectAccPct': return `+${stats.effectAccPct}%`;
+    case 'qiGainPct': return `+${stats.qiGainPct}%`;
+    case 'finalDmgPct': return `+${stats.finalDmgPct}%`;
+    default: return null;
+  }
+}
+
+export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavigate, onClose }) => {
+  const initial = useMemo(() => resolveStatGuideTarget(statKey), [statKey]);
+  const [tab, setTab] = useState<StatGuideTab>(initial.tab);
+  const [selectedKey, setSelectedKey] = useState<string>(initial.highlightKey);
+
+  useEffect(() => {
+    const resolved = resolveStatGuideTarget(statKey);
+    setTab(resolved.tab);
+    setSelectedKey(resolved.highlightKey);
+  }, [statKey]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  const hero = heroId ? HERO_MAP[heroId] : undefined;
+  const heroStats = useMemo(
+    () => (hero ? computeHeroStats(state, hero.id) : null),
+    [hero, state],
+  );
+  const heroProfile = hero ? getRoleCombatProfile(hero.roleId) : null;
+  const heroWeaponMeta = hero ? WEAPON_CLASS_META[getHeroRequiredWeaponClass(hero.id)] : null;
+
+  const focusedLiveValue = useMemo(() => {
+    if (!heroStats) return null;
+    const key = selectedKey || heroProfile?.primaryAttr || 'vit';
+    const val = formatHeroStatValue(heroStats, key);
+    return val ? { key, val } : null;
+  }, [heroProfile?.primaryAttr, heroStats, selectedKey]);
+
+  const isPriorityForHero = useMemo(() => {
+    if (!hero || !selectedKey) return null;
+    const primary = PRIMARY_ATTR_GUIDES.find((p) => p.key === selectedKey);
+    if (primary) return primary.mainRoles.includes(hero.roleId);
+    const combat = COMBAT_STAT_GUIDES.find((c) => c.key === selectedKey);
+    if (combat) return combat.priorityRoles.includes(hero.roleId);
+    return null;
+  }, [hero, selectedKey]);
+
+  const jumpTo = (navTab?: TabId, forgeSubTab?: ForgeSubTab) => {
+    if (!navTab) return;
+    onClose();
+    onNavigate(navTab, forgeSubTab);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-2 sm:p-3"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Panduan Stat & Build Murim"
+        className="murim-ornate flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-amber-500/50 bg-[#121018] shadow-2xl"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between gap-2 border-b border-amber-500/25 bg-[#181421] px-3.5 py-2.5 shrink-0">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-1.5 font-display text-sm sm:text-base font-bold text-amber-200">
+              <BookOpen className="h-4 w-4 text-amber-400 shrink-0" />
+              <span className="truncate">Panduan Stat &amp; Build 6 Role</span>
+            </h2>
+            <p className="text-[9.5px] text-zinc-400">
+              Raw Stat vs Stat Anti Musuh · 5 Atribut Induk (VIT/STR/AGI/INT/SPI) · Pintasan Sumber
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Tutup Panduan Stat"
+            onClick={onClose}
+            className="btn-murim-obsidian flex h-8 w-8 shrink-0 items-center justify-center rounded-xl"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Live Hero Context Strip */}
+        {hero && heroStats && heroProfile && heroWeaponMeta && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/90 bg-amber-950/20 px-3.5 py-2 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <img
+                src={hero.portrait}
+                alt={hero.name}
+                className="h-9 w-9 shrink-0 rounded-lg border border-amber-400/60 object-cover object-top"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#f2ece1]">
+                  <span>{hero.name}</span>
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9px] text-amber-300 border border-amber-400/40">
+                    {heroProfile.title}
+                  </span>
+                  <span className="text-[9px] font-semibold" style={{ color: heroWeaponMeta.color }}>
+                    · {heroWeaponMeta.name}
+                  </span>
+                </div>
+                <div className="text-[9.5px] text-zinc-400">
+                  Atribut Utama:{' '}
+                  <strong className="text-amber-300 uppercase">{heroProfile.primaryAttr}</strong> · CP{' '}
+                  <strong className="text-zinc-200">{heroStats.cp.toLocaleString('id-ID')}</strong>
+                </div>
+              </div>
+            </div>
+            {focusedLiveValue && (
+              <div className="flex items-center gap-1.5 rounded-xl border border-amber-500/35 bg-black/55 px-2.5 py-1 text-[10px]">
+                <span className="text-zinc-400">Nilai Saat Ini:</span>
+                <strong className="text-amber-300">{focusedLiveValue.val}</strong>
+                {isPriorityForHero !== null && (
+                  <span
+                    className={`rounded px-1.5 py-0.2 text-[8.5px] font-bold border ${
+                      isPriorityForHero
+                        ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-300'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                    }`}
+                  >
+                    {isPriorityForHero ? 'Prioritas Role' : 'Sekunder'}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3-Tab Navigation */}
+        <div className="grid grid-cols-3 gap-1.5 border-b border-zinc-800/80 bg-[#14111b] px-3 py-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTab('primary')}
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10.5px] font-bold transition-colors ${
+              tab === 'primary'
+                ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">5 Atribut Induk</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('combat')}
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10.5px] font-bold transition-colors ${
+              tab === 'combat'
+                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Swords className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Stat Tempur &amp; Anti</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('builds')}
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10.5px] font-bold transition-colors ${
+              tab === 'builds'
+                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Compass className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Build 6 Role</span>
+          </button>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-0">
+          {tab === 'primary' && (
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {PRIMARY_ATTR_GUIDES.map((attr) => {
+                const isFocused = selectedKey === attr.key;
+                const liveVal = heroStats ? formatHeroStatValue(heroStats, attr.key) : null;
+                return (
+                  <div
+                    key={attr.key}
+                    onClick={() => setSelectedKey(attr.key)}
+                    className={`rounded-xl border p-3 space-y-2 transition-colors cursor-pointer ${
+                      isFocused
+                        ? 'border-amber-400 bg-amber-950/25'
+                        : 'border-zinc-800 bg-black/45 hover:border-zinc-700'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="rounded-lg border px-2 py-0.5 font-display text-xs font-black"
+                          style={{
+                            borderColor: `${attr.color}88`,
+                            color: attr.color,
+                            backgroundColor: `${attr.color}18`,
+                          }}
+                        >
+                          {attr.code}
+                        </span>
+                        <div>
+                          <div className="font-display text-xs font-bold text-[#f2ece1]">{attr.name}</div>
+                          <div className="text-[9.5px] text-zinc-400">{attr.mainRolesLabel}</div>
+                        </div>
+                      </div>
+                      {liveVal && (
+                        <span className="rounded-lg border border-zinc-700 bg-black/60 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                          {liveVal}
+                        </span>
+                      )}
+                    </div>
+
+                    <ul className="space-y-1 text-[10px] text-zinc-300 leading-snug">
+                      {attr.effects.map((ef, idx) => (
+                        <li key={idx}>• {ef}</li>
+                      ))}
+                    </ul>
+
+                    <div className="grid grid-cols-1 gap-1 rounded-lg border border-zinc-800/80 bg-black/50 p-2 text-[9.5px]">
+                      <div className="text-zinc-300">
+                        <span className="text-zinc-500">Senjata:</span> <strong>{attr.weaponTip}</strong>
+                      </div>
+                      <div className="text-zinc-300">
+                        <span className="text-zinc-500">Batu Roh:</span> <strong className="text-emerald-300">{attr.gemTip}</strong>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {attr.sources.map((src, i) => (
+                        <button
+                          key={i}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            jumpTo(src.navTab, src.forgeSubTab);
+                          }}
+                          title={src.detail}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-950/35 px-2 py-1 text-[9.5px] font-bold text-amber-200 hover:border-amber-400"
+                        >
+                          <span>{src.label}</span>
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {tab === 'combat' && (
+            <div className="space-y-2">
+              <div className="rounded-xl border border-sky-500/35 bg-sky-950/25 px-3 py-2 text-[10px] text-sky-100 leading-snug">
+                <strong className="text-sky-300">Sistem Raw Stat vs Stat Anti Musuh:</strong> Lembar Hero selalu menampilkan{' '}
+                <strong>Raw Stat murni tanpa cap mati</strong>. Saat masuk pertempuran, sistem mengurangi{' '}
+                <em>Stat Anti Musuh</em> terlebih dahulu (Anti-Crit, Penetrasi Musuh, Akurasi Musuh, Anti-Heal), lalu baru
+                menerapkan <strong>Batas Efektif Pertempuran</strong> (CRIT ≤ 100%, Reduksi ≤ 75%, Blokir ≤ 65%, Hindaran ≤ 60%, Lifesteal ≤ 25%).
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                {COMBAT_STAT_GUIDES.map((st) => {
+                  const isFocused = selectedKey === st.key;
+                  const cat = CATEGORY_META[st.category];
+                  const liveVal = heroStats ? formatHeroStatValue(heroStats, st.key) : null;
+                  return (
+                    <div
+                      key={st.key}
+                      onClick={() => setSelectedKey(st.key)}
+                      className={`rounded-xl border p-2.5 space-y-1.5 transition-colors cursor-pointer ${
+                        isFocused
+                          ? 'border-amber-400 bg-amber-950/25'
+                          : 'border-zinc-800 bg-black/45 hover:border-zinc-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-display text-xs font-bold truncate" style={{ color: st.color }}>
+                            {st.name}
+                          </span>
+                          <span className={`shrink-0 rounded border px-1.5 py-0.2 text-[8px] font-bold ${cat.cls}`}>
+                            {cat.label}
+                          </span>
+                        </div>
+                        {liveVal && (
+                          <span className="shrink-0 rounded border border-zinc-700 bg-black/65 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">
+                            {liveVal}
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-[10px] text-zinc-200 leading-snug">{st.formula}</p>
+
+                      <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-zinc-800/80 bg-black/50 p-1.5 text-[9px]">
+                        <div>
+                          <div className="text-zinc-500">Stat Anti Musuh</div>
+                          <div className="font-semibold text-rose-300">{st.enemyCounter}</div>
+                        </div>
+                        <div>
+                          <div className="text-zinc-500">Batas Efektif Battle</div>
+                          <div className="font-semibold text-amber-200">{st.effectiveCapLabel}</div>
+                        </div>
+                      </div>
+
+                      <p className="text-[9.5px] text-emerald-200/90 leading-snug">
+                        <strong className="text-emerald-300">Overstack:</strong> {st.overstackBenefit}
+                      </p>
+
+                      <div className="flex flex-wrap gap-1 pt-0.5">
+                        {st.sources.map((src, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              jumpTo(src.navTab, src.forgeSubTab);
+                            }}
+                            title={src.detail}
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-950/35 px-2 py-0.5 text-[9px] font-bold text-amber-200 hover:border-amber-400"
+                          >
+                            <span>{src.label}</span>
+                            <ArrowRight className="h-2.5 w-2.5" />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {tab === 'builds' && (
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+              {ROLE_BUILD_GUIDES.map((b) => {
+                const isHeroRole = hero?.roleId === b.roleId;
+                return (
+                  <div
+                    key={b.roleId}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      isHeroRole ? 'border-amber-400 bg-amber-950/25' : 'border-zinc-800 bg-black/45'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Shield className="h-4 w-4 shrink-0" style={{ color: b.color }} />
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-display text-xs font-bold" style={{ color: b.color }}>
+                              {b.title}
+                            </span>
+                            {isHeroRole && (
+                              <span className="rounded bg-amber-500/25 px-1.5 py-0.2 text-[8px] font-black text-amber-200 border border-amber-400/60">
+                                HERO AKTIF
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[9.5px] text-zinc-400">
+                            Atribut Utama: <strong className="uppercase text-zinc-200">{b.primaryAttr}</strong> · Senjata:{' '}
+                            <strong className="text-zinc-200">{b.weaponName}</strong>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-lg border border-zinc-800 bg-black/55 px-2 py-1.5 text-[9.5px] text-amber-200 font-semibold">
+                      Fokus Target: {b.coreStatsFocus}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[9.5px]">
+                      <div className="space-y-1">
+                        <div className="text-[9px] font-bold uppercase text-zinc-400">4 Sub-Stat SSS Terbaik</div>
+                        <div className="flex flex-wrap gap-1">
+                          {b.recommendedSubStats.map((sub) => (
+                            <span
+                              key={sub}
+                              className="rounded border border-amber-500/40 bg-amber-950/35 px-1.5 py-0.5 text-[9px] font-bold text-amber-200"
+                            >
+                              {sub}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[9px] font-bold uppercase text-zinc-400">Batu Roh Wajib</div>
+                        <div className="space-y-0.5 text-emerald-300 font-semibold">
+                          {b.recommendedGems.map((gm) => (
+                            <div key={gm}>• {gm}</div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    <p className="text-[9.5px] text-zinc-300 leading-snug">
+                      <strong className="text-sky-300">Tips Formasi:</strong> {b.formationTip}
+                    </p>
+
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => jumpTo('forge', 'craft')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-950/35 px-2 py-1 text-[9px] font-bold text-amber-200 hover:border-amber-400"
+                      >
+                        <span>Tempa {b.weaponName}</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => jumpTo('forge', 'socket')}
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-950/35 px-2 py-1 text-[9px] font-bold text-emerald-200 hover:border-emerald-400"
+                      >
+                        <span>Socket &amp; Gacha Stat</span>
+                        <ArrowRight className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

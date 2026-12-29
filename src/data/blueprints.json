@@ -12,11 +12,12 @@
       "iron_ore": 4
     },
     "baseStats": {
-      "atk": 16,
+      "atk": 12,
       "def": 26,
       "hp": 135,
       "blockPct": 6,
-      "dmgRed": 3
+      "dmgRed": 3,
+      "vit": 22
     },
     "basePrice": 110,
     "masteryRequired": 3,
@@ -192,8 +193,8 @@
     "baseStats": {
       "def": 10,
       "spd": 9,
-      "agi": 8,
-      "eva": 2
+      "eva": 2,
+      "hp": 75
     },
     "basePrice": 85,
     "masteryRequired": 3,
@@ -285,11 +286,12 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 32,
+      "atk": 24,
       "def": 52,
       "hp": 280,
       "blockPct": 9,
-      "dmgRed": 5
+      "dmgRed": 5,
+      "vit": 46
     },
     "basePrice": 360,
     "masteryRequired": 3,
@@ -454,8 +456,8 @@
     "baseStats": {
       "def": 18,
       "spd": 16,
-      "agi": 16,
-      "eva": 4
+      "eva": 4,
+      "hp": 165
     },
     "basePrice": 260,
     "masteryRequired": 3,
@@ -550,11 +552,12 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 64,
+      "atk": 48,
       "def": 108,
       "hp": 580,
       "blockPct": 12,
-      "dmgRed": 7
+      "dmgRed": 7,
+      "vit": 96
     },
     "basePrice": 980,
     "masteryRequired": 3,
@@ -720,8 +723,8 @@
     "baseStats": {
       "def": 36,
       "spd": 22,
-      "agi": 34,
-      "eva": 6
+      "eva": 6,
+      "hp": 350
     },
     "basePrice": 740,
     "masteryRequired": 3,
@@ -816,11 +819,12 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 128,
+      "atk": 96,
       "def": 215,
       "hp": 1160,
       "blockPct": 15,
-      "dmgRed": 9
+      "dmgRed": 9,
+      "vit": 192
     },
     "basePrice": 2450,
     "masteryRequired": 3,
@@ -986,8 +990,8 @@
     "baseStats": {
       "def": 74,
       "spd": 32,
-      "agi": 68,
-      "eva": 8
+      "eva": 8,
+      "hp": 720
     },
     "basePrice": 1820,
     "masteryRequired": 3,
@@ -1080,11 +1084,12 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 124,
+      "atk": 96,
       "def": 208,
       "hp": 1120,
       "blockPct": 15,
-      "dmgRed": 9
+      "dmgRed": 9,
+      "vit": 192
     },
     "basePrice": 2520,
     "masteryRequired": 3,
@@ -1249,8 +1254,8 @@
     "baseStats": {
       "def": 64,
       "spd": 40,
-      "agi": 78,
-      "eva": 10
+      "eva": 10,
+      "hp": 720
     },
     "basePrice": 1880,
     "masteryRequired": 3,
@@ -1343,11 +1348,12 @@
       "blueprint_scroll": 2
     },
     "baseStats": {
-      "atk": 250,
+      "atk": 175,
       "def": 430,
       "hp": 2300,
       "blockPct": 18,
-      "dmgRed": 12
+      "dmgRed": 12,
+      "vit": 345
     },
     "basePrice": 6200,
     "masteryRequired": 3,
@@ -1514,8 +1520,8 @@
     "baseStats": {
       "def": 160,
       "spd": 52,
-      "agi": 155,
-      "eva": 11
+      "eva": 11,
+      "hp": 1320
     },
     "basePrice": 4800,
     "masteryRequired": 3,

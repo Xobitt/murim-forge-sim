@@ -14,7 +14,7 @@ import { HEROES, HERO_MAP, getReputationLevel, getTodayKey, getWeekKey } from '.
 import { createSeededRng, runPvpBattleSimulation } from './battleSim';
 import { computeHeroStats, evaluateSquadFormation } from './combat';
 import { getSquadArtifact } from './progression';
-import { applyStatHardCaps, getRoleCombatProfile } from './roleStats';
+import { applyStatHardCaps, computeRoleNormalizedCp, getRoleCombatProfile } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 import { calcSectLegionBonus, getHeroSkillLevels } from './skills';
 
@@ -160,6 +160,7 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
   const atk = Math.max(25, Math.round(def.baseStats.atk * mult));
   const defStat = Math.max(15, Math.round(def.baseStats.def * mult * profile.defMult));
   const hp = Math.max(180, Math.round(def.baseStats.hp * mult * profile.hpMult));
+  const vit = Math.round((defStat * 0.55 + hp * 0.05) * profile.attrWeights.vit);
   const str = Math.round(atk * profile.attrWeights.str * 0.7);
   const agi = Math.round(atk * profile.attrWeights.agi * 0.7);
   const intStat = Math.round(atk * profile.attrWeights.int * 0.7);
@@ -185,26 +186,39 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
     def.roleId,
   );
 
-  const cp = Math.round(
-    atk * 2.6 +
-      defStat * 2.2 +
-      hp * 0.4 +
-      capped.crit * 14 +
-      Math.max(0, capped.critDmg - 150) * 7.5 +
-      capped.armorPen * 14 +
-      capped.dmgRed * 20 +
-      capped.blockPct * 14 +
-      capped.eva * 16 +
-      capped.lifesteal * 15 +
-      capped.skillDmgPct * 10 +
-      capped.healingPowerPct * 10 +
-      spd * 4.5,
+  const cp = computeRoleNormalizedCp(
+    {
+      atk,
+      def: defStat,
+      hp,
+      vit,
+      str,
+      agi,
+      int: intStat,
+      spi,
+      crit: capped.crit,
+      critDmg: capped.critDmg,
+      armorPen: capped.armorPen,
+      dmgRed: capped.dmgRed,
+      blockPct: capped.blockPct,
+      acc: capped.acc,
+      eva: capped.eva,
+      spd,
+      bossDmg: capped.bossDmg,
+      lifesteal: capped.lifesteal,
+      skillDmgPct: capped.skillDmgPct,
+      healingPowerPct: capped.healingPowerPct,
+      effectAccPct: capped.effectAccPct,
+      qiGainPct: capped.qiGainPct,
+    },
+    def.roleId,
   );
 
   return {
     atk,
     def: defStat,
     hp,
+    vit,
     str,
     agi,
     int: intStat,

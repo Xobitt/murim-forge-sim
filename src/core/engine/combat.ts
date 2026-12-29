@@ -46,9 +46,9 @@ import {
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats, getItemPowerScore } from './enhance';
 import {
-  STAT_HARD_CAPS,
-  applyStatHardCaps,
+  COMBAT_EFFECTIVE_CAPS,
   canHeroEquipItem,
+  computeRoleNormalizedCp,
   getRoleCombatProfile,
 } from './roleStats';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
@@ -71,13 +71,13 @@ export function getEnemyResistances(
     | { kind: 'boss'; cycleId: number },
 ): EnemyResistances {
   if (target.kind === 'dungeon') {
-    if (target.tier <= 2) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 };
-    if (target.tier === 3) return { critRes: 15, antiHeal: 8, dmgRed: 12, eva: 8 };
-    if (target.tier === 4) return { critRes: 30, antiHeal: 15, dmgRed: 22, eva: 15 };
-    return { critRes: 45, antiHeal: 22, dmgRed: 35, eva: 22 };
+    if (target.tier <= 2) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0, armorPen: 0, acc: 0 };
+    if (target.tier === 3) return { critRes: 15, antiHeal: 8, dmgRed: 12, eva: 8, armorPen: 10, acc: 8 };
+    if (target.tier === 4) return { critRes: 30, antiHeal: 15, dmgRed: 22, eva: 15, armorPen: 20, acc: 16 };
+    return { critRes: 45, antiHeal: 22, dmgRed: 35, eva: 22, armorPen: 30, acc: 24 };
   }
   if (target.kind === 'abyss') {
-    if (target.floor <= 20) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 };
+    if (target.floor <= 20) return { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0, armorPen: 0, acc: 0 };
     const depth = target.floor - 20;
     const bossMult = target.floor % 10 === 0 ? 1.2 : target.floor % 5 === 0 ? 1.1 : 1.0;
     return {
@@ -85,6 +85,8 @@ export function getEnemyResistances(
       antiHeal: Math.round(Math.min(30, depth * 0.25 * bossMult)),
       dmgRed: Math.round(Math.min(45, depth * 0.35 * bossMult)),
       eva: Math.round(Math.min(28, depth * 0.22 * bossMult)),
+      armorPen: Math.round(Math.min(40, depth * 0.3 * bossMult)),
+      acc: Math.round(Math.min(30, depth * 0.24 * bossMult)),
     };
   }
   const c = Math.max(1, target.cycleId);
@@ -93,6 +95,8 @@ export function getEnemyResistances(
     antiHeal: Math.min(25, 8 + (c - 1) * 4),
     dmgRed: Math.min(35, 10 + (c - 1) * 5),
     eva: Math.min(20, 5 + (c - 1) * 3),
+    armorPen: Math.min(40, 15 + (c - 1) * 5),
+    acc: Math.min(30, 10 + (c - 1) * 4),
   };
 }
 
@@ -411,9 +415,15 @@ export function evaluateSquadCounterStats(
   const hitMult = netHit / 100;
 
   const effectiveAntiHeal = Math.max(0, Math.round(enemy.antiHeal * (1 - (formation?.antiHealResistPct ?? 0) / 100)));
-  const netLifesteal = Math.max(0, Math.round(avgLifesteal - effectiveAntiHeal));
-  const effectiveSquadDmgRed = Math.min(STAT_HARD_CAPS.dmgRed, Math.max(0, avgDmgRed));
-  const effectiveSquadEva = Math.min(STAT_HARD_CAPS.eva, Math.max(0, avgEva));
+  const netLifesteal = Math.min(COMBAT_EFFECTIVE_CAPS.lifesteal, Math.max(0, Math.round(avgLifesteal - effectiveAntiHeal)));
+  const effectiveSquadDmgRed = Math.min(
+    COMBAT_EFFECTIVE_CAPS.dmgRed,
+    Math.max(0, avgDmgRed - (enemy.armorPen ?? 0)),
+  );
+  const effectiveSquadEva = Math.min(
+    COMBAT_EFFECTIVE_CAPS.eva,
+    Math.max(0, avgEva - (enemy.acc ?? 0)),
+  );
   const penaltyFactor = formation?.isPenalty ? 1 - formation.dmgTakenPenaltyPct / 100 : 1;
   const sustainMult =
     (1 +
@@ -647,7 +657,8 @@ export function computeHeroStats(
   const squadAura = assignedSquad ? calcSquadAwakeningAura(state, assignedSquad.heroIds) : null;
   const artStats = squadArt?.stats;
 
-  // Base Primary Attributes (STR, AGI, INT, SPI) derived from hero base ATK & Role profile
+  // Base 5 Primary Attributes (VIT, STR, AGI, INT, SPI) derived from hero base stats & Role profile
+  let rawVit = Math.round((hero.baseStats.def * 0.75 + hero.baseStats.hp * 0.08) * profile.attrWeights.vit);
   let rawStr = Math.round(hero.baseStats.atk * profile.attrWeights.str);
   let rawAgi = Math.round(hero.baseStats.atk * profile.attrWeights.agi);
   let rawInt = Math.round(hero.baseStats.atk * profile.attrWeights.int);
@@ -702,6 +713,7 @@ export function computeHeroStats(
   let gearAtkPct = 0;
   let gearDefPct = 0;
   let gearHpPct = 0;
+  let gearVitPct = 0;
   let gearStrPct = 0;
   let gearAgiPct = 0;
   let gearIntPct = 0;
@@ -716,6 +728,7 @@ export function computeHeroStats(
     rawAtk += s.atk;
     rawDef += s.def;
     rawHp += s.hp;
+    rawVit += s.vit;
     rawStr += s.str;
     rawAgi += s.agi;
     rawInt += s.int;
@@ -723,6 +736,7 @@ export function computeHeroStats(
     gearAtkPct += s.atkPct;
     gearDefPct += s.defPct;
     gearHpPct += s.hpPct;
+    gearVitPct += s.vitPct;
     gearStrPct += s.strPct;
     gearAgiPct += s.agiPct;
     gearIntPct += s.intPct;
@@ -769,10 +783,12 @@ export function computeHeroStats(
     const unlockedBonuses = setDef.bonuses.filter((b) => count >= b.pieces);
     unlockedBonuses.forEach((b) => {
       if (b.allStatPct) {
-        atkPct += b.allStatPct;
-        defPct += b.allStatPct;
-        hpPct += b.allStatPct;
-        spdPct += b.allStatPct;
+        gearVitPct += b.allStatPct;
+        gearStrPct += b.allStatPct;
+        gearAgiPct += b.allStatPct;
+        gearIntPct += b.allStatPct;
+        gearSpiPct += b.allStatPct;
+        spdPct += Math.round(b.allStatPct * 0.5);
       }
       atkPct += b.atkPct ?? 0;
       defPct += b.defPct ?? 0;
@@ -801,38 +817,85 @@ export function computeHeroStats(
     });
   });
 
-  // Grand Stat Recalibration + 10-Star Awakening (v3.5.5 Part 2):
-  // - Primary Attributes (STR/AGI/INT/SPI) scale with Awakening (★1–★10) & Gear %; ★5 grants +15% Role Primary Attribute!
-  // - ★6–★10 Red Stars add Role-exclusive bonuses, all strictly clamped by `applyStatHardCaps()`.
+  // v3.5.6 5-Attribute System (VIT/STR/AGI/INT/SPI) + Uncapped Raw Hero Sheet Stats:
+  // - Primary Attributes scale with Awakening (★1–★10) & Gear %; ★5 grants +15% Role Primary Attribute.
+  // - Role efficiency weights ensure Tank scales strongly off VIT (not AGI) and DPS scales off STR/AGI/INT.
+  // - Hero sheet preserves TRUE UNCAPPED Raw Stats; Combat Effective Caps apply AFTER Enemy Counter-Stats in battleSim.ts!
   const awkMult = awk.statMult;
   const awkSteps = Math.max(0, Math.min(9, awk.stars - 1)); // 0..9
   const redStars = awk.redStars; // 0..5
   const s5PrimaryBonus = awk.stars >= 5 ? 15 : 0;
 
-  const strBonusPct = gearStrPct + (hero.roleId === 'tank' || hero.roleId === 'fighter' ? s5PrimaryBonus : 0);
+  const vitBonusPct = gearVitPct + (hero.roleId === 'tank' ? s5PrimaryBonus : 0);
+  const strBonusPct = gearStrPct + (hero.roleId === 'fighter' ? s5PrimaryBonus : 0);
   const agiBonusPct = gearAgiPct + (hero.roleId === 'assassin' ? s5PrimaryBonus : 0);
   const intBonusPct = gearIntPct + (hero.roleId === 'breaker' || hero.roleId === 'controller' ? s5PrimaryBonus : 0);
   const spiBonusPct = gearSpiPct + (hero.roleId === 'support' ? s5PrimaryBonus : 0);
 
+  const vit = Math.round(rawVit * awkMult * (1 + vitBonusPct / 100));
   const str = Math.round(rawStr * awkMult * (1 + strBonusPct / 100));
   const agi = Math.round(rawAgi * awkMult * (1 + agiBonusPct / 100));
   const intStat = Math.round(rawInt * awkMult * (1 + intBonusPct / 100));
   const spi = Math.round(rawSpi * awkMult * (1 + spiBonusPct / 100));
 
-  const attrAtkBonus = Math.round(str * 0.8 + agi * 0.75 + intStat * 0.8);
-  const attrHpBonus = Math.round(str * 1.8 + spi * 2.2);
+  const w = profile.attrWeights;
+  const vitEff = Math.max(0.15, w.vit);
+  const strEff = Math.max(0.15, w.str);
+  const agiEff = Math.max(0.1, w.agi);
+  const intEff = Math.max(0.15, w.int);
+  const spiEff = Math.max(0.15, w.spi);
+
+  const attrAtkBonus = Math.round(str * 0.72 * strEff + agi * 0.68 * agiEff + intStat * 0.72 * intEff);
+  const attrDefBonus = Math.round(vit * 0.58 * vitEff);
+  const attrHpBonus = Math.round(vit * 3.4 * vitEff + str * 1.15 * strEff + spi * 1.85 * spiEff);
 
   const atk = Math.round((rawAtk * awkMult + attrAtkBonus) * (1 + atkPct / 100));
-  const def = Math.round(rawDef * awkMult * (1 + defPct / 100) * profile.defMult);
+  const def = Math.round((rawDef * awkMult + attrDefBonus) * (1 + defPct / 100) * profile.defMult);
   const hp = Math.round((rawHp * awkMult + attrHpBonus + hpFlat) * (1 + hpPct / 100) * profile.hpMult);
-  const spd = Math.round((rawSpd + Math.min(45, agi * 0.03)) * (1 + (spdPct + awkSteps * 1.5) / 100));
+  const spdAgiBonus = Math.min(
+    45,
+    Math.sqrt(Math.max(0, agi)) * (hero.roleId === 'assassin' ? 0.45 : hero.roleId === 'tank' ? 0.1 : 0.25),
+  );
+  const spd = Math.round((rawSpd + spdAgiBonus) * (1 + (spdPct + awkSteps * 1.5) / 100));
 
-  const agiCritBonus = hero.roleId === 'assassin' ? Math.min(18, Math.floor(agi / 45)) : Math.min(8, Math.floor(agi / 90));
-  const agiEvaBonus = hero.roleId === 'assassin' ? Math.min(16, Math.floor(agi / 60)) : Math.min(6, Math.floor(agi / 150));
-  const intSkillBonus = Math.min(35, Math.floor(intStat / 35));
-  const spiHealBonus = Math.min(45, Math.floor(spi / 25));
+  const vitBlockBonus =
+    hero.roleId === 'tank'
+      ? Math.min(28, Math.floor(Math.sqrt(Math.max(0, vit)) * 0.28))
+      : Math.min(6, Math.floor(Math.sqrt(Math.max(0, vit)) * 0.06));
+  const agiCritBonus =
+    hero.roleId === 'assassin'
+      ? Math.min(26, Math.floor(Math.sqrt(Math.max(0, agi)) * 0.28))
+      : hero.roleId === 'tank'
+        ? Math.min(2, Math.floor(Math.sqrt(Math.max(0, agi)) * 0.04))
+        : Math.min(10, Math.floor(Math.sqrt(Math.max(0, agi)) * 0.1));
+  const agiEvaBonus =
+    hero.roleId === 'assassin'
+      ? Math.min(24, Math.floor(Math.sqrt(Math.max(0, agi)) * 0.25))
+      : hero.roleId === 'tank'
+        ? Math.min(2, Math.floor(Math.sqrt(Math.max(0, agi)) * 0.04))
+        : Math.min(7, Math.floor(Math.sqrt(Math.max(0, agi)) * 0.08));
+  const intSkillBonus =
+    hero.roleId === 'breaker'
+      ? Math.min(55, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.55))
+      : hero.roleId === 'controller'
+        ? Math.min(28, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.28))
+        : Math.min(8, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.08));
+  const intEffAccBonus =
+    hero.roleId === 'controller'
+      ? Math.min(48, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.48))
+      : hero.roleId === 'breaker'
+        ? Math.min(15, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.15))
+        : 0;
+  const spiHealBonus =
+    hero.roleId === 'support'
+      ? Math.min(75, Math.floor(Math.sqrt(Math.max(0, spi)) * 0.72))
+      : Math.min(8, Math.floor(Math.sqrt(Math.max(0, spi)) * 0.08));
+  const spiQiBonus =
+    hero.roleId === 'support'
+      ? Math.min(26, Math.floor(Math.sqrt(Math.max(0, spi)) * 0.26))
+      : Math.min(6, Math.floor(Math.sqrt(Math.max(0, spi)) * 0.06));
 
-  // ★6–★10 Red Star Role-exclusive bonuses (all still pass through Part 1 Hard Caps!)
+  // ★6–★10 Red Star Role-exclusive bonuses
   const redBlock = hero.roleId === 'tank' ? redStars * 3 : 0;
   const redDmgRed = hero.roleId === 'tank' || hero.roleId === 'support' ? redStars * 2 : 0;
   const redCritDmg = hero.roleId === 'assassin' ? redStars * 10 : 0;
@@ -843,48 +906,81 @@ export function computeHeroStats(
   const redHealPow = hero.roleId === 'support' ? redStars * 7 : 0;
   const redEffAcc = hero.roleId === 'controller' ? redStars * 6 : 0;
 
-  const capped = applyStatHardCaps(
-    {
-      crit: rawCrit + setCrit + agiCritBonus + awkSteps * 1.5 + (squadAura?.critPct ?? 0),
-      critDmg: 150 + rawCritDmgBonus + setCritDmg + awkSteps * 12 + (squadAura?.critDmgPct ?? 0) + redCritDmg,
-      armorPen: rawArmorPen + setArmorPen + awkSteps * 1.5 + (squadAura?.armorPenPct ?? 0) + redArmorPen,
-      dmgRed: rawDmgRed + setDmgRed + (squadAura?.dmgRedPct ?? 0) + redDmgRed,
-      acc: 100 + rawAccBonus + awkSteps * 2,
-      eva: rawEva + agiEvaBonus,
-      lifesteal: rawLifesteal + (squadAura?.lifestealPct ?? 0) + redLifesteal,
-      bossDmg: rawBossDmg + setBossDmg,
-      skillDmgPct: rawSkillDmg + setSkillDmg + intSkillBonus + (squadAura?.skillDmgPct ?? 0) + redSkillDmg,
-      healingPowerPct: rawHealingPower + setHealingPower + spiHealBonus + (squadAura?.healingPowerPct ?? 0) + redHealPow,
-      effectAccPct: rawEffectAcc + setEffectAcc + (hero.roleId === 'controller' ? awkSteps * 3 : 0) + (squadAura?.effectAccPct ?? 0) + redEffAcc,
-      qiGainPct: rawQiGain + setQiGain + (squadAura?.qiGainPct ?? 0) + redQiGain,
-      blockPct: rawBlock + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock,
-    },
-    hero.roleId,
+  // Uncapped Raw Combat Stats (overstacking counters Enemy Anti-Crit / Armor Pen / Acc / Anti-Heal!)
+  const crit = Math.max(0, Math.round(rawCrit + setCrit + agiCritBonus + awkSteps * 1.5 + (squadAura?.critPct ?? 0)));
+  const critDmg = Math.max(
+    150,
+    Math.round(150 + rawCritDmgBonus + setCritDmg + awkSteps * 10 + (squadAura?.critDmgPct ?? 0) + redCritDmg),
+  );
+  const armorPen = Math.max(
+    0,
+    Math.round(rawArmorPen + setArmorPen + awkSteps * 1.5 + (squadAura?.armorPenPct ?? 0) + redArmorPen),
+  );
+  const dmgRed = Math.max(0, Math.round(rawDmgRed + setDmgRed + (squadAura?.dmgRedPct ?? 0) + redDmgRed));
+  const acc = Math.max(100, Math.round(100 + rawAccBonus + awkSteps * 2));
+  const eva = Math.max(0, Math.round(rawEva + agiEvaBonus));
+  const lifesteal = Math.max(0, Math.round(rawLifesteal + (squadAura?.lifestealPct ?? 0) + redLifesteal));
+  const bossDmg = Math.max(0, Math.round(rawBossDmg + setBossDmg));
+  const skillDmgPct = Math.max(
+    0,
+    Math.round(rawSkillDmg + setSkillDmg + intSkillBonus + (squadAura?.skillDmgPct ?? 0) + redSkillDmg),
+  );
+  const healingPowerPct = Math.max(
+    0,
+    Math.round(rawHealingPower + setHealingPower + spiHealBonus + (squadAura?.healingPowerPct ?? 0) + redHealPow),
+  );
+  const effectAccPct = Math.max(
+    0,
+    Math.round(
+      rawEffectAcc +
+        setEffectAcc +
+        intEffAccBonus +
+        (hero.roleId === 'controller' ? awkSteps * 3 : 0) +
+        (squadAura?.effectAccPct ?? 0) +
+        redEffAcc,
+    ),
+  );
+  const qiGainPct = Math.max(
+    0,
+    Math.round(rawQiGain + setQiGain + spiQiBonus + (squadAura?.qiGainPct ?? 0) + redQiGain),
+  );
+  const blockPct = Math.max(
+    0,
+    Math.round(rawBlock + vitBlockBonus + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock),
   );
 
   const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + legionBonus.finalDmgPct;
   const titleCpPct = shared ? shared.titleCpPct : (getActiveTitle(state)?.cpPct ?? 0);
 
-  // Recalibrated balanced CP weights (all stats strictly hard-capped -> clean, realistic CP)
-  const rawCp =
-    atk * 2.6 +
-    def * 2.2 +
-    hp * 0.4 +
-    capped.crit * 14 +
-    Math.max(0, capped.critDmg - 150) * 7.5 +
-    capped.armorPen * 14 +
-    capped.dmgRed * 20 +
-    capped.blockPct * 14 +
-    Math.max(0, capped.acc - 100) * 6 +
-    capped.eva * 16 +
-    spd * 4.5 +
-    capped.bossDmg * 7 +
-    capped.lifesteal * 15 +
-    capped.skillDmgPct * 10 +
-    capped.healingPowerPct * 10 +
-    capped.effectAccPct * 9 +
-    capped.qiGainPct * 10;
-  const cp = Math.round(rawCp * (1 + (titleCpPct + cpMultPct + finalDmgPct) / 100));
+  // Role-normalized CP so Tank, Assassin, Breaker, Support, Fighter, Controller stay comparable on equal gear!
+  const cp = computeRoleNormalizedCp(
+    {
+      atk,
+      def,
+      hp,
+      vit,
+      str,
+      agi,
+      int: intStat,
+      spi,
+      crit,
+      critDmg,
+      armorPen,
+      dmgRed,
+      blockPct,
+      acc,
+      eva,
+      spd,
+      bossDmg,
+      lifesteal,
+      skillDmgPct,
+      healingPowerPct,
+      effectAccPct,
+      qiGainPct,
+    },
+    hero.roleId,
+    titleCpPct + cpMultPct + finalDmgPct,
+  );
 
   const progressionTips = {
     codex: `Koleksi: +${codexBonus.atkPct}% ATK, +${codexBonus.hpPct}% HP, +${codexBonus.defPct}% DEF, +${codexBonus.critDmgPct}% CritDMG, +${codexBonus.armorPenPct}% Pen, +${codexBonus.finalDmgPct}% FinalDMG`,
@@ -899,29 +995,29 @@ export function computeHeroStats(
     atk,
     def,
     hp,
+    vit,
     str,
     agi,
     int: intStat,
     spi,
-    crit: capped.crit,
-    critDmg: capped.critDmg,
-    armorPen: capped.armorPen,
-    dmgRed: capped.dmgRed,
-    acc: capped.acc,
-    eva: capped.eva,
+    crit,
+    critDmg,
+    armorPen,
+    dmgRed,
+    acc,
+    eva,
     spd,
-    bossDmg: capped.bossDmg,
-    lifesteal: capped.lifesteal,
-    skillDmgPct: capped.skillDmgPct,
-    healingPowerPct: capped.healingPowerPct,
-    effectAccPct: capped.effectAccPct,
-    qiGainPct: capped.qiGainPct,
-    blockPct: capped.blockPct,
+    bossDmg,
+    lifesteal,
+    skillDmgPct,
+    healingPowerPct,
+    effectAccPct,
+    qiGainPct,
+    blockPct,
     finalDmgPct,
     expeditionSpeedPct,
     rareDropPct,
     cp,
-    cappedFlags: capped.cappedFlags,
     progressionTips,
     activeSets,
   };
@@ -1012,6 +1108,8 @@ export function getDungeonEffectiveStats(dungeon: DungeonDef, difficulty: Dungeo
           antiHeal: Math.round(baseRes.antiHeal + Math.round(add * 0.75)),
           dmgRed: Math.round(baseRes.dmgRed + Math.round(add * 0.45)),
           eva: Math.round(baseRes.eva + Math.round(add * 0.4)),
+          armorPen: Math.round((baseRes.armorPen ?? 0) + Math.round(add * 0.5)),
+          acc: Math.round((baseRes.acc ?? 0) + Math.round(add * 0.45)),
         };
   return {
     diffDef,

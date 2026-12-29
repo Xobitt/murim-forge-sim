@@ -56,11 +56,16 @@ function useGameController() {
     goldExchange: false,
   });
   const [inspectItemId, setInspectItemId] = useState<string | null>(null);
+  const [statGuideFocus, setStatGuideFocus] = useState<{ statKey?: string; heroId?: string } | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 });
 
   const openItemInfo = useCallback((itemId: string) => setInspectItemId(itemId), []);
   const closeItemInfo = useCallback(() => setInspectItemId(null), []);
+  const openStatGuide = useCallback((statKey?: string, heroId?: string) => {
+    setStatGuideFocus({ statKey, heroId });
+  }, []);
+  const closeStatGuide = useCallback(() => setStatGuideFocus(null), []);
   const openAlchemy = useCallback(() => {
     setForgeSubTab('alchemy');
     setActiveTab('forge');
@@ -74,6 +79,10 @@ function useGameController() {
   }, []);
 
   const closeTopModal = useCallback(() => {
+    if (statGuideFocus) {
+      setStatGuideFocus(null);
+      return;
+    }
     if (inspectItemId) {
       setInspectItemId(null);
       return;
@@ -83,7 +92,7 @@ function useGameController() {
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
-  }, [inspectItemId]);
+  }, [inspectItemId, statGuideFocus]);
 
   const pushToast = useCallback((msg: string, tone: 'amber' | 'jade' | 'crimson' = 'amber') => {
     const now = Date.now();
@@ -331,6 +340,9 @@ function useGameController() {
       inspectItemId,
       openItemInfo,
       closeItemInfo,
+      statGuideFocus,
+      openStatGuide,
+      closeStatGuide,
       modals,
       setModal,
       closeTopModal,
@@ -370,6 +382,7 @@ function useGameController() {
       forgeSelectedItemId,
       forgeSelectedGemId,
       inspectItemId,
+      statGuideFocus,
       modals,
       toasts,
       persistNow,

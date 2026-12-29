@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
+import { BookOpen, Check, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
+import { useGame } from '../../core/GameContext';
 import {
   GEM_META,
   RARITY_META,
@@ -77,6 +78,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
   onGoAscendGem,
   onToast,
 }) => {
+  const { openStatGuide } = useGame();
   const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
   const [selectedGemKey, setSelectedGemKey] = useState<string | null>(null);
@@ -344,6 +346,14 @@ export const SocketReforgeStation: React.FC<Props> = ({
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openStatGuide('crit')}
+                        title="Buka Panduan Stat, Sub-Stat SSS & Build 6 Role"
+                        className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-950/45 px-2 text-[10px] font-bold text-sky-200 hover:border-sky-300"
+                      >
+                        <BookOpen className="h-3 w-3" /> Panduan Stat
+                      </button>
                       <button
                         type="button"
                         onClick={() => runGacha(1)}

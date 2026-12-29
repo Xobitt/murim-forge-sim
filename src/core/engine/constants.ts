@@ -425,45 +425,53 @@ export interface SubStatPoolEntry {
   min: number;
   max: number;
   suffix: string;
-  tierScale: 'burst' | 'rate';
+  tierScale: 'attr' | 'rate' | 'burst';
 }
 
+/**
+ * Recalibrated v3.5.6 Sub-Stat Gacha Pool (scales strictly by Tier T1..T5 & Grade B..SSS, NO +90 multiplier!):
+ * - T5 tierMult = 1.48, SSS gradeMult = 2.40 (combined ~3.55x):
+ *   * Primary Attr & Core % (vitPct..hpPct): T5 SSS = +10%..+16%
+ *   * Rate Stats (crit, dmgRed, blockPct, eva, armorPen, acc, effectAccPct, qiGainPct): T5 SSS = +8%..+14% (lifesteal: +3%..+6%)
+ *   * Multipliers (critDmg, skillDmgPct, healingPowerPct, bossDmg): T5 SSS = +18%..+28%
+ */
 export const SUBSTAT_POOL: SubStatPoolEntry[] = [
-  { key: 'atkPct', label: 'ATK', min: 5, max: 8, suffix: '%', tierScale: 'burst' },
-  { key: 'hpPct', label: 'HP', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
-  { key: 'defPct', label: 'DEF', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
-  { key: 'strPct', label: 'STR', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
-  { key: 'agiPct', label: 'AGI', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
-  { key: 'intPct', label: 'INT', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
-  { key: 'spiPct', label: 'SPI', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
-  { key: 'critDmg', label: 'Crit DMG', min: 8, max: 14, suffix: '%', tierScale: 'rate' },
-  { key: 'crit', label: 'CRIT', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
-  { key: 'armorPen', label: 'Penetrasi', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
-  { key: 'bossDmg', label: 'Boss DMG', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
-  { key: 'acc', label: 'Akurasi', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
-  { key: 'lifesteal', label: 'Lifesteal', min: 1, max: 2, suffix: '%', tierScale: 'rate' },
-  { key: 'dmgRed', label: 'Reduksi DMG', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
-  { key: 'eva', label: 'Hindaran', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
-  { key: 'spd', label: 'SPD', min: 4, max: 7, suffix: '', tierScale: 'rate' },
-  { key: 'skillDmgPct', label: 'Skill DMG', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
-  { key: 'healingPowerPct', label: 'Healing Power', min: 5, max: 9, suffix: '%', tierScale: 'rate' },
-  { key: 'effectAccPct', label: 'Akurasi Efek', min: 4, max: 8, suffix: '%', tierScale: 'rate' },
-  { key: 'qiGainPct', label: 'Isi Qi', min: 3, max: 6, suffix: '%', tierScale: 'rate' },
-  { key: 'blockPct', label: 'Blokir', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
+  { key: 'vitPct', label: 'VIT', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'strPct', label: 'STR', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'agiPct', label: 'AGI', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'intPct', label: 'INT', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'spiPct', label: 'SPI', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'atkPct', label: 'ATK', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'hpPct', label: 'HP', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'defPct', label: 'DEF', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'critDmg', label: 'Crit DMG', min: 5.1, max: 7.9, suffix: '%', tierScale: 'burst' },
+  { key: 'skillDmgPct', label: 'Skill DMG', min: 5.1, max: 7.9, suffix: '%', tierScale: 'burst' },
+  { key: 'healingPowerPct', label: 'Healing Power', min: 5.1, max: 7.9, suffix: '%', tierScale: 'burst' },
+  { key: 'bossDmg', label: 'Boss DMG', min: 5.1, max: 7.9, suffix: '%', tierScale: 'burst' },
+  { key: 'crit', label: 'CRIT', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'armorPen', label: 'Penetrasi', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'dmgRed', label: 'Reduksi DMG', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'blockPct', label: 'Blokir', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'eva', label: 'Hindaran', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'acc', label: 'Akurasi', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'effectAccPct', label: 'Akurasi Efek', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'qiGainPct', label: 'Isi Qi', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'lifesteal', label: 'Lifesteal', min: 0.9, max: 1.7, suffix: '%', tierScale: 'rate' },
+  { key: 'spd', label: 'SPD', min: 2.5, max: 4.5, suffix: '', tierScale: 'rate' },
 ];
 
 export const SUBSTAT_POOL_MAP = Object.fromEntries(
   SUBSTAT_POOL.map((e) => [e.key, e]),
 ) as Record<SubStat['key'], SubStatPoolEntry>;
 
-/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds */
+/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds (now includes vitPct & blockPct!) */
 export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
-  weapon: ['critDmg', 'atkPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'crit', 'armorPen', 'skillDmgPct', 'healingPowerPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
-  helm: ['hpPct', 'defPct', 'dmgRed', 'blockPct', 'spiPct', 'intPct', 'eva', 'acc'],
-  armor: ['hpPct', 'defPct', 'dmgRed', 'blockPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
-  boots: ['spd', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
+  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
+  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'spiPct', 'intPct', 'eva', 'acc'],
+  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
+  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
   ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'bossDmg', 'lifesteal'],
-  amulet: ['skillDmgPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
+  amulet: ['vitPct', 'skillDmgPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
 };
 
 /** Centralized gameplay balance constants (kept in engine so actions remain thin glue) */

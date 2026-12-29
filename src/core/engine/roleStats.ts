@@ -12,24 +12,38 @@ import type {
 import { BLUEPRINTS, BLUEPRINT_MAP, HERO_MAP } from './constants';
 
 // ============================================================================
-// 1. HARD CAPS FOR PERCENTAGE STATS (v3.5.5 PART 1 GRAND STAT RECALIBRATION)
+// 1. COMBAT EFFECTIVE CAPS (v3.5.6 RAW STAT vs ENEMY COUNTER-STAT SYSTEM)
+//    Hero sheet displays UNCAPPED Raw Stats; battleSim subtracts Enemy Counter-Stats
+//    FIRST, then clamps to COMBAT_EFFECTIVE_CAPS!
 // ============================================================================
 
+export const COMBAT_EFFECTIVE_CAPS = {
+  crit: 100,
+  critDmgMin: 120,
+  dmgRed: 75,
+  eva: 60,
+  lifesteal: 25,
+  blockPct: 65,
+  armorPen: 85,
+  acc: 200,
+} as const;
+
+/** Reference ceiling table (retained for backward compatibility & Arena rival synthesis) */
 export const STAT_HARD_CAPS = {
   crit: 100,
   critDmgMin: 150,
   critDmgMax: 450,
-  dmgRed: 65,
-  eva: 45,
+  dmgRed: 75,
+  eva: 60,
   lifesteal: 25,
-  blockPct: 50,
-  armorPen: 80,
+  blockPct: 65,
+  armorPen: 85,
   acc: 200,
-  effectAccPct: 120,
-  skillDmgPct: 160,
-  healingPowerPct: 200,
-  qiGainPct: 80,
-  bossDmg: 150,
+  effectAccPct: 140,
+  skillDmgPct: 180,
+  healingPowerPct: 220,
+  qiGainPct: 90,
+  bossDmg: 160,
 } as const;
 
 // ============================================================================
@@ -53,7 +67,7 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     roleId: 'tank',
     roleLabel: 'Khusus Pelindung',
     color: '#38bdf8',
-    primaryStatsLabel: 'DEF · HP · Blokir',
+    primaryStatsLabel: 'VIT · DEF · HP · Blokir',
   },
   twin_daggers: {
     id: 'twin_daggers',
@@ -111,11 +125,11 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     roleId: 'tank',
     title: 'Pelindung',
     weaponClass: 'shieldblade',
-    primaryAttr: 'def',
-    primaryStatsLabel: 'DEF + HP + Blokir',
+    primaryAttr: 'vit',
+    primaryStatsLabel: 'VIT + DEF + HP + Blokir',
     dmgCoef: 0.4,
-    hpMult: 1.45,
-    defMult: 1.5,
+    hpMult: 1.42,
+    defMult: 1.48,
     aggroWeight: 10,
     reactionBonusMult: 1.0,
     executeThreshold: 0,
@@ -135,14 +149,14 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseEffectAcc: 6,
     baseQiGain: 5,
     baseBlockPct: 14,
-    attrWeights: { str: 0.7, agi: 0.2, int: 0.2, spi: 0.5 },
+    attrWeights: { vit: 1.35, str: 0.45, agi: 0.12, int: 0.15, spi: 0.35 },
   },
   assassin: {
     roleId: 'assassin',
     title: 'Pembunuh',
     weaponClass: 'twin_daggers',
     primaryAttr: 'agi',
-    primaryStatsLabel: 'AGI + CRIT DMG + Penetrasi',
+    primaryStatsLabel: 'AGI + CRIT + Crit DMG + Hindaran',
     dmgCoef: 1.3,
     hpMult: 0.65,
     defMult: 0.6,
@@ -165,7 +179,7 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseEffectAcc: 0,
     baseQiGain: 5,
     baseBlockPct: 0,
-    attrWeights: { str: 0.3, agi: 1.2, int: 0.2, spi: 0.15 },
+    attrWeights: { vit: 0.25, str: 0.3, agi: 1.3, int: 0.2, spi: 0.15 },
   },
   breaker: {
     roleId: 'breaker',
@@ -195,14 +209,14 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseEffectAcc: 6,
     baseQiGain: 15,
     baseBlockPct: 0,
-    attrWeights: { str: 0.25, agi: 0.25, int: 1.25, spi: 0.25 },
+    attrWeights: { vit: 0.25, str: 0.2, agi: 0.22, int: 1.3, spi: 0.25 },
   },
   support: {
     roleId: 'support',
     title: 'Tabib',
     weaponClass: 'jade_fan',
     primaryAttr: 'spi',
-    primaryStatsLabel: 'SPI + Healing Power%',
+    primaryStatsLabel: 'SPI + Healing+% + Isi Qi%',
     dmgCoef: 0.35,
     hpMult: 1.0,
     defMult: 0.95,
@@ -225,14 +239,14 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseEffectAcc: 8,
     baseQiGain: 16,
     baseBlockPct: 4,
-    attrWeights: { str: 0.15, agi: 0.25, int: 0.5, spi: 1.3 },
+    attrWeights: { vit: 0.55, str: 0.15, agi: 0.18, int: 0.45, spi: 1.35 },
   },
   fighter: {
     roleId: 'fighter',
     title: 'Pejuang',
     weaponClass: 'dragon_glaive',
     primaryAttr: 'str',
-    primaryStatsLabel: 'STR + HP% + Lifesteal%',
+    primaryStatsLabel: 'STR + ATK + HP + Lifesteal%',
     dmgCoef: 0.95,
     hpMult: 1.15,
     defMult: 1.1,
@@ -255,7 +269,7 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseEffectAcc: 0,
     baseQiGain: 6,
     baseBlockPct: 6,
-    attrWeights: { str: 1.2, agi: 0.4, int: 0.2, spi: 0.25 },
+    attrWeights: { vit: 0.7, str: 1.25, agi: 0.35, int: 0.15, spi: 0.2 },
   },
   controller: {
     roleId: 'controller',
@@ -285,7 +299,7 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseEffectAcc: 28,
     baseQiGain: 14,
     baseBlockPct: 0,
-    attrWeights: { str: 0.2, agi: 0.55, int: 1.15, spi: 0.45 },
+    attrWeights: { vit: 0.4, str: 0.15, agi: 0.55, int: 1.2, spi: 0.45 },
   },
 };
 
@@ -530,10 +544,139 @@ export function applyStatHardCaps(raw: RawHeroPctStats, roleId: HeroRoleId): Cap
   };
 }
 
+/**
+ * Normalized Role CP Formula (v3.5.6):
+ * Weighs each Role's true combat stats fairly so Tank, Assassin, Breaker, Support, Fighter,
+ * and Controller produce comparable CP on equal gear investment (eliminates Tank 2x DPS inflation).
+ */
+export function computeRoleNormalizedCp(
+  s: {
+    atk: number;
+    def: number;
+    hp: number;
+    vit: number;
+    str: number;
+    agi: number;
+    int: number;
+    spi: number;
+    crit: number;
+    critDmg: number;
+    armorPen: number;
+    dmgRed: number;
+    blockPct: number;
+    acc: number;
+    eva: number;
+    spd: number;
+    bossDmg: number;
+    lifesteal: number;
+    skillDmgPct: number;
+    healingPowerPct: number;
+    effectAccPct: number;
+    qiGainPct: number;
+  },
+  roleId: HeroRoleId,
+  multPct = 0,
+): number {
+  const critScore = Math.min(160, s.crit);
+  const critDmgScore = Math.min(450, Math.max(0, s.critDmg - 150));
+  const dmgRedScore = Math.min(120, s.dmgRed);
+  const blockScore = Math.min(100, s.blockPct);
+  const evaScore = Math.min(90, s.eva);
+  const penScore = Math.min(120, s.armorPen);
+  const lsScore = Math.min(45, s.lifesteal);
+  const accScore = Math.min(120, Math.max(0, s.acc - 100));
+
+  let core = 0;
+  switch (roleId) {
+    case 'tank':
+      core =
+        s.atk * 1.1 +
+        s.def * 0.78 +
+        s.hp * 0.13 +
+        s.vit * 0.48 +
+        dmgRedScore * 24 +
+        blockScore * 22 +
+        s.spd * 3.5 +
+        s.effectAccPct * 6 +
+        s.qiGainPct * 8;
+      break;
+    case 'assassin':
+      core =
+        s.atk * 3.15 +
+        s.def * 1.45 +
+        s.hp * 0.3 +
+        s.agi * 1.2 +
+        critScore * 24 +
+        critDmgScore * 14 +
+        penScore * 24 +
+        evaScore * 22 +
+        accScore * 10 +
+        s.spd * 7 +
+        s.bossDmg * 10;
+      break;
+    case 'breaker':
+      core =
+        s.atk * 3.1 +
+        s.def * 1.45 +
+        s.hp * 0.3 +
+        s.int * 1.25 +
+        s.skillDmgPct * 28 +
+        s.qiGainPct * 22 +
+        penScore * 22 +
+        critScore * 18 +
+        critDmgScore * 11 +
+        s.bossDmg * 14 +
+        accScore * 8 +
+        s.spd * 5;
+      break;
+    case 'support':
+      core =
+        s.atk * 1.7 +
+        s.def * 1.85 +
+        s.hp * 0.34 +
+        s.spi * 1.65 +
+        s.healingPowerPct * 34 +
+        s.qiGainPct * 28 +
+        dmgRedScore * 22 +
+        s.spd * 6 +
+        s.effectAccPct * 8;
+      break;
+    case 'fighter':
+      core =
+        s.atk * 2.4 +
+        s.def * 1.55 +
+        s.hp * 0.27 +
+        s.str * 1.05 +
+        lsScore * 32 +
+        penScore * 20 +
+        critScore * 16 +
+        critDmgScore * 10 +
+        dmgRedScore * 16 +
+        s.bossDmg * 10 +
+        s.spd * 5;
+      break;
+    case 'controller':
+      core =
+        s.atk * 2.55 +
+        s.def * 1.65 +
+        s.hp * 0.3 +
+        s.int * 1.3 +
+        s.effectAccPct * 32 +
+        accScore * 14 +
+        s.qiGainPct * 24 +
+        s.spd * 12 +
+        critScore * 14 +
+        penScore * 16 +
+        s.skillDmgPct * 16;
+      break;
+  }
+  return Math.round(core * (1 + multPct / 100));
+}
+
 export const PRIMARY_ATTR_LABELS: Record<PrimaryAttrKey, string> = {
-  str: 'STR (Kekuatan)',
+  vit: 'VIT (Daya Tahan)',
+  str: 'STR (Tenaga)',
   agi: 'AGI (Kelincahan)',
-  int: 'INT (Spirit Qi)',
-  spi: 'SPI (Kebijaksanaan)',
-  def: 'DEF & HP (Benteng)',
+  int: 'INT (Daya Qi)',
+  spi: 'SPI (Daya Roh)',
 };

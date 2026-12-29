@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   BLUEPRINTS,
   BLUEPRINT_MAP,
+  COMBAT_EFFECTIVE_CAPS,
   HEROES,
   SETS,
-  STAT_HARD_CAPS,
+  SUBSTAT_POOL,
   WEAPON_CLASS_ORDER,
   autoEquipHeroPure,
   canHeroEquipItem,
@@ -16,9 +17,12 @@ import {
   evaluateSquadFormation,
   findWeaponBlueprintForSetAndClass,
   getEnemyResistances,
+  getGemEffectiveStats,
   getHeroRequiredWeaponClass,
+  getItemEffectiveStats,
   getItemPowerScore,
   runBattleSimulation,
+  sanitizeItem,
 } from '../src/core/engine';
 import type { GameState, HeroComputedStats, SlotId } from '../src/core/types';
 
@@ -50,54 +54,157 @@ function equipFullSetForHero(
     item.enhanceLevel = enhanceLv;
     item.stars = stars;
     item.equippedBy = heroId;
-    item.gems = [createGem('ruby', gemTier, gemStars), createGem('onyx', gemTier, gemStars)];
+    const roleGems: Record<string, ['jade' | 'ruby' | 'sapphire' | 'onyx', 'jade' | 'ruby' | 'sapphire' | 'onyx']> = {
+      kael: ['jade', 'jade'],
+      vex: ['ruby', 'onyx'],
+      aurelia: ['sapphire', 'ruby'],
+      lyra: ['sapphire', 'jade'],
+      shen_lei: ['ruby', 'onyx'],
+      qing_yun: ['sapphire', 'onyx'],
+    };
+    const [g1, g2] = roleGems[heroId] ?? ['ruby', 'onyx'];
+    item.gems = [createGem(g1, gemTier, gemStars), createGem(g2, gemTier, gemStars)];
     state.inventory.push(item);
     loadout[slot] = item.id;
   });
   state.heroLoadouts[heroId] = loadout;
 }
 
-describe('v3.5.5 Part 1: Grand Stat Recalibration, Hard Caps, 6 Weapon Classes & Role Identity', () => {
-  it('enforces strict Hard Caps even on maxed T5 +90 ★5 Mythic gear + T5 ★5 Gems + ★5 Awakening', () => {
+describe('v3.5.6: 5-Attribute VIT System, Raw-vs-Counter Combat Caps, Recalibrated Sub-Stats & Gems, 6 Weapon Classes & Role Identity', () => {
+  it('enforces 5 attributes (VIT), removes Tank AGI bloat, normalizes Role CP, preserves Raw Stats & enforces Raw-vs-Counter caps in battleSim', () => {
     const state = createInitialState();
-    // Max out all 12 heroes to ★5 and equip maxed T5 +90 ★5 gear on Kael (tank), Vex (assassin), Aurelia (breaker), Lyra (support), Shen Lei (fighter)
     HEROES.forEach((h) => {
       state.heroAwakening[h.id] = { stars: 5, shards: 0 };
       state.heroMeridians[h.id] = 30;
       state.heroPillsConsumed[h.id] = { blade_pill: 30, dragon_blood_pill: 30, jade_armor_pill: 30 };
     });
 
-    const testedHeroes = ['kael', 'vex', 'aurelia', 'lyra', 'shen_lei', 'qing_yun'];
-    testedHeroes.forEach((hid) => equipFullSetForHero(state, hid, 'ps', 90, 5, 5, 5));
+    // Verify all 6 Boots have 0 universal AGI bloat & all 6 Shieldblades are pure Tank VIT/DEF/HP/Block/DmgRed
+    BLUEPRINTS.filter((b) => b.slot === 'boots').forEach((b) => {
+      expect(b.baseStats.agi ?? 0).toBe(0);
+    });
+    BLUEPRINTS.filter((b) => b.weaponClass === 'shieldblade').forEach((b) => {
+      expect(b.baseStats.vit ?? 0).toBeGreaterThan(0);
+      expect(b.baseStats.blockPct ?? 0).toBeGreaterThan(0);
+      expect(b.baseStats.critDmg ?? 0).toBe(0);
+    });
 
-    // Also verify NO universal set bonus grants lifestealPct anymore!
+    // Verify NO universal set bonus grants lifestealPct & Primordial Sovereign no longer gives free Healing+/CritDMG/DmgRed
     SETS.forEach((setDef) => {
       setDef.bonuses.forEach((b) => {
         expect(b.lifestealPct ?? 0).toBe(0);
       });
     });
-
-    testedHeroes.forEach((hid) => {
-      const st = computeHeroStats(state, hid);
-      expect(st.crit).toBeLessThanOrEqual(STAT_HARD_CAPS.crit);
-      expect(st.critDmg).toBeGreaterThanOrEqual(STAT_HARD_CAPS.critDmgMin);
-      expect(st.critDmg).toBeLessThanOrEqual(STAT_HARD_CAPS.critDmgMax);
-      expect(st.dmgRed).toBeLessThanOrEqual(STAT_HARD_CAPS.dmgRed);
-      expect(st.eva).toBeLessThanOrEqual(STAT_HARD_CAPS.eva);
-      expect(st.lifesteal).toBeLessThanOrEqual(STAT_HARD_CAPS.lifesteal);
-      expect(st.blockPct).toBeLessThanOrEqual(STAT_HARD_CAPS.blockPct);
-      expect(st.armorPen).toBeLessThanOrEqual(STAT_HARD_CAPS.armorPen);
-      expect(st.skillDmgPct).toBeLessThanOrEqual(STAT_HARD_CAPS.skillDmgPct);
-      expect(st.healingPowerPct).toBeLessThanOrEqual(STAT_HARD_CAPS.healingPowerPct);
+    const psSet = SETS.find((s) => s.id === 'primordial')!;
+    psSet.bonuses.forEach((b) => {
+      expect(b.healingPowerPct ?? 0).toBe(0);
+      expect(b.critDmgPct ?? 0).toBe(0);
+      expect(b.dmgRedPct ?? 0).toBe(0);
     });
 
-    // Tank (Kael) has drastically higher HP & DEF than glass-cannon Assassin (Vex) & Breaker (Aurelia) on equal gear!
+    const testedHeroes = ['kael', 'vex', 'aurelia', 'lyra', 'shen_lei', 'qing_yun'];
+    testedHeroes.forEach((hid) => equipFullSetForHero(state, hid, 'ps', 90, 5, 5, 5));
+
+    // Hero sheet preserves uncapped Raw Stats (no dead MAX flags!) and stays in healthy realistic bands
+    testedHeroes.forEach((hid) => {
+      const st = computeHeroStats(state, hid);
+      expect(st.cappedFlags).toBeUndefined();
+      expect(st.vit).toBeGreaterThan(0);
+      expect(st.critDmg).toBeGreaterThanOrEqual(150);
+      expect(st.critDmg).toBeLessThan(800);
+      expect(st.lifesteal).toBeLessThanOrEqual(90);
+    });
+
+    // Tank (Kael): high VIT, low AGI (no 24k AGI bloat!), >2x DEF/HP vs DPS, and Role-Normalized CP comparable to DPS!
     const kaelSt = computeHeroStats(state, 'kael');
     const vexSt = computeHeroStats(state, 'vex');
     const aureliaSt = computeHeroStats(state, 'aurelia');
+    expect(kaelSt.vit).toBeGreaterThan(kaelSt.agi * 3);
+    expect(kaelSt.agi).toBeLessThan(2500);
     expect(kaelSt.def).toBeGreaterThan(vexSt.def * 2.0);
     expect(kaelSt.hp).toBeGreaterThan(vexSt.hp * 2.0);
     expect(kaelSt.def).toBeGreaterThan(aureliaSt.def * 1.8);
+    expect(kaelSt.cp).toBeLessThan(vexSt.cp * 1.5);
+    expect(kaelSt.cp).toBeGreaterThan(vexSt.cp * 0.65);
+
+    // Direct battleSim proof: Overstacking CRIT 140% vs 40% Enemy Anti-Crit beats CRIT 100% on the exact same seed!
+    const form = evaluateSquadFormation(['vex']);
+    const runCritTest = (rawCrit: number) =>
+      runBattleSimulation({
+        mode: 'boss',
+        title: `Crit ${rawCrit}`,
+        state,
+        heroIds: ['vex'],
+        heroStatsMap: { vex: { ...vexSt, crit: rawCrit, critDmg: 300 } },
+        formationName: form.name,
+        formationHpPct: 0,
+        formationAtkPct: 0,
+        formationCritDmgPct: 0,
+        formationDmgRedPct: 0,
+        formationAntiHealResistPct: 0,
+        formationDmgTakenPenaltyPct: 0,
+        matchupMult: 1,
+        enemyResistances: { critRes: 40, antiHeal: 0, dmgRed: 0, eva: 0, armorPen: 0, acc: 0 },
+        waves: [{ label: 'Boss', enemyName: 'AntiCrit Dummy', hp: 1_000_000_000, atk: 1, isBoss: true }],
+        unlimitedHp: true,
+        barHp: 1_000_000_000,
+        seed: 777123,
+        maxDurationSec: 40,
+      }).totalDamage;
+
+    expect(runCritTest(140)).toBeGreaterThan(runCritTest(100) * 1.15);
+
+    // Direct battleSim proof: Tank with Raw dmgRed 140% still obeys COMBAT_EFFECTIVE_CAPS.dmgRed (75%) and takes >0 damage!
+    const tankDmgTest = runBattleSimulation({
+      mode: 'boss',
+      title: 'Tank Effective Cap Check',
+      state,
+      heroIds: ['kael'],
+      heroStatsMap: { kael: { ...kaelSt, dmgRed: 140, blockPct: 0, eva: 0, def: 100 } },
+      formationName: evaluateSquadFormation(['kael']).name,
+      formationHpPct: 0,
+      formationAtkPct: 0,
+      formationCritDmgPct: 0,
+      formationDmgRedPct: 0,
+      formationAntiHealResistPct: 0,
+      formationDmgTakenPenaltyPct: 0,
+      matchupMult: 1,
+      enemyResistances: { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0, armorPen: 20, acc: 100 },
+      waves: [{ label: 'Boss', enemyName: 'Heavy Hitter', hp: 10_000_000, atk: 2000, isBoss: true }],
+      unlimitedHp: true,
+      barHp: 5_000_000,
+      seed: 1234,
+      maxDurationSec: 12,
+    });
+    expect(COMBAT_EFFECTIVE_CAPS.dmgRed).toBe(75);
+    expect(tankDmgTest.heroSummaries[0].damageTaken).toBeGreaterThan(500);
+
+    // Sub-Stat Gacha + Spirit Gem v3.5.6 recalibration check: NO +90 ★5 inflation on sub-stats & % Spirit Gems!
+    expect(SUBSTAT_POOL.some((s) => s.key === 'vitPct')).toBe(true);
+    expect(SUBSTAT_POOL.some((s) => s.key === 'blockPct')).toBe(true);
+
+    const legacyInflated = sanitizeItem({
+      ...createCraftedItem(BLUEPRINT_MAP.ps_armor, 95, 5, 'mythic'),
+      enhanceLevel: 90,
+      stars: 5,
+      subStats: [
+        { key: 'critDmg', label: 'Crit DMG', value: 140, suffix: '%', grade: 'SSS', locked: true },
+        { key: 'vitPct', label: 'VIT', value: 16, suffix: '%', grade: 'SSS', locked: false },
+      ],
+    });
+    expect(legacyInflated.subStats[0].value).toBeLessThanOrEqual(28);
+    expect(legacyInflated.subStats[0].locked).toBe(true);
+    expect(legacyInflated.subStats[0].grade).toBe('SSS');
+    const effItem = getItemEffectiveStats({ ...legacyInflated, gems: [] });
+    expect(effItem.vitPct).toBe(16); // Exact 1.0x sub-stat (NO +90 ★5 multiplier!)
+
+    const jadeT5 = getGemEffectiveStats('jade', 5, 0);
+    expect(jadeT5.vitPct).toBeGreaterThanOrEqual(10);
+    expect(jadeT5.defPct).toBeGreaterThanOrEqual(10);
+    expect(jadeT5.blockPct).toBeGreaterThanOrEqual(4);
+    const rubyT5 = getGemEffectiveStats('ruby', 5, 0);
+    expect(rubyT5.strPct).toBeGreaterThanOrEqual(10);
+    expect(rubyT5.atkPct).toBeGreaterThanOrEqual(10);
   });
 
   it('proves 6-Role Combat Identity in 60s battleSim: Assassin & Mage out-DPS Tank, Tank mitigates far more, Healer heals significantly', () => {

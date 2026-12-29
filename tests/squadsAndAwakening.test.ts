@@ -194,10 +194,12 @@ describe('v3.5.5 Part 2: 18-Hero Roster, Free 4-Slot Tactical Squads, 10-Star Aw
 
     const vexAt10 = computeHeroStats(stateStar10Vex, 'vex');
     expect(vexAt10.atk).toBeGreaterThan(vexAt1.atk * 2.4);
-    expect(vexAt10.crit).toBeLessThanOrEqual(STAT_HARD_CAPS.crit);
-    expect(vexAt10.critDmg).toBeLessThanOrEqual(STAT_HARD_CAPS.critDmgMax);
-    expect(vexAt10.dmgRed).toBeLessThanOrEqual(STAT_HARD_CAPS.dmgRed);
-    expect(vexAt10.eva).toBeLessThanOrEqual(STAT_HARD_CAPS.eva);
+    // v3.5.6: Raw Stats remain uncapped on Hero sheet (for penetrating Endgame Enemy Counter-Stats) yet stay in healthy non-explosive bands!
+    expect(vexAt10.cappedFlags).toBeUndefined();
+    expect(vexAt10.crit).toBeGreaterThan(vexAt1.crit);
+    expect(vexAt10.crit).toBeLessThan(200);
+    expect(vexAt10.critDmg).toBeGreaterThan(vexAt1.critDmg);
+    expect(vexAt10.critDmg).toBeLessThan(600);
     expect(vexAt10.lifesteal).toBeLessThanOrEqual(STAT_HARD_CAPS.lifesteal);
 
     // ★3 S2 & ★5 S3 Evolution visibly increases damage in deterministic battleSim with identical base stats!

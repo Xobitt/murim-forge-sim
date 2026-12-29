@@ -76,11 +76,11 @@
     "tierLabel": "Tier V · Kaisar",
     "color": "#fbbf24",
     "accentClass": "text-amber-200 border-amber-400/75 bg-amber-950/50",
-    "description": "Zirah kaisar abadi putih-emas & api giok purba. Puncak tertinggi seni tempa Murim.",
+    "description": "Zirah kaisar abadi putih-emas & api giok purba. Memperkuat seluruh atribut inti secara adil untuk semua Role.",
     "bonuses": [
-      { "pieces": 2, "label": "All Stat +22%", "allStatPct": 22 },
-      { "pieces": 4, "label": "ATK/DEF/HP +32%, Skill & Healing +25%", "atkPct": 32, "defPct": 32, "hpPct": 32, "skillDmgPct": 25, "healingPowerPct": 25 },
-      { "pieces": 6, "label": "CP Total +28%, Reduksi +10%, Crit DMG +35%, Rare Drop +50%", "cpMultPct": 28, "dmgRedPct": 10, "critDmgPct": 35, "rareDropPct": 50 }
+      { "pieces": 2, "label": "All Stat Induk +18%", "allStatPct": 18 },
+      { "pieces": 4, "label": "ATK / DEF / HP +28%", "atkPct": 28, "defPct": 28, "hpPct": 28 },
+      { "pieces": 6, "label": "CP Total +24%, Rare Drop +50%", "cpMultPct": 24, "rareDropPct": 50 }
     ]
   }
 ]
