@@ -10,10 +10,16 @@ import {
   SAVE_V7_BACKUP_KEY,
   SAVE_V8_BACKUP_KEY,
   SAVE_V9_BACKUP_KEY,
+  SAVE_V10_BACKUP_KEY,
   createDailyMissions,
+  createDefaultArtifactsState,
   createDefaultAutomation,
   createDefaultAwakening,
+  createDefaultCodexState,
+  createDefaultHeroMeridians,
+  createDefaultHeroPillsConsumed,
   createDefaultHeroSkillLevels,
+  createDefaultPermanentPills,
   createDefaultSquads,
   createInitialState,
   createInitialWorldBoss,
@@ -25,6 +31,7 @@ import {
   getVipTierInfo,
   sanitizeGem,
   sanitizeItem,
+  scanCodexRetroactive,
   toWebpPath,
 } from './engine';
 import type { GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
@@ -101,7 +108,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 10,
+    version: 11,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -275,6 +282,51 @@ export function migrateSaveData(raw: unknown): GameState {
       src.dailyKioskDate === today && src.exchangeShopClaims && typeof src.exchangeShopClaims === 'object'
         ? { ...src.exchangeShopClaims }
         : {},
+    codex:
+      src.codex && typeof src.codex === 'object'
+        ? {
+            discoveredBlueprints: { ...(src.codex.discoveredBlueprints ?? {}) },
+            claimedEntryIds: Array.isArray(src.codex.claimedEntryIds) ? [...src.codex.claimedEntryIds] : [],
+          }
+        : createDefaultCodexState(),
+    heroMeridians: (() => {
+      const base = createDefaultHeroMeridians();
+      if (src.heroMeridians && typeof src.heroMeridians === 'object') {
+        Object.entries(src.heroMeridians).forEach(([hid, lv]) => {
+          if (typeof lv === 'number' && Number.isFinite(lv)) {
+            base[hid] = Math.max(0, Math.min(30, Math.floor(lv)));
+          }
+        });
+      }
+      return base;
+    })(),
+    permanentPills: {
+      ...createDefaultPermanentPills(),
+      ...(src.permanentPills ?? {}),
+    },
+    heroPillsConsumed: (() => {
+      const base = createDefaultHeroPillsConsumed();
+      if (src.heroPillsConsumed && typeof src.heroPillsConsumed === 'object') {
+        Object.entries(src.heroPillsConsumed).forEach(([hid, rec]) => {
+          if (rec && typeof rec === 'object') {
+            base[hid] = {
+              blade_pill: Math.max(0, Math.min(30, Math.floor(Number(rec.blade_pill) || 0))),
+              dragon_blood_pill: Math.max(0, Math.min(30, Math.floor(Number(rec.dragon_blood_pill) || 0))),
+              jade_armor_pill: Math.max(0, Math.min(30, Math.floor(Number(rec.jade_armor_pill) || 0))),
+            };
+          }
+        });
+      }
+      return base;
+    })(),
+    artifacts: (() => {
+      const def = createDefaultArtifactsState();
+      if (!src.artifacts || typeof src.artifacts !== 'object') return def;
+      return {
+        levels: { ...def.levels, ...(src.artifacts.levels ?? {}) },
+        equippedBySquad: { ...def.equippedBySquad, ...(src.artifacts.equippedBySquad ?? {}) },
+      };
+    })(),
     lastBattleReport: src.lastBattleReport ?? null,
     relicChest: {
       ...defaults.relicChest,
@@ -322,6 +374,9 @@ export function migrateSaveData(raw: unknown): GameState {
     }
     migrated.customers = out;
   }
+
+  // Retroactive Codex scan: immediately discovers all blueprints in legacy inventory & mastery
+  migrated.codex = scanCodexRetroactive(migrated);
 
   return migrated;
 }
@@ -373,7 +428,9 @@ export function loadAndMigrateFromStorage(): {
                       ? SAVE_V7_BACKUP_KEY
                       : oldSchema === 8
                         ? SAVE_V8_BACKUP_KEY
-                        : SAVE_V9_BACKUP_KEY;
+                        : oldSchema === 9
+                          ? SAVE_V9_BACKUP_KEY
+                          : SAVE_V10_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

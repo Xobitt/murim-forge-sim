@@ -17,6 +17,9 @@ const HeroScreen = lazy(() =>
 const TopUpModal = lazy(() =>
   import('./features/billing/TopUpModal').then((m) => ({ default: m.TopUpModal })),
 );
+const CodexModal = lazy(() =>
+  import('./features/home/CodexModal').then((m) => ({ default: m.CodexModal })),
+);
 const ShopScreen = lazy(() =>
   import('./features/shop/ShopScreen').then((m) => ({ default: m.ShopTab })),
 );
@@ -144,6 +147,7 @@ export function App() {
             onUsePotion={g.handleUsePotion}
             onCraftPotion={g.handleCraftPotion}
             onBuyPotion={g.handleBuyPotion}
+            onCraftPermanentPill={g.handleCraftPermanentPill}
             onToggleAutoRestock={() =>
               g.handlePatchAutomation({ autoRestockPotions: !g.state.automation.autoRestockPotions })
             }
@@ -151,6 +155,14 @@ export function App() {
               g.handlePatchAutomation({ autoPotionQi: !g.state.automation.autoPotionQi })
             }
             onClose={() => g.setModal('alchemy', false)}
+          />
+        )}
+        {g.modals.codex && (
+          <CodexModal
+            state={g.state}
+            onClaimEntry={g.handleClaimCodexEntry}
+            onClaimAll={g.handleClaimAllCodex}
+            onClose={() => g.setModal('codex', false)}
           />
         )}
         {g.modals.relic && (

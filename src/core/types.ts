@@ -53,6 +53,90 @@ export type MissionKind = 'forge' | 'sell' | 'enhance' | 'expedition' | 'abyss' 
 export type PotionId = 'qi_pill' | 'dragon_elixir' | 'luck_elixir' | 'merchant_elixir' | 'stabilizer';
 export type BuffPotionId = 'dragon_elixir' | 'luck_elixir' | 'merchant_elixir';
 export type GemKind = 'ruby' | 'sapphire' | 'jade' | 'onyx';
+export type PermanentPillId = 'blade_pill' | 'dragon_blood_pill' | 'jade_armor_pill';
+
+export type ArtifactId =
+  | 'furnace_dragon'
+  | 'jade_bell'
+  | 'sky_mirror'
+  | 'thunder_banner'
+  | 'asura_chalice';
+
+export interface SmithTitleDef {
+  id: string;
+  name: string;
+  minPoints: number;
+  color: string;
+  badgeCls: string;
+}
+
+export interface CodexBonusStats {
+  atkPct: number;
+  hpPct: number;
+  defPct: number;
+  critDmgPct: number;
+  armorPenPct: number;
+  finalDmgPct: number;
+}
+
+export interface CodexEntryDef {
+  id: string;
+  category: 'forge' | 'heroes' | 'conquest';
+  title: string;
+  desc: string;
+  icon: string;
+  isPortrait?: boolean;
+  points: number;
+  bonus: Partial<CodexBonusStats>;
+  unlocked: boolean;
+  claimed: boolean;
+}
+
+export interface CodexState {
+  /** Blueprint ID -> highest discovered stage (1 = forged/owned, 2 = Mythic or ★3+) */
+  discoveredBlueprints: Record<string, 1 | 2>;
+  claimedEntryIds: string[];
+}
+
+export interface PermanentPillDef {
+  id: PermanentPillId;
+  name: string;
+  shortName: string;
+  icon: string;
+  color: string;
+  desc: string;
+  statPerPill: {
+    atk?: number;
+    critDmg?: number;
+    hp?: number;
+    lifesteal?: number;
+    def?: number;
+    dmgRed?: number;
+  };
+  craftMaterials: Partial<Record<MaterialId, number>>;
+  abyssCoinCost: number;
+  goldCost: number;
+}
+
+export interface ArtifactDef {
+  id: ArtifactId;
+  name: string;
+  title: string;
+  icon: string;
+  color: string;
+  desc: string;
+  battleEffectLabel: string;
+  baseStats: Partial<Record<'atkPct' | 'hpPct' | 'critDmg' | 'dmgRed' | 'armorPen' | 'acc' | 'spd' | 'bossDmg' | 'crit' | 'lifesteal', number>>;
+  perLevelStats: Partial<Record<'atkPct' | 'hpPct' | 'critDmg' | 'dmgRed' | 'armorPen' | 'acc' | 'spd' | 'bossDmg' | 'crit' | 'lifesteal', number>>;
+  unlockCurrency: 'abyssCoins' | 'bossMedals';
+  unlockCost: number;
+}
+
+export interface ArtifactsState {
+  levels: Record<ArtifactId, number>; // 0 = locked, 1..10 = unlocked level
+  equippedBySquad: Record<SquadId, ArtifactId | null>;
+}
+
 export type AutoShopStrategy = 'fast' | 'safe_surcharge' | 'reputation';
 
 export interface PotionDef {
@@ -1031,6 +1115,11 @@ export interface GameState {
   dailyKioskClaims: Record<string, number>;
   dailyKioskDate: string;
   exchangeShopClaims: Record<string, number>;
+  codex: CodexState;
+  heroMeridians: Record<string, number>; // 0..30 per hero (6 realms × 5 nodes)
+  permanentPills: Record<PermanentPillId, number>;
+  heroPillsConsumed: Record<string, Record<PermanentPillId, number>>;
+  artifacts: ArtifactsState;
   lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
   inbox: InboxMail[];
@@ -1061,9 +1150,16 @@ export interface HeroComputedStats {
   spd: number;
   bossDmg: number;
   lifesteal: number;
+  finalDmgPct: number;
   expeditionSpeedPct: number;
   rareDropPct: number;
   cp: number;
+  progressionTips?: {
+    codex: string;
+    meridian: string;
+    pills: string;
+    artifact: string;
+  };
   activeSets: {
     setId: SetId;
     name: string;

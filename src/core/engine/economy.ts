@@ -53,6 +53,14 @@ import {
 import { GEM_KINDS, GEM_META, createGem, getItemPowerScore, getStarStatMultiplier } from './enhance';
 import { createCraftedItem } from './crafting';
 import { createInitialWorldBoss } from './combat';
+import {
+  createDefaultArtifactsState,
+  createDefaultCodexState,
+  createDefaultHeroMeridians,
+  createDefaultHeroPillsConsumed,
+  createDefaultPermanentPills,
+  scanCodexRetroactive,
+} from './progression';
 
 export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: GameState): number {
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
@@ -1237,7 +1245,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 10,
+    version: 11,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1340,6 +1348,11 @@ export function createInitialState(): GameState {
     dailyKioskClaims: {},
     dailyKioskDate: today,
     exchangeShopClaims: {},
+    codex: createDefaultCodexState(),
+    heroMeridians: createDefaultHeroMeridians(),
+    permanentPills: createDefaultPermanentPills(),
+    heroPillsConsumed: createDefaultHeroPillsConsumed(),
+    artifacts: createDefaultArtifactsState(),
     lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },
     inbox: [createWelcomeMail()],
@@ -1362,5 +1375,6 @@ export function createInitialState(): GameState {
   const c3 = generateCustomer(baseState, [c1, c2]);
   baseState.customers = [c1, c2, c3];
   baseState.sectOrders = generateSectOrders(baseState, 3);
+  baseState.codex = scanCodexRetroactive(baseState);
   return baseState;
 }

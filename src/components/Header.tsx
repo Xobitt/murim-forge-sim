@@ -11,6 +11,8 @@ export const Header: React.FC = () => {
     state,
     repLv,
     playerRank,
+    smithTitle,
+    codexSummary,
     activeAutoCount,
     unreadMailCount,
     setModal,
@@ -46,6 +48,17 @@ export const Header: React.FC = () => {
               title="Papan Peringkat Top 50"
             >
               <Trophy className="h-2.5 w-2.5" />#{playerRank}
+            </button>
+            <button
+              type="button"
+              onClick={() => setModal('codex', true)}
+              className={`relative hidden md:inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.2 text-[9px] font-bold hover:brightness-110 ${smithTitle.current.badgeCls}`}
+              title={`Gelar Empu (${smithTitle.points} Poin Koleksi) — Ketuk untuk buka Kitab Koleksi`}
+            >
+              <span>{smithTitle.current.name}</span>
+              {codexSummary.claimableCount > 0 && (
+                <span className="h-1.5 w-1.5 rounded-full bg-rose-400 animate-ping" />
+              )}
             </button>
           </div>
           <div className="flex items-center gap-1.5 text-[9px] text-zinc-400">

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   BookOpen,
   CheckCircle2,
   Flame,
@@ -13,7 +14,6 @@ import {
   Swords,
   Trash2,
   Unlock,
-  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -55,6 +55,7 @@ import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
+import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
 
 /** Dedicated Tab 3: Full management of 12 Heroes, 6 interactive gear slots + Inspector shortcuts & Parallel Awakening ★1–★5 */
 export const HeroScreen: React.FC = () => {
@@ -63,7 +64,7 @@ export const HeroScreen: React.FC = () => {
 
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
-  const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'legion'>('gear');
+  const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'meridian' | 'artifact'>('gear');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
 
   useEffect(() => {
@@ -247,14 +248,29 @@ export const HeroScreen: React.FC = () => {
           </>
         )}
 
-        <button
-          type="button"
-          onClick={() => g.setModal('relic', true)}
-          className="btn-murim-obsidian inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 rounded-xl text-[10px] font-bold text-purple-200"
-        >
-          <Gift className="h-3.5 w-3.5 text-purple-300" />
-          Peti Relik ({state.relicChest.tickets} Tiket)
-        </button>
+        <div className="grid grid-cols-2 gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => g.setModal('codex', true)}
+            className="btn-murim-obsidian relative inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl text-[10px] font-bold text-amber-200"
+          >
+            <BookOpen className="h-3.5 w-3.5 text-amber-300" />
+            <span>Koleksi</span>
+            {g.codexSummary.claimableCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[8px] font-black text-white">
+                {g.codexSummary.claimableCount}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => g.setModal('relic', true)}
+            className="btn-murim-obsidian inline-flex min-h-[34px] items-center justify-center gap-1 rounded-xl text-[10px] font-bold text-purple-200"
+          >
+            <Gift className="h-3.5 w-3.5 text-purple-300" />
+            <span>Relik ({state.relicChest.tickets})</span>
+          </button>
+        </div>
       </aside>
 
       {/* Right: Hero Detail Stage */}
@@ -398,46 +414,55 @@ export const HeroScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Clean Sub-Panel Switcher: Gear & Stat | 4 Jurus & Aliran Qi | Formasi Sekte */}
-          <div className="grid grid-cols-3 gap-1.5">
+          {/* Clean 4-Tab Sub-Panel Switcher: Awakening | Jurus (S1–S4) | Kultivasi & Pil | Pusaka & Sekte */}
+          <div className="grid grid-cols-4 gap-1">
             <button
               type="button"
               onClick={() => setDetailTab('gear')}
-              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+              className={`inline-flex min-h-[36px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold transition-all ${
                 detailTab === 'gear'
                   ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                   : 'btn-murim-obsidian text-zinc-400'
               }`}
             >
-              <Shield className="h-3.5 w-3.5" />
-              <span>Stat &amp; Awakening</span>
+              <Shield className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Awakening</span>
             </button>
             <button
               type="button"
               onClick={() => setDetailTab('skills')}
-              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+              className={`inline-flex min-h-[36px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold transition-all ${
                 detailTab === 'skills'
                   ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                   : 'btn-murim-obsidian text-zinc-400'
               }`}
             >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>4 Jurus &amp; Qi</span>
-              <span className="rounded bg-black/70 px-1 text-[9px] text-amber-300">
-                {state.skillBooks ?? 0}
-              </span>
+              <BookOpen className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Jurus (S1–S4)</span>
             </button>
             <button
               type="button"
-              onClick={() => setDetailTab('legion')}
-              className={`inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl border text-[11px] font-bold transition-all ${
-                detailTab === 'legion'
+              onClick={() => setDetailTab('meridian')}
+              className={`inline-flex min-h-[36px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold transition-all ${
+                detailTab === 'meridian'
+                  ? 'border-orange-400 bg-orange-500/20 text-orange-200'
+                  : 'btn-murim-obsidian text-zinc-400'
+              }`}
+            >
+              <Flame className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Kultivasi &amp; Pil</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setDetailTab('artifact')}
+              className={`inline-flex min-h-[36px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold transition-all ${
+                detailTab === 'artifact'
                   ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                   : 'btn-murim-obsidian text-zinc-400'
               }`}
             >
-              <Users className="h-3.5 w-3.5" />
-              <span>Formasi Sekte ({sectLegion.activeHeroes}/12)</span>
+              <Award className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">Pusaka &amp; Sekte</span>
             </button>
           </div>
 
@@ -456,9 +481,23 @@ export const HeroScreen: React.FC = () => {
                   <StatPill label="CRIT DMG" value={`${heroStats.critDmg}%`} color="#f97316" tip="Pengali damage saat serangan kritis aktif (dasar 150%)." />
                   <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip="Menembus Reduksi DMG / Zirah musuh; sisanya jadi Armor Shatter." />
                   <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Menembus Hindaran (Evasion) musuh agar serangan tidak meleset." />
-                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip="Bonus damage khusus melawan Boss Abyss & World Boss." />
+                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip={`Bonus Boss DMG.\n${heroStats.progressionTips?.artifact ?? ''}`} />
+                  <StatPill
+                    label="Final DMG"
+                    value={`+${heroStats.finalDmgPct}%`}
+                    color="#fde047"
+                    tip={`Pengali Akhir di battleSim.\n${heroStats.progressionTips?.codex ?? ''}\n${heroStats.progressionTips?.meridian ?? ''}`}
+                  />
                 </div>
               </div>
+
+              {heroStats.progressionTips && (
+                <div className="rounded-lg border border-zinc-800/80 bg-black/45 px-2 py-1 text-[9px] text-zinc-400 space-y-0.5">
+                  <div className="truncate" title={heroStats.progressionTips.codex}>• {heroStats.progressionTips.codex}</div>
+                  <div className="truncate" title={heroStats.progressionTips.meridian}>• {heroStats.progressionTips.meridian}</div>
+                  <div className="truncate" title={heroStats.progressionTips.artifact}>• {heroStats.progressionTips.artifact}</div>
+                </div>
+              )}
 
               <div>
                 <div className="mb-1.5 flex items-center gap-1 font-display text-[11px] font-bold text-emerald-300">
@@ -801,77 +840,27 @@ export const HeroScreen: React.FC = () => {
             </div>
           )}
 
-          {/* SUB-PANEL 3: FORMASI SEKTE (12-HERO GLOBAL LEGION BONUS) */}
-          {detailTab === 'legion' && (
-            <div className="space-y-2.5">
-              <div className="rounded-2xl border border-emerald-500/40 bg-black/55 p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-display text-sm font-bold text-emerald-200">
-                      Bonus Formasi Sekte Global (12 Hero)
-                    </h3>
-                    <p className="text-[10px] text-zinc-400">
-                      Setiap Hero di Regu 1, 2, &amp; 3 yang mencapai Awakening ★3 atau ★5 menyumbang bonus permanen ke SELURUH regu!
-                    </p>
-                  </div>
-                  <span className="rounded-xl border border-emerald-400/50 bg-emerald-950/50 px-2.5 py-1 font-display text-xs font-black text-emerald-200">
-                    {sectLegion.activeHeroes} / 12 Aktif
-                  </span>
-                </div>
+          {/* SUB-PANEL 3: KULTIVASI MERIDIAN & PIL ABADI */}
+          {detailTab === 'meridian' && (
+            <HeroMeridianPillPanel
+              state={state}
+              heroId={selectedHero.id}
+              heroName={selectedHero.name}
+              onUpgradeMeridian={g.handleUpgradeMeridian}
+              onConsumePill={g.handleConsumePermanentPill}
+              onOpenAlchemy={() => g.setModal('alchemy', true)}
+            />
+          )}
 
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
-                  <StatPill label="HP Global" value={`+${sectLegion.hpPct}%`} color="#34d399" />
-                  <StatPill label="ATK Global" value={`+${sectLegion.atkPct}%`} color="#fb7185" />
-                  <StatPill label="Crit DMG" value={`+${sectLegion.critDmgPct}%`} color="#f97316" />
-                  <StatPill label="Final DMG" value={`+${sectLegion.finalDmgPct}%`} color="#fbbf24" />
-                  <StatPill label="Isi Qi+" value={`+${sectLegion.qiGainPct}%`} color="#38bdf8" />
-                  <StatPill label="Reduksi" value={`+${sectLegion.dmgRedPct}%`} color="#22d3ee" />
-                  <StatPill label="Penetrasi" value={`+${sectLegion.armorPenPct}%`} color="#fb923c" />
-                  <StatPill label="Akurasi" value={`+${sectLegion.accPct}%`} color="#60a5fa" />
-                  <StatPill label="CRIT" value={`+${sectLegion.critPct}%`} color="#fde047" />
-                  <StatPill label="Lifesteal" value={`+${sectLegion.lifestealPct}%`} color="#f472b6" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
-                {sectLegion.contributors.map((c) => {
-                  const h = HERO_MAP[c.heroId];
-                  return (
-                    <div
-                      key={c.heroId}
-                      className={`flex items-center gap-2 rounded-xl border p-2 text-[10px] ${
-                        c.tier === 5
-                          ? 'border-amber-400/70 bg-amber-950/35'
-                          : c.tier === 3
-                            ? 'border-emerald-400/50 bg-emerald-950/25'
-                            : 'border-zinc-800 bg-black/50 opacity-75'
-                      }`}
-                    >
-                      {h && (
-                        <img
-                          src={h.portrait}
-                          alt={c.name}
-                          className="h-9 w-9 shrink-0 rounded-lg border border-amber-400/40 object-cover object-top"
-                        />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-bold text-[#f2ece1]">{c.name}</span>
-                          <span className="shrink-0 text-[9px] font-bold text-amber-300">★{c.stars}</span>
-                        </div>
-                        <div className="mt-0.5 flex items-center gap-1">
-                          <RoleBadge roleId={c.roleId} compact />
-                          <span className="text-[8px] text-zinc-400">R{h?.squadId ?? 1}</span>
-                        </div>
-                        <div className={`mt-0.5 text-[9px] font-semibold ${c.tier > 0 ? 'text-emerald-300' : 'text-zinc-500'}`}>
-                          {c.bonusLabel}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+          {/* SUB-PANEL 4: PUSAKA REGU & FORMASI SEKTE (12 HERO) */}
+          {detailTab === 'artifact' && (
+            <HeroArtifactLegionPanel
+              state={state}
+              activeSquadId={activeSquadId}
+              sectLegion={sectLegion}
+              onUpgradeArtifact={g.handleUpgradeArtifact}
+              onEquipArtifact={g.handleEquipSquadArtifact}
+            />
           )}
         </div>
       </section>

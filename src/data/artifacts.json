@@ -1,0 +1,67 @@
+[
+  {
+    "id": "furnace_dragon",
+    "name": "Tungku Naga Purba",
+    "title": "Pusaka Bara Sekte",
+    "icon": "/assets/icons/mat_phoenix_ingot.webp",
+    "color": "#f97316",
+    "desc": "Memancarkan hawa tungku purba yang membakar seluruh musuh setiap 12 detik.",
+    "battleEffectLabel": "Semburan Api AoE tiap 12d (skala ATK regu × level pusaka)",
+    "baseStats": { "atkPct": 8, "critDmg": 18 },
+    "perLevelStats": { "atkPct": 2.5, "critDmg": 7 },
+    "unlockCurrency": "abyssCoins",
+    "unlockCost": 0
+  },
+  {
+    "id": "jade_bell",
+    "name": "Lonceng Jiwa Giok",
+    "title": "Pusaka Pelindung Roh",
+    "icon": "/assets/icons/mat_jade_crystal.webp",
+    "color": "#34d399",
+    "desc": "Dentangan lonceng giok membangkitkan perisai pelindung dan mengalirkan Qi ke seluruh regu.",
+    "battleEffectLabel": "Perisai Tim + +15 Qi seluruh regu tiap 14d",
+    "baseStats": { "hpPct": 10, "dmgRed": 4 },
+    "perLevelStats": { "hpPct": 3, "dmgRed": 1.2 },
+    "unlockCurrency": "abyssCoins",
+    "unlockCost": 0
+  },
+  {
+    "id": "sky_mirror",
+    "name": "Cermin Pemecah Langit",
+    "title": "Pusaka Penembus Zirah",
+    "icon": "/assets/icons/mat_celestial_essence.webp",
+    "color": "#38bdf8",
+    "desc": "Cermin surgawi menyingkap celah pertahanan musuh dan meretakkan zirah Boss.",
+    "battleEffectLabel": "Memicu Retak Zirah (-25% DEF musuh, 8d) di detik ke-5 & ke-20",
+    "baseStats": { "armorPen": 6, "acc": 8 },
+    "perLevelStats": { "armorPen": 2, "acc": 2.5 },
+    "unlockCurrency": "abyssCoins",
+    "unlockCost": 50
+  },
+  {
+    "id": "thunder_banner",
+    "name": "Bendera Guntur Sekte",
+    "title": "Pusaka Komando Petir",
+    "icon": "/assets/icons/mat_dragon_scale.webp",
+    "color": "#c084fc",
+    "desc": "Panji petir mempercepat tempo serangan dan meledakkan daya hancur saat Burst Window.",
+    "battleEffectLabel": "+18% Final DMG ekstra (+2%/lv) selama Burst Window aktif",
+    "baseStats": { "spd": 14, "bossDmg": 15 },
+    "perLevelStats": { "spd": 4, "bossDmg": 5 },
+    "unlockCurrency": "bossMedals",
+    "unlockCost": 40
+  },
+  {
+    "id": "asura_chalice",
+    "name": "Cawan Darah Asura",
+    "title": "Pusaka Penghisap Jiwa",
+    "icon": "/assets/icons/mat_demon_core.webp",
+    "color": "#fb7185",
+    "desc": "Menekan kutukan Anti-Heal lawan dan memulihkan vitalitas regu sepanjang pertempuran.",
+    "battleEffectLabel": "Kurangi Anti-Heal musuh -25% & pulihkan HP regu tiap 15d",
+    "baseStats": { "crit": 6, "lifesteal": 5 },
+    "perLevelStats": { "crit": 1.8, "lifesteal": 1.5 },
+    "unlockCurrency": "bossMedals",
+    "unlockCost": 50
+  }
+]

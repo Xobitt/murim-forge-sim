@@ -7,8 +7,10 @@ import type {
   HeroComputedStats,
   QiElement,
   QiReactionId,
+  SquadId,
 } from '../types';
 import { HERO_MAP } from './constants';
+import { getSquadArtifact } from './progression';
 import {
   QI_REACTIONS,
   QI_REACTION_COOLDOWN_SEC,
@@ -100,6 +102,8 @@ function getHeroRole(heroId: string) {
 export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const rng = input.rng ?? createSeededRng(input.seed ?? 1337);
   const legion = calcSectLegionBonus(input.state);
+  const inferredSquadId = (HERO_MAP[input.heroIds[0]]?.squadId ?? 1) as SquadId;
+  const squadArtifact = getSquadArtifact(input.state, inferredSquadId);
   const dt = 0.5;
   const maxTime = input.maxDurationSec ?? 60;
   const qiPillMult = input.useQiPill ? 1.2 : 1.0;
@@ -199,6 +203,64 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && enemyHp > 0) {
       const dot = Math.max(1, Math.round(burnTickDmg));
       enemyHp = Math.max(0, enemyHp - dot);
+    }
+
+    // Active Squad Artifact Battle Effects (Pusaka Regu)
+    if (squadArtifact && enemyHp > 0) {
+      const artId = squadArtifact.def.id;
+      const artLv = squadArtifact.level;
+      if (artId === 'furnace_dragon' && t > 0 && Math.abs(t % 12) < 0.01) {
+        const avgAtk = aliveHeroes.reduce((s, h) => s + h.stats.atk, 0) / aliveHeroes.length;
+        const fireDmg = Math.max(1, Math.round(avgAtk * (1.8 + artLv * 0.28)));
+        let rem = fireDmg;
+        if (enemyShield > 0) {
+          const abs = Math.min(enemyShield, rem);
+          enemyShield -= abs;
+          rem -= abs;
+        }
+        enemyHp = Math.max(0, enemyHp - rem);
+        aliveHeroes[0].totalDamage += fireDmg;
+        pushEvent({
+          timeSec: t,
+          kind: 'skill',
+          actorName: squadArtifact.def.name,
+          damage: fireDmg,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} menyemburkan api AoE (${fireDmg.toLocaleString('id-ID')} DMG)!`,
+        });
+      } else if (artId === 'jade_bell' && t > 0 && Math.abs(t % 14) < 0.01) {
+        aliveHeroes.forEach((ally) => {
+          ally.qi = Math.min(100, ally.qi + 15);
+          ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * (0.14 + artLv * 0.015)));
+        });
+        pushEvent({
+          timeSec: t,
+          kind: 'skill',
+          actorName: squadArtifact.def.name,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} membangkitkan Perisai Tim & +15 Qi seluruh regu!`,
+        });
+      } else if (artId === 'sky_mirror' && (Math.abs(t - 5) < 0.01 || Math.abs(t - 20) < 0.01)) {
+        armorBreakUntil = Math.max(armorBreakUntil, t + 8);
+        pushEvent({
+          timeSec: t,
+          kind: 'bind',
+          actorName: squadArtifact.def.name,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} memicu Retak Zirah (-25% DEF musuh, 8d)!`,
+        });
+      } else if (artId === 'asura_chalice' && t > 0 && Math.abs(t % 15) < 0.01) {
+        let totalHealed = 0;
+        aliveHeroes.forEach((ally) => {
+          const before = ally.hp;
+          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * (0.1 + artLv * 0.012)));
+          totalHealed += ally.hp - before;
+        });
+        aliveHeroes[0].totalHeal += totalHealed;
+        pushEvent({
+          timeSec: t,
+          kind: 'skill',
+          actorName: squadArtifact.def.name,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} menekan Anti-Heal & memulihkan regu!`,
+        });
+      }
     }
 
     // Heroes act on their SPD cadence
@@ -348,10 +410,14 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       // Bucket 6: Reaksi Qi
       const reactionBucket = reactionMult;
 
-      // Bucket 7: Final DMG (Burst Window + Bind + Role Matchup + Sect Legion)
-      const burstPct = burstWindowUntil >= t ? burstWindowBonusPct : 0;
+      // Bucket 7: Final DMG (Burst Window + Thunder Banner Artifact + Bind + Role Matchup + Sect Legion + Codex/Meridian)
+      const thunderExtraBurst =
+        squadArtifact?.def.id === 'thunder_banner' && burstWindowUntil >= t
+          ? 18 + (squadArtifact.level - 1) * 2
+          : 0;
+      const burstPct = (burstWindowUntil >= t ? burstWindowBonusPct : 0) + thunderExtraBurst;
       const finalDmgBucket =
-        input.matchupMult * (1 + (burstPct + legion.finalDmgPct) / 100);
+        input.matchupMult * (1 + (burstPct + legion.finalDmgPct + (hero.stats.finalDmgPct ?? 0)) / 100);
 
       const finalDamage = Math.max(
         1,
@@ -368,10 +434,14 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       enemyHp = Math.max(0, enemyHp - rem);
       hero.totalDamage += finalDamage;
 
-      // Lifesteal sustain (vs Enemy Anti-Heal & Formation Anti-Heal Resist)
+      // Lifesteal sustain (vs Enemy Anti-Heal, Formation Anti-Heal Resist & Asura Chalice Artifact)
+      const asuraAntiHealCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
       const effAntiHeal = Math.max(
         0,
-        Math.round(input.enemyResistances.antiHeal * (1 - input.formationAntiHealResistPct / 100)),
+        Math.round(
+          input.enemyResistances.antiHeal *
+            (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100),
+        ),
       );
       const netLifesteal = Math.max(0, hero.stats.lifesteal - effAntiHeal);
       if (netLifesteal > 0) {

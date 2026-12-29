@@ -6,6 +6,8 @@ import {
   LOGIN_REWARDS_7D,
   MARKET_EVENTS,
   getAchievementMetric,
+  getActiveSmithTitle,
+  getCodexGlobalBonus,
   getReputationLevel,
   getTodayKey,
   getTotalRosterCp,
@@ -15,6 +17,7 @@ import { useBillingActions } from './actions/useBillingActions';
 import { useExpeditionActions } from './actions/useExpeditionActions';
 import { useForgeActions } from './actions/useForgeActions';
 import { useLiveOpsActions } from './actions/useLiveOpsActions';
+import { useProgressionActions } from './actions/useProgressionActions';
 import { useShopAuctionActions } from './actions/useShopAuctionActions';
 import { useSimulationLoops } from './actions/useSimulationLoops';
 import type { ActionDeps, ModalKey, ToastItem } from './actions/types';
@@ -47,6 +50,7 @@ function useGameController() {
     settings: false,
     upgrades: false,
     topUp: false,
+    codex: false,
   });
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 });
@@ -57,7 +61,7 @@ function useGameController() {
 
   const closeTopModal = useCallback(() => {
     setModals((prev) => {
-      const order: ModalKey[] = ['topUp', 'settings', 'alchemy', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const order: ModalKey[] = ['topUp', 'codex', 'settings', 'alchemy', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
@@ -94,7 +98,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.4.2 (Schema v10)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.4.2 (Schema v11)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -153,6 +157,7 @@ function useGameController() {
   const shopAuctionActions = useShopAuctionActions(deps);
   const expeditionActions = useExpeditionActions(deps);
   const liveOpsActions = useLiveOpsActions(deps);
+  const progressionActions = useProgressionActions(deps);
 
   useSimulationLoops({
     deps,
@@ -218,6 +223,8 @@ function useGameController() {
 
   const unreadMailCount = state.inbox.filter((m) => !m.claimed).length;
   const completedExpCount = state.expeditions.filter((e) => e.completed).length;
+  const codexSummary = useMemo(() => getCodexGlobalBonus(state), [state]);
+  const smithTitle = useMemo(() => getActiveSmithTitle(state), [state]);
   const vipInfo = useMemo(() => services.billing.getVipInfo(state.vipPoints), [state.vipPoints]);
   const hasAvailableDailyTopUp = useMemo(
     () => services.billing.getCatalog().some((p) => services.billing.canPurchaseToday(state, p.id)),
@@ -237,6 +244,8 @@ function useGameController() {
     claimableCount,
     unreadMailCount,
     completedExpCount,
+    codexSummary,
+    smithTitle,
     vipInfo,
     hasAvailableDailyTopUp,
     lastSavedAt,
@@ -263,6 +272,7 @@ function useGameController() {
     ...shopAuctionActions,
     ...expeditionActions,
     ...publicLiveOps,
+    ...progressionActions,
   };
 }
 

@@ -34,6 +34,7 @@ import {
   uid,
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats } from './enhance';
+import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
 import { runBattleSimulation } from './battleSim';
 
 const HERO_ROLE_BONUSES: Record<
@@ -502,19 +503,30 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   const loadout = state.heroLoadouts[heroId] ?? {};
   const itemById = new Map(state.inventory.map((it) => [it.id, it]));
 
-  // Raw (Base + Class Identity + Gear + Spirit Gems) before Parallel Awakening & Set Bonus
-  let rawAtk = hero.baseStats.atk;
-  let rawDef = hero.baseStats.def;
-  let rawHp = hero.baseStats.hp;
-  let rawCrit = hero.baseStats.crit;
-  let rawSpd = hero.baseStats.spd;
-  let rawCritDmgBonus = roleBonus.critDmg ?? 0;
-  let rawArmorPen = roleBonus.armorPen ?? 0;
-  let rawDmgRed = roleBonus.dmgRed ?? 0;
-  let rawAccBonus = roleBonus.acc ?? 0;
+  const codexBonus = getCodexGlobalBonus(state);
+  const meridianInfo = getHeroMeridianInfo(state, heroId);
+  const pillBonus = getHeroPillBonus(state, heroId);
+  const squadArt = getSquadArtifact(state, (hero.squadId ?? 1) as SquadId);
+  const artStats = squadArt?.stats;
+
+  // Raw (Base + Class Identity + Gear + Spirit Gems + Meridian + Permanent Pills) before Parallel Awakening & Set Bonus
+  let rawAtk = hero.baseStats.atk + meridianInfo.bonus.atk + pillBonus.atk;
+  let rawDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
+  let rawHp = hero.baseStats.hp + meridianInfo.bonus.hp + pillBonus.hp;
+  let rawCrit = hero.baseStats.crit + (artStats?.crit ?? 0);
+  let rawSpd = hero.baseStats.spd + (artStats?.spd ?? 0);
+  let rawCritDmgBonus =
+    (roleBonus.critDmg ?? 0) +
+    codexBonus.critDmgPct +
+    meridianInfo.bonus.critDmg +
+    pillBonus.critDmg +
+    (artStats?.critDmg ?? 0);
+  let rawArmorPen = (roleBonus.armorPen ?? 0) + codexBonus.armorPenPct + (artStats?.armorPen ?? 0);
+  let rawDmgRed = (roleBonus.dmgRed ?? 0) + pillBonus.dmgRed + (artStats?.dmgRed ?? 0);
+  let rawAccBonus = (roleBonus.acc ?? 0) + (artStats?.acc ?? 0);
   let rawEva = 5 + (roleBonus.eva ?? 0);
-  let rawBossDmg = awk.bossDmgPct + (roleBonus.bossDmg ?? 0);
-  let rawLifesteal = 0;
+  let rawBossDmg = awk.bossDmgPct + (roleBonus.bossDmg ?? 0) + (artStats?.bossDmg ?? 0);
+  let rawLifesteal = pillBonus.lifesteal + (artStats?.lifesteal ?? 0);
 
   const setCounts: Record<SetId, number> = {
     ironwolf: 0,
@@ -553,9 +565,9 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
-  let atkPct = gearAtkPct;
-  let defPct = gearDefPct;
-  let hpPct = gearHpPct;
+  let atkPct = gearAtkPct + codexBonus.atkPct + (artStats?.atkPct ?? 0);
+  let defPct = gearDefPct + codexBonus.defPct;
+  let hpPct = gearHpPct + codexBonus.hpPct + (artStats?.hpPct ?? 0);
   let spdPct = 0;
   let setCrit = 0;
   let setCritDmg = 0;
@@ -619,9 +631,10 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   const eva = Math.round(rawEva);
   const bossDmg = Math.round(rawBossDmg + setBossDmg);
   const lifesteal = Math.round(rawLifesteal + setLifesteal);
+  const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct;
 
   const titleCpPct = getActiveTitle(state)?.cpPct ?? 0;
-  // Recalibrated balanced CP weights (Crit DMG, Pen, Acc, DmgRed, Eva contribute fairly alongside ATK/DEF/HP)
+  // Recalibrated balanced CP weights (Crit DMG, Pen, Acc, DmgRed, Eva, Final DMG contribute fairly alongside ATK/DEF/HP)
   const rawCp =
     atk * 3.1 +
     def * 2.4 +
@@ -635,7 +648,16 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     spd * 5.5 +
     Math.min(600, bossDmg) * 8 +
     Math.min(200, lifesteal) * 15;
-  const cp = Math.round(rawCp * (1 + (titleCpPct + cpMultPct) / 100));
+  const cp = Math.round(rawCp * (1 + (titleCpPct + cpMultPct + finalDmgPct) / 100));
+
+  const progressionTips = {
+    codex: `Koleksi: +${codexBonus.atkPct}% ATK, +${codexBonus.hpPct}% HP, +${codexBonus.defPct}% DEF, +${codexBonus.critDmgPct}% CritDMG, +${codexBonus.armorPenPct}% Pen, +${codexBonus.finalDmgPct}% FinalDMG`,
+    meridian: `Meridian (${meridianInfo.realmName}): +${meridianInfo.bonus.atk} ATK, +${meridianInfo.bonus.hp} HP, +${meridianInfo.bonus.def} DEF, +${meridianInfo.bonus.critDmg}% CritDMG, +${meridianInfo.bonus.finalDmgPct}% FinalDMG`,
+    pills: `Pil Abadi: +${pillBonus.atk} ATK/+${pillBonus.critDmg}% CritDMG (${pillBonus.bladeCount}/30), +${pillBonus.hp} HP/+${pillBonus.lifesteal}% LS (${pillBonus.dragonCount}/30), +${pillBonus.def} DEF/+${pillBonus.dmgRed}% Red (${pillBonus.jadeCount}/30)`,
+    artifact: squadArt
+      ? `Pusaka Regu: ${squadArt.def.name} Lv.${squadArt.level} (${squadArt.def.battleEffectLabel})`
+      : 'Pusaka Regu: Belum terpasang',
+  };
 
   return {
     atk,
@@ -650,9 +672,11 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     spd,
     bossDmg,
     lifesteal,
+    finalDmgPct,
     expeditionSpeedPct,
     rareDropPct,
     cp,
+    progressionTips,
     activeSets,
   };
 }

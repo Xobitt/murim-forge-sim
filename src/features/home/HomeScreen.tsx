@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpCircle,
   Award,
+  BookOpen,
   Gem,
   Mail,
   ScrollText,
@@ -28,6 +29,8 @@ export const HomeScreen: React.FC = () => {
     playerRank,
     claimableCount,
     unreadMailCount,
+    codexSummary,
+    smithTitle,
     hasAvailableDailyTopUp,
     setActiveTab,
     setModal,
@@ -139,12 +142,13 @@ export const HomeScreen: React.FC = () => {
                   {state.workshopName}
                 </h2>
                 <div className="mt-0.5 text-[11px] text-zinc-300 flex flex-wrap items-center gap-1.5">
-                  {title ? (
+                  <span className={`rounded border px-1.5 py-0.2 text-[9px] font-bold ${smithTitle.current.badgeCls}`}>
+                    {smithTitle.current.name}
+                  </span>
+                  {title && (
                     <span className="font-semibold" style={{ color: title.color }}>
                       «{title.name}»
                     </span>
-                  ) : (
-                    <span className="text-zinc-400">Pandai Besi Murim</span>
                   )}
                   <span>·</span>
                   <span className="text-emerald-300 font-bold">Rank #{playerRank}/50</span>
@@ -213,9 +217,21 @@ export const HomeScreen: React.FC = () => {
 
         {/* Right: Quick Menu Grid (7 Secondary Systems) */}
         <section className="flex flex-col gap-2 min-h-0 overflow-y-auto">
-          <div className="flex items-center justify-between px-1">
-            <h3 className="font-display text-xs lg:text-sm font-bold text-amber-200">Layanan & Fitur Balai Murim</h3>
-            <span className="text-[10px] text-zinc-400">Akses cepat satu sentuh</span>
+          <div className="flex items-center justify-between gap-2 px-1">
+            <h3 className="font-display text-xs lg:text-sm font-bold text-amber-200">Layanan &amp; Fitur Balai Murim</h3>
+            <button
+              type="button"
+              onClick={() => setModal('codex', true)}
+              className="btn-murim-obsidian relative inline-flex min-h-[30px] items-center gap-1.5 rounded-xl border border-amber-400/55 px-2.5 text-[10px] font-bold text-amber-200 hover:border-amber-300"
+            >
+              <BookOpen className="h-3.5 w-3.5 text-amber-300" />
+              <span>Kitab Koleksi ({codexSummary.claimedCount}/{codexSummary.totalEntries})</span>
+              {codexSummary.claimableCount > 0 && (
+                <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                  {codexSummary.claimableCount}
+                </span>
+              )}
+            </button>
           </div>
           <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4 content-start">
             {menuCards.map((c) => (

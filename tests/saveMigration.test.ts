@@ -14,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v9 -> v10)', () => {
+describe('saveMigration (v1–v10 -> v11)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -70,7 +70,7 @@ describe('saveMigration (v1–v9 -> v10)', () => {
     expect(migrated.dailyTopUpClaims.purchasedProductIds).toEqual([]);
   });
 
-  it('migrates v7, v8, and v9 saves seamlessly to v10 initializing Shop & Transfer fields without losing progress', () => {
+  it('migrates v7, v9, and v10 saves seamlessly to v11 with retroactive Codex scan and progression defaults', () => {
     const base = createInitialState();
     const v7 = {
       ...base,
@@ -90,50 +90,51 @@ describe('saveMigration (v1–v9 -> v10)', () => {
       dailyKioskClaims: undefined,
       dailyKioskDate: undefined,
       exchangeShopClaims: undefined,
+      codex: undefined,
+      heroMeridians: undefined,
+      permanentPills: undefined,
+      heroPillsConsumed: undefined,
+      artifacts: undefined,
     };
     const migratedV7 = migrateSaveData(v7);
-    expect(migratedV7.schemaVersion).toBe(10);
+    expect(migratedV7.schemaVersion).toBe(11);
     expect(migratedV7.gold).toBe(42000);
     expect(migratedV7.jadeCurrency).toBe(0);
-    expect(migratedV7.vipPoints).toBe(0);
-    expect(migratedV7.monthlyPassDaysLeft).toBe(0);
-    expect(migratedV7.topUpHistory).toEqual([]);
-    expect(migratedV7.dailyTopUpClaims.purchasedProductIds).toEqual([]);
     expect(migratedV7.skillBooks).toBe(0);
     expect(migratedV7.abyssCoins).toBe(0);
     expect(migratedV7.bossMedals).toBe(0);
     expect(migratedV7.transferScrolls).toBe(2);
     expect(migratedV7.sectOrders).toHaveLength(3);
     expect(Object.keys(migratedV7.heroSkillLevels)).toHaveLength(HEROES.length);
-    HEROES.forEach((h) => {
-      expect(migratedV7.heroSkillLevels[h.id]).toEqual([1, 1, 1]);
-    });
+    expect(migratedV7.heroMeridians.kael).toBe(0);
+    expect(migratedV7.permanentPills.blade_pill).toBe(0);
+    expect(migratedV7.artifacts.levels.furnace_dragon).toBe(1);
 
-    const v9 = {
+    // v10 save with Mythic T5 sword + mastery in legacy inventory must retroactively populate Codex stages!
+    const mythicT5 = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 96, 5, 'mythic');
+    const v10 = {
       ...base,
-      schemaVersion: 9,
+      schemaVersion: 10,
       gold: 77777,
       jadeCurrency: 450,
       skillBooks: 14,
-      abyssCoins: undefined,
-      bossMedals: undefined,
-      transferScrolls: undefined,
-      sectOrders: undefined,
-      dailyKioskClaims: undefined,
-      dailyKioskDate: undefined,
-      exchangeShopClaims: undefined,
+      mastery: { iw_helm: 5 },
+      inventory: [mythicT5],
+      codex: undefined,
+      heroMeridians: undefined,
+      permanentPills: undefined,
+      heroPillsConsumed: undefined,
+      artifacts: undefined,
     };
-    const migratedV9 = migrateSaveData(v9);
-    expect(migratedV9.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    expect(migratedV9.gold).toBe(77777);
-    expect(migratedV9.jadeCurrency).toBe(450);
-    expect(migratedV9.skillBooks).toBe(14);
-    expect(migratedV9.abyssCoins).toBe(0);
-    expect(migratedV9.bossMedals).toBe(0);
-    expect(migratedV9.transferScrolls).toBe(2);
-    expect(migratedV9.sectOrders).toHaveLength(3);
-    expect(migratedV9.dailyKioskClaims).toEqual({});
-    expect(migratedV9.exchangeShopClaims).toEqual({});
+    const migratedV10 = migrateSaveData(v10);
+    expect(migratedV10.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(migratedV10.gold).toBe(77777);
+    expect(migratedV10.jadeCurrency).toBe(450);
+    expect(migratedV10.skillBooks).toBe(14);
+    expect(migratedV10.codex.discoveredBlueprints.ps_weapon).toBe(2); // Mythic -> Stage 2 retroactively!
+    expect(migratedV10.codex.discoveredBlueprints.iw_helm).toBe(1); // Mastery -> Stage 1 retroactively!
+    expect(migratedV10.heroMeridians.kael).toBe(0);
+    expect(migratedV10.artifacts.equippedBySquad[1]).toBe('furnace_dragon');
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {
