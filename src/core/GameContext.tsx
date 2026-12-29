@@ -18,6 +18,7 @@ import { useArenaRaidActions } from './actions/useArenaRaidActions';
 import { useBillingActions } from './actions/useBillingActions';
 import { useExpeditionActions } from './actions/useExpeditionActions';
 import { useForgeActions } from './actions/useForgeActions';
+import { useGachaActions } from './actions/useGachaActions';
 import { useLiveOpsActions } from './actions/useLiveOpsActions';
 import { useProgressionActions } from './actions/useProgressionActions';
 import { useShopAuctionActions } from './actions/useShopAuctionActions';
@@ -54,6 +55,7 @@ function useGameController() {
     topUp: false,
     codex: false,
     goldExchange: false,
+    gacha: false,
   });
   const [inspectItemId, setInspectItemId] = useState<string | null>(null);
   const [statGuideFocus, setStatGuideFocus] = useState<{ statKey?: string; heroId?: string } | null>(null);
@@ -88,7 +90,7 @@ function useGameController() {
       return;
     }
     setModals((prev) => {
-      const order: ModalKey[] = ['goldExchange', 'topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const order: ModalKey[] = ['gacha', 'goldExchange', 'topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
@@ -126,7 +128,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.5.5 (Schema v16)!', 'jade');
+      pushToast('Save dimigrasi mulus ke v3.6 (Schema v18) + Paket Starter Paviliun Gacha!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -183,6 +185,7 @@ function useGameController() {
   const billingActions = useBillingActions(deps);
   const arenaRaidActions = useArenaRaidActions(deps);
   const forgeActions = useForgeActions(deps);
+  const gachaActions = useGachaActions(deps);
   const shopAuctionActions = useShopAuctionActions(deps);
   const expeditionActions = useExpeditionActions(deps);
   const liveOpsActions = useLiveOpsActions(deps);
@@ -354,6 +357,7 @@ function useGameController() {
       ...billingActions,
       ...arenaRaidActions,
       ...forgeActions,
+      ...gachaActions,
       ...shopAuctionActions,
       ...expeditionActions,
       ...publicLiveOps,
@@ -391,6 +395,7 @@ function useGameController() {
       billingActions,
       arenaRaidActions,
       forgeActions,
+      gachaActions,
       shopAuctionActions,
       expeditionActions,
       liveOpsActions,

@@ -205,13 +205,14 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const day1 = '2026-12-29';
     const day2 = '2026-12-30';
 
+    const startJade = state.jadeCurrency;
     // 1st purchase on day1 grants 2x first-time bonus (120 * 2 = 240 Giok)
     const buy1 = localBillingService.purchaseProduct(state, 'jade_pack_1', day1, 1000);
     expect(buy1.ok).toBe(true);
     if (!buy1.ok) return;
     expect(buy1.doubled).toBe(true);
     expect(buy1.jadeGained).toBe(240);
-    expect(buy1.state.jadeCurrency).toBe(240);
+    expect(buy1.state.jadeCurrency).toBe(startJade + 240);
     expect(localBillingService.canPurchaseToday(buy1.state, 'jade_pack_1', day1)).toBe(false);
 
     // 2nd purchase of SAME package on SAME day MUST be rejected

@@ -244,7 +244,7 @@ interface ArtifactLegionProps {
   state: GameState;
   activeSquadId: SquadId;
   sectLegion: SectLegionBonus;
-  onUpgradeArtifact: (artifactId: ArtifactId) => boolean;
+  onUpgradeArtifact: (artifactId: ArtifactId, payWith?: 'currency' | 'cores') => boolean;
   onEquipArtifact: (squadId: SquadId, artifactId: ArtifactId | null) => boolean;
 }
 
@@ -280,6 +280,9 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold">
+            <span className="rounded-lg border border-sky-400/50 bg-sky-950/50 px-2 py-0.5 text-sky-200">
+              Inti Pusaka: {(state.artifactCores ?? 0).toLocaleString('id-ID')}
+            </span>
             <span className="rounded-lg border border-purple-500/40 bg-purple-950/50 px-2 py-0.5 text-purple-200">
               Koin Abyss: {(state.abyssCoins ?? 0).toLocaleString('id-ID')}
             </span>
@@ -301,6 +304,7 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
             const cost = getArtifactUpgradeCost(art.id, lv);
             const curBal = cost.currency === 'abyssCoins' ? (state.abyssCoins ?? 0) : (state.bossMedals ?? 0);
             const canUp = !cost.maxed && state.gold >= cost.gold && curBal >= cost.currencyCost;
+            const canUpCore = !cost.maxed && state.gold >= cost.gold && (state.artifactCores ?? 0) >= cost.coreCost;
 
             const statChips: string[] = [];
             if (eff.atkPct) statChips.push(`+${eff.atkPct}% ATK`);
@@ -357,44 +361,57 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-1 border-t border-zinc-800/80 pt-1.5">
-                  <button
-                    type="button"
-                    disabled={!unlocked}
-                    onClick={() => onEquipArtifact(activeSquadId, isEquippedHere ? null : art.id)}
-                    className={`min-h-[30px] rounded-lg text-[9px] font-bold disabled:opacity-35 ${
-                      isEquippedHere ? 'btn-murim-obsidian text-rose-200' : 'btn-murim-jade'
-                    }`}
-                  >
-                    {!unlocked ? (
-                      <span className="inline-flex items-center gap-0.5"><Lock className="h-2.5 w-2.5" /> Terkunci</span>
-                    ) : isEquippedHere ? (
-                      'Lepas'
-                    ) : equippedOther ? (
-                      `Pindah (R${equippedOther})`
-                    ) : (
-                      `Pasang R${activeSquadId}`
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canUp}
-                    title={
-                      cost.maxed
-                        ? 'Level Maksimum'
-                        : `${cost.gold.toLocaleString('id-ID')}g + ${cost.currencyCost} ${
-                            cost.currency === 'abyssCoins' ? 'Koin Abyss' : 'Lencana Boss'
-                          }`
-                    }
-                    onClick={() => onUpgradeArtifact(art.id)}
-                    className="btn-murim-gold min-h-[30px] rounded-lg px-1 text-[9px] font-bold disabled:opacity-35"
-                  >
-                    {cost.maxed
-                      ? 'MAX Lv.10'
-                      : cost.isUnlock
-                        ? `Buka (${cost.currencyCost} ${cost.currency === 'abyssCoins' ? 'Abyss' : 'Boss'})`
-                        : `Naik (${cost.currencyCost} ${cost.currency === 'abyssCoins' ? 'Abyss' : 'Boss'})`}
-                  </button>
+                <div className="space-y-1 border-t border-zinc-800/80 pt-1.5">
+                  <div className="grid grid-cols-2 gap-1">
+                    <button
+                      type="button"
+                      disabled={!unlocked}
+                      onClick={() => onEquipArtifact(activeSquadId, isEquippedHere ? null : art.id)}
+                      className={`min-h-[30px] rounded-lg text-[9px] font-bold disabled:opacity-35 ${
+                        isEquippedHere ? 'btn-murim-obsidian text-rose-200' : 'btn-murim-jade'
+                      }`}
+                    >
+                      {!unlocked ? (
+                        <span className="inline-flex items-center gap-0.5"><Lock className="h-2.5 w-2.5" /> Terkunci</span>
+                      ) : isEquippedHere ? (
+                        'Lepas'
+                      ) : equippedOther ? (
+                        `Pindah (R${equippedOther})`
+                      ) : (
+                        `Pasang R${activeSquadId}`
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canUp}
+                      title={
+                        cost.maxed
+                          ? 'Level Maksimum'
+                          : `${cost.gold.toLocaleString('id-ID')}g + ${cost.currencyCost} ${
+                              cost.currency === 'abyssCoins' ? 'Koin Abyss' : 'Lencana Boss'
+                            }`
+                      }
+                      onClick={() => onUpgradeArtifact(art.id, 'currency')}
+                      className="btn-murim-gold min-h-[30px] rounded-lg px-1 text-[9px] font-bold disabled:opacity-35"
+                    >
+                      {cost.maxed
+                        ? 'MAX Lv.10'
+                        : cost.isUnlock
+                          ? `Buka (${cost.currencyCost} ${cost.currency === 'abyssCoins' ? 'Abyss' : 'Boss'})`
+                          : `Naik (${cost.currencyCost} ${cost.currency === 'abyssCoins' ? 'Abyss' : 'Boss'})`}
+                    </button>
+                  </div>
+                  {!cost.maxed && (
+                    <button
+                      type="button"
+                      disabled={!canUpCore}
+                      title={`${cost.gold.toLocaleString('id-ID')}g + ${cost.coreCost} Inti Pusaka (dari Paviliun Gacha Banner 3)`}
+                      onClick={() => onUpgradeArtifact(art.id, 'cores')}
+                      className="btn-murim-obsidian min-h-[26px] w-full rounded-lg border border-sky-400/50 px-1.5 text-[9px] font-bold text-sky-200 disabled:opacity-35"
+                    >
+                      {cost.isUnlock ? `Buka pakai ${cost.coreCost} Inti Pusaka` : `Naik pakai ${cost.coreCost} Inti Pusaka`}
+                    </button>
+                  )}
                 </div>
               </div>
             );

@@ -71,6 +71,7 @@ interface Props {
     currency: 'gold' | 'abyssCoins',
   ) => { ok: false; error: string } | { ok: true; summary: InnerArtExtractionSummary };
   onGoAscendGem: (gemId: string) => void;
+  onOpenGacha?: () => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
@@ -103,6 +104,7 @@ export const SocketRelicStation: React.FC<Props> = ({
   onSalvageInnerArt,
   onExtractInnerArts,
   onGoAscendGem,
+  onOpenGacha,
   onToast,
 }) => {
   const [relicCategory, setRelicCategory] = useState<'spirit_gems' | 'inner_arts'>('spirit_gems');
@@ -260,6 +262,7 @@ export const SocketRelicStation: React.FC<Props> = ({
           onFuseInnerArt={onFuseInnerArt}
           onSalvageInnerArt={onSalvageInnerArt}
           onExtractInnerArts={onExtractInnerArts}
+          onOpenGacha={onOpenGacha}
         />
       ) : (
       <>
@@ -557,8 +560,18 @@ export const SocketRelicStation: React.FC<Props> = ({
               <div className="rounded-xl border border-amber-500/35 bg-black/55 p-2.5 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-display text-xs font-bold text-amber-200">Ekstraksi Batu Roh</span>
-                  <span className="text-[9px] text-zinc-400">6 Warna · T1–T5</span>
+                  <span className="text-[9px] text-zinc-400">Farming Harian · T1–T3</span>
                 </div>
+                {onOpenGacha && (
+                  <button
+                    type="button"
+                    onClick={onOpenGacha}
+                    className="btn-murim-obsidian flex w-full items-center justify-between rounded-lg border border-sky-400/50 bg-sky-950/35 px-2 py-1 text-[9.5px] font-bold text-sky-200 hover:border-sky-300"
+                  >
+                    <span>Cari Batu T3–T5 &amp; Inti Pusaka?</span>
+                    <span className="text-amber-300">Paviliun Gacha →</span>
+                  </button>
+                )}
                 <div className="grid grid-cols-2 gap-1">
                   <button
                     type="button"
@@ -569,7 +582,7 @@ export const SocketRelicStation: React.FC<Props> = ({
                         : 'border-zinc-800 bg-black/50 text-zinc-400'
                     }`}
                   >
-                    Gold (T1–T5 · 10× T3+)
+                    Gold (T1–T3 · 10× T3)
                   </button>
                   <button
                     type="button"
@@ -580,7 +593,7 @@ export const SocketRelicStation: React.FC<Props> = ({
                         : 'border-zinc-800 bg-black/50 text-zinc-400'
                     }`}
                   >
-                    Koin Abyss (T2–T5 · 10× T4+)
+                    Koin Abyss (T2–T3 · 10× T3)
                   </button>
                 </div>
                 <div className="text-[9.5px] text-zinc-300">

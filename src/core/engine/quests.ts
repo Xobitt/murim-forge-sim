@@ -174,14 +174,23 @@ export const DAILY_ACTIVITY_MILESTONES: ActivityMilestoneDef[] = [
   { threshold: 40, label: '25 Giok + 1 Tiket Relik', jade: 25, tickets: 1 },
   { threshold: 60, label: '35 Giok + 2 Kitab Jurus', jade: 35, skillBooks: 2 },
   { threshold: 80, label: '50 Giok + 2 Reforge Essence', jade: 50, reforge: 2 },
-  { threshold: 100, label: '90 Giok + 3 Tiket + 1 Gulungan', jade: 90, tickets: 3, transferScrolls: 1 },
+  { threshold: 100, label: '90 Giok + 1 Segel Pendekar + 3 Tiket + 1 Gulungan', jade: 90, heroSeals: 1, tickets: 3, transferScrolls: 1 },
 ];
 
 export const WEEKLY_ACTIVITY_MILESTONES: ActivityMilestoneDef[] = [
-  { threshold: 25, label: '100 Giok + 3 Tiket Relik', jade: 100, tickets: 3 },
-  { threshold: 50, label: '150 Giok + 5 Kitab Jurus', jade: 150, skillBooks: 5 },
-  { threshold: 75, label: '200 Giok + 5 Reforge Essence', jade: 200, reforge: 5 },
-  { threshold: 100, label: '350 Giok + 10 Tiket + 2 Segel ★', jade: 350, tickets: 10, starSeal: 2 },
+  { threshold: 25, label: '100 Giok + 1 Segel Pendekar + 3 Tiket Relik', jade: 100, heroSeals: 1, tickets: 3 },
+  { threshold: 50, label: '150 Giok + 1 Gulungan Seni Dalam + 5 Kitab Jurus', jade: 150, innerArtScrolls: 1, skillBooks: 5 },
+  { threshold: 75, label: '200 Giok + 1 Kunci Relik + 5 Reforge Essence', jade: 200, relicKeys: 1, reforge: 5 },
+  {
+    threshold: 100,
+    label: '350 Giok + 2 Segel · 1 Gulungan · 1 Kunci + 10 Tiket + 2 Segel ★',
+    jade: 350,
+    heroSeals: 2,
+    innerArtScrolls: 1,
+    relicKeys: 1,
+    tickets: 10,
+    starSeal: 2,
+  },
 ];
 
 export function getMilestoneGoldAmount(milestone: ActivityMilestoneDef, repLevel: number): number {
@@ -527,6 +536,9 @@ export function claimActivityMilestonePure(
     ...synced,
     gold: synced.gold + goldGained,
     jadeCurrency: (synced.jadeCurrency ?? 0) + jadeGained,
+    heroSeals: (synced.heroSeals ?? 0) + (milestone.heroSeals ?? 0),
+    innerArtScrolls: (synced.innerArtScrolls ?? 0) + (milestone.innerArtScrolls ?? 0),
+    relicKeys: (synced.relicKeys ?? 0) + (milestone.relicKeys ?? 0),
     skillBooks: (synced.skillBooks ?? 0) + (milestone.skillBooks ?? 0),
     transferScrolls: (synced.transferScrolls ?? 0) + (milestone.transferScrolls ?? 0),
     materials: {

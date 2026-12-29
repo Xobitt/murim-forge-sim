@@ -26,6 +26,7 @@ interface Props {
     focusRole: HeroRoleId | 'all',
     currency: 'gold' | 'abyssCoins',
   ) => { ok: false; error: string } | { ok: true; summary: InnerArtExtractionSummary };
+  onOpenGacha?: () => void;
 }
 
 /**
@@ -38,6 +39,7 @@ export const InnerArtRelicPanel: React.FC<Props> = ({
   onFuseInnerArt,
   onSalvageInnerArt,
   onExtractInnerArts,
+  onOpenGacha,
 }) => {
   const [subTab, setSubTab] = useState<'collection' | 'extract'>('collection');
   const [roleFilter, setRoleFilter] = useState<HeroRoleId | 'all'>('all');
@@ -288,15 +290,25 @@ export const InnerArtRelicPanel: React.FC<Props> = ({
       ) : (
         /* Basic Extraction Tab (Ready for v3.6 Gacha Pavilion) */
         <div className="flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-amber-500/35 bg-black/55 p-3.5 min-h-0">
-          <div className="space-y-1">
-            <h3 className="font-display text-sm font-bold text-amber-200 flex items-center gap-1.5">
-              <Sparkles className="h-4 w-4 text-amber-400" /> Ekstraksi Kitab Seni Dalam (T1–T5)
-            </h3>
-            <p className="text-[10.5px] text-zinc-300 leading-snug">
-              Gali Kitab Seni Dalam untuk 6 Role! Seluruh kitab serangan bersifat{' '}
-              <strong className="text-cyan-200">Adaptif (otomatis mengikuti jalur Fisik P.ATK atau Qi M.ATK Hero pemakai)</strong>.
-              Tarikan <strong>10×</strong> menjamin minimal <strong>1 Kitab T3+</strong>!
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1 flex-1 min-w-0">
+              <h3 className="font-display text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4 text-amber-400" /> Ekstraksi Bengkel Kitab Seni Dalam (T1–T3)
+              </h3>
+              <p className="text-[10.5px] text-zinc-300 leading-snug">
+                Jalur farming harian &amp; bahan fusi (<strong>T1–T3</strong>, tarikan 10× menjamin <strong>T3</strong>).
+                Untuk <strong>Kitab T3–T5 Mythic, Wishlist 65%, &amp; Hard Pity 50</strong>, kunjungi Paviliun Gacha!
+              </p>
+            </div>
+            {onOpenGacha && (
+              <button
+                type="button"
+                onClick={onOpenGacha}
+                className="btn-murim-gold inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-[10px] font-bold text-black"
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Paviliun Gacha (T3–T5)
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">

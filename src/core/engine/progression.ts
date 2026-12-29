@@ -768,11 +768,12 @@ export function getArtifactUpgradeCost(artifactId: ArtifactId, currentLevel: num
   gold: number;
   currency: 'abyssCoins' | 'bossMedals';
   currencyCost: number;
+  coreCost: number;
 } {
   const def = ARTIFACT_MAP[artifactId];
   const lv = Math.max(0, Math.min(MAX_ARTIFACT_LEVEL, Math.floor(currentLevel)));
   if (lv >= MAX_ARTIFACT_LEVEL) {
-    return { maxed: true, isUnlock: false, gold: 0, currency: def.unlockCurrency, currencyCost: 0 };
+    return { maxed: true, isUnlock: false, gold: 0, currency: def.unlockCurrency, currencyCost: 0, coreCost: 0 };
   }
   if (lv === 0) {
     return {
@@ -781,6 +782,7 @@ export function getArtifactUpgradeCost(artifactId: ArtifactId, currentLevel: num
       gold: 1200,
       currency: def.unlockCurrency,
       currencyCost: def.unlockCost,
+      coreCost: 5,
     };
   }
   return {
@@ -789,13 +791,15 @@ export function getArtifactUpgradeCost(artifactId: ArtifactId, currentLevel: num
     gold: Math.round(700 * Math.pow(1.38, lv - 1)),
     currency: def.unlockCurrency,
     currencyCost: 12 + lv * 8,
+    coreCost: 2 + lv,
   };
 }
 
 export function upgradeArtifactPure(
   state: GameState,
   artifactId: ArtifactId,
-): { ok: false; error: string } | { ok: true; state: GameState; newLevel: number; artifact: ArtifactDef } {
+  payWith: 'currency' | 'cores' = 'currency',
+): { ok: false; error: string } | { ok: true; state: GameState; newLevel: number; artifact: ArtifactDef; paidWithCores: boolean } {
   const def = ARTIFACT_MAP[artifactId];
   if (!def) return { ok: false, error: 'Pusaka tidak ditemukan.' };
   const levels = { ...createDefaultArtifactsState().levels, ...(state.artifacts?.levels ?? {}) };
@@ -805,10 +809,24 @@ export function upgradeArtifactPure(
   if (state.gold < cost.gold) {
     return { ok: false, error: `Gold tidak cukup (butuh ${cost.gold.toLocaleString('id-ID')}g).` };
   }
-  const curBal = cost.currency === 'abyssCoins' ? (state.abyssCoins ?? 0) : (state.bossMedals ?? 0);
-  if (curBal < cost.currencyCost) {
-    const label = cost.currency === 'abyssCoins' ? 'Koin Abyss' : 'Lencana Boss';
-    return { ok: false, error: `${label} tidak cukup (butuh ${cost.currencyCost}, milik ${curBal}).` };
+
+  let nextAbyss = state.abyssCoins ?? 0;
+  let nextMedals = state.bossMedals ?? 0;
+  let nextCores = state.artifactCores ?? 0;
+
+  if (payWith === 'cores') {
+    if (nextCores < cost.coreCost) {
+      return { ok: false, error: `Inti Pusaka tidak cukup (butuh ${cost.coreCost}, milik ${nextCores}).` };
+    }
+    nextCores -= cost.coreCost;
+  } else {
+    const curBal = cost.currency === 'abyssCoins' ? nextAbyss : nextMedals;
+    if (curBal < cost.currencyCost) {
+      const label = cost.currency === 'abyssCoins' ? 'Koin Abyss' : 'Lencana Boss';
+      return { ok: false, error: `${label} tidak cukup (butuh ${cost.currencyCost}, milik ${curBal}).` };
+    }
+    if (cost.currency === 'abyssCoins') nextAbyss -= cost.currencyCost;
+    else nextMedals -= cost.currencyCost;
   }
 
   const newLevel = curLv + 1;
@@ -816,11 +834,13 @@ export function upgradeArtifactPure(
     ok: true,
     newLevel,
     artifact: def,
+    paidWithCores: payWith === 'cores',
     state: {
       ...state,
       gold: state.gold - cost.gold,
-      abyssCoins: cost.currency === 'abyssCoins' ? curBal - cost.currencyCost : (state.abyssCoins ?? 0),
-      bossMedals: cost.currency === 'bossMedals' ? curBal - cost.currencyCost : (state.bossMedals ?? 0),
+      abyssCoins: nextAbyss,
+      bossMedals: nextMedals,
+      artifactCores: nextCores,
       artifacts: {
         levels: { ...levels, [artifactId]: newLevel },
         equippedBySquad: {

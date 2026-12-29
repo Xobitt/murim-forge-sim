@@ -148,6 +148,7 @@ export const ForgeHubScreen: React.FC = () => {
             onSalvageInnerArt={g.handleSalvageInnerArt}
             onExtractInnerArts={g.handleExtractInnerArts}
             onGoAscendGem={(gid) => g.openWorkshopForGem('ascension', gid)}
+            onOpenGacha={() => g.setModal('gacha', true)}
             onToast={g.pushToast}
           />
         )}

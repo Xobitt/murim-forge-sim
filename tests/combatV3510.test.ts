@@ -445,7 +445,8 @@ describe('v3.5.10 Physical vs Qi Split, Multi-Unit Targeting, 18 Archetypes & 6 
     const extAbyss = extractSpiritGemsPure(extGold.state, 10, 'topaz', 'abyssCoins', createSeededRng(202));
     expect(extAbyss.ok).toBe(true);
     if (!extAbyss.ok) return;
-    expect(extAbyss.highestTier).toBeGreaterThanOrEqual(4); // 10x Abyss guarantees T4+
+    expect(extAbyss.highestTier).toBe(3); // v3.6 aligned: Workshop Extraction strictly T1-T3 (10x guarantees T3)
+    expect(extAbyss.gemsGained.every((g) => g.tier >= 1 && g.tier <= 3)).toBe(true);
     expect(extAbyss.state.abyssCoins).toBe(300 - 225);
 
     const tooPoor = extractSpiritGemsPure({ ...econState, gold: 500 }, 1, 'all', 'gold');

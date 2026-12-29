@@ -47,6 +47,8 @@ export const HomeScreen: React.FC = () => {
     (state.upgrades.furnace + state.upgrades.anvil + state.upgrades.rack + state.upgrades.apprentice) /
     4
   ).toFixed(1);
+  const totalGachaTickets =
+    (state.heroSeals ?? 0) + (state.innerArtScrolls ?? 0) + (state.relicKeys ?? 0);
 
   const menuCards = [
     {
@@ -234,6 +236,42 @@ export const HomeScreen: React.FC = () => {
               )}
             </button>
           </div>
+          {/* Featured v3.6 Paviliun Gacha Banner Card */}
+          <button
+            type="button"
+            onClick={() => setModal('gacha', true)}
+            className="obsidian-glass group relative flex items-center justify-between gap-3 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-950/55 via-[#181122]/85 to-purple-950/45 px-3.5 py-2.5 text-left transition-colors hover:border-amber-300 shrink-0"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/70 bg-amber-500/20 text-amber-300">
+                <Sparkles className="h-5 w-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-display text-xs sm:text-sm font-bold text-amber-200 group-hover:text-amber-100">
+                    Paviliun Gacha Murim
+                  </span>
+                  <span className="rounded bg-amber-500/25 border border-amber-400/50 px-1.5 py-0.2 text-[8.5px] font-black text-amber-200">
+                    3 BANNER · WISHLIST &amp; PITY
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[10px] text-zinc-300 truncate">
+                  Segel: <strong className="text-amber-300">{state.heroSeals ?? 0}</strong> · Gulungan:{' '}
+                  <strong className="text-purple-300">{state.innerArtScrolls ?? 0}</strong> · Kunci:{' '}
+                  <strong className="text-sky-300">{state.relicKeys ?? 0}</strong> · Star Dust:{' '}
+                  <strong className="text-emerald-300">{state.starDust ?? 0}</strong>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {totalGachaTickets > 0 && (
+                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-black text-white">
+                  {totalGachaTickets} Tiket
+                </span>
+              )}
+              <ArrowRight className="h-4 w-4 text-amber-300" />
+            </div>
+          </button>
           <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4 content-start">
             {menuCards.map((c) => (
               <button

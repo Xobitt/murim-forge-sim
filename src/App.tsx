@@ -57,6 +57,9 @@ const SettingsModal = lazy(() =>
 const StatGuideModal = lazy(() =>
   import('./components/StatGuideModal').then((m) => ({ default: m.StatGuideModal })),
 );
+const GachaPavilionModal = lazy(() =>
+  import('./features/gacha/GachaPavilionModal').then((m) => ({ default: m.GachaPavilionModal })),
+);
 
 const MurimFallback: React.FC = () => (
   <div className="flex h-full w-full items-center justify-center">
@@ -226,6 +229,7 @@ export function App() {
         {g.modals.upgrades && <UpgradeModal />}
         {g.modals.topUp && <TopUpModal />}
         {g.modals.goldExchange && <GoldExchangeModal />}
+        {g.modals.gacha && <GachaPavilionModal onClose={() => g.setModal('gacha', false)} />}
         {g.statGuideFocus && (
           <StatGuideModal
             statKey={g.statGuideFocus.statKey}

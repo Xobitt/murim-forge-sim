@@ -286,7 +286,7 @@ describe('v3.5.12a Foundation: Fixed-vs-Adaptive Paths, Universal Armor/Reforge,
       gems: [createGem('sapphire', 4, 0)],
     });
     expect(rewarded.gold).toBe(base.gold + 5000);
-    expect(rewarded.jadeCurrency).toBe(120);
+    expect(rewarded.jadeCurrency).toBe(base.jadeCurrency + 120);
     expect(rewarded.abyssCoins).toBe(40);
     expect(rewarded.bossMedals).toBe(15);
     expect(rewarded.arenaCoins).toBe(60);

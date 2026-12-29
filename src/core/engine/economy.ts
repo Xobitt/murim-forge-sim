@@ -72,6 +72,7 @@ import {
   scanCodexRetroactive,
 } from './progression';
 import { createStarterInnerArts } from './innerArts';
+import { V36_STARTER_PACK, createDefaultGachaState } from './gacha';
 
 export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: GameState): number {
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
@@ -1794,6 +1795,13 @@ export function grantRewardsPure(state: GameState, bundle: RewardBundle): GameSt
     skillBooks: (state.skillBooks ?? 0) + Math.max(0, Math.floor(bundle.skillBooks ?? 0)),
     transferScrolls: (state.transferScrolls ?? 0) + Math.max(0, Math.floor(bundle.transferScrolls ?? 0)),
     innerArtDust: (state.innerArtDust ?? 0) + Math.max(0, Math.floor(bundle.innerArtDust ?? 0)),
+    heroSeals: (state.heroSeals ?? 0) + Math.max(0, Math.floor(bundle.heroSeals ?? 0)),
+    innerArtScrolls: (state.innerArtScrolls ?? 0) + Math.max(0, Math.floor(bundle.innerArtScrolls ?? 0)),
+    relicKeys: (state.relicKeys ?? 0) + Math.max(0, Math.floor(bundle.relicKeys ?? 0)),
+    starDust: (state.starDust ?? 0) + Math.max(0, Math.floor(bundle.starDust ?? 0)),
+    artifactCores: (state.artifactCores ?? 0) + Math.max(0, Math.floor(bundle.artifactCores ?? 0)),
+    sectCoins: (state.sectCoins ?? 0) + Math.max(0, Math.floor(bundle.sectCoins ?? 0)),
+    eventCoins: (state.eventCoins ?? 0) + Math.max(0, Math.floor(bundle.eventCoins ?? 0)),
     materials: nextMats,
     potions: nextPotions,
     consumables: nextConsumables,
@@ -1812,13 +1820,13 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 17,
+    version: 18,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
     activeTitleId: null,
     gold: 380,
-    jadeCurrency: 0,
+    jadeCurrency: V36_STARTER_PACK.jadeCurrency,
     vipPoints: 0,
     monthlyPassDaysLeft: 0,
     monthlyPassLastClaimDate: null,
@@ -1942,6 +1950,15 @@ export function createInitialState(): GameState {
     equippedSkins: {},
     innerArts: createStarterInnerArts(),
     innerArtDust: 120,
+    heroSeals: V36_STARTER_PACK.heroSeals,
+    innerArtScrolls: V36_STARTER_PACK.innerArtScrolls,
+    relicKeys: V36_STARTER_PACK.relicKeys,
+    starDust: 0,
+    artifactCores: 0,
+    sectCoins: 0,
+    eventCoins: 0,
+    starterV36Claimed: true,
+    gacha: createDefaultGachaState(),
     artifacts: createDefaultArtifactsState(),
     lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },

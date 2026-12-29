@@ -64,7 +64,8 @@ export const SAVE_V13_BACKUP_KEY = 'murim_forge_save_v13_backup';
 export const SAVE_V14_BACKUP_KEY = 'murim_forge_save_v14_backup';
 export const SAVE_V15_BACKUP_KEY = 'murim_forge_save_v15_backup';
 export const SAVE_V16_BACKUP_KEY = 'murim_forge_save_v16_backup';
-export const CURRENT_SCHEMA_VERSION = 17;
+export const SAVE_V17_BACKUP_KEY = 'murim_forge_save_v17_backup';
+export const CURRENT_SCHEMA_VERSION = 18;
 
 /** 3 Great Murim Factions (v3.5.12a) — 6 Heroes per Faction (1 of each Role), 2/4/6 Synergy Tiers */
 export const FACTIONS: FactionDef[] = [

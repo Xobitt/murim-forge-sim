@@ -313,27 +313,21 @@ function rollExtractionKind(focusKind: GemKind | 'all', rng: () => number): GemK
   return GEM_KINDS[Math.floor(rng() * GEM_KINDS.length) % GEM_KINDS.length];
 }
 
+/**
+ * Workshop Spirit Gem Extraction (v3.6 Aligned):
+ * Focused strictly on daily farming & fusion fodder (T1–T3; 10x guarantees T3).
+ * High-tier T3–T5 Spirit Gems, Focus Rate-Up, Hard Pity 50, & Inti Pusaka live in Paviliun Gacha!
+ */
 function rollExtractionTier(currency: 'gold' | 'abyssCoins', isGuaranteedSlot: boolean, rng: () => number): number {
   const r = rng() * 100;
   if (currency === 'abyssCoins') {
-    if (isGuaranteedSlot) {
-      return r < 28 ? 5 : 4; // 10x Abyss Coin pull guarantees T4 or T5!
-    }
-    if (r < 7) return 5;
-    if (r < 29) return 4;
-    if (r < 68) return 3;
-    return 2;
+    if (isGuaranteedSlot) return 3; // 10x Abyss Coin pull guarantees T3 (no T4/T5 cannibalization)
+    return r < 45 ? 3 : 2;
   }
-  // Gold pool (T1–T5, 10x guarantees T3+!)
-  if (isGuaranteedSlot) {
-    if (r < 12) return 5;
-    if (r < 42) return 4;
-    return 3;
-  }
-  if (r < 2) return 5;
-  if (r < 10) return 4;
-  if (r < 34) return 3;
-  if (r < 68) return 2;
+  // Gold pool (T1–T3, 10x guarantees T3!)
+  if (isGuaranteedSlot) return 3;
+  if (r < 18) return 3;
+  if (r < 56) return 2;
   return 1;
 }
 

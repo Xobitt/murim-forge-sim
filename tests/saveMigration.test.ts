@@ -64,7 +64,11 @@ describe('saveMigration (v1–v14 -> v15)', () => {
     expect(migrated.squads).toHaveLength(1);
     expect(migrated.squads[0].slots).toHaveLength(6);
     expect(migrated.consumables.starSeal).toBe(1);
-    expect(migrated.jadeCurrency).toBe(0);
+    expect(migrated.jadeCurrency).toBe(1600); // v3.6 Starter Pack granted once on < v18 migration
+    expect(migrated.heroSeals).toBe(10);
+    expect(migrated.innerArtScrolls).toBe(10);
+    expect(migrated.relicKeys).toBe(10);
+    expect(migrated.starterV36Claimed).toBe(true);
     expect(migrated.vipPoints).toBe(0);
     expect(migrated.monthlyPassDaysLeft).toBe(0);
     expect(migrated.topUpHistory).toEqual([]);
@@ -78,6 +82,7 @@ describe('saveMigration (v1–v14 -> v15)', () => {
       schemaVersion: 7,
       gold: 42000,
       jadeCurrency: undefined,
+      starterV36Claimed: undefined,
       vipPoints: undefined,
       monthlyPassDaysLeft: undefined,
       dailyTopUpClaims: undefined,
@@ -100,7 +105,7 @@ describe('saveMigration (v1–v14 -> v15)', () => {
     const migratedV7 = migrateSaveData(v7);
     expect(migratedV7.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migratedV7.gold).toBe(42000);
-    expect(migratedV7.jadeCurrency).toBe(0);
+    expect(migratedV7.jadeCurrency).toBe(1600); // v3.6 Starter Pack on < v18 migration
     expect(migratedV7.skillBooks).toBe(0);
     expect(migratedV7.abyssCoins).toBe(0);
     expect(migratedV7.bossMedals).toBe(0);

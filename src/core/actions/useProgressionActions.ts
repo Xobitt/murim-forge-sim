@@ -171,8 +171,8 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
   );
 
   const handleUpgradeArtifact = useCallback(
-    (artifactId: ArtifactId): boolean => {
-      const res = upgradeArtifactPure(stateRef.current, artifactId);
+    (artifactId: ArtifactId, payWith: 'currency' | 'cores' = 'currency'): boolean => {
+      const res = upgradeArtifactPure(stateRef.current, artifactId, payWith);
       if (!res.ok) {
         pushToast(res.error, 'crimson');
         return false;
@@ -182,8 +182,8 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
       audioEngine.playGong('grand');
       pushToast(
         res.newLevel === 1
-          ? `Pusaka "${res.artifact.name}" berhasil dibuka (Lv.1)!`
-          : `${res.artifact.name} naik ke Lv.${res.newLevel}!`,
+          ? `Pusaka "${res.artifact.name}" berhasil dibuka (Lv.1)${res.paidWithCores ? ' via Inti Pusaka' : ''}!`
+          : `${res.artifact.name} naik ke Lv.${res.newLevel}${res.paidWithCores ? ' via Inti Pusaka' : ''}!`,
         'amber',
       );
       return true;

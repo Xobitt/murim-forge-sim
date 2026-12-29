@@ -1943,15 +1943,15 @@ export function runAbyssBattle(
   };
 }
 
-/** Permanent Abyss Floor Milestones (every 25 floors: 25..200) */
+/** Permanent Abyss Floor Milestones (every 25 floors: 25..200) — F2P Jade + Gacha Tickets wired */
 export const ABYSS_FLOOR_MILESTONES: AbyssMilestoneDef[] = [
-  { floor: 25, label: 'Penakluk Lt.25', abyssCoins: 80, starSeal: 1, skillBooks: 4, transferScrolls: 1, gold: 2500 },
-  { floor: 50, label: 'Master Abyss Lt.50', abyssCoins: 160, starSeal: 2, skillBooks: 8, transferScrolls: 2, gold: 6000 },
-  { floor: 75, label: 'Tetua Menara Lt.75', abyssCoins: 260, starSeal: 2, skillBooks: 12, transferScrolls: 2, gold: 12000 },
-  { floor: 100, label: 'Kaisar Abyss Lt.100', abyssCoins: 420, starSeal: 3, skillBooks: 18, transferScrolls: 3, gold: 25000 },
-  { floor: 125, label: 'Legenda Jurang Lt.125', abyssCoins: 600, starSeal: 4, skillBooks: 24, transferScrolls: 3, gold: 45000 },
-  { floor: 150, label: 'Dewa Menara Lt.150', abyssCoins: 850, starSeal: 5, skillBooks: 32, transferScrolls: 4, gold: 75000 },
-  { floor: 200, label: 'Sovereign Abadi Lt.200', abyssCoins: 1400, starSeal: 8, skillBooks: 50, transferScrolls: 6, gold: 150000 },
+  { floor: 25, label: 'Penakluk Lt.25', abyssCoins: 80, starSeal: 1, skillBooks: 4, transferScrolls: 1, gold: 2500, jade: 80, heroSeals: 1 },
+  { floor: 50, label: 'Master Abyss Lt.50', abyssCoins: 160, starSeal: 2, skillBooks: 8, transferScrolls: 2, gold: 6000, jade: 120, innerArtScrolls: 1 },
+  { floor: 75, label: 'Tetua Menara Lt.75', abyssCoins: 260, starSeal: 2, skillBooks: 12, transferScrolls: 2, gold: 12000, jade: 160, relicKeys: 1 },
+  { floor: 100, label: 'Kaisar Abyss Lt.100', abyssCoins: 420, starSeal: 3, skillBooks: 18, transferScrolls: 3, gold: 25000, jade: 240, heroSeals: 2, innerArtScrolls: 1 },
+  { floor: 125, label: 'Legenda Jurang Lt.125', abyssCoins: 600, starSeal: 4, skillBooks: 24, transferScrolls: 3, gold: 45000, jade: 280, relicKeys: 2 },
+  { floor: 150, label: 'Dewa Menara Lt.150', abyssCoins: 850, starSeal: 5, skillBooks: 32, transferScrolls: 4, gold: 75000, jade: 340, heroSeals: 2, innerArtScrolls: 2 },
+  { floor: 200, label: 'Sovereign Abadi Lt.200', abyssCoins: 1400, starSeal: 8, skillBooks: 50, transferScrolls: 6, gold: 150000, jade: 480, heroSeals: 3, innerArtScrolls: 2, relicKeys: 2 },
 ];
 
 export function getAbyssDailySweepPreview(state: GameState, todayKey: string = getTodayKey()) {
@@ -2028,6 +2028,10 @@ export function claimAbyssMilestonePure(
     state: {
       ...state,
       gold: state.gold + milestone.gold,
+      jadeCurrency: (state.jadeCurrency ?? 0) + (milestone.jade ?? 0),
+      heroSeals: (state.heroSeals ?? 0) + (milestone.heroSeals ?? 0),
+      innerArtScrolls: (state.innerArtScrolls ?? 0) + (milestone.innerArtScrolls ?? 0),
+      relicKeys: (state.relicKeys ?? 0) + (milestone.relicKeys ?? 0),
       abyssCoins: (state.abyssCoins ?? 0) + milestone.abyssCoins,
       skillBooks: (state.skillBooks ?? 0) + milestone.skillBooks,
       transferScrolls: (state.transferScrolls ?? 0) + milestone.transferScrolls,
@@ -2081,12 +2085,12 @@ export function getWorldBossMilestones(boss: WorldBossState): WorldBossMilestone
         : `${Math.round(n / 1_000)}K`;
   const mults = [1, 3, 7, 14, 25, 40];
   const rewards = [
-    { bossMedals: 8, skillBooks: 1, starSeal: 0, gold: 800 },
-    { bossMedals: 14, skillBooks: 2, starSeal: 0, gold: 1800 },
-    { bossMedals: 22, skillBooks: 3, starSeal: 1, gold: 3500 },
-    { bossMedals: 34, skillBooks: 5, starSeal: 1, gold: 6500 },
-    { bossMedals: 50, skillBooks: 8, starSeal: 2, gold: 12000 },
-    { bossMedals: 75, skillBooks: 12, starSeal: 3, gold: 25000 },
+    { bossMedals: 8, skillBooks: 1, starSeal: 0, gold: 800, jade: 20 },
+    { bossMedals: 14, skillBooks: 2, starSeal: 0, gold: 1800, jade: 35, relicKeys: 1 },
+    { bossMedals: 22, skillBooks: 3, starSeal: 1, gold: 3500, jade: 50, innerArtScrolls: 1 },
+    { bossMedals: 34, skillBooks: 5, starSeal: 1, gold: 6500, jade: 70, heroSeals: 1 },
+    { bossMedals: 50, skillBooks: 8, starSeal: 2, gold: 12000, jade: 95, relicKeys: 1, innerArtScrolls: 1 },
+    { bossMedals: 75, skillBooks: 12, starSeal: 3, gold: 25000, jade: 130, heroSeals: 1, relicKeys: 1 },
   ];
   return mults.map((m, idx) => {
     const threshold = Math.round((bar * m) / 1000) * 1000;
@@ -2121,6 +2125,10 @@ export function claimWorldBossMilestonePure(
     state: {
       ...state,
       gold: state.gold + ms.gold,
+      jadeCurrency: (state.jadeCurrency ?? 0) + (ms.jade ?? 0),
+      heroSeals: (state.heroSeals ?? 0) + (ms.heroSeals ?? 0),
+      innerArtScrolls: (state.innerArtScrolls ?? 0) + (ms.innerArtScrolls ?? 0),
+      relicKeys: (state.relicKeys ?? 0) + (ms.relicKeys ?? 0),
       bossMedals: (state.bossMedals ?? 0) + ms.bossMedals,
       skillBooks: (state.skillBooks ?? 0) + ms.skillBooks,
       consumables: {

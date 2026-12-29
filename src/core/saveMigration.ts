@@ -17,10 +17,12 @@ import {
   SAVE_V14_BACKUP_KEY,
   SAVE_V15_BACKUP_KEY,
   SAVE_V16_BACKUP_KEY,
+  SAVE_V17_BACKUP_KEY,
   HEROES,
   HERO_MAP,
   MAIN_SQUAD_DEFAULT_SLOTS,
   MAX_HERO_STARS,
+  V36_STARTER_PACK,
   createDailyQuests,
   createWeeklyQuests,
   createDefaultArenaState,
@@ -29,6 +31,7 @@ import {
   createDefaultAutomation,
   createDefaultAwakening,
   createDefaultCodexState,
+  createDefaultGachaState,
   createDefaultHeroMeridians,
   createDefaultHeroPillsConsumed,
   createDefaultHeroSkillLevels,
@@ -106,6 +109,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const rawSchemaVersion = typeof src.schemaVersion === 'number' ? src.schemaVersion : 1;
   const migratingToV15 = rawSchemaVersion < 15;
   const migratingToV16 = rawSchemaVersion < 16;
+  const grantV36Starter = rawSchemaVersion < 18 && !src.starterV36Claimed;
 
   const heroLoadouts = { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) };
   const rawSanitizedInventory = Array.isArray(src.inventory)
@@ -335,10 +339,65 @@ export function migrateSaveData(raw: unknown): GameState {
     };
   })();
 
+  const gachaDefault = createDefaultGachaState();
+  const gacha = (() => {
+    if (!src.gacha || typeof src.gacha !== 'object') return gachaDefault;
+    const srcB = src.gacha.banners;
+    return {
+      skipAnimation: Boolean(src.gacha.skipAnimation),
+      banners: {
+        hero: {
+          ...gachaDefault.banners.hero,
+          ...(srcB?.hero ?? {}),
+          pity: Math.max(0, Math.floor(Number(srcB?.hero?.pity) || 0)),
+          totalPulls: Math.max(0, Math.floor(Number(srcB?.hero?.totalPulls) || 0)),
+          wishlist: Array.isArray(srcB?.hero?.wishlist)
+            ? srcB.hero.wishlist.filter((id) => Boolean(HERO_MAP[id])).slice(0, 3)
+            : gachaDefault.banners.hero.wishlist,
+        },
+        inner_art: {
+          ...gachaDefault.banners.inner_art,
+          ...(srcB?.inner_art ?? {}),
+          pity: Math.max(0, Math.floor(Number(srcB?.inner_art?.pity) || 0)),
+          totalPulls: Math.max(0, Math.floor(Number(srcB?.inner_art?.totalPulls) || 0)),
+          wishlist: Array.isArray(srcB?.inner_art?.wishlist)
+            ? srcB.inner_art.wishlist.slice(0, 3)
+            : gachaDefault.banners.inner_art.wishlist,
+        },
+        relic: {
+          ...gachaDefault.banners.relic,
+          ...(srcB?.relic ?? {}),
+          pity: Math.max(0, Math.floor(Number(srcB?.relic?.pity) || 0)),
+          totalPulls: Math.max(0, Math.floor(Number(srcB?.relic?.totalPulls) || 0)),
+          wishlist: [],
+          focusGemKind: srcB?.relic?.focusGemKind ?? gachaDefault.banners.relic.focusGemKind,
+        },
+      },
+      history: Array.isArray(src.gacha.history) ? src.gacha.history.slice(0, 50) : [],
+    };
+  })();
+
+  const baseJade =
+    typeof src.jadeCurrency === 'number' && Number.isFinite(src.jadeCurrency) && src.jadeCurrency >= 0
+      ? Math.floor(src.jadeCurrency)
+      : 0;
+  const baseHeroSeals =
+    typeof src.heroSeals === 'number' && Number.isFinite(src.heroSeals) && src.heroSeals >= 0
+      ? Math.floor(src.heroSeals)
+      : 0;
+  const baseInnerArtScrolls =
+    typeof src.innerArtScrolls === 'number' && Number.isFinite(src.innerArtScrolls) && src.innerArtScrolls >= 0
+      ? Math.floor(src.innerArtScrolls)
+      : 0;
+  const baseRelicKeys =
+    typeof src.relicKeys === 'number' && Number.isFinite(src.relicKeys) && src.relicKeys >= 0
+      ? Math.floor(src.relicKeys)
+      : 0;
+
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 17,
+    version: 18,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     equippedSkins: src.equippedSkins && typeof src.equippedSkins === 'object' ? { ...src.equippedSkins } : {},
     arenaCoins:
@@ -358,10 +417,28 @@ export function migrateSaveData(raw: unknown): GameState {
     workshopName: typeof src.workshopName === 'string' && src.workshopName.trim() ? src.workshopName : defaults.workshopName,
     activeTitleId: typeof src.activeTitleId === 'string' ? src.activeTitleId : null,
     gold: typeof src.gold === 'number' && Number.isFinite(src.gold) ? src.gold : defaults.gold,
-    jadeCurrency:
-      typeof src.jadeCurrency === 'number' && Number.isFinite(src.jadeCurrency) && src.jadeCurrency >= 0
-        ? Math.floor(src.jadeCurrency)
+    jadeCurrency: baseJade + (grantV36Starter ? V36_STARTER_PACK.jadeCurrency : 0),
+    heroSeals: baseHeroSeals + (grantV36Starter ? V36_STARTER_PACK.heroSeals : 0),
+    innerArtScrolls: baseInnerArtScrolls + (grantV36Starter ? V36_STARTER_PACK.innerArtScrolls : 0),
+    relicKeys: baseRelicKeys + (grantV36Starter ? V36_STARTER_PACK.relicKeys : 0),
+    starDust:
+      typeof src.starDust === 'number' && Number.isFinite(src.starDust) && src.starDust >= 0
+        ? Math.floor(src.starDust)
         : 0,
+    artifactCores:
+      typeof src.artifactCores === 'number' && Number.isFinite(src.artifactCores) && src.artifactCores >= 0
+        ? Math.floor(src.artifactCores)
+        : 0,
+    sectCoins:
+      typeof src.sectCoins === 'number' && Number.isFinite(src.sectCoins) && src.sectCoins >= 0
+        ? Math.floor(src.sectCoins)
+        : 0,
+    eventCoins:
+      typeof src.eventCoins === 'number' && Number.isFinite(src.eventCoins) && src.eventCoins >= 0
+        ? Math.floor(src.eventCoins)
+        : 0,
+    starterV36Claimed: true,
+    gacha,
     vipPoints:
       typeof src.vipPoints === 'number' && Number.isFinite(src.vipPoints) && src.vipPoints >= 0
         ? Math.floor(src.vipPoints)
@@ -799,7 +876,9 @@ export function loadAndMigrateFromStorage(): {
                                     ? SAVE_V14_BACKUP_KEY
                                     : oldSchema === 15
                                       ? SAVE_V15_BACKUP_KEY
-                                      : SAVE_V16_BACKUP_KEY;
+                                      : oldSchema === 16
+                                        ? SAVE_V16_BACKUP_KEY
+                                        : SAVE_V17_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

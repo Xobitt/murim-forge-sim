@@ -242,6 +242,21 @@ export const HeroScreen: React.FC = () => {
     <div className="tab-enter grid h-full grid-cols-1 gap-2 md:grid-cols-[245px_1fr] lg:grid-cols-[290px_1fr] min-h-0 overflow-hidden">
       {/* Left: Main 6-Slot Squad vs All 18 Heroes Roster (with Grouping + Path/Faction Filters) */}
       <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-amber-500/30 p-2.5 min-h-0">
+        {/* 1-Click Paviliun Gacha Shortcut */}
+        <button
+          type="button"
+          onClick={() => g.setModal('gacha', true)}
+          className="btn-murim-obsidian flex items-center justify-between gap-1.5 rounded-xl border border-amber-400/55 bg-amber-950/35 px-2.5 py-1.5 text-[10px] font-bold text-amber-200 hover:border-amber-300 shrink-0"
+        >
+          <span className="inline-flex items-center gap-1">
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            Paviliun Gacha
+          </span>
+          <span className="rounded bg-black/70 px-1.5 py-0.2 text-[9px] text-amber-300">
+            {state.heroSeals ?? 0} Segel
+          </span>
+        </button>
+
         {/* Toggle Main Squad (6) vs All 18 Heroes Roster */}
         <div className="grid grid-cols-2 gap-1 shrink-0">
           <button

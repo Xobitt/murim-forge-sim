@@ -118,6 +118,10 @@ export interface WorldBossMilestoneDef {
   skillBooks: number;
   starSeal: number;
   gold: number;
+  jade?: number;
+  heroSeals?: number;
+  innerArtScrolls?: number;
+  relicKeys?: number;
 }
 
 export interface AbyssMilestoneDef {
@@ -128,6 +132,10 @@ export interface AbyssMilestoneDef {
   skillBooks: number;
   transferScrolls: number;
   gold: number;
+  jade?: number;
+  heroSeals?: number;
+  innerArtScrolls?: number;
+  relicKeys?: number;
 }
 
 export type HeroFactionId = 'naga_kaisar' | 'giok_abadi' | 'gerhana_murim';
@@ -345,6 +353,13 @@ export interface RewardBundle {
   skillBooks?: number;
   transferScrolls?: number;
   relicTickets?: number;
+  heroSeals?: number;
+  innerArtScrolls?: number;
+  relicKeys?: number;
+  starDust?: number;
+  artifactCores?: number;
+  sectCoins?: number;
+  eventCoins?: number;
   stabilizer?: number;
   reforgeCrystal?: number;
   starSeal?: number;
@@ -1439,7 +1454,9 @@ export type QuestEventType =
   | 'shop'
   | 'alchemy'
   | 'arena_or_raid'
-  | 'daily_100';
+  | 'daily_100'
+  | 'gacha'
+  | 'sect';
 
 export type QuestScope = 'daily' | 'weekly';
 
@@ -1464,6 +1481,9 @@ export interface ActivityMilestoneDef {
   stones?: number;
   jade?: number;
   tickets?: number;
+  heroSeals?: number;
+  innerArtScrolls?: number;
+  relicKeys?: number;
   skillBooks?: number;
   reforge?: number;
   transferScrolls?: number;
@@ -1619,6 +1639,9 @@ export interface WeeklyRaidMilestoneDef {
   reforge?: number;
   bossMedals?: number;
   skillBooks?: number;
+  heroSeals?: number;
+  innerArtScrolls?: number;
+  relicKeys?: number;
 }
 
 export interface RaidsState {
@@ -1970,6 +1993,16 @@ export interface GameState {
   /** v3.5.12c Adaptive Modular Passive Slot (Kitab Seni Dalam / Nei Gong, T1-T5) */
   innerArts: InnerArtInstance[];
   innerArtDust: number;
+  /** v3.6 Gacha Pavilion, Sect & Seasonal Event Currencies */
+  heroSeals: number;
+  innerArtScrolls: number;
+  relicKeys: number;
+  starDust: number;
+  artifactCores: number;
+  sectCoins: number;
+  eventCoins: number;
+  starterV36Claimed?: boolean;
+  gacha: GachaState;
   artifacts: ArtifactsState;
   lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
@@ -2108,4 +2141,111 @@ export interface GemRecommendation {
   heroNames: string[];
   shortLabel: string;
   detailLabel: string;
+}
+
+// ============================================================================
+// v3.6a PAVILIUN GACHA TYPES
+// ============================================================================
+
+export type GachaBannerId = 'hero' | 'inner_art' | 'relic';
+export type GachaTicketKey = 'heroSeals' | 'innerArtScrolls' | 'relicKeys';
+export type GachaPullGrade = 'common' | 'sr' | 'ssr';
+
+export interface GachaBannerDef {
+  id: GachaBannerId;
+  name: string;
+  shortName: string;
+  subtitle: string;
+  accentColor: string;
+  coverIcon: string;
+  ticketKey: GachaTicketKey;
+  ticketName: string;
+  ticketIcon: string;
+  jadeCostPerPull: number;
+  softPityAt: number;
+  hardPityAt: number;
+  baseSsrRatePct: number;
+  softPityStepPct: number;
+  baseSrRatePct: number;
+  wishlistMax: number;
+  wishlistRateUpPct: number;
+  pityLabel: string;
+  guarantee10Label: string;
+  dupConversionLabel: string;
+}
+
+export interface GachaBannerProgress {
+  pity: number;
+  totalPulls: number;
+  wishlist: string[];
+  focusGemKind?: GemKind;
+}
+
+export interface GachaPullItemResult {
+  id: string;
+  bannerId: GachaBannerId;
+  grade: GachaPullGrade;
+  badgeLabel: string;
+  isWishlistHit?: boolean;
+  isPityHit?: boolean;
+  isNewHero?: boolean;
+  kind: 'hero' | 'hero_shard' | 'inner_art' | 'gem' | 'artifact_core' | 'skill_book';
+  refId: string;
+  name: string;
+  subLabel: string;
+  icon: string;
+  qty: number;
+  tier?: number;
+  starDustGained: number;
+  convertedShards?: number;
+}
+
+export interface GachaHistoryEntry {
+  id: string;
+  bannerId: GachaBannerId;
+  at: number;
+  grade: GachaPullGrade;
+  badgeLabel: string;
+  name: string;
+  subLabel: string;
+  isWishlistHit?: boolean;
+  isPityHit?: boolean;
+}
+
+export interface GachaState {
+  skipAnimation: boolean;
+  banners: Record<GachaBannerId, GachaBannerProgress>;
+  history: GachaHistoryEntry[];
+}
+
+export interface GachaBatchResult {
+  bannerId: GachaBannerId;
+  count: 1 | 10;
+  ticketsSpent: number;
+  jadeSpent: number;
+  totalStarDust: number;
+  pityAfter: number;
+  results: GachaPullItemResult[];
+}
+
+export type StarDustShopKind =
+  | 'hero_shard_15'
+  | 'inner_art_t4'
+  | 'inner_art_t5'
+  | 'gem_t5'
+  | 'artifact_core_5'
+  | 'hero_seal_1'
+  | 'inner_art_scroll_1'
+  | 'relic_key_1';
+
+export interface StarDustShopItemDef {
+  id: string;
+  label: string;
+  desc: string;
+  icon: string;
+  costStarDust: number;
+  kind: StarDustShopKind;
+  qty: number;
+  badge?: string;
+  choiceType?: 'hero' | 'inner_art' | 'gem';
 }

@@ -333,7 +333,11 @@ export function getInnerArtExtractionCost(
   return count === 10 ? Math.round(base * 9) : base;
 }
 
-/** Basic Inner Art Extraction inside Tempa -> Socket & Relik (ready for v3.6 Gacha Pavilion!) */
+/**
+ * Workshop Inner Art Extraction (v3.6 Aligned):
+ * Daily farming & fusion fodder strictly T1–T3 (10x guarantees >= 1 T3).
+ * High-tier T3–T5 Kitab Seni Dalam, Wishlist, & Hard Pity T5 (50) live in Paviliun Gacha!
+ */
 export function extractInnerArtsPure(
   state: GameState,
   count: 1 | 10,
@@ -357,9 +361,17 @@ export function extractInnerArtsPure(
   for (let i = 0; i < count; i++) {
     const pick = pool[Math.floor(rng() * pool.length) % pool.length];
     const roll = rng();
-    // 10-pull guarantees at least 1 T3+ book on last pull if none rolled yet
-    let tier: 1 | 2 | 3 | 4 | 5 =
-      roll < 0.03 ? 5 : roll < 0.12 ? 4 : roll < 0.34 ? 3 : roll < 0.68 ? 2 : 1;
+    // Strictly T1-T3 workshop fodder; 10-pull guarantees at least 1 T3 on last pull if none rolled yet
+    let tier: 1 | 2 | 3 =
+      currency === 'abyssCoins'
+        ? roll < 0.42
+          ? 3
+          : 2
+        : roll < 0.18
+          ? 3
+          : roll < 0.56
+            ? 2
+            : 1;
     if (count === 10 && i === 9 && !obtained.some((b) => b.tier >= 3) && tier < 3) {
       tier = 3;
     }
