@@ -9,6 +9,6 @@
 ## Aturan Proyek & Isolasi
 - Bekerja HANYA di dalam `F:\MyProject\murim-forge`.
 - PERTAHANKAN seluruh aset media di `public/assets/` (`bg/`, `portraits/`, `icons/`, `audio/bgm_forge.mp3` — format `.webp` untuk gambar).
-- Jangan merusak kompatibilitas save pemain (`src/core/saveMigration.ts`, `schemaVersion: 11`). Setiap penambahan field baru di `GameState` wajib diberi default aman lewat deep-merge di `migrateSaveData()`.
+- Jangan merusak kompatibilitas save pemain (`src/core/saveMigration.ts`, `schemaVersion: 12`). Setiap penambahan field baru di `GameState` wajib diberi default aman lewat deep-merge di `migrateSaveData()`.
 - **WAJIB jalankan `npm test` (Vitest), `npx tsc --noEmit`, dan `npm run build` setelah setiap perubahan fitur/refactor** untuk memastikan seluruh regression test lulus, 0 error TypeScript, dan bundle JS awal tetap ringan (< 300 kB).
 - Pertahankan dukungan landscape touch-first (`100dvh`, `env(safe-area-inset-*)`, tombol aksi utama `≥44px`, tanpa overflow di `844×390`).

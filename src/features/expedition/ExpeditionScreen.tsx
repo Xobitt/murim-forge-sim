@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Award,
   BarChart3,
   BookOpen,
   Bot,
@@ -15,12 +16,16 @@ import {
   Sparkles,
   Swords,
   TowerControl,
+  Trophy,
   Users,
   Zap,
 } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import { useTick } from '../../core/TickContext';
 import {
+  ABYSS_FLOOR_MILESTONES,
+  DUNGEON_DIFFICULTIES,
+  DUNGEON_DIFFICULTY_MAP,
   DUNGEON_MAP,
   DUNGEONS,
   ENEMY_ARCHETYPE_MAP,
@@ -29,19 +34,35 @@ import {
   HEROES,
   ITEM_ICONS,
   MATERIAL_MAP,
+  QI_REACTIONS,
   ROLE_MAP,
   SQUAD_UNLOCK_CONFIG,
   canUnlockSquad,
   computeHeroStats,
   evaluateRoleMatchup,
   evaluateSquadFormation,
+  getAbyssDailySweepPreview,
   getAbyssFloorEncounter,
   getAbyssFloorInfo,
+  getClaimableAbyssMilestones,
+  getDungeonDifficultyUnlock,
+  getDungeonEffectiveStats,
   getEnemyResistances,
   getReputationLevel,
+  getSquadArtifact,
+  getSquadPossibleReactions,
+  getWorldBossMilestones,
 } from '../../core/engine';
 import { services } from '../../services';
-import type { AutomationSettings, EnemyResistances, GameState, MaterialId, SquadId, SquadState } from '../../core/types';
+import type {
+  AutomationSettings,
+  DungeonDifficulty,
+  EnemyResistances,
+  GameState,
+  MaterialId,
+  SquadId,
+  SquadState,
+} from '../../core/types';
 import { BattleReportModal } from '../../components/BattleReportModal';
 import { EnemyPortrait, FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 
@@ -67,10 +88,17 @@ type ExpMode = 'dungeons' | 'abyss' | 'boss';
 
 interface Props {
   state: GameState;
-  onStartExpedition: (dungeonId: string, heroIds: string[], squadId?: SquadId) => void;
+  onSetDungeonDifficulty: (difficulty: DungeonDifficulty) => void;
+  onStartExpedition: (dungeonId: string, heroIds: string[], squadId?: SquadId, difficulty?: DungeonDifficulty) => void;
   onClaimExpedition: (expeditionId: string) => void;
+  onClaimAllExpeditions: () => void;
   onChallengeAbyss: (floor: number, heroIds: string[]) => void;
+  onClaimAbyssDailySweep: () => boolean;
+  onClaimAbyssMilestone: (floor: number) => boolean;
+  onClaimAllAbyssMilestones: () => boolean;
   onAttackBoss: (heroIds: string[]) => void;
+  onClaimBossMilestone: (milestoneId: string) => boolean;
+  onClaimAllBossMilestones: () => boolean;
   onClaimBossReward: () => void;
   onPatchAutomation: (patch: Partial<AutomationSettings>) => void;
   onPatchSquad: (squadId: SquadId, patch: Partial<SquadState>) => void;
@@ -80,13 +108,20 @@ interface Props {
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
-/** Visual Overhauled Expedition Hub: 3 Squad Command + Boss/Wave Encounter Cards + Abyss & World Boss Stages */
+/** Visual Overhauled Expedition Hub: 3 Squad Command + 4-Difficulty Dungeons + Abyss Sweep/Milestones + Unlimited HP World Boss */
 export const ExpeditionTab: React.FC<Props> = ({
   state,
+  onSetDungeonDifficulty,
   onStartExpedition,
   onClaimExpedition,
+  onClaimAllExpeditions,
   onChallengeAbyss,
+  onClaimAbyssDailySweep,
+  onClaimAbyssMilestone,
+  onClaimAllAbyssMilestones,
   onAttackBoss,
+  onClaimBossMilestone,
+  onClaimAllBossMilestones,
   onClaimBossReward,
   onPatchAutomation,
   onPatchSquad,
@@ -100,6 +135,9 @@ export const ExpeditionTab: React.FC<Props> = ({
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [showReport, setShowReport] = useState(false);
 
+  const selectedDiff: DungeonDifficulty = state.selectedDungeonDifficulty ?? 'normal';
+  const selectedDiffDef = DUNGEON_DIFFICULTY_MAP[selectedDiff] ?? DUNGEON_DIFFICULTY_MAP.normal;
+
   const repLv = getReputationLevel(state.reputation);
   const squads = state.squads ?? [];
   const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
@@ -107,6 +145,7 @@ export const ExpeditionTab: React.FC<Props> = ({
   const selectedParty = activeSquad?.heroIds ?? squadHeroes.map((h) => h.id);
   const activeFormation = evaluateSquadFormation(selectedParty);
   const busyHeroIds = new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
+  const completedExpsCount = state.expeditions.filter((e) => e.completed).length;
 
   // Always compute TRUE full squad CP (even while deployed!) so CP never falsely shows 0
   const squadFullCp = selectedParty.reduce((sum, id) => sum + computeHeroStats(state, id).cp, 0);
@@ -129,31 +168,54 @@ export const ExpeditionTab: React.FC<Props> = ({
       onToast(`Buka Regu ${activeSquadId} terlebih dahulu!`, 'crimson');
       return;
     }
+    const unlock = getDungeonDifficultyUnlock(state, dungeonId, selectedDiff);
+    if (!unlock.unlocked) {
+      onToast(
+        `Menangkan ${DUNGEON_MAP[dungeonId].name} [${unlock.prevLabel}] ${unlock.reqClears}× dulu (${unlock.prevClears}/${unlock.reqClears})!`,
+        'crimson',
+      );
+      return;
+    }
     if (availableParty.length === 0) {
       onToast(`Regu ${activeSquadId} sedang menjalankan misi!`, 'amber');
       return;
     }
     audioEngine.playGong('medium');
-    onPatchSquad(activeSquadId, { autoRaidDungeonId: dungeonId });
-    onStartExpedition(dungeonId, availableParty, activeSquadId);
-    onToast(`Regu ${activeSquadId} [${activeFormation.name}] berangkat ke ${DUNGEON_MAP[dungeonId].name}!`, 'jade');
+    onPatchSquad(activeSquadId, { autoRaidDungeonId: dungeonId, autoRaidDifficulty: selectedDiff });
+    onStartExpedition(dungeonId, availableParty, activeSquadId, selectedDiff);
+    onToast(
+      `Regu ${activeSquadId} [${activeFormation.name}] berangkat ke ${DUNGEON_MAP[dungeonId].name} [${selectedDiffDef.label}]!`,
+      'jade',
+    );
   };
 
   const abyssFloor = Math.max(1, state.abyssTower.currentFloor);
   const abyssInfo = getAbyssFloorInfo(abyssFloor);
   const abyssEncounter = getAbyssFloorEncounter(abyssFloor);
   const abyssLeadArch = ENEMY_ARCHETYPE_MAP[abyssEncounter.leadEnemy.archetype];
+  const abyssSweep = getAbyssDailySweepPreview(state);
+  const claimableAbyssMilestones = getClaimableAbyssMilestones(state);
+  const claimedAbyssSet = new Set(state.claimedAbyssMilestones ?? []);
+  const nextAbyssMilestone =
+    claimableAbyssMilestones[0] ??
+    ABYSS_FLOOR_MILESTONES.find((m) => !claimedAbyssSet.has(m.floor)) ??
+    ABYSS_FLOOR_MILESTONES[ABYSS_FLOOR_MILESTONES.length - 1];
 
   const boss = state.worldBoss;
-  const bossPct = Math.max(0, Math.min(100, (boss.currentHp / Math.max(1, boss.maxHp)) * 100));
+  const bossBarHp = Math.max(10_000, boss.barHp ?? Math.round(boss.maxHp / 10));
+  const bossBestDmg = Math.max(boss.bestDamage ?? 0, boss.playerDamage ?? 0);
+  const bossBarPct = Math.max(2, Math.min(100, (boss.currentHp / bossBarHp) * 100));
   const bossRemainSec = Math.max(0, Math.ceil((boss.endsAt - now) / 1000));
   const bossRemainLabel = `${Math.floor(bossRemainSec / 60)}m ${String(bossRemainSec % 60).padStart(2, '0')}d`;
   const bossRank = services.worldBoss.getPlayerRank(boss, state.workshopName);
   const bossReward = services.worldBoss.getTierReward(bossRank, boss.cycleId);
   const bossEnemy = ENEMY_MAP.boss_tian_mo;
+  const bossMilestones = getWorldBossMilestones(boss);
+  const claimedBossMsSet = new Set(boss.claimedMilestones ?? []);
+  const claimableBossMsCount = bossMilestones.filter((m) => bossBestDmg >= m.threshold && !claimedBossMsSet.has(m.id)).length;
   const bossRankings = [
     ...boss.rivalDamages,
-    { name: state.workshopName, sect: 'Anda', damage: boss.playerDamage, isPlayer: true },
+    { name: state.workshopName, sect: 'Anda', damage: bossBestDmg, isPlayer: true },
   ].sort((a, b) => b.damage - a.damage);
 
   return (
@@ -209,6 +271,8 @@ export const ExpeditionTab: React.FC<Props> = ({
             const sqParty = sq?.heroIds ?? heroes.map((h) => h.id);
             const sqForm = evaluateSquadFormation(sqParty);
             const sqCp = sqParty.reduce((sum, id) => sum + computeHeroStats(state, id).cp, 0);
+            const sqArt = getSquadArtifact(state, sid);
+            const sqReactions = getSquadPossibleReactions(sqParty);
             const isSelected = activeSquadId === sid;
 
             const statusLabel = !unlocked
@@ -311,7 +375,46 @@ export const ExpeditionTab: React.FC<Props> = ({
                 </div>
 
                 {unlocked ? (
-                  <FormationBadge formation={sqForm} showDetail={isSelected} />
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-1">
+                      <FormationBadge formation={sqForm} showDetail={false} />
+                      {sqArt ? (
+                        <span
+                          title={`Pusaka Regu: ${sqArt.def.name} Lv.${sqArt.level} (${sqArt.def.battleEffectLabel})`}
+                          className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-950/45 px-1.5 py-0.5 text-[8px] font-bold text-emerald-200"
+                        >
+                          <img src={sqArt.def.icon} alt={sqArt.def.name} className="h-3 w-3 object-contain" />
+                          <span className="max-w-[92px] truncate">{sqArt.def.name}</span>
+                          <span className="text-amber-300">Lv.{sqArt.level}</span>
+                        </span>
+                      ) : (
+                        <span className="rounded-md border border-zinc-800 bg-black/50 px-1.5 py-0.5 text-[8px] text-zinc-500">
+                          Tanpa Pusaka
+                        </span>
+                      )}
+                    </div>
+                    {sqReactions.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        {sqReactions.map((rid) => {
+                          const rDef = QI_REACTIONS[rid];
+                          return (
+                            <span
+                              key={rid}
+                              title={`${rDef.elementsLabel}: ${rDef.desc}`}
+                              className="rounded border px-1 py-0.2 text-[7px] font-bold"
+                              style={{
+                                borderColor: `${rDef.color}66`,
+                                backgroundColor: `${rDef.color}18`,
+                                color: rDef.color,
+                              }}
+                            >
+                              {rDef.name}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   sid !== 1 && (
                     <div className="text-[9px] text-zinc-400">
@@ -324,54 +427,74 @@ export const ExpeditionTab: React.FC<Props> = ({
           })}
         </div>
 
-        {/* Active Expeditions Log */}
+        {/* Compact 1-Row-Per-Squad Active Expeditions Box + Klaim Semua */}
         {state.expeditions.length > 0 && (
-          <div className="mt-1 space-y-1.5 rounded-2xl border border-sky-500/35 bg-black/45 p-2.5">
-            <h3 className="font-display text-[11px] font-bold text-sky-300 flex items-center gap-1">
-              <Swords className="h-3.5 w-3.5" /> Ekspedisi Berjalan ({state.expeditions.length})
-            </h3>
-            {state.expeditions.map((exp) => {
-              const dungeon = DUNGEON_MAP[exp.dungeonId];
-              const progress = exp.completed ? 100 : Math.min(100, Math.max(0, ((now - exp.startedAt) / exp.durationMs) * 100));
-              const remainingSec = Math.max(0, Math.ceil((exp.startedAt + exp.durationMs - now) / 1000));
-              const visibleLogs = exp.logs.filter((l) => progress >= l.atProgress);
+          <div className="mt-0.5 space-y-1.5 rounded-2xl border border-sky-500/35 bg-black/50 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-[11px] font-bold text-sky-300 flex items-center gap-1">
+                <Swords className="h-3.5 w-3.5" /> Ekspedisi Berjalan ({state.expeditions.length})
+              </h3>
+              {completedExpsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onClaimAllExpeditions}
+                  className="btn-murim-jade inline-flex min-h-[26px] items-center gap-1 rounded-lg px-2 text-[9px] font-bold"
+                >
+                  <CheckCircle2 className="h-3 w-3" /> Klaim Semua ({completedExpsCount})
+                </button>
+              )}
+            </div>
+            <div className="space-y-1">
+              {state.expeditions.map((exp) => {
+                const dungeon = DUNGEON_MAP[exp.dungeonId];
+                const dDef = DUNGEON_DIFFICULTY_MAP[exp.difficulty ?? 'normal'];
+                const progress = exp.completed ? 100 : Math.min(100, Math.max(0, ((now - exp.startedAt) / exp.durationMs) * 100));
+                const remainingSec = Math.max(0, Math.ceil((exp.startedAt + exp.durationMs - now) / 1000));
 
-              return (
-                <div key={exp.id} className="rounded-xl border border-zinc-800 bg-black/60 p-2">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="font-bold" style={{ color: dungeon.accentColor }}>
-                      [Regu {exp.squadId ?? 1}] {dungeon.name} {exp.usedQiPill ? '· [Qi]' : ''}
+                return (
+                  <div
+                    key={exp.id}
+                    className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-black/65 px-2 py-1.5 text-[10px]"
+                  >
+                    <span className="shrink-0 rounded bg-zinc-900 border border-zinc-700 px-1 text-[8px] font-black text-amber-300">
+                      R{exp.squadId ?? 1}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-zinc-300">
-                      {exp.completed ? <CheckCircle2 className="h-3 w-3 text-emerald-400" /> : <Clock className="h-3 w-3 text-sky-300" />}
-                      {exp.completed ? 'Selesai!' : `${remainingSec}d`}
-                    </span>
-                  </div>
-                  <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
-                    <div className="h-full transition-all duration-200" style={{ width: `${progress}%`, background: `linear-gradient(90deg, ${dungeon.accentColor}, #fbbf24)` }} />
-                  </div>
-                  <div className="mt-1 max-h-14 space-y-0.5 overflow-y-auto rounded bg-black/65 px-1.5 py-1 text-[9px]">
-                    {visibleLogs.map((l, i) => (
-                      <div key={i} className={l.kind === 'boss' ? 'text-rose-300 font-semibold' : l.kind === 'loot' ? 'text-amber-300 font-bold' : l.kind === 'crit' ? 'text-emerald-300' : 'text-zinc-300'}>
-                        • {l.text}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <span className="truncate font-bold" style={{ color: dungeon.accentColor }}>
+                          {dungeon.name}
+                        </span>
+                        <span className={`shrink-0 rounded border px-1 text-[7px] font-bold ${dDef.badgeCls}`}>
+                          {dDef.shortLabel}
+                        </span>
                       </div>
-                    ))}
+                      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                        <div
+                          className="h-full transition-all duration-200"
+                          style={{ width: `${progress}%`, background: `linear-gradient(90deg, ${dungeon.accentColor}, #fbbf24)` }}
+                        />
+                      </div>
+                    </div>
+                    {exp.completed ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          audioEngine.playCoins();
+                          onClaimExpedition(exp.id);
+                        }}
+                        className="btn-murim-jade shrink-0 min-h-[26px] rounded-lg px-2 text-[9px] font-bold"
+                      >
+                        Klaim
+                      </button>
+                    ) : (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 font-mono text-[9px] text-sky-300">
+                        <Clock className="h-3 w-3" /> {remainingSec}d
+                      </span>
+                    )}
                   </div>
-                  {exp.completed && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        audioEngine.playCoins();
-                        onClaimExpedition(exp.id);
-                      }}
-                      className="btn-murim-jade mt-1.5 min-h-[34px] w-full rounded-lg text-[10px] font-bold"
-                    >
-                      Klaim ({exp.rewardGold}g + Loot)
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
       </section>
@@ -409,7 +532,7 @@ export const ExpeditionTab: React.FC<Props> = ({
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto pr-1 min-h-0">
-          {/* MODE 1: DUNGEON ENCOUNTER CARDS */}
+          {/* MODE 1: DUNGEON ENCOUNTER CARDS + 4 DIFFICULTIES */}
           {mode === 'dungeons' && (
             <>
               <div className="obsidian-glass flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-emerald-500/30 p-2 text-[10px]">
@@ -417,7 +540,12 @@ export const ExpeditionTab: React.FC<Props> = ({
                   <button
                     type="button"
                     disabled={!activeSquad?.unlocked}
-                    onClick={() => onPatchSquad(activeSquadId, { autoRaid: !activeSquad?.autoRaid })}
+                    onClick={() =>
+                      onPatchSquad(activeSquadId, {
+                        autoRaid: !activeSquad?.autoRaid,
+                        autoRaidDifficulty: selectedDiff,
+                      })
+                    }
                     className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg border px-2 font-bold ${
                       activeSquad?.autoRaid ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200' : 'border-zinc-700 bg-zinc-900 text-zinc-400'
                     }`}
@@ -450,22 +578,58 @@ export const ExpeditionTab: React.FC<Props> = ({
                 )}
               </div>
 
+              {/* 4-Tier Difficulty Selector Bar */}
+              <div className="obsidian-glass rounded-xl border border-amber-500/30 p-2 space-y-1">
+                <div className="grid grid-cols-4 gap-1">
+                  {DUNGEON_DIFFICULTIES.map((df) => {
+                    const active = selectedDiff === df.id;
+                    const anyUnlocked = DUNGEONS.some((dn) => getDungeonDifficultyUnlock(state, dn.id, df.id).unlocked);
+                    return (
+                      <button
+                        key={df.id}
+                        type="button"
+                        onClick={() => {
+                          onSetDungeonDifficulty(df.id);
+                          onPatchSquad(activeSquadId, { autoRaidDifficulty: df.id });
+                        }}
+                        className={`inline-flex min-h-[32px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-lg border px-1 text-[10px] font-bold transition-all ${
+                          active ? df.badgeCls : 'btn-murim-obsidian text-zinc-400'
+                        }`}
+                      >
+                        {!anyUnlocked && <Lock className="h-2.5 w-2.5 shrink-0 opacity-75" />}
+                        <span className="truncate">{df.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-1 px-0.5 text-[9px]">
+                  <span style={{ color: selectedDiffDef.color }} className="font-semibold">
+                    [{selectedDiffDef.label}] {selectedDiffDef.desc}
+                  </span>
+                  <span className="text-zinc-400">Menang 3× tingkat sebelumnya untuk membuka</span>
+                </div>
+              </div>
+
               {DUNGEONS.map((d) => {
                 const bossDef = ENEMY_MAP[d.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
+                const dStats = getDungeonEffectiveStats(d, selectedDiff);
+                const unlock = getDungeonDifficultyUnlock(state, d.id, selectedDiff);
                 const waveEnemies = d.encounterWaves ?? [];
                 const allEnemyIds = waveEnemies.flatMap((w) => w.enemies.map((e) => e.enemyId));
                 const matchup = evaluateRoleMatchup(selectedParty, allEnemyIds);
                 const effCp = Math.round(squadEffectiveCp * matchup.matchupMult);
-                const ratio = effCp / Math.max(1, d.recommendedCp);
+                const ratio = effCp / Math.max(1, dStats.recommendedCp);
                 const winChance =
-                  squadFullCp <= 0 ? 0 : Math.max(20, Math.min(99, Math.round(ratio >= 1 ? 78 + (ratio - 1) * 32 : 25 + ratio * 53)));
+                  squadFullCp <= 0 ? 0 : Math.max(15, Math.min(99, Math.round(ratio >= 1 ? 78 + (ratio - 1) * 32 : 20 + ratio * 58)));
                 const durBase = Math.round(d.durationSec * (1 - activeFormation.raidSpeedPct / 100));
                 const dur = state.automation.raidSpeed === 2 ? Math.max(8, Math.round(durBase * 0.5)) : Math.max(8, durBase);
 
                 return (
                   <div
                     key={d.id}
-                    className="obsidian-glass murim-ornate relative overflow-hidden rounded-2xl border p-2.5 sm:p-3"
+                    className={`obsidian-glass murim-ornate relative overflow-hidden rounded-2xl border p-2.5 sm:p-3 ${
+                      !unlock.unlocked ? 'opacity-80' : ''
+                    }`}
                     style={{
                       borderColor: `${d.accentColor}66`,
                       background: `linear-gradient(135deg, ${d.accentColor}12 0%, rgba(12,10,16,0.92) 55%)`,
@@ -490,15 +654,15 @@ export const ExpeditionTab: React.FC<Props> = ({
                               <h3 className="font-display text-sm font-bold leading-tight truncate" style={{ color: d.accentColor }}>
                                 {d.name}
                               </h3>
-                              <span className="rounded bg-black/70 border border-zinc-700/70 px-1.5 py-0.2 text-[8px] font-bold text-zinc-300">
-                                {bossDef.name}
+                              <span className={`rounded border px-1.5 py-0.2 text-[8px] font-black ${selectedDiffDef.badgeCls}`}>
+                                {selectedDiffDef.label}
                               </span>
                             </div>
-                            <p className="text-[9px] text-zinc-400 truncate">{d.subtitle}</p>
+                            <p className="text-[9px] text-zinc-400 truncate">{bossDef.name} · {d.subtitle}</p>
                           </div>
                           <div className="shrink-0 text-right text-[10px]">
                             <div className="text-zinc-300 font-semibold">{dur}d</div>
-                            <div className="font-bold text-amber-300">CP {d.recommendedCp.toLocaleString('id-ID')}</div>
+                            <div className="font-bold text-amber-300">CP {dStats.recommendedCp.toLocaleString('id-ID')}</div>
                           </div>
                         </div>
 
@@ -542,33 +706,60 @@ export const ExpeditionTab: React.FC<Props> = ({
                           )}
                         </div>
 
-                        {/* Drops */}
+                        {/* Drops (scaled by selected difficulty) */}
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {d.drops.map((dr) => {
                             const mat = MATERIAL_MAP[dr.materialId as MaterialId];
+                            const minScaled = Math.max(1, Math.round(dr.min * selectedDiffDef.matMult));
+                            const maxScaled = Math.max(minScaled, Math.round(dr.max * selectedDiffDef.matMult));
                             return (
                               <span key={dr.materialId} className="inline-flex items-center gap-1 rounded border border-zinc-800 bg-black/50 px-1.5 py-0.5 text-[9px] text-zinc-200">
                                 <img src={mat.icon} alt={mat.shortName} className="h-3 w-3 object-contain" />
-                                {dr.min}-{dr.max}
+                                {minScaled}-{maxScaled}
                               </span>
                             );
                           })}
                           <span className="rounded border border-purple-500/30 bg-purple-950/35 px-1.5 py-0.5 text-[9px] text-purple-200">
-                            +Shard &amp; Gem{d.tier >= 5 ? ' T3–4' : d.tier === 4 ? ' T2–3' : ''}
+                            +Gem{' '}
+                            {selectedDiff === 'hell'
+                              ? 'T4–5'
+                              : selectedDiff === 'nightmare'
+                                ? 'T3–4'
+                                : d.tier >= 5
+                                  ? 'T3–4'
+                                  : d.tier === 4
+                                    ? 'T2–3'
+                                    : selectedDiff === 'hard'
+                                      ? 'T2–3'
+                                      : 'T1–2'}
                           </span>
-                          {d.tier >= 2 && (
+                          {(d.tier >= 2 || selectedDiff !== 'normal') && (
                             <span className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-950/35 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200">
                               <img src={ITEM_ICONS.skill_book} alt="Kitab Jurus" className="h-3 w-3 object-contain" />
-                              +Kitab Jurus
+                              +Kitab
+                            </span>
+                          )}
+                          {selectedDiffDef.abyssCoinsBonus > 0 && (
+                            <span className="rounded border border-purple-400/45 bg-purple-950/45 px-1.5 py-0.5 text-[9px] font-bold text-purple-200">
+                              +{Math.round(selectedDiffDef.abyssCoinsBonus * (1 + (d.tier - 1) * 0.35))} Koin Abyss
+                            </span>
+                          )}
+                          {selectedDiff === 'hell' && (
+                            <span className="rounded border border-rose-400/50 bg-rose-950/45 px-1.5 py-0.5 text-[9px] font-bold text-rose-200">
+                              +Reforge &amp; Gulungan
                             </span>
                           )}
                         </div>
 
-                        <EnemyResistanceBadges res={getEnemyResistances({ kind: 'dungeon', tier: d.tier })} />
+                        <EnemyResistanceBadges res={dStats.resistances} />
 
                         <div className="mt-2 flex items-center justify-between gap-2">
                           <div className="text-[10px]">
-                            {isSquadBusy ? (
+                            {!unlock.unlocked ? (
+                              <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/45 bg-rose-950/50 px-2 py-0.5 font-bold text-rose-200">
+                                <Lock className="h-3 w-3" /> Menang {unlock.prevLabel}: {unlock.prevClears}/{unlock.reqClears}
+                              </span>
+                            ) : isSquadBusy ? (
                               <span className="inline-flex items-center gap-1 rounded-md border border-sky-400/50 bg-sky-950/60 px-2 py-0.5 font-bold text-sky-200">
                                 <Clock className="h-3 w-3" /> Regu Sedang Misi
                               </span>
@@ -589,12 +780,20 @@ export const ExpeditionTab: React.FC<Props> = ({
                           </div>
                           <button
                             type="button"
-                            disabled={!activeSquad?.unlocked || isSquadBusy}
+                            disabled={!activeSquad?.unlocked || isSquadBusy || !unlock.unlocked}
                             onClick={() => handleLaunch(d.id)}
                             className="inline-flex min-h-[34px] items-center gap-1 rounded-xl px-3.5 text-xs font-bold text-black hover:brightness-110 disabled:opacity-45"
                             style={{ background: `linear-gradient(90deg, ${d.accentColor}, #f59e0b)` }}
                           >
-                            <Sparkles className="h-3.5 w-3.5" /> {isSquadBusy ? 'Sedang Misi' : 'Kirim Tim'}
+                            {!unlock.unlocked ? (
+                              <>
+                                <Lock className="h-3.5 w-3.5" /> Terkunci
+                              </>
+                            ) : (
+                              <>
+                                <Sparkles className="h-3.5 w-3.5" /> {isSquadBusy ? 'Sedang Misi' : 'Kirim Tim'}
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
@@ -605,27 +804,101 @@ export const ExpeditionTab: React.FC<Props> = ({
             </>
           )}
 
-          {/* MODE 2: ABYSS TOWER VISUAL GUARDIAN STAGE */}
+          {/* MODE 2: ABYSS TOWER VISUAL GUARDIAN STAGE + DAILY SWEEP + FLOOR MILESTONES */}
           {mode === 'abyss' && (
             <div className="obsidian-glass murim-ornate rounded-2xl border border-purple-500/45 p-3 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <h3 className="font-display text-base font-bold text-purple-200">Menara Abyss Tanpa Batas</h3>
                   <p className="text-[10px] text-zinc-400">
-                    Rekor: <strong className="text-amber-300">Lt. {state.abyssTower.highestFloor}</strong> · Mini-Boss Lt.5 · Boss Lt.10
+                    Rekor: <strong className="text-amber-300">Lt. {state.abyssTower.highestFloor}</strong> · Koin Abyss:{' '}
+                    <strong className="text-purple-200">{(state.abyssCoins ?? 0).toLocaleString('id-ID')}</strong>
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onPatchAutomation({ autoClimbAbyss: !state.automation.autoClimbAbyss })}
-                  className={`inline-flex min-h-[30px] items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
-                    state.automation.autoClimbAbyss
-                      ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
-                      : 'border-zinc-700 bg-zinc-900 text-zinc-400'
-                  }`}
-                >
-                  <Bot className="h-3 w-3" /> Auto-Climb: {state.automation.autoClimbAbyss ? 'ON' : 'OFF'}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!abyssSweep.canSweep}
+                    onClick={onClaimAbyssDailySweep}
+                    title={`Hadiah Sapu Harian (Lt.${abyssSweep.maxFloor}): +${abyssSweep.abyssCoins} Koin Abyss, +${abyssSweep.skillBooks} Kitab Jurus, +${abyssSweep.gold.toLocaleString('id-ID')}g`}
+                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2.5 text-[10px] font-bold transition-all ${
+                      abyssSweep.canSweep
+                        ? 'btn-murim-gold'
+                        : 'border-zinc-700 bg-zinc-900/80 text-zinc-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3" />
+                    {abyssSweep.alreadyClaimed
+                      ? 'Sapu Selesai (0/1)'
+                      : abyssSweep.maxFloor < 1
+                        ? 'Sapu Harian (Buka Lt.1)'
+                        : `Sapu Harian (1/1 · +${abyssSweep.abyssCoins} Koin)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onPatchAutomation({ autoClimbAbyss: !state.automation.autoClimbAbyss })}
+                    className={`inline-flex min-h-[32px] items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+                      state.automation.autoClimbAbyss
+                        ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                    }`}
+                  >
+                    <Bot className="h-3 w-3" /> Auto-Climb: {state.automation.autoClimbAbyss ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Next / Claimable Abyss Floor Milestone Strip (Lt. 25, 50, 75, 100, 125, 150, 200) */}
+              <div className="rounded-xl border border-amber-500/40 bg-amber-950/25 px-3 py-2 space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-200">
+                    <Trophy className="h-3.5 w-3.5 text-amber-300" />
+                    <span>
+                      Milestone Lantai {nextAbyssMilestone.floor} ({Math.min(state.abyssTower.highestFloor, nextAbyssMilestone.floor)}/{nextAbyssMilestone.floor})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[9px] text-zinc-300">
+                      +{nextAbyssMilestone.abyssCoins} Koin · +{nextAbyssMilestone.starSeal} Segel ★ · +{nextAbyssMilestone.skillBooks} Kitab · +{nextAbyssMilestone.transferScrolls} Gulungan
+                    </span>
+                    {claimableAbyssMilestones.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          claimableAbyssMilestones.length > 1
+                            ? onClaimAllAbyssMilestones()
+                            : onClaimAbyssMilestone(claimableAbyssMilestones[0].floor)
+                        }
+                        className="btn-murim-jade min-h-[26px] shrink-0 rounded-lg px-2.5 text-[9px] font-bold"
+                      >
+                        Klaim Milestone{claimableAbyssMilestones.length > 1 ? ` (${claimableAbyssMilestones.length})` : ` Lt.${claimableAbyssMilestones[0].floor}`}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {ABYSS_FLOOR_MILESTONES.map((m) => {
+                    const isClaimed = claimedAbyssSet.has(m.floor);
+                    const isReady = state.abyssTower.highestFloor >= m.floor && !isClaimed;
+                    return (
+                      <button
+                        key={m.floor}
+                        type="button"
+                        disabled={!isReady}
+                        onClick={() => isReady && onClaimAbyssMilestone(m.floor)}
+                        className={`rounded-md border px-1.5 py-0.5 text-[8px] font-bold transition-all ${
+                          isClaimed
+                            ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
+                            : isReady
+                              ? 'border-amber-300 bg-amber-400 text-black animate-pulse'
+                              : 'border-zinc-800 bg-black/50 text-zinc-500'
+                        }`}
+                      >
+                        {isClaimed ? `✓ Lt.${m.floor}` : isReady ? `Klaim Lt.${m.floor}` : `Lt.${m.floor}`}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {/* Floor Guardian Stage Card */}
@@ -740,7 +1013,7 @@ export const ExpeditionTab: React.FC<Props> = ({
             </div>
           )}
 
-          {/* MODE 3: WORLD BOSS DRAMATIC STAGE */}
+          {/* MODE 3: WORLD BOSS UNLIMITED HP MULTI-BAR STAGE (OPSI A: 60d REKOR TERBAIK) */}
           {mode === 'boss' && (
             <div
               className="obsidian-glass murim-ornate rounded-2xl border border-rose-500/55 p-3 space-y-2.5"
@@ -760,8 +1033,8 @@ export const ExpeditionTab: React.FC<Props> = ({
                 />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
-                    <span className="text-[9px] font-black uppercase tracking-wider text-rose-400">
-                      World Boss · Penguasa Abyss
+                    <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-rose-300">
+                      World Boss · Unlimited HP (60d)
                     </span>
                     <span className="rounded-lg border border-amber-500/50 bg-amber-950/50 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                       Serangan: {boss.attacksLeft}/{boss.maxAttacks}
@@ -770,41 +1043,60 @@ export const ExpeditionTab: React.FC<Props> = ({
                   <h3 className="font-display text-base sm:text-lg font-bold text-rose-100 leading-tight">
                     {boss.name}
                   </h3>
-                  <p className="text-[10px] text-zinc-400">{boss.title} · Sisa waktu: {bossRemainLabel}</p>
-                  <div className="pt-0.5">
-                    <FormationBadge formation={activeFormation} showDetail />
+                  <p className="text-[10px] text-zinc-400">
+                    {boss.title} · Sisa siklus: {bossRemainLabel} · <strong className="text-amber-300">Opsi A: Rekor Terbaik</strong>
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="rounded-md border border-rose-400/60 bg-rose-950/65 px-2 py-0.5 text-[9px] font-black text-rose-200">
+                      Fase Murka ×{boss.maxEnragePhase ?? 0}
+                    </span>
+                    <span className="rounded-md border border-amber-400/55 bg-amber-950/55 px-2 py-0.5 text-[9px] font-bold text-amber-200">
+                      Rekor Terbaik: {bossBestDmg.toLocaleString('id-ID')} DMG
+                    </span>
+                    <span className="rounded-md border border-purple-400/50 bg-purple-950/50 px-2 py-0.5 text-[9px] font-bold text-purple-200">
+                      Bar Pecah: {boss.barsBroken ?? 0}×
+                    </span>
                   </div>
                 </div>
               </div>
 
+              {/* Layered Multi-Bar HP Visual */}
               <div>
-                <div className="mb-1 flex justify-between text-[10px] font-bold">
-                  <span className="text-rose-300">HP Boss</span>
-                  <span className="text-zinc-200">
-                    {boss.currentHp.toLocaleString('id-ID')} / {boss.maxHp.toLocaleString('id-ID')}
+                <div className="mb-1 flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-rose-300">Bar HP Berlapis (∞ · +12% ATK / +8% Res tiap Bar)</span>
+                  <span className="text-zinc-200 font-mono">
+                    {bossBarHp.toLocaleString('id-ID')} / Bar
                   </span>
                 </div>
-                <div className="h-3.5 overflow-hidden rounded-full bg-black/80 border border-rose-500/50 shadow-[0_0_12px_rgba(244,63,94,0.25)]">
-                  <div className="h-full bg-gradient-to-r from-red-700 via-rose-500 to-orange-400 transition-all duration-300" style={{ width: `${bossPct}%` }} />
+                <div className="relative h-4 overflow-hidden rounded-full bg-black/85 border border-rose-500/60 shadow-[0_0_14px_rgba(244,63,94,0.3)]">
+                  <div className="absolute inset-0 bg-gradient-to-r from-purple-950/80 via-rose-950/80 to-amber-950/80" />
+                  <div
+                    className="relative h-full bg-gradient-to-r from-red-600 via-rose-500 to-amber-400 transition-all duration-300"
+                    style={{ width: `${bossBarPct}%` }}
+                  />
+                  <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[9px] font-black text-white drop-shadow">
+                    UNLIMITED HP · FASE MURKA ×{boss.maxEnragePhase ?? 0}
+                  </span>
                 </div>
                 <EnemyResistanceBadges res={getEnemyResistances({ kind: 'boss', cycleId: boss.cycleId })} />
               </div>
 
+              {/* Primary Boss Actions */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={boss.attacksLeft <= 0 || boss.currentHp <= 0 || isSquadBusy || !activeSquad?.unlocked}
+                  disabled={boss.attacksLeft <= 0 || isSquadBusy || !activeSquad?.unlocked}
                   onClick={() => {
                     audioEngine.playGong('grand');
                     onAttackBoss(availableParty);
                   }}
                   className="min-h-[44px] rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 text-xs font-bold text-black hover:brightness-110 disabled:opacity-45"
                 >
-                  {isSquadBusy ? 'Regu Sedang Misi' : `Serang Boss (Regu ${activeSquadId})`}
+                  {isSquadBusy ? 'Regu Sedang Misi' : `Serang 60d (Regu ${activeSquadId})`}
                 </button>
                 <button
                   type="button"
-                  disabled={boss.claimedCycle || boss.playerDamage <= 0}
+                  disabled={boss.claimedCycle || bossBestDmg <= 0}
                   onClick={() => {
                     audioEngine.playCoins();
                     onClaimBossReward();
@@ -815,12 +1107,69 @@ export const ExpeditionTab: React.FC<Props> = ({
                 </button>
               </div>
 
+              {/* 6-Tier Damage Milestone Bar (Guaranteed Cycle Rewards) */}
+              <div className="rounded-xl border border-amber-500/40 bg-black/55 p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1 font-display text-[11px] font-bold text-amber-200">
+                    <Award className="h-3.5 w-3.5 text-amber-300" /> Milestone Damage Siklus (6 Tingkat)
+                  </span>
+                  {claimableBossMsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onClaimAllBossMilestones}
+                      className="btn-murim-gold min-h-[26px] rounded-lg px-2.5 text-[9px] font-bold"
+                    >
+                      Klaim Semua ({claimableBossMsCount})
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-6">
+                  {bossMilestones.map((ms) => {
+                    const claimed = claimedBossMsSet.has(ms.id);
+                    const reached = bossBestDmg >= ms.threshold;
+                    const ready = reached && !claimed;
+                    return (
+                      <button
+                        key={ms.id}
+                        type="button"
+                        disabled={!ready}
+                        onClick={() => ready && onClaimBossMilestone(ms.id)}
+                        className={`flex flex-col items-center justify-between gap-0.5 rounded-xl border p-1.5 text-center transition-all ${
+                          claimed
+                            ? 'border-emerald-500/45 bg-emerald-950/35 text-emerald-200'
+                            : ready
+                              ? 'border-amber-300 bg-amber-500/25 text-amber-100 shadow-[0_0_12px_rgba(251,191,36,0.28)]'
+                              : 'border-zinc-800 bg-black/50 text-zinc-400'
+                        }`}
+                      >
+                        <span className="font-mono text-[10px] font-black text-amber-300">{ms.label}</span>
+                        <span className="text-[8px] leading-tight text-zinc-200">
+                          {ms.bossMedals} Lencana · {ms.skillBooks} Kitab{ms.starSeal > 0 ? ` · ${ms.starSeal}★` : ''}
+                        </span>
+                        <span
+                          className={`mt-0.5 rounded px-1.5 py-0.2 text-[8px] font-bold ${
+                            claimed
+                              ? 'bg-emerald-900/80 text-emerald-200'
+                              : ready
+                                ? 'bg-amber-400 text-black'
+                                : 'bg-zinc-900 text-zinc-500'
+                          }`}
+                        >
+                          {claimed ? 'Diklaim' : ready ? 'Klaim' : 'Terkunci'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Leaderboard + DPS Report Button */}
               <div className="rounded-xl border border-zinc-800 bg-black/55 p-2.5 space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold text-amber-300 mb-1">
-                  <span>Peringkat Kerusakan ({bossReward.label})</span>
+                  <span>Peringkat Rekor Terbaik ({bossReward.label})</span>
                   <div className="flex items-center gap-2">
                     <span>
-                      {bossReward.gold}g · {bossReward.demonCores} Inti
+                      {bossReward.gold}g · {bossReward.bossMedals} Lencana
                       {bossReward.skillBooks > 0 ? ` · ${bossReward.skillBooks} Kitab` : ''}
                       {bossReward.starSeal > 0 ? ` · ${bossReward.starSeal} Segel` : ''}
                     </span>
@@ -830,7 +1179,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                         onClick={() => setShowReport(true)}
                         className="inline-flex items-center gap-1 rounded-lg border border-sky-400/50 bg-sky-950/60 px-2 py-0.5 text-[9px] font-bold text-sky-200 hover:bg-sky-900/70"
                       >
-                        <BookOpen className="h-3 w-3" /> Laporan DPS
+                        <BookOpen className="h-3 w-3" /> Laporan DPS &amp; Qi
                       </button>
                     )}
                   </div>

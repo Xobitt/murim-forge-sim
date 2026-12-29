@@ -11,6 +11,7 @@ import {
   SAVE_V8_BACKUP_KEY,
   SAVE_V9_BACKUP_KEY,
   SAVE_V10_BACKUP_KEY,
+  SAVE_V11_BACKUP_KEY,
   createDailyMissions,
   createDefaultArtifactsState,
   createDefaultAutomation,
@@ -34,7 +35,7 @@ import {
   scanCodexRetroactive,
   toWebpPath,
 } from './engine';
-import type { GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
+import type { DungeonDifficulty, GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
 
 /** Lightweight deterministic FNV-1a 32-bit checksum for save validation */
 export function computeChecksum(payload: string): string {
@@ -108,7 +109,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 11,
+    version: 12,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -159,6 +160,33 @@ export function migrateSaveData(raw: unknown): GameState {
     inventory,
     mastery: { ...(src.mastery ?? {}) },
     clearedDungeons: { ...(src.clearedDungeons ?? {}) },
+    dungeonClears: (() => {
+      const out: Record<string, Partial<Record<DungeonDifficulty, number>>> = {};
+      if (src.dungeonClears && typeof src.dungeonClears === 'object') {
+        Object.entries(src.dungeonClears).forEach(([did, rec]) => {
+          if (rec && typeof rec === 'object') {
+            out[did] = { ...rec };
+          }
+        });
+      }
+      // Retroactively carry legacy clearedDungeons counts into Normal difficulty clears
+      Object.entries(src.clearedDungeons ?? {}).forEach(([did, cnt]) => {
+        if (typeof cnt === 'number' && cnt > 0) {
+          out[did] = { ...(out[did] ?? {}), normal: Math.max(out[did]?.normal ?? 0, Math.floor(cnt)) };
+        }
+      });
+      return out;
+    })(),
+    selectedDungeonDifficulty:
+      src.selectedDungeonDifficulty === 'hard' ||
+      src.selectedDungeonDifficulty === 'nightmare' ||
+      src.selectedDungeonDifficulty === 'hell'
+        ? src.selectedDungeonDifficulty
+        : 'normal',
+    lastAbyssSweepDate: typeof src.lastAbyssSweepDate === 'string' ? src.lastAbyssSweepDate : null,
+    claimedAbyssMilestones: Array.isArray(src.claimedAbyssMilestones)
+      ? src.claimedAbyssMilestones.filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+      : [],
     heroLoadouts,
     squads,
     expeditions: Array.isArray(src.expeditions)
@@ -183,10 +211,29 @@ export function migrateSaveData(raw: unknown): GameState {
       ...(src.abyssTower ?? {}),
       lastRunLog: Array.isArray(src.abyssTower?.lastRunLog) ? src.abyssTower.lastRunLog : [],
     },
-    worldBoss:
-      src.worldBoss && typeof src.worldBoss.maxHp === 'number'
-        ? { ...createInitialWorldBoss(src.worldBoss.cycleId ?? 1), ...src.worldBoss }
-        : defaults.worldBoss,
+    worldBoss: (() => {
+      const fb = createInitialWorldBoss(src.worldBoss?.cycleId ?? 1);
+      if (!src.worldBoss || typeof src.worldBoss.maxHp !== 'number') return defaults.worldBoss;
+      const bestDamage = Math.max(
+        typeof src.worldBoss.bestDamage === 'number' ? src.worldBoss.bestDamage : 0,
+        typeof src.worldBoss.playerDamage === 'number' ? src.worldBoss.playerDamage : 0,
+      );
+      const barHp =
+        typeof src.worldBoss.barHp === 'number' && src.worldBoss.barHp >= 10_000
+          ? src.worldBoss.barHp
+          : fb.barHp;
+      return {
+        ...fb,
+        ...src.worldBoss,
+        barHp,
+        currentHp: Math.max(1, src.worldBoss.currentHp ?? barHp),
+        bestDamage,
+        playerDamage: bestDamage,
+        claimedMilestones: Array.isArray(src.worldBoss.claimedMilestones) ? src.worldBoss.claimedMilestones : [],
+        maxEnragePhase: typeof src.worldBoss.maxEnragePhase === 'number' ? src.worldBoss.maxEnragePhase : 0,
+        barsBroken: typeof src.worldBoss.barsBroken === 'number' ? src.worldBoss.barsBroken : 0,
+      };
+    })(),
     auction: {
       listings: Array.isArray(src.auction?.listings)
         ? src.auction.listings.map((l) => ({
@@ -430,7 +477,9 @@ export function loadAndMigrateFromStorage(): {
                         ? SAVE_V8_BACKUP_KEY
                         : oldSchema === 9
                           ? SAVE_V9_BACKUP_KEY
-                          : SAVE_V10_BACKUP_KEY;
+                          : oldSchema === 10
+                            ? SAVE_V10_BACKUP_KEY
+                            : SAVE_V11_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

@@ -104,7 +104,8 @@ export interface IWorldBossService {
     boss: WorldBossState,
     playerName: string,
     damage: number,
-  ): { boss: WorldBossState; killed: boolean };
+    opts?: { barsBroken?: number; maxEnragePhase?: number },
+  ): { boss: WorldBossState; killed: boolean; isNewRecord: boolean };
   getPlayerRank(boss: WorldBossState, playerName: string): number;
   getTierReward(rank: number, cycleId?: number): {
     label: string;

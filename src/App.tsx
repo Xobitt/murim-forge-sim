@@ -114,10 +114,17 @@ export function App() {
           {g.activeTab === 'expedition' && (
             <ExpeditionScreen
               state={g.state}
+              onSetDungeonDifficulty={g.handleSetDungeonDifficulty}
               onStartExpedition={g.handleStartExpedition}
               onClaimExpedition={g.handleClaimExpedition}
+              onClaimAllExpeditions={g.handleClaimAllExpeditions}
               onChallengeAbyss={g.handleChallengeAbyss}
+              onClaimAbyssDailySweep={g.handleClaimAbyssDailySweep}
+              onClaimAbyssMilestone={g.handleClaimAbyssMilestone}
+              onClaimAllAbyssMilestones={g.handleClaimAllAbyssMilestones}
               onAttackBoss={g.handleAttackBoss}
+              onClaimBossMilestone={g.handleClaimBossMilestone}
+              onClaimAllBossMilestones={g.handleClaimAllBossMilestones}
               onClaimBossReward={g.handleClaimBossReward}
               onPatchAutomation={g.handlePatchAutomation}
               onPatchSquad={g.handlePatchSquad}

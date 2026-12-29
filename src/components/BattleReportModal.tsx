@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Award, Clock, Flame, Sparkles, Swords, X } from 'lucide-react';
+import { Award, Clock, Flame, Heart, Shield, Sparkles, Swords, X } from 'lucide-react';
 import { HERO_MAP, QI_ELEMENT_META, QI_REACTIONS } from '../core/engine';
 import type { BattleSimReport, QiReactionId } from '../core/types';
 import { RoleBadge } from './EnemyPortrait';
@@ -26,6 +26,8 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
   }, [onClose]);
 
   const maxHeroDmg = Math.max(1, ...report.heroSummaries.map((h) => h.totalDamage));
+  const maxHeroHeal = Math.max(1, ...report.heroSummaries.map((h) => h.totalHeal ?? 0));
+  const maxHeroTaken = Math.max(1, ...report.heroSummaries.map((h) => h.damageTaken ?? 0));
   const reactionEntries = (Object.entries(report.reactionBreakdown) as [QiReactionId, number][]).filter(
     ([, cnt]) => cnt > 0,
   );
@@ -60,6 +62,16 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
               <span className="inline-flex items-center gap-1 text-purple-300 font-bold">
                 <Sparkles className="h-3 w-3" /> {report.reactionsTriggered} Reaksi Qi
               </span>
+              {report.unlimitedHp && (
+                <span className="rounded border border-rose-400/60 bg-rose-950/60 px-1.5 py-0.2 text-[9px] font-bold text-rose-200">
+                  Fase Murka ×{report.maxEnragePhase ?? 0} · {report.barsBroken ?? 0} Bar Pecah
+                </span>
+              )}
+              {report.artifactName && (
+                <span className="rounded border border-emerald-400/50 bg-emerald-950/50 px-1.5 py-0.2 text-[9px] font-bold text-emerald-200">
+                  Pusaka: {report.artifactName} ({report.artifactTriggers ?? 0}×)
+                </span>
+              )}
               <span>Formasi: <strong className="text-zinc-200">{report.formationName}</strong></span>
             </div>
           </div>
@@ -81,21 +93,25 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
               <div className="font-display text-xs font-bold text-amber-200 flex items-center gap-1.5">
                 <Flame className="h-3.5 w-3.5 text-orange-400" /> Kontribusi DPS Regu
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {report.heroSummaries.map((hs) => {
                   const heroDef = HERO_MAP[hs.heroId];
                   const qiMeta = QI_ELEMENT_META[hs.qiElement];
-                  const pct = Math.max(4, Math.round((hs.totalDamage / maxHeroDmg) * 100));
+                  const dmgPct = Math.max(4, Math.round((hs.totalDamage / maxHeroDmg) * 100));
+                  const healVal = hs.totalHeal ?? 0;
+                  const takenVal = hs.damageTaken ?? 0;
+                  const healPct = healVal > 0 ? Math.max(4, Math.round((healVal / maxHeroHeal) * 100)) : 0;
+                  const takenPct = takenVal > 0 ? Math.max(4, Math.round((takenVal / maxHeroTaken) * 100)) : 0;
                   const isMvp = hs.heroId === report.mvpHeroId;
                   return (
-                    <div key={hs.heroId} className="space-y-1">
+                    <div key={hs.heroId} className="rounded-xl border border-zinc-800/80 bg-black/45 p-2 space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-[10px]">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {heroDef && (
                             <img
                               src={heroDef.portrait}
                               alt={hs.name}
-                              className="h-7 w-7 shrink-0 rounded-lg border border-amber-400/50 object-cover object-top"
+                              className="h-8 w-8 shrink-0 rounded-lg border border-amber-400/50 object-cover object-top"
                             />
                           )}
                           <div className="min-w-0">
@@ -104,6 +120,11 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
                               {isMvp && (
                                 <span className="inline-flex items-center gap-0.5 rounded bg-amber-400/90 px-1 py-0.2 text-[7px] font-black text-black">
                                   <Award className="h-2.5 w-2.5" /> MVP
+                                </span>
+                              )}
+                              {!hs.survived && (
+                                <span className="rounded bg-rose-950/90 border border-rose-500/60 px-1 text-[7px] font-bold text-rose-300">
+                                  KO
                                 </span>
                               )}
                             </div>
@@ -117,22 +138,60 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
                         </div>
                         <div className="text-right shrink-0">
                           <div className="font-mono font-bold text-amber-300">
-                            {hs.totalDamage.toLocaleString('id-ID')}
+                            {hs.totalDamage.toLocaleString('id-ID')} DMG
                           </div>
                           <div className="text-[8px] text-zinc-400">
                             Ult {hs.ultimatesCast}× · Reaksi {hs.reactionsTriggered}×
-                            {hs.totalHeal > 0 ? ` · Heal ${hs.totalHeal.toLocaleString('id-ID')}` : ''}
                           </div>
                         </div>
                       </div>
-                      <div className="h-2 overflow-hidden rounded-full bg-zinc-900 border border-zinc-800">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${pct}%`,
-                            background: `linear-gradient(90deg, ${qiMeta.color}, #fbbf24)`,
-                          }}
-                        />
+
+                      {/* 3 Visual Meter Bars: Damage Dealt (DPS), Healing Done, Damage Taken */}
+                      <div className="space-y-1 text-[8px]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex w-12 shrink-0 items-center gap-0.5 font-bold text-amber-300">
+                            <Swords className="h-2.5 w-2.5" /> DPS
+                          </span>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-900">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: `${dmgPct}%`, background: `linear-gradient(90deg, ${qiMeta.color}, #fbbf24)` }}
+                            />
+                          </div>
+                          <span className="w-14 shrink-0 text-right font-mono text-zinc-200">
+                            {hs.totalDamage.toLocaleString('id-ID')}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex w-12 shrink-0 items-center gap-0.5 font-bold text-emerald-300">
+                            <Heart className="h-2.5 w-2.5" /> Heal
+                          </span>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-900">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-300"
+                              style={{ width: `${healPct}%` }}
+                            />
+                          </div>
+                          <span className="w-14 shrink-0 text-right font-mono text-emerald-200">
+                            {healVal.toLocaleString('id-ID')}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          <span className="inline-flex w-12 shrink-0 items-center gap-0.5 font-bold text-sky-300">
+                            <Shield className="h-2.5 w-2.5" /> Tank
+                          </span>
+                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-zinc-900">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-sky-500 to-indigo-400"
+                              style={{ width: `${takenPct}%` }}
+                            />
+                          </div>
+                          <span className="w-14 shrink-0 text-right font-mono text-sky-200">
+                            {takenVal.toLocaleString('id-ID')}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   );

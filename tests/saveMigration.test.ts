@@ -14,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v10 -> v11)', () => {
+describe('saveMigration (v1–v11 -> v12)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -97,7 +97,7 @@ describe('saveMigration (v1–v10 -> v11)', () => {
       artifacts: undefined,
     };
     const migratedV7 = migrateSaveData(v7);
-    expect(migratedV7.schemaVersion).toBe(11);
+    expect(migratedV7.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migratedV7.gold).toBe(42000);
     expect(migratedV7.jadeCurrency).toBe(0);
     expect(migratedV7.skillBooks).toBe(0);
@@ -135,6 +135,37 @@ describe('saveMigration (v1–v10 -> v11)', () => {
     expect(migratedV10.codex.discoveredBlueprints.iw_helm).toBe(1); // Mastery -> Stage 1 retroactively!
     expect(migratedV10.heroMeridians.kael).toBe(0);
     expect(migratedV10.artifacts.equippedBySquad[1]).toBe('furnace_dragon');
+
+    // v11 -> v12 migration: preserves all old data, initializes v12 fields, and carries clearedDungeons into dungeonClears.normal
+    const v11 = {
+      ...base,
+      schemaVersion: 11,
+      gold: 91234,
+      clearedDungeons: { crypt_iron: 5, jade_pagoda: 2 },
+      worldBoss: {
+        ...base.worldBoss,
+        playerDamage: 180_000,
+        bestDamage: undefined,
+        claimedMilestones: undefined,
+        maxEnragePhase: undefined,
+        barsBroken: undefined,
+      },
+      dungeonClears: undefined,
+      selectedDungeonDifficulty: undefined,
+      lastAbyssSweepDate: undefined,
+      claimedAbyssMilestones: undefined,
+    };
+    const migratedV11 = migrateSaveData(v11);
+    expect(migratedV11.schemaVersion).toBe(12);
+    expect(migratedV11.gold).toBe(91234);
+    expect(migratedV11.dungeonClears.crypt_iron?.normal).toBe(5);
+    expect(migratedV11.dungeonClears.jade_pagoda?.normal).toBe(2);
+    expect(migratedV11.selectedDungeonDifficulty).toBe('normal');
+    expect(migratedV11.lastAbyssSweepDate).toBeNull();
+    expect(migratedV11.claimedAbyssMilestones).toEqual([]);
+    expect(migratedV11.worldBoss.bestDamage).toBe(180_000);
+    expect(migratedV11.worldBoss.claimedMilestones).toEqual([]);
+    expect(migratedV11.worldBoss.maxEnragePhase).toBe(0);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

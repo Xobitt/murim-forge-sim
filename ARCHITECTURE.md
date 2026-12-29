@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 11`, v3.4.3 offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 12`, v3.4.4 offline-first & online-ready). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`, `user-scalable=no`), `Cinzel` display font, obsidian theme-color.
@@ -11,16 +11,16 @@ Compact feature-sliced layout (`schemaVersion: 11`, v3.4.3 offline-first & onlin
 - `src/index.css` — Murim Game Chrome theme: lacquer noise grain, `.rpg-slot` recessed slots, `.rune-spin`, bevel buttons, ambient particles.
 
 ## `src/core/` & `src/hooks/` (State, Modular Engine, Thin Actions, Save, Lifecycle & Audio)
-- `src/core/types.ts` — Domain models (`GameState` v11, full 12 RPG `Stats`, `CodexState`, `PermanentPillDef`, `ArtifactDef`, `BattleSimReport`, `SectOrderDef`, billing/VIP).
+- `src/core/types.ts` — Domain models (`GameState` v12, `DungeonDifficulty`, `WorldBossMilestoneDef`, `AbyssMilestoneDef`, full 12 RPG `Stats`, `CodexState`, `PermanentPillDef`, `ArtifactDef`, `BattleSimReport`, `SectOrderDef`, billing/VIP).
 - `src/core/engine/` — Pure domain DAG (0 React/DOM/browser deps) re-exported via `index.ts`:
-  - `constants.ts` (maps, save keys v1–v11, `toWebpPath`, `ITEM_ICONS` incl. `skill_book`/`transfer_scroll`, `ITEM_INFO_CATALOG` material/item source guide, titles, tiers, squads, `VIP_TIERS`/`getVipTierInfo`, `AWAKENING_STAT_MULTIPLIERS`, Pass XP & costs)
+  - `constants.ts` (maps, save keys v1–v12, `DUNGEON_DIFFICULTIES`, `toWebpPath`, `ITEM_ICONS` incl. `skill_book`/`transfer_scroll`, `ITEM_INFO_CATALOG` material/item source guide, titles, tiers, squads, `VIP_TIERS`/`getVipTierInfo`, `AWAKENING_STAT_MULTIPLIERS`, Pass XP & costs)
   - `enhance.ts` (`+90` 3-tier stat scaling: full ATK/HP/DEF, high CritDMG, damped rates/BossDMG; `enhanceItemPure`, non-destructive `transferEnhanceLevelPure` w/ 80% cap-overflow refund & gem move, Spirit Gems w/ T3–T5 secondary stats, `batchFuseGemPure`, cascading `autoFuseAllGemsPure`)
   - `crafting.ts` (forge rolls, `batchForgePure` 100×, B–SSS Sub-Stat Gacha `rollGachaSubStatsPure` & `executeGachaReforgePure` w/ line locks, `salvageAutoPure`, `sanitizeItem`)
   - `ascension.ts` (strict `same-blueprintId + same-rarity + same-stars` pyramid `★0–★5`, **Star Protection Seal**, 65% Enhance Stone refund, safe `batchAscendItemsPure` & `batchAscendGemsPure`)
-  - `skills.ts` (48 Hero skills S1–S4, 5 Qi Elements & 5 Qi Reactions w/ 2.5s CD, `getSkillEffectiveValues` CD -1s@Lv5/-2s@Lv10, `upgradeHeroSkillPure`, `calcSectLegionBonus` 12-Hero global ★3/★5)
+  - `skills.ts` (48 Hero skills S1–S4, 5 Qi Elements & 5 Qi Reactions w/ 2.5s CD, `getSquadPossibleReactions`, `getSkillEffectiveValues` CD -1s@Lv5/-2s@Lv10, `upgradeHeroSkillPure`, `calcSectLegionBonus` 12-Hero global ★3/★5)
   - `progression.ts` (Codex Archive + retroactive scan & Gelar Empu, 30-node Hero Meridian Cultivation, Permanent Alchemy Pills max 30/Hero + `craftPermanentPillBatchPure`, Hero `★5` Over-Shard conversion `convertOverShardsPure`, 5 Squad Artifacts Lv.1–10)
-  - `battleSim.ts` (pure deterministic 0.5s fixed-step timeline engine `runBattleSimulation`, 7 Damage Buckets, Qi 0–100, S2 CD, Qi Reactions, Squad Artifact active battle effects, Bind/Burst Window, 4 Counter-Stats, waves)
-  - `combat.ts` (Parallel Hero Awakening `1.00×..2.20×`, Codex/Meridian/Pills/Artifact stat integration, 6 Hero Roles & `evaluateSquadFormation`, `evaluateRoleMatchup`, `getAbyssFloorEncounter`, `getEnemyResistances`, `battleSim` integration)
+  - `battleSim.ts` (pure deterministic 0.5s fixed-step timeline engine `runBattleSimulation`, `unlimitedHp` 60s Multi-Bar World Boss + Enrage stacks, 7 Damage Buckets, Qi 0–100, S2 CD, Qi Reactions, Squad Artifact active effects & trigger count, per-Hero DPS/Heal/DamageTaken, Bind/Burst Window, 4 Counter-Stats, waves)
+  - `combat.ts` (Parallel Hero Awakening `1.00×..2.20×`, 4 Dungeon Difficulties `Normal..Hell` + unlock/rewards, Abyss Daily Sweep 1×/day & 7 Floor Milestones `Lt.25..200`, World Boss 60s Unlimited HP Opsi A + 6 Damage Milestones, Codex/Meridian/Pills/Artifact stat integration, 6 Hero Roles & `evaluateSquadFormation`, `evaluateRoleMatchup`, `getAbyssFloorEncounter`, `getEnemyResistances`, `battleSim` integration)
   - `economy.ts` (Shop prices, `applyShopSalePure`, `applyNegotiationPure`, `bulkSellFreeItemsPure`, Sect Orders `generateSectOrders`/`fulfillSectOrderPure`, `DAILY_KIOSK_OFFERS`/`buyDailyKioskOfferPure`, `EXCHANGE_SHOP_ITEMS`/`buyExchangeShopItemPure`, `craftPotionBatchPure`, `TRANSMUTE_RECIPES`/`transmuteMaterialPure`, `rollRelicChestBatchPure` 1×–1000×, Black Market, `createInitialState` v11)
 - `src/core/actions/` — Thin state action hooks & background loops (must call `engine/*` & `services.*` only):
   - `types.ts` (`ActionDeps`, `ModalKey` incl. `topUp`/`codex`, `ToastItem`)
@@ -33,7 +33,7 @@ Compact feature-sliced layout (`schemaVersion: 11`, v3.4.3 offline-first & onlin
   - `useSimulationLoops.ts` (1s main tick + Monthly Pass mail + 5s ended auction auto-replace via `services.auction`, 2.5s Auto-Shop, 2.2s highest-CP free-squad Auto-Climb Abyss)
 - `src/core/GameContext.tsx` — Slim composition shell with 1.5s debounced auto-save exporting `GameProvider` & `useGame()`.
 - `src/core/TickContext.tsx` — Isolated 1s clock (`nowTs`) & `worldFeed` context preventing grid re-renders.
-- `src/core/saveMigration.ts` — `v1–v10 → v11` deep-merge migration + retroactive Codex scan (`codex`, `heroMeridians`, `permanentPills`, `heroPillsConsumed`, `artifacts`), `computeOfflineReward`, `sanitizeGem`, `.png → .webp`, FNV-1a checksum, `MF2:` export/import.
+- `src/core/saveMigration.ts` — `v1–v11 → v12` deep-merge migration + retroactive Codex & `dungeonClears` scan (`dungeonClears`, `selectedDungeonDifficulty`, `lastAbyssSweepDate`, `claimedAbyssMilestones`, World Boss `bestDamage`/`claimedMilestones`/`maxEnragePhase`/`barsBroken`), `computeOfflineReward`, `sanitizeGem`, `.png → .webp`, FNV-1a checksum, `MF2:` export/import.
 - `src/core/platformHooks.ts` — `useAndroidLifecycle` (`visibilitychange`, `pagehide`, `beforeunload`, Capacitor `appStateChange` & `backButton`).
 - `src/core/audio.ts` — Hybrid Flow Music BGM + Web Audio metallic SFX & `playShatter`.
 - `src/hooks/useHoldRepeat.ts` — Universal progressive Hold-to-Repeat pointer hook.
@@ -55,7 +55,7 @@ Compact feature-sliced layout (`schemaVersion: 11`, v3.4.3 offline-first & onlin
 - `billing/` — `TopUpModal.tsx` (offline daily-locked Top-Up w/ Play Store confirm, Patron VIP bar, Toko Giok Abadi).
 - `shop/` — `ShopScreen.tsx` (5 sub-tabs: Kasir & Pesanan Sekte + safe `+0` Rak Pajang & Jual Massal, Kios Harian, Toko Tukar, Lelang, Black Market), `KioskExchangePanels.tsx`, & `AuctionHousePanel.tsx`.
 - `inventory/` — `InventoryScreen.tsx`.
-- `expedition/` — `ExpeditionScreen.tsx` (3-squad command w/ Formation badges, Boss/Wave encounter cards, Abyss Guardian & World Boss stages, counter-stat badges, `BattleReportModal` trigger).
+- `expedition/` — `ExpeditionScreen.tsx` (3-squad command w/ Formation, Pusaka & Qi Reaction badges, 1-row compact `Ekspedisi Berjalan` + `Klaim Semua`, 4-difficulty Dungeons, Abyss `Sapu Harian` & Floor Milestones `Lt.25..200`, Unlimited HP World Boss w/ Multi-Bar Enrage & 6 Damage Milestones, 3-bar DPS `BattleReportModal`).
 - `alchemy/` — `ActiveBuffBar.tsx` (legacy `AlchemyModal.tsx` promoted to `forge/AlchemyStation.tsx`).
 
 ## `tests/` (Vitest Core Regression & Purity Suite — `npm test`)

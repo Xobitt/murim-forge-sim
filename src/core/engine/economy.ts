@@ -1468,7 +1468,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 11,
+    version: 12,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1510,6 +1510,10 @@ export function createInitialState(): GameState {
     inventory: [starterSword],
     mastery: {},
     clearedDungeons: {},
+    dungeonClears: {},
+    selectedDungeonDifficulty: 'normal',
+    lastAbyssSweepDate: null,
+    claimedAbyssMilestones: [],
     customers: [],
     heroLoadouts: Object.fromEntries(HEROES.map((h) => [h.id, {}])),
     squads: createDefaultSquads(),

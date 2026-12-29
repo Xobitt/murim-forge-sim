@@ -13,6 +13,8 @@ import type {
   BlueprintDef,
   CustomerArchetype,
   DungeonDef,
+  DungeonDifficulty,
+  DungeonDifficultyDef,
   EnemyArchetypeDef,
   EnemyArchetypeId,
   EnemyCaste,
@@ -53,7 +55,83 @@ export const SAVE_V7_BACKUP_KEY = 'murim_forge_save_v7_backup';
 export const SAVE_V8_BACKUP_KEY = 'murim_forge_save_v8_backup';
 export const SAVE_V9_BACKUP_KEY = 'murim_forge_save_v9_backup';
 export const SAVE_V10_BACKUP_KEY = 'murim_forge_save_v10_backup';
-export const CURRENT_SCHEMA_VERSION = 11;
+export const SAVE_V11_BACKUP_KEY = 'murim_forge_save_v11_backup';
+export const CURRENT_SCHEMA_VERSION = 12;
+
+export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
+  {
+    id: 'normal',
+    label: 'Normal',
+    shortLabel: 'Normal',
+    color: '#34d399',
+    badgeCls: 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200',
+    cpMult: 1,
+    counterAddPct: 0,
+    matMult: 1.0,
+    goldMult: 1.0,
+    reqPrevClears: 0,
+    prevDifficulty: null,
+    minGemTierBoost: 0,
+    abyssCoinsBonus: 0,
+    bookChanceBonus: 0,
+    desc: '1× CP standar, terbuka sejak awal.',
+  },
+  {
+    id: 'hard',
+    label: 'Sulit',
+    shortLabel: 'Sulit',
+    color: '#38bdf8',
+    badgeCls: 'border-sky-400/60 bg-sky-950/60 text-sky-200',
+    cpMult: 4,
+    counterAddPct: 25,
+    matMult: 1.5,
+    goldMult: 1.6,
+    reqPrevClears: 3,
+    prevDifficulty: 'normal',
+    minGemTierBoost: 1,
+    abyssCoinsBonus: 2,
+    bookChanceBonus: 0.2,
+    desc: '4× CP, +25% Counter-Stat · +50% Bahan, Kitab Jurus↑, Batu +1 Tier.',
+  },
+  {
+    id: 'nightmare',
+    label: 'Mimpi Buruk',
+    shortLabel: 'M.Buruk',
+    color: '#c084fc',
+    badgeCls: 'border-purple-400/65 bg-purple-950/65 text-purple-200',
+    cpMult: 15,
+    counterAddPct: 60,
+    matMult: 2.2,
+    goldMult: 2.6,
+    reqPrevClears: 3,
+    prevDifficulty: 'hard',
+    minGemTierBoost: 2,
+    abyssCoinsBonus: 6,
+    bookChanceBonus: 0.35,
+    desc: '15× CP, +60% Counter-Stat · +120% Bahan, Batu T3–T4 & Koin Abyss.',
+  },
+  {
+    id: 'hell',
+    label: 'Neraka',
+    shortLabel: 'Neraka',
+    color: '#fb7185',
+    badgeCls: 'border-rose-400/70 bg-rose-950/70 text-rose-200',
+    cpMult: 45,
+    counterAddPct: 100,
+    matMult: 3.2,
+    goldMult: 4.0,
+    reqPrevClears: 3,
+    prevDifficulty: 'nightmare',
+    minGemTierBoost: 3,
+    abyssCoinsBonus: 14,
+    bookChanceBonus: 0.5,
+    desc: '45× CP, +100% Counter-Stat · +220% Bahan, Batu T4–T5, Reforge & Gulungan.',
+  },
+];
+
+export const DUNGEON_DIFFICULTY_MAP = Object.fromEntries(
+  DUNGEON_DIFFICULTIES.map((d) => [d.id, d]),
+) as Record<DungeonDifficulty, DungeonDifficultyDef>;
 
 /** Normalize legacy persisted .png asset paths to .webp */
 export function toWebpPath(path: string): string {

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  ABYSS_FLOOR_MILESTONES,
   BLUEPRINT_MAP,
+  DUNGEON_MAP,
   ENEMIES,
   ENEMY_ARCHETYPES,
   HEROES,
@@ -13,6 +15,9 @@ import {
   bulkSellFreeItemsPure,
   buyDailyKioskOfferPure,
   buyExchangeShopItemPure,
+  claimAbyssDailySweepPure,
+  claimAbyssMilestonePure,
+  claimAllWorldBossMilestonesPure,
   computeHeroStats,
   craftPotionBatchPure,
   createCraftedItem,
@@ -26,10 +31,13 @@ import {
   fulfillSectOrderPure,
   getAbyssFloorEncounter,
   getAbyssFloorInfo,
+  getDungeonDifficultyUnlock,
+  getDungeonEffectiveStats,
   getEnemyResistances,
   getGachaReforgeCost,
   getGemEffectiveStats,
   getTotalEnhanceStonesInvested,
+  getWorldBossMilestones,
   resolveExpedition,
   rollGachaSubStatsPure,
   rollRelicChestBatchPure,
@@ -690,5 +698,72 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       expect(potBatch.crafted).toBe(10);
       expect(potBatch.state.potions.qi_pill).toBe((state.potions.qi_pill ?? 0) + 10);
     }
+  });
+
+  it('v3.4.4 4 Dungeon Difficulty Tiers (Normal -> Hell), Abyss Daily Sweep 1x/day, Abyss Floor Milestones & World Boss Damage Milestones', () => {
+    let state = createInitialState();
+    const d1 = DUNGEON_MAP.crypt_iron;
+
+    // 1) Difficulty unlocks strictly require 3 clears of previous tier
+    expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'normal').unlocked).toBe(true);
+    expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'hard').unlocked).toBe(false);
+    expect(getDungeonEffectiveStats(d1, 'hard').recommendedCp).toBe(d1.recommendedCp * 4);
+    expect(getDungeonEffectiveStats(d1, 'nightmare').recommendedCp).toBe(d1.recommendedCp * 15);
+    expect(getDungeonEffectiveStats(d1, 'hell').recommendedCp).toBe(d1.recommendedCp * 45);
+    expect(getDungeonEffectiveStats(d1, 'hell').resistances.critRes).toBe(100);
+
+    state = {
+      ...state,
+      dungeonClears: { crypt_iron: { normal: 3, hard: 3, nightmare: 3 } },
+    };
+    expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'hard').unlocked).toBe(true);
+    expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'nightmare').unlocked).toBe(true);
+    expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'hell').unlocked).toBe(true);
+
+    // Hell resolution grants T4–T5 Spirit Gems, Abyss Coins, Reforge & Transfer Scroll when RNG hits
+    const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    try {
+      const expHell = resolveExpedition(state, buildExpedition(state, 'crypt_iron', ['kael', 'vex'], false, 1, 'hell'));
+      expect(expHell.difficulty).toBe('hell');
+      expect([4, 5]).toContain(expHell.rewardGems?.[0]?.tier);
+      expect(expHell.rewardAbyssCoins ?? 0).toBeGreaterThan(0);
+      expect(expHell.rewardReforge ?? 0).toBeGreaterThan(0);
+      expect(expHell.rewardTransferScrolls ?? 0).toBe(1);
+    } finally {
+      rnd.mockRestore();
+    }
+
+    // 2) Abyss Daily Sweep: requires Floor >= 1, locks 1x/day, resets next calendar day
+    expect(claimAbyssDailySweepPure(state, '2026-12-29').ok).toBe(false);
+    state = { ...state, abyssTower: { ...state.abyssTower, highestFloor: 55 } };
+    const sw1 = claimAbyssDailySweepPure(state, '2026-12-29');
+    expect(sw1.ok).toBe(true);
+    if (!sw1.ok) return;
+    expect(sw1.abyssCoins).toBeGreaterThan(100);
+    expect(claimAbyssDailySweepPure(sw1.state, '2026-12-29').ok).toBe(false);
+    expect(claimAbyssDailySweepPure(sw1.state, '2026-12-30').ok).toBe(true);
+    state = sw1.state;
+
+    // 3) Abyss Floor Milestones: Floor 25 & 50 claimable retroactively, Floor 75 rejected, anti-double-claim
+    expect(ABYSS_FLOOR_MILESTONES).toHaveLength(7);
+    const ms25 = claimAbyssMilestonePure(state, 25);
+    expect(ms25.ok).toBe(true);
+    if (!ms25.ok) return;
+    expect(claimAbyssMilestonePure(ms25.state, 25).ok).toBe(false);
+    expect(claimAbyssMilestonePure(ms25.state, 75).ok).toBe(false);
+    state = ms25.state;
+
+    // 4) World Boss 6-Tier Damage Milestones
+    const bossMs = getWorldBossMilestones(state.worldBoss);
+    expect(bossMs).toHaveLength(6);
+    const highDmgState = {
+      ...state,
+      worldBoss: { ...state.worldBoss, bestDamage: bossMs[2].threshold + 1000, playerDamage: bossMs[2].threshold + 1000 },
+    };
+    const claimWb = claimAllWorldBossMilestonesPure(highDmgState);
+    expect(claimWb.claimedCount).toBe(3);
+    expect(claimWb.bossMedals).toBe(bossMs[0].bossMedals + bossMs[1].bossMedals + bossMs[2].bossMedals);
+    expect(claimWb.starSeal).toBe(bossMs[2].starSeal);
+    expect(claimAllWorldBossMilestonesPure(claimWb.state).claimedCount).toBe(0);
   });
 });

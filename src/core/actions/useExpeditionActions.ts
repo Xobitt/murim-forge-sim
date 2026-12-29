@@ -10,13 +10,18 @@ import {
   buildExpedition,
   calcWorldBossDamage,
   canUnlockSquad,
+  claimAbyssDailySweepPure,
+  claimAbyssMilestonePure,
+  claimAllAbyssMilestonesPure,
+  claimAllWorldBossMilestonesPure,
+  claimWorldBossMilestonePure,
   getHeroAwakeningInfo,
   getItemPowerScore,
   runAbyssBattle,
   upgradeHeroSkillPure,
 } from '../engine';
 import { services } from '../../services';
-import type { GameState, MaterialId, SlotId, SquadId, SquadState } from '../types';
+import type { DungeonDifficulty, GameState, MaterialId, SlotId, SquadId, SquadState } from '../types';
 import type { ActionDeps } from './types';
 
 export function useExpeditionActions({ stateRef, setState, pushToast, playRepeatSfx }: ActionDeps) {
@@ -139,21 +144,29 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     [playRepeatSfx, pushToast, setState, stateRef],
   );
 
-  const handleStartExpedition = useCallback((dungeonId: string, heroIds: string[], squadId: SquadId = 1) => {
-    setState((prev) => {
-      let useQi = false;
-      const nextPotions = { ...prev.potions };
-      if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
-        nextPotions.qi_pill -= 1;
-        useQi = true;
-      }
-      return {
-        ...prev,
-        potions: nextPotions,
-        expeditions: [buildExpedition(prev, dungeonId, heroIds, useQi, squadId), ...prev.expeditions],
-      };
-    });
+  const handleSetDungeonDifficulty = useCallback((difficulty: DungeonDifficulty) => {
+    setState((prev) => ({ ...prev, selectedDungeonDifficulty: difficulty }));
   }, [setState]);
+
+  const handleStartExpedition = useCallback(
+    (dungeonId: string, heroIds: string[], squadId: SquadId = 1, difficulty?: DungeonDifficulty) => {
+      setState((prev) => {
+        let useQi = false;
+        const nextPotions = { ...prev.potions };
+        if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
+          nextPotions.qi_pill -= 1;
+          useQi = true;
+        }
+        const diff = difficulty ?? prev.selectedDungeonDifficulty ?? 'normal';
+        return {
+          ...prev,
+          potions: nextPotions,
+          expeditions: [buildExpedition(prev, dungeonId, heroIds, useQi, squadId, diff), ...prev.expeditions],
+        };
+      });
+    },
+    [setState],
+  );
 
   const handleClaimExpedition = useCallback((expeditionId: string) => {
     setState((prev) => {
@@ -169,17 +182,31 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
         nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
       });
       const nextCleared = { ...prev.clearedDungeons };
-      if (exp.won) nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
+      const nextDungeonClears = { ...(prev.dungeonClears ?? {}) };
+      if (exp.won) {
+        nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
+        const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
+        const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
+        curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
+        nextDungeonClears[exp.dungeonId] = curDiffMap;
+      }
       let next: GameState = {
         ...prev,
         gold: prev.gold + (exp.rewardGold ?? 0),
         skillBooks: (prev.skillBooks ?? 0) + (exp.rewardSkillBooks ?? 0),
+        abyssCoins: (prev.abyssCoins ?? 0) + (exp.rewardAbyssCoins ?? 0),
+        transferScrolls: (prev.transferScrolls ?? 0) + (exp.rewardTransferScrolls ?? 0),
+        consumables: {
+          ...prev.consumables,
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (exp.rewardReforge ?? 0),
+        },
         lastBattleReport: exp.battleReport ?? prev.lastBattleReport,
         materials: nextMats,
         heroAwakening: nextAwk,
         gems: [...(exp.rewardGems ?? []), ...prev.gems],
         relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + (exp.rewardTickets ?? 0) },
         clearedDungeons: nextCleared,
+        dungeonClears: nextDungeonClears,
         expeditions: prev.expeditions.filter((e) => e.id !== expeditionId),
         stats: { ...prev.stats, totalExpeditions: prev.stats.totalExpeditions + 1 },
       };
@@ -189,6 +216,130 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     });
     pushToast('Hadiah ekspedisi diklaim!', 'amber');
   }, [pushToast, setState]);
+
+  const handleClaimAllExpeditions = useCallback(() => {
+    const doneNow = stateRef.current.expeditions.filter((e) => e.completed);
+    const doneCount = doneNow.length;
+    if (doneCount <= 0) return;
+    const totalGold = doneNow.reduce((sum, exp) => sum + (exp.rewardGold ?? 0), 0);
+    setState((prev) => {
+      const done = prev.expeditions.filter((e) => e.completed);
+      if (done.length === 0) return prev;
+      const nextMats = { ...prev.materials };
+      const nextAwk = { ...prev.heroAwakening };
+      const nextCleared = { ...prev.clearedDungeons };
+      const nextDungeonClears = { ...(prev.dungeonClears ?? {}) };
+      let nextGems = [...prev.gems];
+      let goldSum = 0;
+      let booksSum = 0;
+      let coinsSum = 0;
+      let scrollsSum = 0;
+      let reforgeSum = 0;
+      let ticketsSum = 0;
+      let lastReport = prev.lastBattleReport;
+
+      done.forEach((exp) => {
+        goldSum += exp.rewardGold ?? 0;
+        booksSum += exp.rewardSkillBooks ?? 0;
+        coinsSum += exp.rewardAbyssCoins ?? 0;
+        scrollsSum += exp.rewardTransferScrolls ?? 0;
+        reforgeSum += exp.rewardReforge ?? 0;
+        ticketsSum += exp.rewardTickets ?? 0;
+        if (exp.battleReport) lastReport = exp.battleReport;
+        (Object.entries(exp.rewardMaterials ?? {}) as [MaterialId, number][]).forEach(([k, v]) => {
+          nextMats[k] = (nextMats[k] ?? 0) + v;
+        });
+        (exp.rewardShards ?? []).forEach((sh) => {
+          const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
+          nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
+        });
+        if (exp.rewardGems?.length) nextGems = [...exp.rewardGems, ...nextGems];
+        if (exp.won) {
+          nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
+          const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
+          const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
+          curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
+          nextDungeonClears[exp.dungeonId] = curDiffMap;
+        }
+      });
+      let next: GameState = {
+        ...prev,
+        gold: prev.gold + goldSum,
+        skillBooks: (prev.skillBooks ?? 0) + booksSum,
+        abyssCoins: (prev.abyssCoins ?? 0) + coinsSum,
+        transferScrolls: (prev.transferScrolls ?? 0) + scrollsSum,
+        consumables: {
+          ...prev.consumables,
+          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + reforgeSum,
+        },
+        lastBattleReport: lastReport,
+        materials: nextMats,
+        heroAwakening: nextAwk,
+        gems: nextGems,
+        relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + ticketsSum },
+        clearedDungeons: nextCleared,
+        dungeonClears: nextDungeonClears,
+        expeditions: prev.expeditions.filter((e) => !e.completed),
+        stats: { ...prev.stats, totalExpeditions: prev.stats.totalExpeditions + done.length },
+      };
+      next = advanceDailyMission(next, 'expedition', done.length);
+      next = addForgePassXp(next, PASS_XP_REWARDS.expedition * done.length);
+      return next;
+    });
+    audioEngine.playCoins();
+    pushToast(`Klaim Semua: ${doneCount} ekspedisi (+${totalGold.toLocaleString('id-ID')}g + Loot)!`, 'jade');
+  }, [pushToast, setState, stateRef]);
+
+  const handleClaimAbyssDailySweep = useCallback((): boolean => {
+    const res = claimAbyssDailySweepPure(stateRef.current);
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playCoins();
+    pushToast(
+      `Sapu Harian Abyss: +${res.abyssCoins} Koin Abyss · +${res.skillBooks} Kitab · +${res.gold.toLocaleString('id-ID')}g!`,
+      'jade',
+    );
+    return true;
+  }, [pushToast, setState, stateRef]);
+
+  const handleClaimAbyssMilestone = useCallback(
+    (floor: number): boolean => {
+      const res = claimAbyssMilestonePure(stateRef.current, floor);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      pushToast(
+        `Milestone Abyss Lt.${floor}: +${res.milestone.abyssCoins} Koin · +${res.milestone.starSeal} Segel ★ · +${res.milestone.skillBooks} Kitab!`,
+        'amber',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleClaimAllAbyssMilestones = useCallback((): boolean => {
+    const res = claimAllAbyssMilestonesPure(stateRef.current);
+    if (res.claimedCount <= 0) {
+      pushToast('Belum ada Milestone Lantai Abyss siap diklaim.', 'amber');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playGong('grand');
+    pushToast(
+      `Klaim ${res.claimedCount} Milestone Abyss: +${res.abyssCoins} Koin · +${res.starSeal} Segel ★ · +${res.skillBooks} Kitab!`,
+      'jade',
+    );
+    return true;
+  }, [pushToast, setState, stateRef]);
 
   const handleChallengeAbyss = useCallback((floor: number, heroIds: string[]) => {
     setState((prev) => {
@@ -241,22 +392,37 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
 
   const handleAttackBoss = useCallback((heroIds: string[]) => {
     setState((prev) => {
-      if (prev.worldBoss.attacksLeft <= 0 || prev.worldBoss.currentHp <= 0) return prev;
-      const { damage: dmg, battleReport } = calcWorldBossDamage(prev, heroIds);
-      const res = services.worldBoss.submitDamage(prev.worldBoss, prev.workshopName, dmg);
+      if (prev.worldBoss.attacksLeft <= 0) return prev;
+      let useQi = false;
+      const nextPotions = { ...prev.potions };
+      if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
+        nextPotions.qi_pill -= 1;
+        useQi = true;
+      }
+      const { damage: dmg, barsBroken, maxEnragePhase, battleReport } = calcWorldBossDamage(
+        prev,
+        heroIds,
+        Math.random,
+        useQi,
+      );
+      const res = services.worldBoss.submitDamage(prev.worldBoss, prev.workshopName, dmg, {
+        barsBroken,
+        maxEnragePhase,
+      });
       services.worldFeed.broadcastEvent({
         tag: 'Boss',
-        text: `${prev.workshopName} mencatat ${dmg.toLocaleString('id-ID')} damage ke ${prev.worldBoss.name}!`,
+        text: `${prev.workshopName} mencatat ${dmg.toLocaleString('id-ID')} DMG (Fase Murka ×${maxEnragePhase}) ke ${prev.worldBoss.name}!`,
         color: '#f97316',
       });
-      const medalsGain = Math.max(5, Math.min(15, 5 + Math.floor(dmg / 25000)));
+      const medalsGain = Math.max(6, Math.min(20, 6 + Math.floor(barsBroken * 1.5)));
       pushToast(
-        `Serangan Boss: ${dmg.toLocaleString('id-ID')} DMG (${battleReport.reactionsTriggered} Reaksi Qi · +${medalsGain} Lencana Boss)!`,
-        'amber',
+        `${res.isNewRecord ? 'REKOR BARU! ' : ''}${dmg.toLocaleString('id-ID')} DMG · Fase Murka ×${maxEnragePhase} · +${medalsGain} Lencana Boss!`,
+        res.isNewRecord ? 'jade' : 'amber',
       );
       return addForgePassXp(
         {
           ...prev,
+          potions: nextPotions,
           bossMedals: (prev.bossMedals ?? 0) + medalsGain,
           lastBattleReport: battleReport,
           worldBoss: res.boss,
@@ -267,9 +433,45 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     });
   }, [pushToast, setState]);
 
+  const handleClaimBossMilestone = useCallback(
+    (milestoneId: string): boolean => {
+      const res = claimWorldBossMilestonePure(stateRef.current, milestoneId);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playCoins();
+      pushToast(
+        `Milestone ${res.milestone.label}: +${res.milestone.bossMedals} Lencana Boss · +${res.milestone.skillBooks} Kitab${res.milestone.starSeal > 0 ? ` · +${res.milestone.starSeal} Segel ★` : ''}!`,
+        'jade',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleClaimAllBossMilestones = useCallback((): boolean => {
+    const res = claimAllWorldBossMilestonesPure(stateRef.current);
+    if (res.claimedCount <= 0) {
+      pushToast('Belum ada Milestone Damage World Boss yang siap diklaim.', 'amber');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playGong('medium');
+    pushToast(
+      `Klaim ${res.claimedCount} Milestone Boss: +${res.bossMedals} Lencana · +${res.skillBooks} Kitab${res.starSeal > 0 ? ` · +${res.starSeal} Segel ★` : ''}!`,
+      'jade',
+    );
+    return true;
+  }, [pushToast, setState, stateRef]);
+
   const handleClaimBossReward = useCallback(() => {
     setState((prev) => {
-      if (prev.worldBoss.claimedCycle || prev.worldBoss.playerDamage <= 0) return prev;
+      const best = Math.max(prev.worldBoss.bestDamage ?? 0, prev.worldBoss.playerDamage ?? 0);
+      if (prev.worldBoss.claimedCycle || best <= 0) return prev;
       const rank = services.worldBoss.getPlayerRank(prev.worldBoss, prev.workshopName);
       const reward = services.worldBoss.getTierReward(rank, prev.worldBoss.cycleId);
       return {
@@ -279,7 +481,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
             id: `boss_${prev.worldBoss.cycleId}_${Date.now()}`,
             title: `Hadiah World Boss (${reward.label})`,
             sender: 'Dewan Murim',
-            body: `Selamat atas peringkat ${reward.label} melawan ${prev.worldBoss.name}!`,
+            body: `Selamat atas peringkat ${reward.label} melawan ${prev.worldBoss.name} (Rekor ${best.toLocaleString('id-ID')} DMG)!`,
             createdAt: Date.now(),
             claimed: false,
             rewardGold: reward.gold,
@@ -307,10 +509,17 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     handleUnequipAllHero,
     handleAwakenHero,
     handleUpgradeHeroSkill,
+    handleSetDungeonDifficulty,
     handleStartExpedition,
     handleClaimExpedition,
+    handleClaimAllExpeditions,
     handleChallengeAbyss,
+    handleClaimAbyssDailySweep,
+    handleClaimAbyssMilestone,
+    handleClaimAllAbyssMilestones,
     handleAttackBoss,
+    handleClaimBossMilestone,
+    handleClaimAllBossMilestones,
     handleClaimBossReward,
   };
 }

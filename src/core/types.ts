@@ -22,6 +22,46 @@ export type MaterialId =
 
 export type SquadId = 1 | 2 | 3;
 
+export type DungeonDifficulty = 'normal' | 'hard' | 'nightmare' | 'hell';
+
+export interface DungeonDifficultyDef {
+  id: DungeonDifficulty;
+  label: string;
+  shortLabel: string;
+  color: string;
+  badgeCls: string;
+  cpMult: number;
+  counterAddPct: number;
+  matMult: number;
+  goldMult: number;
+  reqPrevClears: number;
+  prevDifficulty: DungeonDifficulty | null;
+  minGemTierBoost: number;
+  abyssCoinsBonus: number;
+  bookChanceBonus: number;
+  desc: string;
+}
+
+export interface WorldBossMilestoneDef {
+  id: string;
+  label: string;
+  threshold: number;
+  bossMedals: number;
+  skillBooks: number;
+  starSeal: number;
+  gold: number;
+}
+
+export interface AbyssMilestoneDef {
+  floor: number;
+  label: string;
+  abyssCoins: number;
+  starSeal: number;
+  skillBooks: number;
+  transferScrolls: number;
+  gold: number;
+}
+
 export interface SquadState {
   id: SquadId;
   name: string;
@@ -29,6 +69,7 @@ export interface SquadState {
   heroIds: string[];
   autoRaid: boolean;
   autoRaidDungeonId: string;
+  autoRaidDifficulty?: DungeonDifficulty;
 }
 
 export interface BatchForgeSummary {
@@ -412,6 +453,7 @@ export interface BattleHeroSummary {
   qiElement: QiElement;
   totalDamage: number;
   totalHeal: number;
+  damageTaken: number;
   ultimatesCast: number;
   reactionsTriggered: number;
   survived: boolean;
@@ -427,6 +469,12 @@ export interface BattleSimReport {
   formationName: string;
   reactionsTriggered: number;
   reactionBreakdown: Partial<Record<QiReactionId, number>>;
+  unlimitedHp?: boolean;
+  barsBroken?: number;
+  maxEnragePhase?: number;
+  survived?: boolean;
+  artifactName?: string;
+  artifactTriggers?: number;
   heroSummaries: BattleHeroSummary[];
   timelineEvents: BattleTimelineEvent[];
 }
@@ -795,6 +843,7 @@ export interface ExpeditionLogEntry {
 export interface ActiveExpedition {
   id: string;
   dungeonId: string;
+  difficulty?: DungeonDifficulty;
   squadId?: SquadId;
   heroIds: string[];
   teamCp: number;
@@ -810,6 +859,9 @@ export interface ActiveExpedition {
   rewardGems?: SpiritGem[];
   rewardTickets?: number;
   rewardSkillBooks?: number;
+  rewardAbyssCoins?: number;
+  rewardReforge?: number;
+  rewardTransferScrolls?: number;
   battleReport?: BattleSimReport | null;
   logs: ExpeditionLogEntry[];
 }
@@ -907,10 +959,15 @@ export interface WorldBossState {
   title: string;
   maxHp: number;
   currentHp: number;
+  barHp: number;
   endsAt: number;
   attacksLeft: number;
   maxAttacks: number;
   playerDamage: number;
+  bestDamage: number;
+  claimedMilestones: string[];
+  maxEnragePhase: number;
+  barsBroken: number;
   claimedCycle: boolean;
   rivalDamages: WorldBossRivalDamage[];
 }
@@ -1121,6 +1178,10 @@ export interface GameState {
   inventory: CraftedItem[];
   mastery: Record<string, number>;
   clearedDungeons: Record<string, number>;
+  dungeonClears: Record<string, Partial<Record<DungeonDifficulty, number>>>;
+  selectedDungeonDifficulty: DungeonDifficulty;
+  lastAbyssSweepDate: string | null;
+  claimedAbyssMilestones: number[];
   customers: Customer[];
   heroLoadouts: Record<string, Partial<Record<SlotId, string>>>;
   squads: SquadState[];

@@ -138,6 +138,21 @@ export function getSkillUpgradeCost(currentLevel: number): { books: number; gold
   return { books: booksTable[lv] ?? 12, gold: goldTable[lv] ?? 4800, maxed: false };
 }
 
+/** Returns the unique list of Qi Reactions achievable from a squad's Hero elements */
+export function getSquadPossibleReactions(heroIds: string[]): QiReactionId[] {
+  const elems = Array.from(
+    new Set(heroIds.map((id) => HEROES.find((h) => h.id === id)?.qiElement).filter((e): e is QiElement => Boolean(e))),
+  );
+  const found = new Set<QiReactionId>();
+  for (let i = 0; i < elems.length; i++) {
+    for (let j = i + 1; j < elems.length; j++) {
+      const r = resolveQiReaction(elems[i], elems[j]);
+      if (r) found.add(r);
+    }
+  }
+  return Array.from(found);
+}
+
 /** Pure skill upgrade transition using Kitab Jurus (skillBooks) + Gold */
 export function upgradeHeroSkillPure(
   state: GameState,

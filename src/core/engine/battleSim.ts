@@ -59,6 +59,8 @@ export interface BattleSimInput {
   enemyResistances: EnemyResistances;
   waves: BattleWaveSpec[];
   useQiPill?: boolean;
+  unlimitedHp?: boolean;
+  barHp?: number;
   seed?: number;
   rng?: () => number;
   maxDurationSec?: number;
@@ -80,6 +82,7 @@ interface SimHero {
   actionInterval: number;
   totalDamage: number;
   totalHeal: number;
+  damageTaken: number;
   ultimatesCast: number;
   reactionsTriggered: number;
 }
@@ -143,6 +146,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         actionInterval,
         totalDamage: 0,
         totalHeal: 0,
+        damageTaken: 0,
         ultimatesCast: 0,
         reactionsTriggered: 0,
       };
@@ -151,6 +155,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const timeline: BattleTimelineEvent[] = [];
   const reactionBreakdown: Partial<Record<QiReactionId, number>> = {};
   let totalReactions = 0;
+  let artifactTriggers = 0;
 
   let waveIdx = 0;
   const activeWaves =
@@ -158,8 +163,13 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       ? input.waves
       : [{ label: 'Boss', enemyName: input.title, hp: 50000, atk: 120, isBoss: true }];
 
-  let enemyHp = activeWaves[0].hp;
-  let enemyMaxHp = activeWaves[0].hp;
+  const isUnlimited = Boolean(input.unlimitedHp);
+  const barHp = Math.max(10_000, Math.round(input.barHp ?? activeWaves[0].hp));
+  let enemyHp = isUnlimited ? barHp : activeWaves[0].hp;
+  let enemyMaxHp = isUnlimited ? barHp : activeWaves[0].hp;
+  let cumulativeUnlimitedDmg = 0;
+  let barsBroken = 0;
+  let maxEnragePhase = 0;
   let enemyShield = activeWaves[0].shield ?? 0;
   let enemyAura: QiElement | null = null;
   let reactionCd = 0;
@@ -182,7 +192,36 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   });
 
   const pushEvent = (ev: BattleTimelineEvent) => {
-    if (timeline.length < 48) timeline.push(ev);
+    if (timeline.length < 56) timeline.push(ev);
+  };
+
+  const applyEnemyDamage = (dmg: number, atTime: number, enemyName: string) => {
+    let rem = dmg;
+    if (enemyShield > 0) {
+      const abs = Math.min(enemyShield, rem);
+      enemyShield -= abs;
+      rem -= abs;
+    }
+    if (isUnlimited) {
+      cumulativeUnlimitedDmg += dmg;
+      const newBars = Math.floor(cumulativeUnlimitedDmg / barHp);
+      if (newBars > barsBroken) {
+        barsBroken = newBars;
+        maxEnragePhase = barsBroken;
+        if (barsBroken <= 10 || barsBroken % 5 === 0) {
+          pushEvent({
+            timeSec: atTime,
+            kind: 'wave',
+            actorName: enemyName,
+            text: `Bar Pecah #${barsBroken}! ${enemyName} memasuki Fase Murka ×${maxEnragePhase} (+${maxEnragePhase * 12}% ATK, +${maxEnragePhase * 8}% Counter-Stat)!`,
+          });
+        }
+      }
+      enemyHp = barHp - (cumulativeUnlimitedDmg % barHp);
+      if (enemyHp <= 0) enemyHp = barHp;
+    } else {
+      enemyHp = Math.max(0, enemyHp - rem);
+    }
   };
 
   let victory = false;
@@ -199,27 +238,34 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     const curWave = activeWaves[waveIdx];
     reactionCd = Math.max(0, reactionCd - dt);
 
+    // Enrage-scaled Counter-Stats for Unlimited HP World Boss (+8% per enrage stack)
+    const enrageCounterMult = isUnlimited ? 1 + maxEnragePhase * 0.08 : 1;
+    const activeRes: EnemyResistances = isUnlimited
+      ? {
+          critRes: Math.round(input.enemyResistances.critRes * enrageCounterMult + maxEnragePhase * 3),
+          antiHeal: Math.round(input.enemyResistances.antiHeal * enrageCounterMult + maxEnragePhase * 2),
+          dmgRed: Math.round(input.enemyResistances.dmgRed * enrageCounterMult + maxEnragePhase * 2),
+          eva: Math.round(input.enemyResistances.eva * enrageCounterMult + maxEnragePhase * 2),
+        }
+      : input.enemyResistances;
+
     // Api Neraka DoT tick every 1.0s
-    if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && enemyHp > 0) {
+    if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && (isUnlimited || enemyHp > 0)) {
       const dot = Math.max(1, Math.round(burnTickDmg));
-      enemyHp = Math.max(0, enemyHp - dot);
+      applyEnemyDamage(dot, t, curWave.enemyName);
+      aliveHeroes[0].totalDamage += dot;
     }
 
     // Active Squad Artifact Battle Effects (Pusaka Regu)
-    if (squadArtifact && enemyHp > 0) {
+    if (squadArtifact && (isUnlimited || enemyHp > 0)) {
       const artId = squadArtifact.def.id;
       const artLv = squadArtifact.level;
       if (artId === 'furnace_dragon' && t > 0 && Math.abs(t % 12) < 0.01) {
         const avgAtk = aliveHeroes.reduce((s, h) => s + h.stats.atk, 0) / aliveHeroes.length;
         const fireDmg = Math.max(1, Math.round(avgAtk * (1.8 + artLv * 0.28)));
-        let rem = fireDmg;
-        if (enemyShield > 0) {
-          const abs = Math.min(enemyShield, rem);
-          enemyShield -= abs;
-          rem -= abs;
-        }
-        enemyHp = Math.max(0, enemyHp - rem);
+        applyEnemyDamage(fireDmg, t, curWave.enemyName);
         aliveHeroes[0].totalDamage += fireDmg;
+        artifactTriggers += 1;
         pushEvent({
           timeSec: t,
           kind: 'skill',
@@ -232,14 +278,16 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           ally.qi = Math.min(100, ally.qi + 15);
           ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * (0.14 + artLv * 0.015)));
         });
+        artifactTriggers += 1;
         pushEvent({
           timeSec: t,
           kind: 'skill',
           actorName: squadArtifact.def.name,
           text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} membangkitkan Perisai Tim & +15 Qi seluruh regu!`,
         });
-      } else if (artId === 'sky_mirror' && (Math.abs(t - 5) < 0.01 || Math.abs(t - 20) < 0.01)) {
+      } else if (artId === 'sky_mirror' && t > 0 && (Math.abs((t - 5) % 15) < 0.01)) {
         armorBreakUntil = Math.max(armorBreakUntil, t + 8);
+        artifactTriggers += 1;
         pushEvent({
           timeSec: t,
           kind: 'bind',
@@ -254,6 +302,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           totalHealed += ally.hp - before;
         });
         aliveHeroes[0].totalHeal += totalHealed;
+        artifactTriggers += 1;
         pushEvent({
           timeSec: t,
           kind: 'skill',
@@ -270,7 +319,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       if (hero.actionTimer > 0) continue;
       hero.actionTimer = hero.actionInterval;
 
-      if (enemyHp <= 0) break;
+      if (!isUnlimited && enemyHp <= 0) break;
 
       const kit = SKILL_KIT_MAP[hero.heroId];
       if (!kit) continue;
@@ -384,7 +433,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const dmgPctBucket = 1 + (atkBuffPct + bossPct + execPct + aoePct) / 100;
 
       // Bucket 3: CritMult (vs Enemy Anti-Crit + Super Crit)
-      const netCrit = Math.max(0, hero.stats.crit - input.enemyResistances.critRes);
+      const netCrit = Math.max(0, hero.stats.crit - activeRes.critRes);
       const critChance = Math.min(100, netCrit);
       const isCrit = rng() * 100 < critChance;
       const effCritDmg = hero.stats.critDmg + (teamCritBuffUntil >= t ? 35 : 0);
@@ -392,14 +441,14 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const critBucket = isCrit ? Math.max(1.2, effCritDmg / 100) * (1 + superCritPct / 100) : 1.0;
 
       // Bucket 4: Accuracy vs Evasion (Graze = 0.45x damage instead of frustrating full miss)
-      const hitChance = Math.max(25, Math.min(100, hero.stats.acc - input.enemyResistances.eva));
+      const hitChance = Math.max(25, Math.min(100, hero.stats.acc - activeRes.eva));
       const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
 
       // Bucket 5: DEF / Penetrasi (vs Enemy Zirah & Armor Break -35%)
       const brokenEnemyRed =
         armorBreakUntil >= t
-          ? Math.max(0, Math.round(input.enemyResistances.dmgRed * 0.65 - 15))
-          : input.enemyResistances.dmgRed;
+          ? Math.max(0, Math.round(activeRes.dmgRed * 0.65 - 15))
+          : activeRes.dmgRed;
       const effEnemyRed = Math.max(0, brokenEnemyRed - hero.stats.armorPen);
       const shatterPct =
         hero.stats.armorPen > brokenEnemyRed
@@ -415,6 +464,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         squadArtifact?.def.id === 'thunder_banner' && burstWindowUntil >= t
           ? 18 + (squadArtifact.level - 1) * 2
           : 0;
+      if (thunderExtraBurst > 0) artifactTriggers += 1;
       const burstPct = (burstWindowUntil >= t ? burstWindowBonusPct : 0) + thunderExtraBurst;
       const finalDmgBucket =
         input.matchupMult * (1 + (burstPct + legion.finalDmgPct + (hero.stats.finalDmgPct ?? 0)) / 100);
@@ -424,14 +474,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * reactionBucket * finalDmgBucket),
       );
 
-      // Apply damage against enemy shield then HP
-      let rem = finalDamage;
-      if (enemyShield > 0) {
-        const abs = Math.min(enemyShield, rem);
-        enemyShield -= abs;
-        rem -= abs;
-      }
-      enemyHp = Math.max(0, enemyHp - rem);
+      // Apply damage against enemy shield then HP (or multi-bar in Unlimited HP mode)
+      applyEnemyDamage(finalDamage, t, curWave.enemyName);
       hero.totalDamage += finalDamage;
 
       // Lifesteal sustain (vs Enemy Anti-Heal, Formation Anti-Heal Resist & Asura Chalice Artifact)
@@ -439,14 +483,16 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const effAntiHeal = Math.max(
         0,
         Math.round(
-          input.enemyResistances.antiHeal *
+          activeRes.antiHeal *
             (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100),
         ),
       );
       const netLifesteal = Math.max(0, hero.stats.lifesteal - effAntiHeal);
       if (netLifesteal > 0) {
         const leach = Math.round((finalDamage * Math.min(40, netLifesteal)) / 320);
+        const before = hero.hp;
         hero.hp = Math.min(hero.maxHp, hero.hp + leach);
+        hero.totalHeal += hero.hp - before;
       }
 
       if (triggeredReaction) {
@@ -473,8 +519,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         });
       }
 
-      // Check wave clear
-      if (enemyHp <= 0) {
+      // Check wave clear (NEVER terminates early in Unlimited HP mode!)
+      if (!isUnlimited && enemyHp <= 0) {
         if (input.mode === 'boss') {
           victory = true;
           endTime = t;
@@ -503,8 +549,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
 
     if (victory) break;
 
-    // Enemy retaliation (paused while Bound/Stunned!)
-    if (bindUntil < t && enemyHp > 0) {
+    // Enemy retaliation (paused while Bound/Stunned! Enraged World Boss scales +12% ATK per phase)
+    if (bindUntil < t && (isUnlimited || enemyHp > 0)) {
       enemyAttackTimer -= dt;
       if (enemyAttackTimer <= 0) {
         enemyAttackTimer = curWave.isBoss ? 2.0 : 2.5;
@@ -518,9 +564,11 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           if (!dodged) {
             const effRed = Math.min(75, target.stats.dmgRed);
             const exposureMult = 1 + input.formationDmgTakenPenaltyPct / 100;
-            const rawIn = curWave.atk * (1 - effRed / 100) * exposureMult;
+            const enrageAtkMult = isUnlimited ? 1 + maxEnragePhase * 0.12 : 1;
+            const rawIn = curWave.atk * enrageAtkMult * (1 - effRed / 100) * exposureMult;
             const defMit = 100 / (100 + target.stats.def * 0.25);
             let dmgIn = Math.max(1, Math.round(rawIn * defMit));
+            target.damageTaken += dmgIn;
             if (target.shield > 0) {
               const abs = Math.min(target.shield, dmgIn);
               target.shield -= abs;
@@ -533,6 +581,11 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     }
   }
 
+  const survived = squad.some((h) => h.hp > 0);
+  if (isUnlimited) {
+    victory = survived;
+  }
+
   const totalDamage = squad.reduce((sum, h) => sum + h.totalDamage, 0);
   const heroSummaries: BattleHeroSummary[] = squad
     .map((h) => ({
@@ -542,6 +595,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       qiElement: h.qiElement,
       totalDamage: h.totalDamage,
       totalHeal: h.totalHeal,
+      damageTaken: h.damageTaken,
       ultimatesCast: h.ultimatesCast,
       reactionsTriggered: h.reactionsTriggered,
       survived: h.hp > 0,
@@ -555,11 +609,13 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     kind: 'result',
     actorName: input.title,
     text:
-      input.mode === 'boss'
-        ? `Serangan selesai (${endTime.toFixed(1)}d) — Total ${totalDamage.toLocaleString('id-ID')} DMG · ${totalReactions} Reaksi Qi!`
-        : victory
-          ? `VICTORY dalam ${endTime.toFixed(1)}d — Total ${totalDamage.toLocaleString('id-ID')} DMG · ${totalReactions} Reaksi Qi!`
-          : `DEFEAT (${endTime.toFixed(1)}d) — Total ${totalDamage.toLocaleString('id-ID')} DMG · Tingkatkan jurus/gear!`,
+      isUnlimited
+        ? `${survived ? 'Bertahan penuh 60d' : `Regu tumbang di ${endTime.toFixed(1)}d`} — ${totalDamage.toLocaleString('id-ID')} DMG · ${barsBroken} Bar Pecah (Fase Murka ×${maxEnragePhase}) · ${totalReactions} Reaksi Qi!`
+        : input.mode === 'boss'
+          ? `Serangan selesai (${endTime.toFixed(1)}d) — Total ${totalDamage.toLocaleString('id-ID')} DMG · ${totalReactions} Reaksi Qi!`
+          : victory
+            ? `VICTORY dalam ${endTime.toFixed(1)}d — Total ${totalDamage.toLocaleString('id-ID')} DMG · ${totalReactions} Reaksi Qi!`
+            : `DEFEAT (${endTime.toFixed(1)}d) — Total ${totalDamage.toLocaleString('id-ID')} DMG · Tingkatkan jurus/gear!`,
   });
 
   return {
@@ -572,6 +628,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     formationName: input.formationName,
     reactionsTriggered: totalReactions,
     reactionBreakdown,
+    unlimitedHp: isUnlimited || undefined,
+    barsBroken: isUnlimited ? barsBroken : undefined,
+    maxEnragePhase: isUnlimited ? maxEnragePhase : undefined,
+    survived,
+    artifactName: squadArtifact?.def.name,
+    artifactTriggers: squadArtifact ? artifactTriggers : undefined,
     heroSummaries,
     timelineEvents: timeline,
   };

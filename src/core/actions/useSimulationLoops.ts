@@ -18,7 +18,7 @@ import {
   salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
-import type { BuffPotionId, GameState, MaterialId } from '../types';
+import type { BuffPotionId, DungeonDifficulty, GameState, MaterialId } from '../types';
 import type { ActionDeps } from './types';
 
 const RARITY_RANK: Record<string, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
@@ -61,10 +61,14 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
             changed = true;
             const nextMats = { ...next.materials };
             const nextCleared = { ...next.clearedDungeons };
+            const nextDungeonClears = { ...(next.dungeonClears ?? {}) };
             const nextAwk = { ...next.heroAwakening };
             let nextGems = [...next.gems];
             let nextTickets = next.relicChest.tickets;
             let skillBookSum = 0;
+            let abyssCoinsSum = 0;
+            let reforgeSum = 0;
+            let scrollsSum = 0;
             let lastReport = next.lastBattleReport;
             let goldSum = 0;
             let matCount = 0;
@@ -77,7 +81,13 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
                 nextMats[k] = (nextMats[k] ?? 0) + v;
                 matCount += v;
               });
-              if (exp.won) nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
+              if (exp.won) {
+                nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
+                const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
+                const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
+                curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
+                nextDungeonClears[exp.dungeonId] = curDiffMap;
+              }
               (exp.rewardShards ?? []).forEach((sh) => {
                 const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
                 nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
@@ -89,6 +99,9 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
               }
               nextTickets += exp.rewardTickets ?? 0;
               skillBookSum += exp.rewardSkillBooks ?? 0;
+              abyssCoinsSum += exp.rewardAbyssCoins ?? 0;
+              reforgeSum += exp.rewardReforge ?? 0;
+              scrollsSum += exp.rewardTransferScrolls ?? 0;
               if (exp.battleReport) lastReport = exp.battleReport;
             });
 
@@ -96,9 +109,16 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
               ...next,
               gold: next.gold + goldSum,
               skillBooks: (next.skillBooks ?? 0) + skillBookSum,
+              abyssCoins: (next.abyssCoins ?? 0) + abyssCoinsSum,
+              transferScrolls: (next.transferScrolls ?? 0) + scrollsSum,
+              consumables: {
+                ...next.consumables,
+                reforgeCrystal: (next.consumables.reforgeCrystal ?? 0) + reforgeSum,
+              },
               lastBattleReport: lastReport,
               materials: nextMats,
               clearedDungeons: nextCleared,
+              dungeonClears: nextDungeonClears,
               heroAwakening: nextAwk,
               gems: nextGems,
               relicChest: { ...next.relicChest, tickets: nextTickets },
@@ -132,10 +152,11 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
               }
             }
             changed = true;
+            const raidDiff: DungeonDifficulty = sq.autoRaidDifficulty ?? next.selectedDungeonDifficulty ?? 'normal';
             next = {
               ...next,
               potions: nextPotions,
-              expeditions: [buildExpedition(next, sq.autoRaidDungeonId, heroIds, useQi, sq.id), ...next.expeditions],
+              expeditions: [buildExpedition(next, sq.autoRaidDungeonId, heroIds, useQi, sq.id, raidDiff), ...next.expeditions],
             };
           }
         });

@@ -8,37 +8,52 @@ export const localWorldBossService: IWorldBossService = {
   },
   tickBoss(boss: WorldBossState, now = Date.now(), scaleCp = 0): WorldBossState {
     if (now >= boss.endsAt) {
-      // cycleId ONLY increments when the World Boss HP actually hits 0 (defeated).
-      const nextCycle = boss.currentHp <= 0 ? boss.cycleId + 1 : boss.cycleId;
+      // Advance cycleId when player participated (bestDamage > 0) or legacy boss reached 0 HP; AFK keeps current cycleId
+      const participated = Math.max(boss.bestDamage ?? 0, boss.playerDamage ?? 0) > 0 || boss.currentHp <= 0;
+      const nextCycle = participated ? boss.cycleId + 1 : boss.cycleId;
       return createInitialWorldBoss(nextCycle, scaleCp);
     }
-    // Gentle simulated rival DPS every tick
-    if (boss.currentHp > 0 && Math.random() < 0.25) {
+    // Gentle simulated rival best-record progression (never kills Unlimited HP boss!)
+    if (Math.random() < 0.2) {
       const rIdx = Math.floor(Math.random() * boss.rivalDamages.length);
-      const bump = 1200 + Math.floor(Math.random() * 4800);
+      const barRef = Math.max(40_000, boss.barHp ?? Math.round(boss.maxHp / 10));
+      const bump = Math.max(1500, Math.round(barRef * (0.04 + Math.random() * 0.08)));
       const rivals = boss.rivalDamages.map((r, i) => (i === rIdx ? { ...r, damage: r.damage + bump } : r));
       return {
         ...boss,
-        currentHp: Math.max(0, boss.currentHp - bump),
         rivalDamages: rivals,
       };
     }
     return boss;
   },
-  submitDamage(boss: WorldBossState, _playerName: string, damage: number) {
-    const nextHp = Math.max(0, boss.currentHp - damage);
+  submitDamage(
+    boss: WorldBossState,
+    _playerName: string,
+    damage: number,
+    opts?: { barsBroken?: number; maxEnragePhase?: number },
+  ) {
+    const prevBest = Math.max(boss.bestDamage ?? 0, boss.playerDamage ?? 0);
+    const bestDamage = Math.max(prevBest, damage);
+    const isNewRecord = damage > prevBest;
+    const barHp = Math.max(10_000, boss.barHp ?? Math.round(boss.maxHp / 10));
+    const remBarHp = Math.max(1, barHp - (damage % barHp));
     const updated: WorldBossState = {
       ...boss,
-      currentHp: nextHp,
+      // Unlimited HP Mode: Boss never dies at 0 HP; visual bar wraps cleanly for next attempt
+      currentHp: remBarHp,
       attacksLeft: Math.max(0, boss.attacksLeft - 1),
-      playerDamage: boss.playerDamage + damage,
+      bestDamage,
+      playerDamage: bestDamage,
+      barsBroken: Math.max(boss.barsBroken ?? 0, opts?.barsBroken ?? Math.floor(damage / barHp)),
+      maxEnragePhase: Math.max(boss.maxEnragePhase ?? 0, opts?.maxEnragePhase ?? Math.floor(damage / barHp)),
     };
-    return { boss: updated, killed: nextHp === 0 };
+    return { boss: updated, killed: false, isNewRecord };
   },
   getPlayerRank(boss: WorldBossState, playerName: string): number {
+    const score = Math.max(boss.bestDamage ?? 0, boss.playerDamage ?? 0);
     const entries = [
       ...boss.rivalDamages,
-      { name: playerName, sect: 'Pemain', damage: boss.playerDamage, isPlayer: true },
+      { name: playerName, sect: 'Pemain', damage: score, isPlayer: true },
     ].sort((a, b) => b.damage - a.damage);
     const idx = entries.findIndex((e) => e.isPlayer);
     return idx >= 0 ? idx + 1 : entries.length;

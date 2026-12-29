@@ -1,6 +1,9 @@
 import type {
+  AbyssMilestoneDef,
   ActiveExpedition,
   BattleSimReport,
+  DungeonDef,
+  DungeonDifficulty,
   EnemyCaste,
   EnemyDef,
   EnemyResistances,
@@ -13,9 +16,12 @@ import type {
   SpiritGem,
   SquadFormationResult,
   SquadId,
+  WorldBossMilestoneDef,
   WorldBossState,
 } from '../types';
 import {
+  DUNGEON_DIFFICULTIES,
+  DUNGEON_DIFFICULTY_MAP,
   DUNGEON_MAP,
   ENEMY_ARCHETYPE_MAP,
   ENEMY_CASTE_META,
@@ -30,6 +36,7 @@ import {
   getActiveBuffEffects,
   getActiveTitle,
   getAwakeningStatMultiplier,
+  getTodayKey,
   randInt,
   uid,
 } from './constants';
@@ -685,38 +692,88 @@ export function getTotalRosterCp(state: GameState): number {
   return HEROES.reduce((sum, h) => sum + computeHeroStats(state, h.id).cp, 0);
 }
 
+/** Checks if a given difficulty (Normal -> Hard -> Nightmare -> Hell) is unlocked on a dungeon */
+export function getDungeonDifficultyUnlock(
+  state: GameState,
+  dungeonId: string,
+  difficulty: DungeonDifficulty,
+): { unlocked: boolean; prevClears: number; reqClears: number; prevDifficulty: DungeonDifficulty | null; prevLabel: string } {
+  const def = DUNGEON_DIFFICULTY_MAP[difficulty] ?? DUNGEON_DIFFICULTY_MAP.normal;
+  if (!def.prevDifficulty || def.reqPrevClears <= 0) {
+    return { unlocked: true, prevClears: 0, reqClears: 0, prevDifficulty: null, prevLabel: '' };
+  }
+  const perDiff = state.dungeonClears?.[dungeonId] ?? {};
+  const legacyNormal = state.clearedDungeons?.[dungeonId] ?? 0;
+  const prevClears =
+    def.prevDifficulty === 'normal'
+      ? Math.max(perDiff.normal ?? 0, legacyNormal)
+      : (perDiff[def.prevDifficulty] ?? 0);
+  const prevDef = DUNGEON_DIFFICULTY_MAP[def.prevDifficulty];
+  return {
+    unlocked: prevClears >= def.reqPrevClears,
+    prevClears,
+    reqClears: def.reqPrevClears,
+    prevDifficulty: def.prevDifficulty,
+    prevLabel: prevDef.label,
+  };
+}
+
+/** Computes scaled CP, 4 Counter-Stats, and gold ranges for a Dungeon at a chosen Difficulty */
+export function getDungeonEffectiveStats(dungeon: DungeonDef, difficulty: DungeonDifficulty = 'normal') {
+  const diffDef = DUNGEON_DIFFICULTY_MAP[difficulty] ?? DUNGEON_DIFFICULTY_MAP.normal;
+  const baseRes = getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier });
+  const add = diffDef.counterAddPct;
+  const resistances: EnemyResistances =
+    add <= 0
+      ? baseRes
+      : {
+          critRes: Math.round(baseRes.critRes + add),
+          antiHeal: Math.round(baseRes.antiHeal + Math.round(add * 0.75)),
+          dmgRed: Math.round(baseRes.dmgRed + Math.round(add * 0.45)),
+          eva: Math.round(baseRes.eva + Math.round(add * 0.4)),
+        };
+  return {
+    diffDef,
+    recommendedCp: Math.round(dungeon.recommendedCp * diffDef.cpMult),
+    resistances,
+    goldMin: Math.round(dungeon.goldMin * diffDef.goldMult),
+    goldMax: Math.round(dungeon.goldMax * diffDef.goldMult),
+  };
+}
+
 export function buildExpedition(
   state: GameState,
   dungeonId: string,
   heroIds: string[],
   useQiPill = false,
   squadId: SquadId = 1,
+  difficulty: DungeonDifficulty = 'normal',
 ): ActiveExpedition {
   const dungeon = DUNGEON_MAP[dungeonId];
+  const unlock = getDungeonDifficultyUnlock(state, dungeonId, difficulty);
+  const effDiff: DungeonDifficulty = unlock.unlocked ? difficulty : 'normal';
+  const dStats = getDungeonEffectiveStats(dungeon, effDiff);
+
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
   const formation = evaluateSquadFormation(heroIds);
   const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
   const matchup = evaluateRoleMatchup(heroIds, waveEnemyIds);
   const teamCp = squadStats.reduce((sum, st) => sum + st.cp, 0);
   const speedBonus = squadStats.reduce((sum, st) => sum + st.expeditionSpeedPct, 0) + formation.raidSpeedPct;
-  const counter = evaluateSquadCounterStats(
-    squadStats,
-    getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier }),
-    formation,
-  );
+  const counter = evaluateSquadCounterStats(squadStats, dStats.resistances, formation);
   const effectiveCp = Math.round(
     teamCp * formation.cpMult * matchup.matchupMult * counter.combatMult * (useQiPill ? 1.2 : 1),
   );
-  const ratio = effectiveCp / Math.max(1, dungeon.recommendedCp);
-  const baseChance = ratio >= 1 ? 78 + (ratio - 1) * 32 : 25 + ratio * 53;
-  const winChance = Math.max(20, Math.min(99, Math.round(baseChance + (useQiPill ? 25 : 0))));
+  const ratio = effectiveCp / Math.max(1, dStats.recommendedCp);
+  const baseChance = ratio >= 1 ? 78 + (ratio - 1) * 32 : 20 + ratio * 58;
+  const winChance = Math.max(15, Math.min(99, Math.round(baseChance + (useQiPill ? 25 : 0))));
   const speedMult = state.automation?.raidSpeed === 2 ? 0.5 : 1;
   const durationSec = Math.max(8, Math.round(dungeon.durationSec * (1 - Math.min(0.5, speedBonus / 100)) * speedMult));
 
   const logs: ExpeditionLogEntry[] = [
     {
       atProgress: 5,
-      text: `Regu [${formation.name}] memasuki ${dungeon.name}${useQiPill ? ' [Pil Qi +20% CP]' : ''} · ${matchup.summary}.`,
+      text: `Regu [${formation.name}] memasuki ${dungeon.name} [${dStats.diffDef.label}]${useQiPill ? ' [Pil Qi +20% CP]' : ''} · ${matchup.summary}.`,
       kind: 'info',
     },
     { atProgress: 28, text: dungeon.waves[0], kind: 'info' },
@@ -727,6 +784,7 @@ export function buildExpedition(
   return {
     id: uid('exp'),
     dungeonId,
+    difficulty: effDiff,
     squadId,
     heroIds,
     teamCp: effectiveCp,
@@ -742,6 +800,9 @@ export function buildExpedition(
 export function resolveExpedition(state: GameState, exp: ActiveExpedition): ActiveExpedition {
   if (exp.completed) return exp;
   const dungeon = DUNGEON_MAP[exp.dungeonId];
+  const difficulty: DungeonDifficulty = exp.difficulty ?? 'normal';
+  const dStats = getDungeonEffectiveStats(dungeon, difficulty);
+  const diffDef = dStats.diffDef;
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
   const buffs = getActiveBuffEffects(state);
   let rareDropPct = (event.rareDropBonusPct ?? 0) + (buffs.luckActive ? 30 : 0);
@@ -761,10 +822,10 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
   const matchup = evaluateRoleMatchup(exp.heroIds, waveEnemyIds);
   const bossDef = ENEMY_MAP[dungeon.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
-  const waveBaseHp = Math.max(1200, dungeon.recommendedCp * 4.2);
+  const waveBaseHp = Math.max(1200, dStats.recommendedCp * 4.2);
   const battleReport = runBattleSimulation({
     mode: 'dungeon',
-    title: dungeon.name,
+    title: `${dungeon.name} [${diffDef.label}]`,
     state,
     heroIds: exp.heroIds,
     heroStatsMap,
@@ -776,11 +837,11 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     formationAntiHealResistPct: formation.antiHealResistPct,
     formationDmgTakenPenaltyPct: formation.dmgTakenPenaltyPct,
     matchupMult: matchup.matchupMult,
-    enemyResistances: getEnemyResistances({ kind: 'dungeon', tier: dungeon.tier }),
+    enemyResistances: dStats.resistances,
     waves: [
-      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dungeon.recommendedCp * 0.08) },
-      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dungeon.recommendedCp * 0.11) },
-      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.15), atk: Math.round(dungeon.recommendedCp * 0.14), shield: Math.round(waveBaseHp * 0.15), isBoss: true },
+      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dStats.recommendedCp * 0.08) },
+      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dStats.recommendedCp * 0.11) },
+      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.15), atk: Math.round(dStats.recommendedCp * 0.14), shield: Math.round(waveBaseHp * 0.15), isBoss: true },
     ],
     useQiPill: exp.usedQiPill,
     seed: (exp.startedAt ^ (dungeon.tier * 9973)) >>> 0,
@@ -788,48 +849,74 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   battleReport.victory = won;
 
   const rewardMult = (won ? 1 : 0.4) * buffs.lootMult;
-  const rewardGold = Math.round(randInt(dungeon.goldMin, dungeon.goldMax) * rewardMult);
+  const rewardGold = Math.round(randInt(dStats.goldMin, dStats.goldMax) * rewardMult);
   const rewardMaterials: Partial<Record<MaterialId, number>> = {};
 
   dungeon.drops.forEach((d) => {
     const chance = Math.min(1, d.chance * (1 + rareDropPct / 100));
     if (won ? Math.random() <= chance : Math.random() <= chance * 0.45) {
-      rewardMaterials[d.materialId] = Math.max(1, Math.round(randInt(d.min, d.max) * rewardMult));
+      rewardMaterials[d.materialId] = Math.max(1, Math.round(randInt(d.min, d.max) * diffDef.matMult * rewardMult));
     }
   });
 
-  // Bonus Hero Shards, Spirit Gems (T2-T3 in T4, T3-T4 in T5!), Skill Books (T2-T5) & Relic Ticket
+  // Bonus Hero Shards, Difficulty-Scaled Spirit Gems, Skill Books, Abyss Coins, Reforge & Transfer Scrolls
   const rewardShards: { heroId: string; amount: number }[] = [];
   const rewardGems: SpiritGem[] = [];
   let rewardTickets = 0;
   let rewardSkillBooks = 0;
+  let rewardAbyssCoins = 0;
+  let rewardReforge = 0;
+  let rewardTransferScrolls = 0;
   if (won) {
-    const shardChance = Math.min(0.95, 0.35 + dungeon.tier * 0.14 + (buffs.luckActive ? 0.25 : 0));
+    const shardChance = Math.min(0.98, 0.35 + dungeon.tier * 0.14 + (buffs.luckActive ? 0.25 : 0));
     if (Math.random() <= shardChance) {
       const hid = exp.heroIds[randInt(0, exp.heroIds.length - 1)] ?? HEROES[0].id;
-      rewardShards.push({ heroId: hid, amount: randInt(1, 1 + dungeon.tier) });
+      rewardShards.push({ heroId: hid, amount: randInt(1, 1 + dungeon.tier + diffDef.minGemTierBoost) });
     }
-    if (dungeon.tier >= 2) {
-      const bookChance = Math.min(0.95, 0.28 + (dungeon.tier - 2) * 0.22 + (buffs.luckActive ? 0.2 : 0));
+    if (dungeon.tier >= 2 || difficulty !== 'normal') {
+      const bookChance = Math.min(0.98, 0.28 + Math.max(0, dungeon.tier - 2) * 0.22 + diffDef.bookChanceBonus + (buffs.luckActive ? 0.2 : 0));
       if (Math.random() <= bookChance) {
-        rewardSkillBooks = randInt(1, Math.max(1, dungeon.tier - 1));
+        rewardSkillBooks = randInt(1, Math.max(1, dungeon.tier - 1 + diffDef.minGemTierBoost));
       }
     }
-    if (dungeon.tier >= 5) {
+
+    // Difficulty-boosted Spirit Gem drops:
+    // - Hell: T4–T5
+    // - Nightmare: T3–T4
+    // - Hard: base +1 tier (clamped 1..5)
+    // - Normal: T2–T3 in T4, T3–T4 in T5, T1–T2 in T1–T3
+    if (difficulty === 'hell') {
+      if (Math.random() <= Math.min(0.99, 0.78 + (buffs.luckActive ? 0.18 : 0))) {
+        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.random() < 0.38 ? 5 : 4));
+      }
+      if (Math.random() <= 0.45) rewardReforge = randInt(1, 2);
+      if (Math.random() <= 0.18) rewardTransferScrolls = 1;
+    } else if (difficulty === 'nightmare') {
+      if (Math.random() <= Math.min(0.98, 0.68 + (buffs.luckActive ? 0.2 : 0))) {
+        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.random() < 0.42 ? 4 : 3));
+      }
+    } else if (dungeon.tier >= 5) {
       const gemChance = Math.min(0.98, 0.65 + (buffs.luckActive ? 0.25 : 0));
       if (Math.random() <= gemChance) {
-        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.random() < 0.42 ? 4 : 3));
+        const baseT = Math.random() < 0.42 ? 4 : 3;
+        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.min(5, baseT + diffDef.minGemTierBoost)));
       }
     } else if (dungeon.tier === 4) {
       const gemChance = Math.min(0.95, 0.55 + (buffs.luckActive ? 0.25 : 0));
       if (Math.random() <= gemChance) {
-        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.random() < 0.45 ? 3 : 2));
+        const baseT = Math.random() < 0.45 ? 3 : 2;
+        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.min(5, baseT + diffDef.minGemTierBoost)));
       }
     } else {
-      const gemChance = Math.min(0.9, 0.22 + dungeon.tier * 0.12 + (buffs.luckActive ? 0.25 : 0));
+      const gemChance = Math.min(0.92, 0.22 + dungeon.tier * 0.12 + diffDef.minGemTierBoost * 0.15 + (buffs.luckActive ? 0.25 : 0));
       if (Math.random() <= gemChance) {
-        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], dungeon.tier >= 3 ? 2 : 1));
+        const baseT = dungeon.tier >= 3 ? 2 : 1;
+        rewardGems.push(createGem(GEM_KINDS[randInt(0, GEM_KINDS.length - 1)], Math.min(5, baseT + diffDef.minGemTierBoost)));
       }
+    }
+
+    if (diffDef.abyssCoinsBonus > 0) {
+      rewardAbyssCoins = Math.round(diffDef.abyssCoinsBonus * (1 + (dungeon.tier - 1) * 0.35));
     }
     if (Math.random() <= (buffs.luckActive ? 0.4 : 0.2)) {
       rewardTickets = 1;
@@ -846,14 +933,17 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     rewardGems,
     rewardTickets,
     rewardSkillBooks,
+    rewardAbyssCoins,
+    rewardReforge,
+    rewardTransferScrolls,
     battleReport,
     logs: [
       ...exp.logs,
       {
         atProgress: 100,
         text: won
-          ? `Kemenangan! (${battleReport.reactionsTriggered} Reaksi Qi · ${battleReport.totalDamage.toLocaleString('id-ID')} DMG)${rewardSkillBooks > 0 ? ` +${rewardSkillBooks} Kitab Jurus!` : ''}`
-          : `Mundur taktis. Tim hanya menyelamatkan sebagian rampasan.`,
+          ? `Kemenangan [${diffDef.label}]! (${battleReport.reactionsTriggered} Reaksi Qi · ${battleReport.totalDamage.toLocaleString('id-ID')} DMG)${rewardAbyssCoins > 0 ? ` · +${rewardAbyssCoins} Koin Abyss` : ''}${rewardSkillBooks > 0 ? ` · +${rewardSkillBooks} Kitab` : ''}`
+          : `Mundur taktis [${diffDef.label}]. Tim hanya menyelamatkan sebagian rampasan.`,
         kind: 'loot',
       },
     ],
@@ -1035,13 +1125,239 @@ export function runAbyssBattle(
   };
 }
 
-/** Pure World Boss attack using deterministic 30s Battle Timeline Simulation + Formation & Qi Reactions */
+/** Permanent Abyss Floor Milestones (every 25 floors: 25..200) */
+export const ABYSS_FLOOR_MILESTONES: AbyssMilestoneDef[] = [
+  { floor: 25, label: 'Penakluk Lt.25', abyssCoins: 80, starSeal: 1, skillBooks: 4, transferScrolls: 1, gold: 2500 },
+  { floor: 50, label: 'Master Abyss Lt.50', abyssCoins: 160, starSeal: 2, skillBooks: 8, transferScrolls: 2, gold: 6000 },
+  { floor: 75, label: 'Tetua Menara Lt.75', abyssCoins: 260, starSeal: 2, skillBooks: 12, transferScrolls: 2, gold: 12000 },
+  { floor: 100, label: 'Kaisar Abyss Lt.100', abyssCoins: 420, starSeal: 3, skillBooks: 18, transferScrolls: 3, gold: 25000 },
+  { floor: 125, label: 'Legenda Jurang Lt.125', abyssCoins: 600, starSeal: 4, skillBooks: 24, transferScrolls: 3, gold: 45000 },
+  { floor: 150, label: 'Dewa Menara Lt.150', abyssCoins: 850, starSeal: 5, skillBooks: 32, transferScrolls: 4, gold: 75000 },
+  { floor: 200, label: 'Sovereign Abadi Lt.200', abyssCoins: 1400, starSeal: 8, skillBooks: 50, transferScrolls: 6, gold: 150000 },
+];
+
+export function getAbyssDailySweepPreview(state: GameState, todayKey: string = getTodayKey()) {
+  const maxFloor = Math.max(0, state.abyssTower.highestFloor ?? 0);
+  const alreadyClaimed = state.lastAbyssSweepDate === todayKey;
+  const canSweep = maxFloor >= 1 && !alreadyClaimed;
+  const effectiveFloor = Math.max(1, maxFloor);
+  return {
+    maxFloor,
+    alreadyClaimed,
+    canSweep,
+    abyssCoins: 12 + effectiveFloor * 3,
+    skillBooks: Math.max(1, 1 + Math.floor(effectiveFloor / 15)),
+    gold: 300 + effectiveFloor * 120,
+    enhanceStones: 3 + Math.floor(effectiveFloor / 5),
+  };
+}
+
+export function claimAbyssDailySweepPure(
+  state: GameState,
+  todayKey: string = getTodayKey(),
+):
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; abyssCoins: number; skillBooks: number; gold: number; enhanceStones: number } {
+  const preview = getAbyssDailySweepPreview(state, todayKey);
+  if (preview.maxFloor < 1) {
+    return { ok: false, error: 'Taklukkan minimal Lantai 1 Menara Abyss untuk membuka Sapu Harian!' };
+  }
+  if (preview.alreadyClaimed) {
+    return { ok: false, error: 'Sapu Harian Menara Abyss sudah diklaim hari ini (reset pukul 00:00).' };
+  }
+  return {
+    ok: true,
+    abyssCoins: preview.abyssCoins,
+    skillBooks: preview.skillBooks,
+    gold: preview.gold,
+    enhanceStones: preview.enhanceStones,
+    state: {
+      ...state,
+      gold: state.gold + preview.gold,
+      abyssCoins: (state.abyssCoins ?? 0) + preview.abyssCoins,
+      skillBooks: (state.skillBooks ?? 0) + preview.skillBooks,
+      materials: {
+        ...state.materials,
+        enhance_stone: (state.materials.enhance_stone ?? 0) + preview.enhanceStones,
+      },
+      lastAbyssSweepDate: todayKey,
+    },
+  };
+}
+
+export function getClaimableAbyssMilestones(state: GameState): AbyssMilestoneDef[] {
+  const maxFloor = state.abyssTower.highestFloor ?? 0;
+  const claimed = new Set(state.claimedAbyssMilestones ?? []);
+  return ABYSS_FLOOR_MILESTONES.filter((m) => maxFloor >= m.floor && !claimed.has(m.floor));
+}
+
+export function claimAbyssMilestonePure(
+  state: GameState,
+  floor: number,
+): { ok: false; error: string } | { ok: true; state: GameState; milestone: AbyssMilestoneDef } {
+  const milestone = ABYSS_FLOOR_MILESTONES.find((m) => m.floor === floor);
+  if (!milestone) return { ok: false, error: 'Milestone lantai tidak ditemukan.' };
+  if ((state.abyssTower.highestFloor ?? 0) < floor) {
+    return { ok: false, error: `Taklukkan Lantai ${floor} terlebih dahulu.` };
+  }
+  const claimed = state.claimedAbyssMilestones ?? [];
+  if (claimed.includes(floor)) {
+    return { ok: false, error: `Milestone Lantai ${floor} sudah diklaim.` };
+  }
+  return {
+    ok: true,
+    milestone,
+    state: {
+      ...state,
+      gold: state.gold + milestone.gold,
+      abyssCoins: (state.abyssCoins ?? 0) + milestone.abyssCoins,
+      skillBooks: (state.skillBooks ?? 0) + milestone.skillBooks,
+      transferScrolls: (state.transferScrolls ?? 0) + milestone.transferScrolls,
+      consumables: {
+        ...state.consumables,
+        starSeal: (state.consumables.starSeal ?? 0) + milestone.starSeal,
+      },
+      claimedAbyssMilestones: [...claimed, floor],
+    },
+  };
+}
+
+export function claimAllAbyssMilestonesPure(state: GameState): {
+  state: GameState;
+  claimedCount: number;
+  abyssCoins: number;
+  starSeal: number;
+  skillBooks: number;
+  transferScrolls: number;
+  gold: number;
+} {
+  const list = getClaimableAbyssMilestones(state);
+  let next = state;
+  let abyssCoins = 0;
+  let starSeal = 0;
+  let skillBooks = 0;
+  let transferScrolls = 0;
+  let gold = 0;
+  list.forEach((m) => {
+    const r = claimAbyssMilestonePure(next, m.floor);
+    if (r.ok) {
+      next = r.state;
+      abyssCoins += m.abyssCoins;
+      starSeal += m.starSeal;
+      skillBooks += m.skillBooks;
+      transferScrolls += m.transferScrolls;
+      gold += m.gold;
+    }
+  });
+  return { state: next, claimedCount: list.length, abyssCoins, starSeal, skillBooks, transferScrolls, gold };
+}
+
+/** 6-tier World Boss Cycle Damage Milestones scaled cleanly per cycle barHp */
+export function getWorldBossMilestones(boss: WorldBossState): WorldBossMilestoneDef[] {
+  const bar = Math.max(10_000, boss.barHp ?? Math.round(boss.maxHp / 10));
+  const fmt = (n: number) =>
+    n >= 1_000_000_000
+      ? `${(n / 1_000_000_000).toFixed(1).replace(/\.0$/, '')}B`
+      : n >= 1_000_000
+        ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
+        : `${Math.round(n / 1_000)}K`;
+  const mults = [0.5, 2, 6, 15, 40, 100];
+  const rewards = [
+    { bossMedals: 8, skillBooks: 1, starSeal: 0, gold: 800 },
+    { bossMedals: 14, skillBooks: 2, starSeal: 0, gold: 1800 },
+    { bossMedals: 22, skillBooks: 3, starSeal: 1, gold: 3500 },
+    { bossMedals: 34, skillBooks: 5, starSeal: 1, gold: 6500 },
+    { bossMedals: 50, skillBooks: 8, starSeal: 2, gold: 12000 },
+    { bossMedals: 75, skillBooks: 12, starSeal: 3, gold: 25000 },
+  ];
+  return mults.map((m, idx) => {
+    const threshold = Math.round((bar * m) / 1000) * 1000;
+    const r = rewards[idx];
+    return {
+      id: `wb_m${idx + 1}`,
+      label: fmt(threshold),
+      threshold,
+      ...r,
+    };
+  });
+}
+
+export function claimWorldBossMilestonePure(
+  state: GameState,
+  milestoneId: string,
+): { ok: false; error: string } | { ok: true; state: GameState; milestone: WorldBossMilestoneDef } {
+  const boss = state.worldBoss;
+  const ms = getWorldBossMilestones(boss).find((m) => m.id === milestoneId);
+  if (!ms) return { ok: false, error: 'Milestone World Boss tidak ditemukan.' };
+  const best = Math.max(boss.bestDamage ?? 0, boss.playerDamage ?? 0);
+  if (best < ms.threshold) {
+    return { ok: false, error: `Rekor damage belum mencapai ${ms.threshold.toLocaleString('id-ID')}.` };
+  }
+  const claimed = boss.claimedMilestones ?? [];
+  if (claimed.includes(milestoneId)) {
+    return { ok: false, error: 'Milestone ini sudah diklaim pada siklus ini.' };
+  }
+  return {
+    ok: true,
+    milestone: ms,
+    state: {
+      ...state,
+      gold: state.gold + ms.gold,
+      bossMedals: (state.bossMedals ?? 0) + ms.bossMedals,
+      skillBooks: (state.skillBooks ?? 0) + ms.skillBooks,
+      consumables: {
+        ...state.consumables,
+        starSeal: (state.consumables.starSeal ?? 0) + ms.starSeal,
+      },
+      worldBoss: {
+        ...boss,
+        claimedMilestones: [...claimed, milestoneId],
+      },
+    },
+  };
+}
+
+export function claimAllWorldBossMilestonesPure(state: GameState): {
+  state: GameState;
+  claimedCount: number;
+  bossMedals: number;
+  skillBooks: number;
+  starSeal: number;
+  gold: number;
+} {
+  const boss = state.worldBoss;
+  const best = Math.max(boss.bestDamage ?? 0, boss.playerDamage ?? 0);
+  const claimedSet = new Set(boss.claimedMilestones ?? []);
+  const ready = getWorldBossMilestones(boss).filter((m) => best >= m.threshold && !claimedSet.has(m.id));
+  let next = state;
+  let bossMedals = 0;
+  let skillBooks = 0;
+  let starSeal = 0;
+  let gold = 0;
+  ready.forEach((m) => {
+    const r = claimWorldBossMilestonePure(next, m.id);
+    if (r.ok) {
+      next = r.state;
+      bossMedals += m.bossMedals;
+      skillBooks += m.skillBooks;
+      starSeal += m.starSeal;
+      gold += m.gold;
+    }
+  });
+  return { state: next, claimedCount: ready.length, bossMedals, skillBooks, starSeal, gold };
+}
+
+/** Pure World Boss 60-second Unlimited HP Multi-Bar Simulation (Opsi A: Best Record) */
 export function calcWorldBossDamage(
   state: GameState,
   heroIds: string[],
   rng: () => number = Math.random,
+  useQiPill = false,
 ): {
   damage: number;
+  barsBroken: number;
+  maxEnragePhase: number;
+  survived: boolean;
   counter: CounterStatCombatResult;
   formation: SquadFormationResult;
   battleReport: BattleSimReport;
@@ -1055,10 +1371,11 @@ export function calcWorldBossDamage(
   const matchup = evaluateRoleMatchup(heroIds, ['boss_tian_mo']);
   const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
   const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);
+  const barHp = Math.max(10_000, state.worldBoss.barHp ?? Math.round(state.worldBoss.maxHp / 10));
 
   const battleReport = runBattleSimulation({
     mode: 'boss',
-    title: `${state.worldBoss.name} (Siklus #${state.worldBoss.cycleId})`,
+    title: `${state.worldBoss.name} (Siklus #${state.worldBoss.cycleId} · Unlimited 60d)`,
     state,
     heroIds,
     heroStatsMap,
@@ -1073,29 +1390,44 @@ export function calcWorldBossDamage(
     enemyResistances: enemyRes,
     waves: [
       {
-        label: 'World Boss',
+        label: 'World Boss Unlimited HP',
         enemyName: state.worldBoss.name,
-        hp: Math.max(100_000, state.worldBoss.currentHp),
-        atk: Math.round(140 * (1 + (state.worldBoss.cycleId - 1) * 0.25)),
-        shield: Math.round(state.worldBoss.maxHp * 0.02),
+        hp: barHp,
+        atk: Math.round(135 * (1 + (state.worldBoss.cycleId - 1) * 0.22)),
+        shield: Math.round(barHp * 0.12),
         isBoss: true,
       },
     ],
+    useQiPill,
+    unlimitedHp: true,
+    barHp,
     rng,
-    maxDurationSec: 30,
+    maxDurationSec: 60,
   });
 
-  // Blend deterministic timeline damage with Hero Awakening World Boss passives
+  // Blend deterministic 60s timeline damage with Hero Awakening World Boss passives
   let passiveBossMult = 0;
   heroIds.forEach((hid) => {
     passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
   });
   const totalDamage = Math.max(1, Math.round(battleReport.totalDamage * (1 + passiveBossMult / 100)));
+  const barsBroken = Math.max(battleReport.barsBroken ?? 0, Math.floor(totalDamage / barHp));
+  const maxEnragePhase = Math.max(battleReport.maxEnragePhase ?? 0, barsBroken);
   battleReport.totalDamage = totalDamage;
-  return { damage: totalDamage, counter, formation, battleReport };
+  battleReport.barsBroken = barsBroken;
+  battleReport.maxEnragePhase = maxEnragePhase;
+  return {
+    damage: totalDamage,
+    barsBroken,
+    maxEnragePhase,
+    survived: Boolean(battleReport.survived),
+    counter,
+    formation,
+    battleReport,
+  };
 }
 
-/** Controlled linear World Boss scaling (replaces runaway 1.45^cycle exponential curve) */
+/** Controlled linear World Boss scaling with Multi-Bar Unlimited HP & Rival Best-Record scaling */
 export function createInitialWorldBoss(cycleId = 1, scaleCp = 0): WorldBossState {
   const names = [
     { name: 'Tian Mo — Iblis Langit', title: 'Penguasa Gerhana Merah' },
@@ -1105,23 +1437,31 @@ export function createInitialWorldBoss(cycleId = 1, scaleCp = 0): WorldBossState
   const pick = names[(cycleId - 1) % names.length];
   const cycleScale = 1 + Math.max(0, cycleId - 1) * 0.35;
   const maxHp = Math.max(5_000_000, Math.round(5_000_000 * cycleScale), Math.round(scaleCp * 80));
-  const rivalScale = maxHp / 5_000_000;
+  const barHp = Math.max(10_000, Math.round(Math.max(800, scaleCp) * 12 * (1 + (cycleId - 1) * 0.15)));
+  const rivalBase = Math.max(1, barHp / 15_000);
   return {
     cycleId,
     name: pick.name,
     title: pick.title,
     maxHp,
-    currentHp: Math.round(maxHp * 0.92),
+    currentHp: barHp,
+    barHp,
     endsAt: Date.now() + 30 * 60 * 1000,
     attacksLeft: 3,
     maxAttacks: 3,
     playerDamage: 0,
+    bestDamage: 0,
+    claimedMilestones: [],
+    maxEnragePhase: 0,
+    barsBroken: 0,
     claimedCycle: false,
     rivalDamages: [
-      { name: 'Sekte Kunlun', sect: 'Gunung Suci', damage: Math.round(185000 * rivalScale) },
-      { name: 'Bengkel Naga Hitam', sect: 'Utara', damage: Math.round(124000 * rivalScale) },
-      { name: 'Paviliun Giok', sect: 'Timur', damage: Math.round(82000 * rivalScale) },
-      { name: 'Lembah Besi', sect: 'Barat', damage: Math.round(29000 * rivalScale) },
+      { name: 'Sekte Kunlun', sect: 'Gunung Suci', damage: Math.round(240_000 * rivalBase) },
+      { name: 'Bengkel Naga Hitam', sect: 'Utara', damage: Math.round(150_000 * rivalBase) },
+      { name: 'Paviliun Giok', sect: 'Timur', damage: Math.round(88_000 * rivalBase) },
+      { name: 'Lembah Besi', sect: 'Barat', damage: Math.round(35_000 * rivalBase) },
     ],
   };
 }
+
+export { DUNGEON_DIFFICULTIES };

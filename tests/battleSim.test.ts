@@ -15,6 +15,7 @@ import {
   runBattleSimulation,
   upgradeHeroSkillPure,
 } from '../src/core/engine';
+import { localWorldBossService } from '../src/services/local/worldBossService';
 import type { HeroComputedStats } from '../src/core/types';
 
 function buildStatsMap(state: ReturnType<typeof createInitialState>, heroIds: string[]): Record<string, HeroComputedStats> {
@@ -205,5 +206,89 @@ describe('v3.4 Part 2: 48 Hero Skills, 5 Qi Reactions, Sect Legion & battleSim',
       report.reactionBreakdown.pecah_zirah +
       report.reactionBreakdown.guntur_murka;
     expect(totalSpecial).toBeGreaterThan(0);
+  });
+
+  it('v3.4.4 World Boss Unlimited HP never dies at 0 HP, stacks barsBroken/maxEnragePhase over 60s, tracks damageTaken, and Opsi A keeps Best Record', () => {
+    const state = createInitialState();
+    const heroIds = ['kael', 'vex', 'aurelia', 'lyra'];
+    const formation = evaluateSquadFormation(heroIds);
+    const smallBarHp = 10_000;
+
+    // 1) Survivable boss ATK: squad fights all 60.0s, breaks multiple bars, never terminates early!
+    const reportFull = runBattleSimulation({
+      mode: 'boss',
+      title: 'Tian Mo Unlimited 60d',
+      state,
+      heroIds,
+      heroStatsMap: buildStatsMap(state, heroIds),
+      formationName: formation.name,
+      formationHpPct: formation.hpPct,
+      formationAtkPct: formation.atkPct,
+      formationCritDmgPct: formation.critDmgPct,
+      formationDmgRedPct: formation.dmgRedPct,
+      formationAntiHealResistPct: formation.antiHealResistPct,
+      formationDmgTakenPenaltyPct: formation.dmgTakenPenaltyPct,
+      matchupMult: 1.0,
+      enemyResistances: getEnemyResistances({ kind: 'boss', cycleId: 1 }),
+      waves: [{ label: 'World Boss Unlimited', enemyName: 'Tian Mo', hp: smallBarHp, atk: 20, isBoss: true }],
+      unlimitedHp: true,
+      barHp: smallBarHp,
+      seed: 7777,
+      maxDurationSec: 60,
+    });
+
+    expect(reportFull.unlimitedHp).toBe(true);
+    expect(reportFull.durationSec).toBe(60);
+    expect(reportFull.survived).toBe(true);
+    expect(reportFull.totalDamage).toBeGreaterThan(smallBarHp * 2);
+    expect(reportFull.barsBroken ?? 0).toBeGreaterThanOrEqual(2);
+    expect(reportFull.maxEnragePhase ?? 0).toBe(reportFull.barsBroken);
+    expect(reportFull.heroSummaries.reduce((s, h) => s + h.damageTaken, 0)).toBeGreaterThan(0);
+
+    // 2) Lethal boss ATK: ends early when all 4 Heroes KO
+    const reportWipe = runBattleSimulation({
+      mode: 'boss',
+      title: 'Tian Mo Lethal',
+      state,
+      heroIds,
+      heroStatsMap: buildStatsMap(state, heroIds),
+      formationName: formation.name,
+      formationHpPct: formation.hpPct,
+      formationAtkPct: formation.atkPct,
+      formationCritDmgPct: formation.critDmgPct,
+      formationDmgRedPct: formation.dmgRedPct,
+      formationAntiHealResistPct: formation.antiHealResistPct,
+      formationDmgTakenPenaltyPct: formation.dmgTakenPenaltyPct,
+      matchupMult: 1.0,
+      enemyResistances: getEnemyResistances({ kind: 'boss', cycleId: 1 }),
+      waves: [{ label: 'World Boss Lethal', enemyName: 'Tian Mo', hp: smallBarHp, atk: 99_999, isBoss: true }],
+      unlimitedHp: true,
+      barHp: smallBarHp,
+      seed: 7777,
+      maxDurationSec: 60,
+    });
+    expect(reportWipe.survived).toBe(false);
+    expect(reportWipe.durationSec).toBeLessThan(60);
+
+    // 3) Opsi A (Best Record across 3 attacks): bestDamage retains max(attempt1, attempt2, attempt3), never killed
+    let boss = state.worldBoss;
+    const atk1 = localWorldBossService.submitDamage(boss, state.workshopName, 250_000, { barsBroken: 6, maxEnragePhase: 6 });
+    expect(atk1.killed).toBe(false);
+    expect(atk1.isNewRecord).toBe(true);
+    expect(atk1.boss.bestDamage).toBe(250_000);
+    expect(atk1.boss.attacksLeft).toBe(2);
+    expect(atk1.boss.currentHp).toBeGreaterThan(0);
+
+    const atk2 = localWorldBossService.submitDamage(atk1.boss, state.workshopName, 180_000, { barsBroken: 4, maxEnragePhase: 4 });
+    expect(atk2.isNewRecord).toBe(false);
+    expect(atk2.boss.bestDamage).toBe(250_000); // Lower attempt does NOT overwrite best record!
+    expect(atk2.boss.attacksLeft).toBe(1);
+
+    const atk3 = localWorldBossService.submitDamage(atk2.boss, state.workshopName, 410_000, { barsBroken: 10, maxEnragePhase: 10 });
+    expect(atk3.isNewRecord).toBe(true);
+    expect(atk3.boss.bestDamage).toBe(410_000);
+    expect(atk3.boss.maxEnragePhase).toBe(10);
+    expect(atk3.boss.attacksLeft).toBe(0);
+    expect(atk3.boss.currentHp).toBeGreaterThan(0);
   });
 });

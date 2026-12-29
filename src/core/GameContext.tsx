@@ -109,7 +109,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.4.2 (Schema v11)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.4.4 (Schema v12)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
