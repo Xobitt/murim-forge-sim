@@ -437,8 +437,8 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
   }, [pushToast, setState]);
 
   const handleClaimGoldExchange = useCallback(
-    (offerId: string): boolean => {
-      const res = claimGoldExchangePure(stateRef.current, offerId, services.time.getDailyKey());
+    (offerId: string, quantity = 1): boolean => {
+      const res = claimGoldExchangePure(stateRef.current, offerId, services.time.getDailyKey(), quantity);
       if (!res.ok) {
         pushToast(res.error, 'crimson');
         return false;
@@ -446,8 +446,9 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       stateRef.current = res.state;
       setState(res.state);
       audioEngine.playCoins();
+      const qtySuffix = res.quantity > 1 ? ` ×${res.quantity.toLocaleString('id-ID')}` : '';
       pushToast(
-        `${res.offer.title}: +${res.goldGained.toLocaleString('id-ID')}g${res.jadeSpent > 0 ? ` (-${res.jadeSpent} Giok)` : ' (Gratis!)'}`,
+        `${res.offer.title}${qtySuffix}: +${res.goldGained.toLocaleString('id-ID')}g${res.jadeSpent > 0 ? ` (-${res.jadeSpent.toLocaleString('id-ID')} Giok)` : ' (Gratis!)'}`,
         'amber',
       );
       return true;

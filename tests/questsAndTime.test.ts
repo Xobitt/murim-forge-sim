@@ -10,6 +10,7 @@ import {
   ensureQuestsResetPure,
   getGoldExchangeBaseUnit,
   getGoldExchangeOffersPure,
+  getGoldExchangeScaleMetaPure,
   getQuestClaimableCountsPure,
   hasFreeGoldExchangeAvailable,
   incrementQuestProgressPure,
@@ -80,6 +81,55 @@ describe('v3.5 Part 1: ITimeService, Jade->Gold Exchange, and Daily/Weekly Quest
     expect(hasFreeGoldExchangeAvailable(state, day2)).toBe(true);
     const nextDayFree = claimGoldExchangePure(state, 'ge_free', day2);
     expect(nextDayFree.ok).toBe(true);
+  });
+
+  it('v3.5.3 Gold Exchange scales with BOTH Rep Level and Abyss Floor at identical Jade cost, with unlimited Standard pack xN', () => {
+    const offersRep1Ab0 = getGoldExchangeOffersPure(1, 0);
+    const offersRep10Ab0 = getGoldExchangeOffersPure(10, 0);
+    const offersRep10Ab100 = getGoldExchangeOffersPure(10, 100);
+
+    // Jade prices NEVER increase when Rep or Abyss increases
+    expect(offersRep1Ab0.map((o) => o.jadeCost)).toEqual([0, 20, 80, 240]);
+    expect(offersRep10Ab0.map((o) => o.jadeCost)).toEqual([0, 20, 80, 240]);
+    expect(offersRep10Ab100.map((o) => o.jadeCost)).toEqual([0, 20, 80, 240]);
+
+    // Gold scales up with Rep AND adds +150% at Abyss Floor 100
+    expect(offersRep10Ab0[1].goldAmount).toBeGreaterThan(offersRep1Ab0[1].goldAmount * 15);
+    expect(offersRep10Ab100[1].goldAmount).toBe(Math.round(getGoldExchangeBaseUnit(10, 100)) * 3);
+    expect(offersRep10Ab100[1].goldAmount).toBeCloseTo(offersRep10Ab0[1].goldAmount * 2.5, -2);
+
+    // Next-level preview metadata is positive and transparent
+    const meta = getGoldExchangeScaleMetaPure(10, 100);
+    expect(meta.abyssBonusPct).toBe(150);
+    expect(meta.nextRepDeltaPct).toBeGreaterThan(30);
+    expect(meta.nextRepStandardGain).toBeGreaterThan(0);
+    expect(meta.nextAbyss10DeltaPct).toBeGreaterThan(0);
+
+    // Standard pack (ge_small) is unlimited & supports count > 1 in O(1)
+    expect(offersRep10Ab100[1].isUnlimited).toBe(true);
+    expect(offersRep10Ab100[3].dailyLimit).toBe(5); // Brankas Kaisar 5/hari
+
+    let state = createInitialState();
+    state.reputation = 950;
+    state.abyssTower.highestFloor = 100;
+    state.jadeCurrency = 1000;
+    const day = '2026-06-01';
+
+    const buy25 = claimGoldExchangePure(state, 'ge_small', day, 25);
+    expect(buy25.ok).toBe(true);
+    if (!buy25.ok) return;
+    expect(buy25.quantity).toBe(25);
+    expect(buy25.jadeSpent).toBe(500);
+    expect(buy25.goldGained).toBe(buy25.offer.goldAmount * 25);
+    expect(buy25.state.jadeCurrency).toBe(500);
+    state = buy25.state;
+
+    // Can still buy 20 more on the exact same day (no daily cap on ge_small!)
+    const buy20More = claimGoldExchangePure(state, 'ge_small', day, 20);
+    expect(buy20More.ok).toBe(true);
+    if (!buy20More.ok) return;
+    expect(buy20More.state.jadeCurrency).toBe(100);
+    expect(buy20More.state.goldExchange.claims.ge_small).toBe(45);
   });
 
   it('Daily Quests & 20-100 Activity Bar award 200 Giok + 4 Relic Tickets and feed Weekly daily_100 quest', () => {

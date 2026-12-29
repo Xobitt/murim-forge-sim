@@ -6,6 +6,7 @@ import {
   BLUEPRINTS,
   MATERIAL_MAP,
   MATERIAL_SOURCES,
+  MAX_BATCH_FORGE,
   RARITY_META,
   SET_MAP,
   SETS,
@@ -130,7 +131,7 @@ export const ForgeCanvas: React.FC<Props> = ({
   const currentMastery = state.mastery[selectedBp.id] ?? 0;
   const isMastered = currentMastery >= selectedBp.masteryRequired;
   const canCraft = tierStatus.unlocked && canAffordMaterials(state.materials, selectedBp.materials);
-  const maxBatch = tierStatus.unlocked ? getMaxBatchCraftCount(state.materials, selectedBp, 100) : 0;
+  const maxBatch = tierStatus.unlocked ? getMaxBatchCraftCount(state.materials, selectedBp, MAX_BATCH_FORGE) : 0;
   const missingEntry = (Object.entries(selectedBp.materials) as [MaterialId, number][]).find(
     ([mid, qty]) => (state.materials[mid] ?? 0) < qty,
   );
@@ -950,42 +951,20 @@ export const ForgeCanvas: React.FC<Props> = ({
           })}
         </div>
 
-        {/* Tempa Massal Instan (10x / 50x / 100x / Max) + Auto-Forge */}
+        {/* Tempa Massal Instan (hingga 1.000x) + Auto-Forge */}
         <div className="mt-1.5 space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-2">
           <div className="flex items-center justify-between gap-1 text-[9px] font-bold text-amber-200">
             <span>Tempa Massal Instan</span>
-            <span className="text-zinc-400">{isMastered ? `Maks: ${maxBatch}×` : `Mastery ${currentMastery}/3`}</span>
+            <span className="text-zinc-400">
+              {isMastered ? `Maks: ${maxBatch.toLocaleString('id-ID')}×` : `Mastery ${currentMastery}/3`}
+            </span>
           </div>
-          <div className="grid grid-cols-4 gap-1">
-            {([10, 50, 100, 'max'] as const).map((opt) => {
-              const targetCount = opt === 'max' ? maxBatch : opt;
-              const enabled = isMastered && tierStatus.unlocked && targetCount > 0 && maxBatch >= (opt === 'max' ? 1 : opt) && (phase === 'idle' || phase === 'reveal');
-              return (
-                <button
-                  key={String(opt)}
-                  type="button"
-                  disabled={!enabled}
-                  onClick={() => {
-                    const summary = onBatchForge(selectedBp, targetCount);
-                    if (summary) setBatchSummary(summary);
-                  }}
-                  className={`min-h-[26px] rounded-md border text-[9px] font-bold transition-all ${
-                    enabled
-                      ? 'border-amber-400/70 bg-amber-950/60 text-amber-200 hover:bg-amber-600 hover:text-black'
-                      : 'border-zinc-800 bg-zinc-900/60 text-zinc-500 cursor-not-allowed'
-                  }`}
-                >
-                  {opt === 'max' ? `Max` : `${opt}×`}
-                </button>
-              );
-            })}
-          </div>
-          {isMastered && tierStatus.unlocked && (
+          {isMastered && tierStatus.unlocked ? (
             <QuantityActionControl
               compact
               presetMode="fixed"
               maxQty={maxBatch}
-              maxCap={100}
+              maxCap={MAX_BATCH_FORGE}
               disabled={phase !== 'idle' && phase !== 'reveal'}
               ariaLabelPrefix="Jumlah Tempa Massal"
               variant="gold"
@@ -996,9 +975,17 @@ export const ForgeCanvas: React.FC<Props> = ({
                 return true;
               }}
               formatActionLabel={(qty, isOver) =>
-                isOver ? `Bahan Kurang (Maks ${maxBatch})` : `Tempa Manual ×${qty}`
+                isOver
+                  ? `Bahan Kurang (Maks ${maxBatch.toLocaleString('id-ID')})`
+                  : `Tempa Massal ×${qty.toLocaleString('id-ID')}`
               }
             />
+          ) : (
+            <div className="rounded-lg border border-zinc-800 bg-black/40 px-2 py-1.5 text-center text-[9px] text-zinc-400">
+              {!tierStatus.unlocked
+                ? 'Buka Tier resep ini untuk Tempa Massal.'
+                : `Tempa ${Math.max(1, selectedBp.masteryRequired - currentMastery)}× lagi untuk buka Tempa Massal (hingga 1.000×).`}
+            </div>
           )}
           <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-emerald-500/15">
             <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
@@ -1273,14 +1260,19 @@ export const ForgeCanvas: React.FC<Props> = ({
 
       {/* Modal Ringkasan Tempa Massal */}
       {batchSummary && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-4">
           <div className="obsidian-glass murim-ornate w-full max-w-lg rounded-2xl border border-amber-400/60 p-4 shadow-2xl space-y-3">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <h3 className="font-display text-base font-bold text-amber-200">
-                  Ringkasan Tempa Massal ({batchSummary.count}×)
+                  Ringkasan Tempa Massal ({batchSummary.count.toLocaleString('id-ID')}×)
                 </h3>
-                <p className="text-[11px] text-zinc-400">{batchSummary.blueprintName}</p>
+                <p className="text-[11px] text-zinc-400">
+                  {batchSummary.blueprintName} ·{' '}
+                  <span className="font-semibold text-emerald-300">
+                    Masuk Tas: {(batchSummary.keptCount ?? (batchSummary.count - batchSummary.salvagedCount)).toLocaleString('id-ID')} item
+                  </span>
+                </p>
               </div>
               <button
                 type="button"
@@ -1304,9 +1296,10 @@ export const ForgeCanvas: React.FC<Props> = ({
 
             {batchSummary.salvagedCount > 0 && (
               <div className="rounded-xl border border-rose-500/35 bg-rose-950/25 px-3 py-2 text-[11px] text-rose-100">
-                <strong>Auto-Salvage:</strong> {batchSummary.salvagedCount} item Common/Rare dilebur menjadi{' '}
+                <strong>Auto-Salvage (≤ {(batchSummary.salvageMaxRarity ?? 'rare').toUpperCase()}):</strong>{' '}
+                {batchSummary.salvagedCount.toLocaleString('id-ID')} item langsung dilebur menjadi{' '}
                 {(Object.entries(batchSummary.salvagedMats) as [MaterialId, number][])
-                  .map(([k, v]) => `+${v} ${MATERIAL_MAP[k].shortName}`)
+                  .map(([k, v]) => `+${v.toLocaleString('id-ID')} ${MATERIAL_MAP[k].shortName}`)
                   .join(' · ')}
               </div>
             )}

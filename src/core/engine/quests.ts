@@ -3,22 +3,56 @@ import type {
   DailyMission,
   GameState,
   GoldExchangeOfferDef,
+  GoldExchangeScaleMeta,
   QuestEventType,
   QuestScope,
 } from '../types';
 import { FORGE_PASS_MAX_LEVEL, getReputationLevel, getTodayKey, getWeekKey } from './constants';
 
 // ============================================================================
-// 1. TUKAR GIOK ABADI -> GOLD (REP-SCALED, DAILY RESET)
+// 1. TUKAR GIOK ABADI -> GOLD (REP + ABYSS SCALED, UNLIMITED STANDARD PACK)
 // ============================================================================
 
-export function getGoldExchangeBaseUnit(repLevel: number): number {
+export function getGoldExchangeBaseUnit(repLevel: number, abyssMaxFloor = 0): number {
   const lv = Math.max(1, Math.floor(repLevel));
-  return Math.round(12_000 * Math.pow(1.42, lv - 1));
+  const floor = Math.max(0, Math.floor(abyssMaxFloor));
+  const repBase = 12_000 * Math.pow(1.42, lv - 1);
+  const abyssMult = 1 + floor * 0.015;
+  return Math.round(repBase * abyssMult);
 }
 
-export function getGoldExchangeOffersPure(repLevel: number): GoldExchangeOfferDef[] {
-  const baseUnit = getGoldExchangeBaseUnit(repLevel);
+export function getGoldExchangeScaleMetaPure(repLevel: number, abyssMaxFloor = 0): GoldExchangeScaleMeta {
+  const lv = Math.max(1, Math.floor(repLevel));
+  const floor = Math.max(0, Math.floor(abyssMaxFloor));
+  const repBaseUnit = Math.round(12_000 * Math.pow(1.42, lv - 1));
+  const abyssBonusMult = 1 + floor * 0.015;
+  const abyssBonusPct = Math.round(floor * 1.5);
+  const effectiveBaseUnit = Math.round(repBaseUnit * abyssBonusMult);
+
+  const nextRepUnit = getGoldExchangeBaseUnit(lv + 1, floor);
+  const nextRepDeltaPct = Math.round(((nextRepUnit - effectiveBaseUnit) / Math.max(1, effectiveBaseUnit)) * 100);
+  const nextRepStandardGain = (nextRepUnit - effectiveBaseUnit) * 3;
+
+  const nextAbyss10Unit = getGoldExchangeBaseUnit(lv, floor + 10);
+  const nextAbyss10DeltaPct = Math.round(((nextAbyss10Unit - effectiveBaseUnit) / Math.max(1, effectiveBaseUnit)) * 100);
+  const nextAbyss10StandardGain = (nextAbyss10Unit - effectiveBaseUnit) * 3;
+
+  return {
+    repLevel: lv,
+    abyssMaxFloor: floor,
+    repBaseUnit,
+    abyssBonusPct,
+    abyssBonusMult,
+    effectiveBaseUnit,
+    nextRepDeltaPct,
+    nextRepStandardGain,
+    nextAbyss10DeltaPct,
+    nextAbyss10StandardGain,
+  };
+}
+
+export function getGoldExchangeOffersPure(repLevel: number, abyssMaxFloor = 0): GoldExchangeOfferDef[] {
+  const baseUnit = getGoldExchangeBaseUnit(repLevel, abyssMaxFloor);
   return [
     {
       id: 'ge_free',
@@ -33,12 +67,14 @@ export function getGoldExchangeOffersPure(repLevel: number): GoldExchangeOfferDe
     },
     {
       id: 'ge_small',
-      title: 'Kantong Emas Kecil',
-      subtitle: 'Tukar cepat untuk biaya tempa & enhance',
+      title: 'Tukar Standar',
+      subtitle: 'Tanpa batas harian — ketik jumlah atau pakai +10 / MAX',
       jadeCost: 20,
       goldMult: 3,
       goldAmount: baseUnit * 3,
-      dailyLimit: 5,
+      dailyLimit: 0,
+      isUnlimited: true,
+      bonusLabel: 'Tanpa Batas',
     },
     {
       id: 'ge_sect',
@@ -57,7 +93,7 @@ export function getGoldExchangeOffersPure(repLevel: number): GoldExchangeOfferDe
       jadeCost: 240,
       goldMult: 48,
       goldAmount: baseUnit * 48,
-      dailyLimit: 3,
+      dailyLimit: 5,
       bonusLabel: 'Bonus +33%',
     },
   ];
@@ -79,28 +115,41 @@ export function claimGoldExchangePure(
   state: GameState,
   offerId: string,
   dailyKey = getTodayKey(),
+  quantity = 1,
 ):
   | { ok: false; error: string }
-  | { ok: true; state: GameState; offer: GoldExchangeOfferDef; goldGained: number; jadeSpent: number } {
+  | { ok: true; state: GameState; offer: GoldExchangeOfferDef; quantity: number; goldGained: number; jadeSpent: number } {
   const repLv = getReputationLevel(state.reputation);
-  const offer = getGoldExchangeOffersPure(repLv).find((o) => o.id === offerId);
+  const abyssFloor = Math.max(0, state.abyssTower?.highestFloor ?? 0);
+  const offer = getGoldExchangeOffersPure(repLv, abyssFloor).find((o) => o.id === offerId);
   if (!offer) return { ok: false, error: 'Paket tukar Gold tidak ditemukan.' };
 
+  const qty = Math.max(1, Math.min(99_999, Math.floor(quantity)));
   const claims = { ...getGoldExchangeClaimsForDate(state, dailyKey) };
   const used = claims[offer.id] ?? 0;
-  if (used >= offer.dailyLimit) {
-    return { ok: false, error: `Batas tukar harian ${offer.title} tercapai (${used}/${offer.dailyLimit}).` };
-  }
-  const jade = state.jadeCurrency ?? 0;
-  if (jade < offer.jadeCost) {
-    return { ok: false, error: `Giok Abadi tidak cukup (butuh ${offer.jadeCost}, milik ${jade}).` };
+
+  if (!offer.isUnlimited) {
+    if (used >= offer.dailyLimit) {
+      return { ok: false, error: `Batas tukar harian ${offer.title} tercapai (${used}/${offer.dailyLimit}).` };
+    }
+    if (used + qty > offer.dailyLimit) {
+      const remaining = Math.max(0, offer.dailyLimit - used);
+      return { ok: false, error: `Sisa kuota harian ${offer.title} hanya ${remaining}/${offer.dailyLimit}.` };
+    }
   }
 
-  claims[offer.id] = used + 1;
+  const totalJade = offer.jadeCost * qty;
+  const totalGold = offer.goldAmount * qty;
+  const jade = state.jadeCurrency ?? 0;
+  if (jade < totalJade) {
+    return { ok: false, error: `Giok Abadi tidak cukup (butuh ${totalJade.toLocaleString('id-ID')}, milik ${jade.toLocaleString('id-ID')}).` };
+  }
+
+  claims[offer.id] = used + qty;
   const nextState: GameState = {
     ...state,
-    gold: state.gold + offer.goldAmount,
-    jadeCurrency: jade - offer.jadeCost,
+    gold: state.gold + totalGold,
+    jadeCurrency: jade - totalJade,
     goldExchange: {
       dateKey: dailyKey,
       claims,
@@ -110,8 +159,9 @@ export function claimGoldExchangePure(
     ok: true,
     state: nextState,
     offer,
-    goldGained: offer.goldAmount,
-    jadeSpent: offer.jadeCost,
+    quantity: qty,
+    goldGained: totalGold,
+    jadeSpent: totalJade,
   };
 }
 

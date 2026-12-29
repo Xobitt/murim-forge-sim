@@ -457,22 +457,33 @@ export function salvageAutoPure(state: GameState): { state: GameState; count: nu
   return { state: res.state, count: res.count };
 }
 
-export function getSalvageYield(item: CraftedItem, event: MarketEventDef): Partial<Record<MaterialId, number>> {
+export const MAX_BATCH_FORGE = 1000;
+
+export function getSalvageYieldFromMeta(
+  tier: number,
+  rarity: RarityId,
+  enhanceLevel: number,
+  event: MarketEventDef,
+): Partial<Record<MaterialId, number>> {
   const mult = event.salvageMult ?? 1;
-  const rBonus = item.rarity === 'mythic' ? 4 : item.rarity === 'legendary' ? 3 : item.rarity === 'epic' ? 2 : 1;
+  const rBonus = rarity === 'mythic' ? 4 : rarity === 'legendary' ? 3 : rarity === 'epic' ? 2 : 1;
   const out: Partial<Record<MaterialId, number>> = {
-    iron_ore: Math.max(1, Math.round((1 + item.tier) * rBonus * mult)),
-    enhance_stone: Math.max(1, Math.round((rBonus + Math.floor(item.enhanceLevel / 3)) * mult)),
+    iron_ore: Math.max(1, Math.round((1 + tier) * rBonus * mult)),
+    enhance_stone: Math.max(1, Math.round((rBonus + Math.floor(enhanceLevel / 3)) * mult)),
   };
-  if (item.tier >= 2) out.jade_crystal = Math.max(1, Math.round(rBonus * 0.8 * mult));
-  if (item.tier >= 3) out.demon_core = Math.max(1, Math.round(0.7 * rBonus * mult));
+  if (tier >= 2) out.jade_crystal = Math.max(1, Math.round(rBonus * 0.8 * mult));
+  if (tier >= 3) out.demon_core = Math.max(1, Math.round(0.7 * rBonus * mult));
   return out;
+}
+
+export function getSalvageYield(item: CraftedItem, event: MarketEventDef): Partial<Record<MaterialId, number>> {
+  return getSalvageYieldFromMeta(item.tier, item.rarity, item.enhanceLevel, event);
 }
 
 export function getMaxBatchCraftCount(
   materials: Record<MaterialId, number>,
   blueprint: BlueprintDef,
-  cap = 100,
+  cap = MAX_BATCH_FORGE,
 ): number {
   let max = cap;
   (Object.entries(blueprint.materials) as [MaterialId, number][]).forEach(([mid, amt]) => {
@@ -494,7 +505,7 @@ export function batchForgePure(
   if (mastery < blueprint.masteryRequired) {
     return { ok: false, error: `Butuh Mastery ${blueprint.masteryRequired}/${blueprint.masteryRequired} untuk Tempa Massal.` };
   }
-  const available = getMaxBatchCraftCount(state.materials, blueprint, 100);
+  const available = getMaxBatchCraftCount(state.materials, blueprint, MAX_BATCH_FORGE);
   const count = Math.min(Math.max(0, Math.floor(requestedCount)), available);
   if (count <= 0) return { ok: false, error: 'Material tidak cukup untuk Tempa Massal.' };
 
@@ -508,42 +519,77 @@ export function batchForgePure(
   const luckBonus = buffs.forgeRarityBonus + titleLuck;
   const ev = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
 
+  const doAutoSalvage = Boolean(state.automation.autoSalvage);
+  const maxSalvageRarity: SafeBulkRarity = state.automation.autoSalvageMaxRarity ?? 'rare';
+  const maxSalvageRank = SAFE_SALVAGE_RARITY_RANK[maxSalvageRarity] ?? 2;
+
   const byRarity: Record<RarityId, number> = { common: 0, rare: 0, epic: 0, legendary: 0, mythic: 0 };
   const salvagedMats: Partial<Record<MaterialId, number>> = {};
   const kept: CraftedItem[] = [];
   const highlights: CraftedItem[] = [];
   let salvagedCount = 0;
 
-  for (let i = 0; i < count; i++) {
-    const q = Math.min(
-      100,
-      Math.round(
-        70 +
-          state.upgrades.apprentice * 3.5 +
-          state.upgrades.furnace * 2 +
-          state.upgrades.anvil * 2 +
-          buffs.forgeQualityBonus * 0.4 +
-          Math.random() * 16,
-      ),
-    );
-    const item = createCraftedItem(blueprint, q, state.upgrades.anvil, undefined, state.upgrades.furnace, luckBonus);
-    byRarity[item.rarity] += 1;
+  const batchPrefix = uid('bf');
+  const batchNow = Date.now();
+  const baseQ =
+    70 +
+    state.upgrades.apprentice * 3.5 +
+    state.upgrades.furnace * 2 +
+    state.upgrades.anvil * 2 +
+    buffs.forgeQualityBonus * 0.4;
 
-    if (state.automation.autoSalvage && (item.rarity === 'common' || item.rarity === 'rare')) {
+  // Precompute inline salvage yield per rarity so 1000x loop never allocates temporary objects for salvaged items
+  const yieldByRarity: Record<RarityId, Partial<Record<MaterialId, number>>> = {
+    common: getSalvageYieldFromMeta(blueprint.tier, 'common', 0, ev),
+    rare: getSalvageYieldFromMeta(blueprint.tier, 'rare', 0, ev),
+    epic: getSalvageYieldFromMeta(blueprint.tier, 'epic', 0, ev),
+    legendary: getSalvageYieldFromMeta(blueprint.tier, 'legendary', 0, ev),
+    mythic: getSalvageYieldFromMeta(blueprint.tier, 'mythic', 0, ev),
+  };
+
+  for (let i = 0; i < count; i++) {
+    const q = Math.min(100, Math.round(baseQ + Math.random() * 16));
+    const rarity = rollForgeRarity(q, state.upgrades.anvil, state.upgrades.furnace, luckBonus);
+    byRarity[rarity] += 1;
+
+    if (doAutoSalvage && rarity !== 'mythic' && SAFE_SALVAGE_RARITY_RANK[rarity] <= maxSalvageRank) {
       salvagedCount += 1;
-      (Object.entries(getSalvageYield(item, ev)) as [MaterialId, number][]).forEach(([k, v]) => {
-        nextMats[k] = (nextMats[k] ?? 0) + v;
-        salvagedMats[k] = (salvagedMats[k] ?? 0) + v;
-      });
+      const y = yieldByRarity[rarity];
+      if (y.iron_ore) {
+        nextMats.iron_ore = (nextMats.iron_ore ?? 0) + y.iron_ore;
+        salvagedMats.iron_ore = (salvagedMats.iron_ore ?? 0) + y.iron_ore;
+      }
+      if (y.enhance_stone) {
+        nextMats.enhance_stone = (nextMats.enhance_stone ?? 0) + y.enhance_stone;
+        salvagedMats.enhance_stone = (salvagedMats.enhance_stone ?? 0) + y.enhance_stone;
+      }
+      if (y.jade_crystal) {
+        nextMats.jade_crystal = (nextMats.jade_crystal ?? 0) + y.jade_crystal;
+        salvagedMats.jade_crystal = (salvagedMats.jade_crystal ?? 0) + y.jade_crystal;
+      }
+      if (y.demon_core) {
+        nextMats.demon_core = (nextMats.demon_core ?? 0) + y.demon_core;
+        salvagedMats.demon_core = (salvagedMats.demon_core ?? 0) + y.demon_core;
+      }
     } else {
+      const item = createCraftedItem(
+        blueprint,
+        q,
+        state.upgrades.anvil,
+        rarity,
+        state.upgrades.furnace,
+        luckBonus,
+      );
+      item.id = `${batchPrefix}_${i}`;
+      item.createdAt = batchNow;
       kept.push(item);
-      if (item.rarity === 'mythic' || item.rarity === 'legendary') {
+      if ((rarity === 'mythic' || rarity === 'legendary') && highlights.length < 12) {
         highlights.push(item);
       }
     }
   }
 
-  const totalXp = state.forgePass.xp + Math.min(400, count * 6);
+  const totalXp = state.forgePass.xp + Math.min(1000, count * 6);
   const newPassLevel = Math.min(FORGE_PASS_MAX_LEVEL, 1 + Math.floor(totalXp / 100));
 
   const prevCodex = state.codex ?? { discoveredBlueprints: {}, claimedEntryIds: [] };
@@ -560,7 +606,7 @@ export function batchForgePure(
   let nextState: GameState = {
     ...state,
     materials: nextMats,
-    inventory: [...kept, ...state.inventory],
+    inventory: kept.length > 0 ? [...kept, ...state.inventory] : state.inventory,
     mastery: { ...state.mastery, [blueprint.id]: mastery + count },
     codex: nextCodex,
     forgePass: { ...state.forgePass, xp: totalXp, level: newPassLevel },
@@ -574,10 +620,12 @@ export function batchForgePure(
     summary: {
       blueprintName: blueprint.name,
       count,
+      keptCount: kept.length,
       byRarity,
       salvagedCount,
+      salvageMaxRarity: doAutoSalvage ? maxSalvageRarity : undefined,
       salvagedMats,
-      highlights: highlights.slice(0, 12),
+      highlights,
     },
   };
 }

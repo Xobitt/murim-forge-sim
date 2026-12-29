@@ -75,8 +75,10 @@ export interface SquadState {
 export interface BatchForgeSummary {
   blueprintName: string;
   count: number;
+  keptCount: number;
   byRarity: Record<RarityId, number>;
   salvagedCount: number;
+  salvageMaxRarity?: SafeBulkRarity;
   salvagedMats: Partial<Record<MaterialId, number>>;
   highlights: CraftedItem[];
 }
@@ -944,8 +946,22 @@ export interface GoldExchangeOfferDef {
   goldMult: number;
   goldAmount: number;
   dailyLimit: number;
+  isUnlimited?: boolean;
   bonusLabel?: string;
   isFree?: boolean;
+}
+
+export interface GoldExchangeScaleMeta {
+  repLevel: number;
+  abyssMaxFloor: number;
+  repBaseUnit: number;
+  abyssBonusPct: number;
+  abyssBonusMult: number;
+  effectiveBaseUnit: number;
+  nextRepDeltaPct: number;
+  nextRepStandardGain: number;
+  nextAbyss10DeltaPct: number;
+  nextAbyss10StandardGain: number;
 }
 
 export interface GoldExchangeState {

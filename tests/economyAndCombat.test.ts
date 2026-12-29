@@ -65,7 +65,7 @@ import { localWorldBossService } from '../src/services/local/worldBossService';
 import { localBillingService } from '../src/services/local/billingService';
 
 describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
-  it('100x batchForgePure deducts exact materials, caps at 100, and respects autoSalvage', () => {
+  it('batchForgePure deducts exact materials, caps at MAX_BATCH_FORGE (1000), and respects inline autoSalvage', () => {
     const bp = BLUEPRINT_MAP.iw_weapon;
     const base = createInitialState();
     const state = {
@@ -75,14 +75,15 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       automation: { ...base.automation, autoSalvage: true },
     };
 
-    const res = batchForgePure(state, bp, 250);
+    const res = batchForgePure(state, bp, 1500);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.summary.count).toBe(100);
+    expect(res.summary.count).toBe(1000);
     const totalByRarity = Object.values(res.summary.byRarity).reduce((a, b) => a + b, 0);
-    expect(totalByRarity).toBe(100);
+    expect(totalByRarity).toBe(1000);
     expect(res.summary.salvagedCount).toBe(res.summary.byRarity.common + res.summary.byRarity.rare);
-    expect(res.state.mastery[bp.id]).toBe(bp.masteryRequired + 100);
+    expect(res.summary.keptCount).toBe(1000 - res.summary.salvagedCount);
+    expect(res.state.mastery[bp.id]).toBe(bp.masteryRequired + 1000);
   });
 
   it('Auction House applies 5% tax on claimSold and refunds 100% on player outbid', () => {
@@ -1104,5 +1105,55 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(sell.count).toBe(2);
     expect(sell.state.inventory).toHaveLength(3);
     expect(sell.state.inventory.some((i) => i.id === myth.id)).toBe(true);
+  });
+
+  it('v3.5.3 Stress Test: batchForgePure 1,000x runs under 50ms with exact deduction and inline <=Legendary auto-salvage', () => {
+    const bp = BLUEPRINT_MAP.iw_weapon; // costs iron_ore
+    const ironPerItem = bp.materials.iron_ore ?? 0;
+    const base = createInitialState();
+    const startIron = 10_000;
+    const state = {
+      ...base,
+      inventory: [],
+      materials: { ...base.materials, iron_ore: startIron, enhance_stone: 0 },
+      mastery: { [bp.id]: bp.masteryRequired },
+      upgrades: { ...base.upgrades, anvil: 5, furnace: 5, apprentice: 5 },
+      automation: {
+        ...base.automation,
+        autoSalvage: true,
+        autoSalvageMaxRarity: 'legendary' as const,
+      },
+    };
+
+    const t0 = performance.now();
+    const res = batchForgePure(state, bp, 1000);
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(50);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.summary.count).toBe(1000);
+
+    // Inline auto-salvage (<= legendary): ONLY Mythic items enter state.inventory!
+    const expectedSalvaged =
+      res.summary.byRarity.common +
+      res.summary.byRarity.rare +
+      res.summary.byRarity.epic +
+      res.summary.byRarity.legendary;
+    expect(res.summary.salvagedCount).toBe(expectedSalvaged);
+    expect(res.summary.keptCount).toBe(res.summary.byRarity.mythic);
+    expect(res.state.inventory).toHaveLength(res.summary.byRarity.mythic);
+    expect(res.state.inventory.every((i) => i.rarity === 'mythic')).toBe(true);
+
+    // Materials: exact deduction + exact inline salvage refund
+    const salvagedIron = res.summary.salvagedMats.iron_ore ?? 0;
+    const salvagedStones = res.summary.salvagedMats.enhance_stone ?? 0;
+    expect(res.state.materials.iron_ore).toBe(startIron - ironPerItem * 1000 + salvagedIron);
+    expect(res.state.materials.enhance_stone).toBe(salvagedStones);
+    expect(salvagedStones).toBeGreaterThan(0);
+
+    // Codex & stats updated in 1 atomic update
+    expect(res.state.stats.totalForged).toBe(base.stats.totalForged + 1000);
+    expect(res.state.codex.discoveredBlueprints[bp.id]).toBeGreaterThanOrEqual(1);
   });
 });
