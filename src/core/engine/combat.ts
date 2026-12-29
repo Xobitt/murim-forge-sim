@@ -29,8 +29,10 @@ import {
   ENEMY_MAP,
   EVENT_MAP,
   HEROES,
+  HERO_AWAKENING_SHARD_COSTS,
   HERO_MAP,
   MARKET_EVENTS,
+  MAX_HERO_STARS,
   PASS_XP_REWARDS,
   ROLE_MAP,
   SETS,
@@ -442,50 +444,164 @@ export function evaluateSquadCounterStats(
 }
 
 export function getHeroAwakeningCost(stars: number): number {
-  const table: Record<number, number> = { 1: 5, 2: 12, 3: 24, 4: 40 };
-  return table[stars] ?? 999;
+  const s = Math.max(0, Math.floor(stars));
+  if (s >= MAX_HERO_STARS) return 0;
+  return HERO_AWAKENING_SHARD_COSTS[s] ?? 999;
 }
+
+export interface SquadAwakeningAuraBonus {
+  defPct: number;
+  dmgRedPct: number;
+  atkPct: number;
+  lifestealPct: number;
+  critDmgPct: number;
+  critPct: number;
+  skillDmgPct: number;
+  armorPenPct: number;
+  effectAccPct: number;
+  qiGainPct: number;
+  hpPct: number;
+  healingPowerPct: number;
+}
+
+/** ★4 Squad Awakening Aura: every squadmate at ★4+ buffs all 4 members of their assigned squad */
+export function calcSquadAwakeningAura(state: GameState, heroIds: string[]): SquadAwakeningAuraBonus {
+  const out: SquadAwakeningAuraBonus = {
+    defPct: 0,
+    dmgRedPct: 0,
+    atkPct: 0,
+    lifestealPct: 0,
+    critDmgPct: 0,
+    critPct: 0,
+    skillDmgPct: 0,
+    armorPenPct: 0,
+    effectAccPct: 0,
+    qiGainPct: 0,
+    hpPct: 0,
+    healingPowerPct: 0,
+  };
+  for (const hid of heroIds) {
+    const h = HERO_MAP[hid];
+    if (!h) continue;
+    const stars = Math.max(0, Math.min(MAX_HERO_STARS, state.heroAwakening?.[hid]?.stars ?? 0));
+    if (stars < 4) continue;
+    switch (h.roleId) {
+      case 'tank':
+        out.defPct += 8;
+        out.dmgRedPct += 4;
+        break;
+      case 'fighter':
+        out.atkPct += 8;
+        out.lifestealPct += 2;
+        break;
+      case 'assassin':
+        out.critDmgPct += 12;
+        out.critPct += 4;
+        break;
+      case 'breaker':
+        out.skillDmgPct += 8;
+        out.armorPenPct += 4;
+        break;
+      case 'controller':
+        out.effectAccPct += 8;
+        out.qiGainPct += 6;
+        break;
+      case 'support':
+        out.hpPct += 8;
+        out.healingPowerPct += 8;
+        break;
+    }
+  }
+  return out;
+}
+
+const ROLE_SQUAD_AURA_LABELS: Record<HeroRoleId, string> = {
+  tank: 'Aura Regu ★4: +8% DEF & +4% Reduksi DMG seluruh regu',
+  fighter: 'Aura Regu ★4: +8% ATK & +2% Lifesteal seluruh regu',
+  assassin: 'Aura Regu ★4: +12% CritDMG & +4% CRIT seluruh regu',
+  breaker: 'Aura Regu ★4: +8% Skill DMG & +4% Penetrasi seluruh regu',
+  controller: 'Aura Regu ★4: +8% Akurasi Efek & +6% Isi Qi seluruh regu',
+  support: 'Aura Regu ★4: +8% HP & +8% Healing Power seluruh regu',
+};
+
+const ROLE_RED_STAR_LABELS: Record<HeroRoleId, string> = {
+  tank: '+3% Blokir & +2% Reduksi DMG / ★ Merah',
+  fighter: '+3% Penetrasi & +1,5% Lifesteal / ★ Merah',
+  assassin: '+10% Crit DMG & +2% Penetrasi / ★ Merah',
+  breaker: '+6% Skill DMG & +3% Isi Qi / ★ Merah',
+  controller: '+6% Akurasi Efek & +3% Isi Qi / ★ Merah',
+  support: '+7% Healing Power & +2% Reduksi DMG / ★ Merah',
+};
 
 export function getHeroAwakeningInfo(state: GameState, heroId: string): {
   stars: number;
+  maxStars: number;
+  isLocked: boolean;
+  goldStars: number;
+  redStars: number;
   shards: number;
   costNext: number;
   statMult: number;
   passiveLabel: string;
   passiveActive: boolean;
+  s2Evolved: boolean;
+  squadAuraActive: boolean;
+  squadAuraLabel: string;
+  s3Evolved: boolean;
+  redStarBonusLabel: string;
   raidSpeedPct: number;
   rareDropPct: number;
   abyssCpPct: number;
   bossDmgPct: number;
 } {
-  const entry = state.heroAwakening?.[heroId] ?? { stars: 1, shards: 0 };
-  const stars = Math.max(1, Math.min(5, entry.stars));
+  const hero = HERO_MAP[heroId];
+  const entry = state.heroAwakening?.[heroId] ?? { stars: 0, shards: 0 };
+  const stars = Math.max(0, Math.min(MAX_HERO_STARS, Math.floor(entry.stars)));
+  const isLocked = stars < 1;
+  const goldStars = Math.min(5, stars);
+  const redStars = Math.max(0, stars - 5);
   const statMult = getAwakeningStatMultiplier(stars);
   const active = stars >= 2;
-  const bonusScale = stars >= 5 ? 2.0 : stars >= 4 ? 1.5 : stars >= 3 ? 1.25 : 1.0;
+  const bonusScale = stars >= 10 ? 2.6 : stars >= 7 ? 2.2 : stars >= 5 ? 1.8 : stars >= 4 ? 1.45 : stars >= 3 ? 1.2 : 1.0;
 
   const passiveMap: Record<string, { label: string; raidSpeedPct?: number; rareDropPct?: number; abyssCpPct?: number; bossDmgPct?: number }> = {
-    kael: { label: `Durasi Raid -${active ? 12 + bonusScale * 3 : 15}%`, raidSpeedPct: active ? 12 + bonusScale * 3 : 0 },
-    vex: { label: `Drop Langka +${active ? 15 + bonusScale * 5 : 20}%`, rareDropPct: active ? 15 + bonusScale * 5 : 0 },
-    lyra: { label: `CP Menara +${active ? 10 + bonusScale * 5 : 15}%`, abyssCpPct: active ? 10 + bonusScale * 5 : 0 },
-    aurelia: { label: `DMG World Boss +${active ? 14 + bonusScale * 6 : 20}%`, bossDmgPct: active ? 14 + bonusScale * 6 : 0 },
-    shen_lei: { label: `DMG World Boss +${active ? 16 + bonusScale * 6 : 22}%`, bossDmgPct: active ? 16 + bonusScale * 6 : 0 },
-    yue_ying: { label: `Drop Langka +${active ? 18 + bonusScale * 6 : 24}%`, rareDropPct: active ? 18 + bonusScale * 6 : 0 },
-    qing_yun: { label: `Durasi Raid -${active ? 14 + bonusScale * 3 : 17}%`, raidSpeedPct: active ? 14 + bonusScale * 3 : 0 },
-    tie_shan: { label: `CP Menara +${active ? 14 + bonusScale * 5 : 19}%`, abyssCpPct: active ? 14 + bonusScale * 5 : 0 },
-    xue_ling: { label: `DMG World Boss +${active ? 22 + bonusScale * 8 : 30}%`, bossDmgPct: active ? 22 + bonusScale * 8 : 0 },
-    mo_yan: { label: `Durasi Raid -${active ? 18 + bonusScale * 4 : 22}%`, raidSpeedPct: active ? 18 + bonusScale * 4 : 0 },
-    bing_xin: { label: `Drop Langka +${active ? 24 + bonusScale * 8 : 32}%`, rareDropPct: active ? 24 + bonusScale * 8 : 0 },
-    long_di: { label: `CP Menara +${active ? 20 + bonusScale * 7 : 27}%`, abyssCpPct: active ? 20 + bonusScale * 7 : 0 },
+    kael: { label: `Durasi Raid -${Math.round(active ? 10 + bonusScale * 3 : 13)}%`, raidSpeedPct: active ? Math.round(10 + bonusScale * 3) : 0 },
+    vex: { label: `Drop Langka +${Math.round(active ? 12 + bonusScale * 4 : 16)}%`, rareDropPct: active ? Math.round(12 + bonusScale * 4) : 0 },
+    lyra: { label: `CP Menara +${Math.round(active ? 10 + bonusScale * 4 : 14)}%`, abyssCpPct: active ? Math.round(10 + bonusScale * 4) : 0 },
+    aurelia: { label: `DMG World Boss +${Math.round(active ? 12 + bonusScale * 5 : 17)}%`, bossDmgPct: active ? Math.round(12 + bonusScale * 5) : 0 },
+    shen_lei: { label: `DMG World Boss +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, bossDmgPct: active ? Math.round(14 + bonusScale * 5) : 0 },
+    yue_ying: { label: `Drop Langka +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, rareDropPct: active ? Math.round(14 + bonusScale * 5) : 0 },
+    qing_yun: { label: `Durasi Raid -${Math.round(active ? 12 + bonusScale * 3 : 15)}%`, raidSpeedPct: active ? Math.round(12 + bonusScale * 3) : 0 },
+    tie_shan: { label: `CP Menara +${Math.round(active ? 12 + bonusScale * 4 : 16)}%`, abyssCpPct: active ? Math.round(12 + bonusScale * 4) : 0 },
+    xue_ling: { label: `DMG World Boss +${Math.round(active ? 16 + bonusScale * 6 : 22)}%`, bossDmgPct: active ? Math.round(16 + bonusScale * 6) : 0 },
+    mo_yan: { label: `Durasi Raid -${Math.round(active ? 14 + bonusScale * 3 : 17)}%`, raidSpeedPct: active ? Math.round(14 + bonusScale * 3) : 0 },
+    bing_xin: { label: `Drop Langka +${Math.round(active ? 16 + bonusScale * 5 : 21)}%`, rareDropPct: active ? Math.round(16 + bonusScale * 5) : 0 },
+    long_di: { label: `CP Menara +${Math.round(active ? 15 + bonusScale * 5 : 20)}%`, abyssCpPct: active ? Math.round(15 + bonusScale * 5) : 0 },
+    zhen_wu: { label: `CP Menara +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, abyssCpPct: active ? Math.round(14 + bonusScale * 5) : 0 },
+    lin_ying: { label: `Drop Langka +${Math.round(active ? 16 + bonusScale * 5 : 21)}%`, rareDropPct: active ? Math.round(16 + bonusScale * 5) : 0 },
+    su_yan: { label: `DMG World Boss +${Math.round(active ? 16 + bonusScale * 6 : 22)}%`, bossDmgPct: active ? Math.round(16 + bonusScale * 6) : 0 },
+    hua_ling: { label: `CP Menara +${Math.round(active ? 14 + bonusScale * 5 : 19)}%`, abyssCpPct: active ? Math.round(14 + bonusScale * 5) : 0 },
+    lei_gang: { label: `DMG World Boss +${Math.round(active ? 16 + bonusScale * 6 : 22)}%`, bossDmgPct: active ? Math.round(16 + bonusScale * 6) : 0 },
+    mei_zhu: { label: `Durasi Raid -${Math.round(active ? 14 + bonusScale * 3 : 17)}%`, raidSpeedPct: active ? Math.round(14 + bonusScale * 3) : 0 },
   };
   const p = passiveMap[heroId] ?? { label: '—' };
+  const roleId: HeroRoleId = hero?.roleId ?? 'fighter';
   return {
     stars,
+    maxStars: MAX_HERO_STARS,
+    isLocked,
+    goldStars,
+    redStars,
     shards: entry.shards,
     costNext: getHeroAwakeningCost(stars),
     statMult,
     passiveLabel: p.label,
     passiveActive: active,
+    s2Evolved: stars >= 3,
+    squadAuraActive: stars >= 4,
+    squadAuraLabel: ROLE_SQUAD_AURA_LABELS[roleId],
+    s3Evolved: stars >= 5,
+    redStarBonusLabel: ROLE_RED_STAR_LABELS[roleId],
     raidSpeedPct: p.raidSpeedPct ?? 0,
     rareDropPct: p.rareDropPct ?? 0,
     abyssCpPct: p.abyssCpPct ?? 0,
@@ -524,7 +640,10 @@ export function computeHeroStats(
   const meridianInfo = getHeroMeridianInfo(state, heroId);
   const pillBonus = getHeroPillBonus(state, heroId);
   const legionBonus = shared ? shared.legionBonus : calcSectLegionBonus(state);
-  const squadArt = getSquadArtifact(state, (hero.squadId ?? 1) as SquadId);
+  // Resolve Hero's actual assigned squad (free 4-slot system) so Squad Artifact & ★4 Squad Aura follow placement!
+  const assignedSquad = (state.squads ?? []).find((sq) => sq.heroIds.includes(heroId));
+  const squadArt = assignedSquad ? getSquadArtifact(state, assignedSquad.id) : null;
+  const squadAura = assignedSquad ? calcSquadAwakeningAura(state, assignedSquad.heroIds) : null;
   const artStats = squadArt?.stats;
 
   // Base Primary Attributes (STR, AGI, INT, SPI) derived from hero base ATK & Role profile
@@ -624,9 +743,9 @@ export function computeHeroStats(
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
-  let atkPct = gearAtkPct + codexBonus.atkPct + legionBonus.atkPct + (artStats?.atkPct ?? 0);
-  let defPct = gearDefPct + codexBonus.defPct;
-  let hpPct = gearHpPct + codexBonus.hpPct + legionBonus.hpPct + (artStats?.hpPct ?? 0);
+  let atkPct = gearAtkPct + codexBonus.atkPct + legionBonus.atkPct + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
+  let defPct = gearDefPct + codexBonus.defPct + (squadAura?.defPct ?? 0);
+  let hpPct = gearHpPct + codexBonus.hpPct + legionBonus.hpPct + (artStats?.hpPct ?? 0) + (squadAura?.hpPct ?? 0);
   let spdPct = 0;
   let setCrit = 0;
   let setCritDmg = 0;
@@ -681,17 +800,23 @@ export function computeHeroStats(
     });
   });
 
-  // Grand Stat Recalibration (v3.5.5 Part 1):
-  // - Primary Attributes (STR/AGI/INT/SPI) scale with Awakening & Gear % and drive Role stats cleanly.
-  // - Role HP/DEF multipliers enforce sharp Tank vs Glass-Cannon identity (Tank 1.45x HP / 1.50x DEF vs Mage 0.60x / 0.55x).
-  // - Percentage stats pass through `applyStatHardCaps()` so CRIT<=100%, CritDMG 150-450%, DmgRed<=65%, Eva<=45%, Lifesteal<=25%.
+  // Grand Stat Recalibration + 10-Star Awakening (v3.5.5 Part 2):
+  // - Primary Attributes (STR/AGI/INT/SPI) scale with Awakening (★1–★10) & Gear %; ★5 grants +15% Role Primary Attribute!
+  // - ★6–★10 Red Stars add Role-exclusive bonuses, all strictly clamped by `applyStatHardCaps()`.
   const awkMult = awk.statMult;
-  const awkSteps = Math.max(0, awk.stars - 1); // 0..4
+  const awkSteps = Math.max(0, Math.min(9, awk.stars - 1)); // 0..9
+  const redStars = awk.redStars; // 0..5
+  const s5PrimaryBonus = awk.stars >= 5 ? 15 : 0;
 
-  const str = Math.round(rawStr * awkMult * (1 + gearStrPct / 100));
-  const agi = Math.round(rawAgi * awkMult * (1 + gearAgiPct / 100));
-  const intStat = Math.round(rawInt * awkMult * (1 + gearIntPct / 100));
-  const spi = Math.round(rawSpi * awkMult * (1 + gearSpiPct / 100));
+  const strBonusPct = gearStrPct + (hero.roleId === 'tank' || hero.roleId === 'fighter' ? s5PrimaryBonus : 0);
+  const agiBonusPct = gearAgiPct + (hero.roleId === 'assassin' ? s5PrimaryBonus : 0);
+  const intBonusPct = gearIntPct + (hero.roleId === 'breaker' || hero.roleId === 'controller' ? s5PrimaryBonus : 0);
+  const spiBonusPct = gearSpiPct + (hero.roleId === 'support' ? s5PrimaryBonus : 0);
+
+  const str = Math.round(rawStr * awkMult * (1 + strBonusPct / 100));
+  const agi = Math.round(rawAgi * awkMult * (1 + agiBonusPct / 100));
+  const intStat = Math.round(rawInt * awkMult * (1 + intBonusPct / 100));
+  const spi = Math.round(rawSpi * awkMult * (1 + spiBonusPct / 100));
 
   const attrAtkBonus = Math.round(str * 0.8 + agi * 0.75 + intStat * 0.8);
   const attrHpBonus = Math.round(str * 1.8 + spi * 2.2);
@@ -699,28 +824,39 @@ export function computeHeroStats(
   const atk = Math.round((rawAtk * awkMult + attrAtkBonus) * (1 + atkPct / 100));
   const def = Math.round(rawDef * awkMult * (1 + defPct / 100) * profile.defMult);
   const hp = Math.round((rawHp * awkMult + attrHpBonus + hpFlat) * (1 + hpPct / 100) * profile.hpMult);
-  const spd = Math.round((rawSpd + Math.min(45, agi * 0.03)) * (1 + (spdPct + awkSteps * 2) / 100));
+  const spd = Math.round((rawSpd + Math.min(45, agi * 0.03)) * (1 + (spdPct + awkSteps * 1.5) / 100));
 
   const agiCritBonus = hero.roleId === 'assassin' ? Math.min(18, Math.floor(agi / 45)) : Math.min(8, Math.floor(agi / 90));
   const agiEvaBonus = hero.roleId === 'assassin' ? Math.min(16, Math.floor(agi / 60)) : Math.min(6, Math.floor(agi / 150));
   const intSkillBonus = Math.min(35, Math.floor(intStat / 35));
   const spiHealBonus = Math.min(45, Math.floor(spi / 25));
 
+  // ★6–★10 Red Star Role-exclusive bonuses (all still pass through Part 1 Hard Caps!)
+  const redBlock = hero.roleId === 'tank' ? redStars * 3 : 0;
+  const redDmgRed = hero.roleId === 'tank' || hero.roleId === 'support' ? redStars * 2 : 0;
+  const redCritDmg = hero.roleId === 'assassin' ? redStars * 10 : 0;
+  const redArmorPen = hero.roleId === 'assassin' ? redStars * 2 : hero.roleId === 'fighter' ? redStars * 3 : 0;
+  const redLifesteal = hero.roleId === 'fighter' ? Math.round(redStars * 1.5) : 0;
+  const redSkillDmg = hero.roleId === 'breaker' ? redStars * 6 : 0;
+  const redQiGain = hero.roleId === 'breaker' || hero.roleId === 'controller' ? redStars * 3 : 0;
+  const redHealPow = hero.roleId === 'support' ? redStars * 7 : 0;
+  const redEffAcc = hero.roleId === 'controller' ? redStars * 6 : 0;
+
   const capped = applyStatHardCaps(
     {
-      crit: rawCrit + setCrit + agiCritBonus + awkSteps * 2.5,
-      critDmg: 150 + rawCritDmgBonus + setCritDmg + awkSteps * 16,
-      armorPen: rawArmorPen + setArmorPen + awkSteps * 2,
-      dmgRed: rawDmgRed + setDmgRed,
-      acc: 100 + rawAccBonus + awkSteps * 3,
+      crit: rawCrit + setCrit + agiCritBonus + awkSteps * 1.5 + (squadAura?.critPct ?? 0),
+      critDmg: 150 + rawCritDmgBonus + setCritDmg + awkSteps * 12 + (squadAura?.critDmgPct ?? 0) + redCritDmg,
+      armorPen: rawArmorPen + setArmorPen + awkSteps * 1.5 + (squadAura?.armorPenPct ?? 0) + redArmorPen,
+      dmgRed: rawDmgRed + setDmgRed + (squadAura?.dmgRedPct ?? 0) + redDmgRed,
+      acc: 100 + rawAccBonus + awkSteps * 2,
       eva: rawEva + agiEvaBonus,
-      lifesteal: rawLifesteal,
+      lifesteal: rawLifesteal + (squadAura?.lifestealPct ?? 0) + redLifesteal,
       bossDmg: rawBossDmg + setBossDmg,
-      skillDmgPct: rawSkillDmg + setSkillDmg + intSkillBonus,
-      healingPowerPct: rawHealingPower + setHealingPower + spiHealBonus,
-      effectAccPct: rawEffectAcc + setEffectAcc + (hero.roleId === 'controller' ? awkSteps * 4 : 0),
-      qiGainPct: rawQiGain + setQiGain,
-      blockPct: rawBlock + (hero.roleId === 'tank' ? awkSteps * 3 : 0),
+      skillDmgPct: rawSkillDmg + setSkillDmg + intSkillBonus + (squadAura?.skillDmgPct ?? 0) + redSkillDmg,
+      healingPowerPct: rawHealingPower + setHealingPower + spiHealBonus + (squadAura?.healingPowerPct ?? 0) + redHealPow,
+      effectAccPct: rawEffectAcc + setEffectAcc + (hero.roleId === 'controller' ? awkSteps * 3 : 0) + (squadAura?.effectAccPct ?? 0) + redEffAcc,
+      qiGainPct: rawQiGain + setQiGain + (squadAura?.qiGainPct ?? 0) + redQiGain,
+      blockPct: rawBlock + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock,
     },
     hero.roleId,
   );
@@ -977,10 +1113,20 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   let rewardReforge = 0;
   let rewardTransferScrolls = 0;
   if (won) {
-    const shardChance = Math.min(0.98, 0.35 + dungeon.tier * 0.14 + (buffs.luckActive ? 0.25 : 0));
-    if (Math.random() <= shardChance) {
-      const hid = exp.heroIds[randInt(0, exp.heroIds.length - 1)] ?? HEROES[0].id;
-      rewardShards.push({ heroId: hid, amount: randInt(1, 1 + dungeon.tier + diffDef.minGemTierBoost) });
+    // Rare Shard Economy (v3.5.5 Part 2): 0% on Normal/Hard, 6% on Nightmare, 12% on Hell (1 random shard)
+    const shardChance =
+      difficulty === 'hell'
+        ? buffs.luckActive
+          ? 0.15
+          : 0.12
+        : difficulty === 'nightmare'
+          ? buffs.luckActive
+            ? 0.08
+            : 0.06
+          : 0;
+    if (shardChance > 0 && Math.random() <= shardChance) {
+      const hid = HEROES[randInt(0, HEROES.length - 1)]?.id ?? HEROES[0].id;
+      rewardShards.push({ heroId: hid, amount: 1 });
     }
     if (dungeon.tier >= 2 || difficulty !== 'normal') {
       const bookChance = Math.min(0.98, 0.28 + Math.max(0, dungeon.tier - 2) * 0.22 + diffDef.bookChanceBonus + (buffs.luckActive ? 0.2 : 0));
@@ -1308,10 +1454,11 @@ export function runAbyssBattle(
   const won = battleReport.victory;
   const isFirstClear = won && floor > state.abyssTower.highestFloor;
 
+  // Rare Shard Economy: Abyss only drops shards on First Clear Boss floors (2-3 shards)
   const rewardShards: { heroId: string; amount: number }[] = [];
-  if (won && (info.isBoss || isFirstClear)) {
-    const hid = heroIds[randInt(0, heroIds.length - 1)] ?? HEROES[0].id;
-    rewardShards.push({ heroId: hid, amount: info.isBoss ? 4 : 1 });
+  if (won && isFirstClear && info.isBoss) {
+    const hid = HEROES[randInt(0, HEROES.length - 1)]?.id ?? HEROES[0].id;
+    rewardShards.push({ heroId: hid, amount: floor % 10 === 0 ? 3 : 2 });
   }
   const rewardSkillBooks = won ? (isFirstClear && info.isBoss ? 3 : info.isBoss ? 2 : isFirstClear ? 1 : 0) : 0;
 

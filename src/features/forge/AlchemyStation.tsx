@@ -15,6 +15,7 @@ import {
   HEROES,
   ITEM_ICONS,
   MATERIAL_MAP,
+  MAX_HERO_STARS,
   PERMANENT_PILLS,
   POTIONS,
   TRANSMUTE_RECIPES,
@@ -67,7 +68,7 @@ export const AlchemyStation: React.FC<Props> = ({
 
   const overShards = useMemo(() => getOverShardSummary(state), [state]);
   const nonMaxHeroes = useMemo(
-    () => HEROES.filter((h) => (state.heroAwakening?.[h.id]?.stars ?? 1) < 5),
+    () => HEROES.filter((h) => (state.heroAwakening?.[h.id]?.stars ?? 0) < MAX_HERO_STARS),
     [state.heroAwakening],
   );
   const [targetHeroId, setTargetHeroId] = useState<string>(nonMaxHeroes[0]?.id ?? HEROES[0].id);
@@ -401,10 +402,10 @@ export const AlchemyStation: React.FC<Props> = ({
               <div className="min-w-0 flex-1">
                 <h3 className="font-display text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4 text-amber-400" />
-                  Konversi Kelebihan Shard Hero (★5 Maks)
+                  Konversi Kelebihan Shard Hero (★{MAX_HERO_STARS} Maks)
                 </h3>
                 <p className="text-[10px] text-zinc-300">
-                  Sisa Shard ★5: <strong className="text-amber-300">{overShards.totalOverShards} butir</strong> ·
+                  Sisa Shard ★{MAX_HERO_STARS}: <strong className="text-amber-300">{overShards.totalOverShards} butir</strong> ·
                   Rasio: <strong>2× → 1 Kitab Jurus</strong> atau <strong>3× → 1 Shard Hero lain</strong>.
                 </p>
                 <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -483,13 +484,13 @@ export const AlchemyStation: React.FC<Props> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-black/60 px-2 py-1 text-[10px] text-amber-100"
                   >
                     <img src={e.portrait} alt={e.name} className="h-5 w-5 rounded-full object-cover object-top" />
-                    <strong>{e.name} ★5:</strong> {e.shards} Shard
+                    <strong>{e.name} ★{MAX_HERO_STARS}:</strong> {e.shards} Shard
                   </span>
                 ))}
               </div>
             ) : (
               <div className="text-[10px] text-zinc-400">
-                Belum ada Hero ★5 dengan kelebihan Shard saat ini.
+                Belum ada Hero ★{MAX_HERO_STARS} dengan kelebihan Shard saat ini.
               </div>
             )}
           </div>

@@ -25,10 +25,12 @@ import {
   HEROES,
   HERO_MAP,
   ITEM_ICONS,
+  MAX_HERO_STARS,
   MAX_SKILL_LEVEL,
   QI_ELEMENT_META,
   QI_REACTIONS,
   RARITY_META,
+  ROLES,
   SET_MAP,
   SKILL_KIT_MAP,
   SLOT_LABELS,
@@ -46,6 +48,7 @@ import {
   createEquipmentFilter,
   evaluateSquadFormation,
   filterAndSortEquipment,
+  findHeroSquadAssignment,
   getAwakeningStatMultiplier,
   getGemStatLabel,
   getHeroAwakeningInfo,
@@ -61,20 +64,23 @@ import {
   inferSubStatGrade,
   type EquipmentFilterState,
 } from '../../core/engine';
-import type { CraftedItem, QiReactionId, RarityId, SlotId, SquadId } from '../../core/types';
+import type { CraftedItem, HeroRoleId, QiReactionId, RarityId, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
+import { HeroStarBadge, SquadSlotEditor } from './SquadSlotEditor';
 
-/** Dedicated Tab 3: Full management of 12 Heroes, 6 interactive gear slots + Inspector shortcuts & Parallel Awakening ★1–★5 */
+/** Dedicated Tab 3: Full management of 18 Heroes, Free 4-Slot Squads + 3 Presets, 6 gear slots & 10-Star Awakening */
 export const HeroScreen: React.FC = () => {
   const g = useGame();
   const { state, repLv } = g;
 
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
+  const [rosterView, setRosterView] = useState<'squad' | 'all'>('squad');
+  const [rosterRoleFilter, setRosterRoleFilter] = useState<HeroRoleId | 'all'>('all');
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
   const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'meridian' | 'artifact'>('gear');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
@@ -90,11 +96,17 @@ export const HeroScreen: React.FC = () => {
 
   const squads = state.squads ?? [];
   const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
-  const squadHeroes = HEROES.filter((h) => (h.squadId ?? 1) === activeSquadId);
-  const squadFormation = useMemo(
-    () => evaluateSquadFormation(activeSquad?.heroIds ?? squadHeroes.map((h) => h.id)),
-    [activeSquad?.heroIds, squadHeroes],
+  const squadHeroIds = activeSquad?.heroIds ?? SQUAD_UNLOCK_CONFIG[activeSquadId].defaultHeroIds;
+  const squadHeroes = useMemo(
+    () => squadHeroIds.map((id) => HERO_MAP[id]).filter(Boolean),
+    [squadHeroIds],
   );
+  const displayedHeroes = useMemo(() => {
+    if (rosterView === 'squad') return squadHeroes;
+    return HEROES.filter((h) => rosterRoleFilter === 'all' || h.roleId === rosterRoleFilter);
+  }, [rosterRoleFilter, rosterView, squadHeroes]);
+
+  const squadFormation = useMemo(() => evaluateSquadFormation(squadHeroIds), [squadHeroIds]);
   const busyHeroIds = useMemo(
     () => new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds)),
     [state.expeditions],
@@ -107,6 +119,7 @@ export const HeroScreen: React.FC = () => {
       state.inventory,
       state.heroLoadouts,
       state.heroAwakening,
+      state.squads,
       state.heroMeridians,
       state.heroPillsConsumed,
       state.artifacts,
@@ -117,8 +130,8 @@ export const HeroScreen: React.FC = () => {
     ],
   );
 
-  const selectedHero =
-    squadHeroes.find((h) => h.id === selectedHeroId) ?? squadHeroes[0] ?? HEROES[0];
+  const selectedHero = HERO_MAP[selectedHeroId] ?? squadHeroes[0] ?? HEROES[0];
+  const selectedAssignment = findHeroSquadAssignment(squads, selectedHero.id);
   const heroStats = allHeroStats[selectedHero.id] ?? computeHeroStats(state, selectedHero.id);
   const heroRoleProfile = getRoleCombatProfile(selectedHero.roleId);
   const reqWeaponMeta = WEAPON_CLASS_META[getHeroRequiredWeaponClass(selectedHero.id)];
@@ -127,17 +140,17 @@ export const HeroScreen: React.FC = () => {
   const heroSkillLevels = getHeroSkillLevels(state, selectedHero.id);
   const heroQiMeta = QI_ELEMENT_META[selectedHero.qiElement ?? 'bara'];
   const sectLegion = useMemo(() => calcSectLegionBonus(state), [state]);
-  const canAwaken = heroAwk.stars < 5 && heroAwk.shards >= heroAwk.costNext;
+  const canAwaken = heroAwk.stars < MAX_HERO_STARS && heroAwk.shards >= heroAwk.costNext;
   const heroLoadout = state.heroLoadouts[selectedHero.id] ?? {};
   const equippedItemCount = SLOT_ORDER.filter((s) => !!heroLoadout[s]).length;
   const isSelectedBusy = busyHeroIds.has(selectedHero.id);
 
-  // Real parallel CP preview for next Awakening star
-  const nextStarLevel = Math.min(5, heroAwk.stars + 1);
+  // Real parallel CP preview for next Awakening star (★0 -> ★10)
+  const nextStarLevel = Math.min(MAX_HERO_STARS, heroAwk.stars + 1);
   const curAwkMult = getAwakeningStatMultiplier(heroAwk.stars);
   const nextAwkMult = getAwakeningStatMultiplier(nextStarLevel);
   const nextStarCp = useMemo(() => {
-    if (heroAwk.stars >= 5) return heroStats.cp;
+    if (heroAwk.stars >= MAX_HERO_STARS) return heroStats.cp;
     const previewState = {
       ...state,
       heroAwakening: {
@@ -181,8 +194,10 @@ export const HeroScreen: React.FC = () => {
 
   const handleSelectSquad = (sid: SquadId) => {
     setActiveSquadId(sid);
-    const firstHero = HEROES.find((h) => (h.squadId ?? 1) === sid);
-    if (firstHero) setSelectedHeroId(firstHero.id);
+    setRosterView('squad');
+    const sq = squads.find((s) => s.id === sid);
+    const firstId = sq?.heroIds?.[0] ?? SQUAD_UNLOCK_CONFIG[sid].defaultHeroIds[0];
+    if (firstId) setSelectedHeroId(firstId);
   };
 
   return (
@@ -218,7 +233,63 @@ export const HeroScreen: React.FC = () => {
           })}
         </div>
 
-        {!activeSquad?.unlocked && activeSquadId !== 1 ? (
+        {/* Toggle Squad (4) vs All 18 Heroes Roster */}
+        <div className="grid grid-cols-2 gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={() => setRosterView('squad')}
+            className={`rounded-lg border py-1 text-[10px] font-bold ${
+              rosterView === 'squad'
+                ? 'border-amber-400/80 bg-amber-500/15 text-amber-200'
+                : 'border-zinc-800 bg-black/50 text-zinc-400'
+            }`}
+          >
+            Regu {activeSquadId} ({squadHeroes.length}/4)
+          </button>
+          <button
+            type="button"
+            onClick={() => setRosterView('all')}
+            className={`rounded-lg border py-1 text-[10px] font-bold ${
+              rosterView === 'all'
+                ? 'border-emerald-400/80 bg-emerald-500/15 text-emerald-200'
+                : 'border-zinc-800 bg-black/50 text-zinc-400'
+            }`}
+          >
+            Semua ({HEROES.length})
+          </button>
+        </div>
+
+        {rosterView === 'all' && (
+          <div className="flex flex-wrap gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => setRosterRoleFilter('all')}
+              className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
+                rosterRoleFilter === 'all'
+                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                  : 'border-zinc-800 bg-black/50 text-zinc-400'
+              }`}
+            >
+              Semua
+            </button>
+            {ROLES.map((r) => (
+              <button
+                key={r.id}
+                type="button"
+                onClick={() => setRosterRoleFilter(r.id)}
+                className={`rounded border px-1.5 py-0.5 text-[8px] font-bold ${
+                  rosterRoleFilter === r.id
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400'
+                }`}
+              >
+                {r.name}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {rosterView === 'squad' && !activeSquad?.unlocked && activeSquadId !== 1 ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-amber-500/40 bg-black/50 p-3 text-center">
             <Lock className="h-6 w-6 text-amber-400" />
             <div className="font-display text-xs font-bold text-amber-200">
@@ -241,14 +312,15 @@ export const HeroScreen: React.FC = () => {
           </div>
         ) : (
           <>
-            <FormationBadge formation={squadFormation} showDetail />
+            {rosterView === 'squad' && <FormationBadge formation={squadFormation} showDetail />}
             <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 min-h-0">
-              {squadHeroes.map((hero) => {
+              {displayedHeroes.map((hero) => {
                 const st = allHeroStats[hero.id] ?? computeHeroStats(state, hero.id);
                 const awk = getHeroAwakeningInfo(state, hero.id);
-                const readyAwk = awk.stars < 5 && awk.shards >= awk.costNext;
+                const readyAwk = awk.stars < MAX_HERO_STARS && awk.shards >= awk.costNext;
                 const isBusy = busyHeroIds.has(hero.id);
                 const isActive = selectedHero.id === hero.id;
+                const assign = findHeroSquadAssignment(squads, hero.id);
                 return (
                   <button
                     key={hero.id}
@@ -257,22 +329,40 @@ export const HeroScreen: React.FC = () => {
                     className={`relative flex w-full items-center gap-2.5 rounded-xl border p-2 text-left transition-all ${
                       isActive
                         ? 'border-amber-400 bg-amber-950/40 shadow-[0_0_14px_rgba(245,158,11,0.22)]'
-                        : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/45'
+                        : awk.isLocked
+                          ? 'border-zinc-800/80 bg-black/40 opacity-75 hover:border-amber-500/45'
+                          : 'border-zinc-800/90 bg-black/45 hover:border-amber-500/45'
                     }`}
                   >
                     {readyAwk && (
-                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400 animate-ping" />
+                      <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400" />
                     )}
                     <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-amber-400/60 bg-black">
-                      <img src={hero.portrait} alt={hero.name} className="h-full w-full object-cover object-top" />
+                      <img
+                        src={hero.portrait}
+                        alt={hero.name}
+                        className={`h-full w-full object-cover object-top ${awk.isLocked ? 'grayscale opacity-55' : ''}`}
+                      />
                       {isBusy && (
                         <span className="absolute inset-x-0 bottom-0 bg-sky-600/90 text-center text-[7px] font-bold text-white">
                           MISI
                         </span>
                       )}
+                      {awk.isLocked && (
+                        <span className="absolute inset-x-0 bottom-0 bg-zinc-900/90 text-center text-[7px] font-bold text-amber-300">
+                          {awk.shards}/30
+                        </span>
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</span>
+                        {rosterView === 'all' && (
+                          <span className="shrink-0 rounded bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-400">
+                            {awk.isLocked ? 'Terkunci' : assign ? `R${assign.squadId}` : 'Cadangan'}
+                          </span>
+                        )}
+                      </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1">
                         <RoleBadge roleId={hero.roleId} showPosition compact />
                         <span
@@ -284,8 +374,10 @@ export const HeroScreen: React.FC = () => {
                         </span>
                       </div>
                       <div className="mt-0.5 flex items-center gap-1.5 text-[10px]">
-                        <span className="font-bold text-amber-300">CP {st.cp.toLocaleString('id-ID')}</span>
-                        <span className="text-[9px] text-amber-400">{'★'.repeat(awk.stars)}</span>
+                        <span className="font-bold text-amber-300">
+                          {awk.isLocked ? `Rekrut ${awk.shards}/30` : `CP ${st.cp.toLocaleString('id-ID')}`}
+                        </span>
+                        <HeroStarBadge stars={awk.stars} compact />
                       </div>
                     </div>
                   </button>
@@ -325,6 +417,18 @@ export const HeroScreen: React.FC = () => {
         <AmbientParticles variant="altar" />
 
         <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-col gap-2.5">
+          {/* Free 4-Slot Tactical Squad Editor + 3 Presets */}
+          <SquadSlotEditor
+            state={state}
+            activeSquadId={activeSquadId}
+            selectedHeroId={selectedHero.id}
+            allHeroStats={allHeroStats}
+            onSelectHero={setSelectedHeroId}
+            onSetSlot={g.handleSetSquadSlot}
+            onSavePreset={g.handleSaveSquadPreset}
+            onApplyPreset={g.handleApplySquadPreset}
+          />
+
           {/* Top Row: Portrait + 6 Interactive Equipment Slots */}
           <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.05fr_1fr]">
             {/* Portrait & Identity Card */}
@@ -354,7 +458,11 @@ export const HeroScreen: React.FC = () => {
                     Qi {heroQiMeta.name}
                   </span>
                   <span className="rounded-md border border-amber-400/40 bg-amber-950/60 px-1.5 py-0.5 text-[9px] font-bold text-amber-300">
-                    Regu {selectedHero.squadId ?? 1}
+                    {heroAwk.isLocked
+                      ? 'Terkunci (★0)'
+                      : selectedAssignment
+                        ? `Regu ${selectedAssignment.squadId}`
+                        : 'Cadangan'}
                   </span>
                 </div>
                 <div className="text-[10px] text-zinc-400">
@@ -375,23 +483,32 @@ export const HeroScreen: React.FC = () => {
                     Senjata Wajib: {reqWeaponMeta.name}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-baseline gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="font-display text-lg font-black text-amber-300 sm:text-xl">
                     CP {heroStats.cp.toLocaleString('id-ID')}
                   </span>
-                  <span className="text-[10px] font-bold text-amber-400">
-                    {'★'.repeat(heroAwk.stars)} (×{curAwkMult.toFixed(2)})
+                  <HeroStarBadge stars={heroAwk.stars} />
+                  <span className="text-[10px] font-bold text-zinc-300">
+                    (×{curAwkMult.toFixed(2)})
                   </span>
                 </div>
-                <div
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[9px] font-semibold ${
-                    heroAwk.passiveActive
-                      ? 'border-emerald-500/45 bg-emerald-950/45 text-emerald-200'
-                      : 'border-zinc-700 bg-zinc-900/70 text-zinc-400'
-                  }`}
-                >
-                  <Sparkles className="h-3 w-3 shrink-0" />
-                  Pasif: {heroAwk.passiveLabel} {!heroAwk.passiveActive && '(Buka ★2)'}
+                <div className="flex flex-wrap gap-1">
+                  <div
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[9px] font-semibold ${
+                      heroAwk.passiveActive
+                        ? 'border-emerald-500/45 bg-emerald-950/45 text-emerald-200'
+                        : 'border-zinc-700 bg-zinc-900/70 text-zinc-400'
+                    }`}
+                  >
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    Pasif: {heroAwk.passiveLabel} {!heroAwk.passiveActive && '(★2)'}
+                  </div>
+                  {heroAwk.squadAuraActive && (
+                    <div className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-950/45 px-2 py-0.5 text-[9px] font-semibold text-amber-200">
+                      <Award className="h-3 w-3 shrink-0" />
+                      {heroAwk.squadAuraLabel}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -665,32 +782,48 @@ export const HeroScreen: React.FC = () => {
             </div>
           </div>
 
-          {/* Parallel Awakening Action Card */}
+          {/* Parallel 10-Star Awakening Action Card (★1–★5 Gold + ★6–★10 Red Transcendence) */}
           <div className="rounded-2xl border border-amber-500/35 bg-black/55 p-3">
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-display text-xs font-bold text-amber-200">
-                    Awakening Paralel ({heroAwk.stars}/5)
+                    {heroAwk.isLocked
+                      ? 'Rekrut Pendekar (★0 → ★1)'
+                      : heroAwk.redStars > 0
+                        ? `Transendensi Merah (★${heroAwk.stars}/${MAX_HERO_STARS})`
+                        : `Awakening Emas (★${heroAwk.stars}/${MAX_HERO_STARS})`}
                   </span>
-                  <span className="inline-flex items-center gap-0.5 text-amber-400">
+                  {/* 5 Gold Stars + 5 Ruby Red Stars */}
+                  <span className="inline-flex items-center gap-0.5">
                     {Array.from({ length: 5 }, (_, i) => (
                       <Star
-                        key={i}
-                        className={`h-3 w-3 ${i < heroAwk.stars ? 'fill-amber-400 text-amber-400' : 'text-zinc-700'}`}
+                        key={`g_${i}`}
+                        className={`h-3 w-3 ${i < heroAwk.goldStars ? 'fill-amber-400 text-amber-400' : 'text-zinc-700'}`}
+                      />
+                    ))}
+                    <span className="mx-0.5 text-[9px] text-zinc-600">|</span>
+                    {Array.from({ length: 5 }, (_, i) => (
+                      <Star
+                        key={`r_${i}`}
+                        className={`h-3 w-3 ${i < heroAwk.redStars ? 'fill-rose-500 text-rose-400' : 'text-zinc-800'}`}
                       />
                     ))}
                   </span>
                   <span className="rounded bg-amber-950/60 border border-amber-500/35 px-1.5 py-0.2 text-[9px] font-bold text-amber-300">
-                    Total Stat Paralel ×{curAwkMult.toFixed(2)}
+                    Pengali Stat ×{curAwkMult.toFixed(2)}
                   </span>
                 </div>
-                {heroAwk.stars < 5 ? (
+                {heroAwk.stars < MAX_HERO_STARS ? (
                   <>
                     <div className="flex items-center gap-2">
                       <div className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-900 border border-zinc-800">
                         <div
-                          className="h-full bg-gradient-to-r from-amber-500 to-rose-400 transition-all duration-300"
+                          className={`h-full transition-all duration-300 ${
+                            heroAwk.stars >= 5
+                              ? 'bg-gradient-to-r from-rose-600 to-amber-400'
+                              : 'bg-gradient-to-r from-amber-500 to-rose-400'
+                          }`}
                           style={{ width: `${Math.min(100, (heroAwk.shards / Math.max(1, heroAwk.costNext)) * 100)}%` }}
                         />
                       </div>
@@ -700,23 +833,23 @@ export const HeroScreen: React.FC = () => {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-zinc-300">
                       <span>
-                        Pengali Total Stat (Base+Gear+Gem): <strong>×{curAwkMult.toFixed(2)}</strong> →{' '}
+                        Pengali Stat: <strong>×{curAwkMult.toFixed(2)}</strong> →{' '}
                         <strong className="text-emerald-300">×{nextAwkMult.toFixed(2)} (+{Math.round((nextAwkMult - 1) * 100)}%)</strong>
                       </span>
                       <span className="text-amber-300 font-bold">
-                        Estimasi CP: {heroStats.cp.toLocaleString('id-ID')} → {nextStarCp.toLocaleString('id-ID')} (+{(nextStarCp - heroStats.cp).toLocaleString('id-ID')})
+                        Estimasi CP: {heroStats.cp.toLocaleString('id-ID')} → {nextStarCp.toLocaleString('id-ID')} (+{Math.max(0, nextStarCp - heroStats.cp).toLocaleString('id-ID')})
                       </span>
                     </div>
                   </>
                 ) : (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-bold text-amber-300">
-                      ★★★★★ Awakening Maksimum — ×2.20 (+120% Total Stat Paralel pada Base + Gear + Batu Roh)!
+                    <div className="text-[11px] font-bold text-rose-300">
+                      ★★★★★ Transendensi Merah Puncak ★10 — ×2.60 (+160% Stat + Bonus Role Penuh)!
                     </div>
                     {heroAwk.shards > 0 && (
                       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/55 bg-amber-950/45 px-2.5 py-1.5 text-[10px]">
                         <span className="text-amber-100">
-                          <strong className="text-amber-300">{heroAwk.shards} Over-Shard</strong> berlebih siap dikonversi menjadi{' '}
+                          <strong className="text-amber-300">{heroAwk.shards} Over-Shard ★10</strong> siap dikonversi menjadi{' '}
                           <strong className="text-sky-300">Kitab Jurus (2:1)</strong> atau{' '}
                           <strong className="text-emerald-300">Shard Hero Lain (3:1)</strong>!
                         </span>
@@ -733,26 +866,36 @@ export const HeroScreen: React.FC = () => {
                 )}
               </div>
 
-              {heroAwk.stars < 5 && (
+              {heroAwk.stars < MAX_HERO_STARS && (
                 <HoldRepeatButton
                   disabled={!canAwaken}
                   onAction={() => g.handleAwakenHero(selectedHero.id, { silent: false })}
-                  className="btn-murim-gold inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 font-display text-xs font-bold disabled:opacity-40"
+                  className={`${
+                    heroAwk.stars >= 5 ? 'btn-murim-crimson' : 'btn-murim-gold'
+                  } inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-5 font-display text-xs font-bold disabled:opacity-40`}
                 >
                   <Star className="h-4 w-4 fill-current" />
-                  <span>Awaken ke ★{heroAwk.stars + 1}</span>
+                  <span>
+                    {heroAwk.isLocked
+                      ? 'Rekrut ★1 (30 Shard)'
+                      : heroAwk.stars >= 5
+                        ? `Transendensi ★${heroAwk.stars + 1}`
+                        : `Awaken ke ★${heroAwk.stars + 1}`}
+                  </span>
                 </HoldRepeatButton>
               )}
             </div>
           </div>
 
-          {/* Bottom Milestone Track (★1 – ★5) */}
+          {/* 10-Star Milestone Track: Row 1 Gold ★1–★5 (Mechanical) + Row 2 Red ★6–★10 (Transcendence) */}
           <div className="rounded-2xl border border-zinc-800/90 bg-black/45 p-3 space-y-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-display text-xs font-bold text-amber-200">
-                Jalur Milestone Awakening (★1 – ★5)
+                Jalur Awakening ★1–★5 Emas &amp; ★6–★10 Transendensi Merah
               </span>
-              <span className="text-[9px] text-zinc-400">Berlaku paralel dengan Set Bonus 2/4/6</span>
+              <span className="text-[9px] text-rose-300 font-semibold">
+                Bonus ★ Merah: {heroAwk.redStarBonusLabel}
+              </span>
             </div>
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
               {[1, 2, 3, 4, 5].map((st) => {
@@ -781,14 +924,47 @@ export const HeroScreen: React.FC = () => {
                     </div>
                     <div className="mt-0.5 text-[9px] leading-tight">
                       {st === 1
-                        ? 'Formasi Siap Tempur'
+                        ? 'Siap Tempur (Bebas Regu)'
                         : st === 2
-                          ? `Buka Pasif: ${heroAwk.passiveLabel}`
+                          ? `Buka Pasif S4: ${heroAwk.passiveLabel}`
                           : st === 3
-                            ? 'Pasif Naik (+25%)'
+                            ? 'Evolusi S2 (-1d CD, +25% Efek)'
                             : st === 4
-                              ? 'Pasif Naik (+50%)'
-                              : 'Pasif Puncak (2×)'}
+                              ? heroAwk.squadAuraLabel
+                              : 'Evolusi S3 (+25% Ult, +15% Atribut)'}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              {[6, 7, 8, 9, 10].map((st) => {
+                const mult = AWAKENING_STAT_MULTIPLIERS[st];
+                const unlocked = heroAwk.stars >= st;
+                const bonusPct = Math.round((mult - 1) * 100);
+                const redCount = st - 5;
+                return (
+                  <div
+                    key={st}
+                    className={`rounded-xl border p-2 text-[10px] transition-all ${
+                      unlocked
+                        ? 'border-rose-400/75 bg-rose-950/35 text-rose-100'
+                        : 'border-zinc-800/80 bg-black/50 text-zinc-500'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span className={unlocked ? 'text-rose-400' : 'text-zinc-500'}>{'★'.repeat(redCount)} ★{st}</span>
+                      {unlocked ? (
+                        <CheckCircle2 className="h-3 w-3 text-rose-400" />
+                      ) : (
+                        <Lock className="h-3 w-3 text-zinc-600" />
+                      )}
+                    </div>
+                    <div className="mt-1 font-display text-xs font-black">
+                      ×{mult.toFixed(2)} <span className="text-[9px] font-semibold">(+{bonusPct}%)</span>
+                    </div>
+                    <div className="mt-0.5 text-[9px] leading-tight">
+                      Transendensi {redCount}/5 · Stat Role↑ (Tetap dalam Hard Cap)
                     </div>
                   </div>
                 );
@@ -829,9 +1005,24 @@ export const HeroScreen: React.FC = () => {
                   const isPassive = sk.slot === 's4';
                   const slotIndex = idx as 0 | 1 | 2;
                   const lv = isPassive ? heroAwk.stars : heroSkillLevels[slotIndex];
-                  const eff = isPassive
+                  const baseEff = isPassive
                     ? { multPct: sk.baseMultPct, cooldownSec: 0, effectValue: sk.effectValue ?? 0 }
                     : getSkillEffectiveValues(sk, lv);
+                  const isS2Evolved = sk.slot === 's2' && heroAwk.s2Evolved;
+                  const isS3Evolved = sk.slot === 's3' && heroAwk.s3Evolved;
+                  const eff = isS2Evolved
+                    ? {
+                        multPct: Math.round(baseEff.multPct * 1.15),
+                        cooldownSec: Math.max(2, baseEff.cooldownSec - 1),
+                        effectValue: Math.round(baseEff.effectValue * 1.25),
+                      }
+                    : isS3Evolved
+                      ? {
+                          multPct: Math.round(baseEff.multPct * 1.25),
+                          cooldownSec: baseEff.cooldownSec,
+                          effectValue: Math.round(baseEff.effectValue * 1.25),
+                        }
+                      : baseEff;
                   const cost = isPassive ? null : getSkillUpgradeCost(lv);
                   const canUpgrade =
                     !isPassive &&
@@ -872,6 +1063,16 @@ export const HeroScreen: React.FC = () => {
                               <span className={`rounded border px-1 py-0.2 text-[8px] font-bold ${heroQiMeta.bgCls}`}>
                                 {heroQiMeta.name}
                               </span>
+                              {isS2Evolved && (
+                                <span className="rounded border border-amber-400/70 bg-amber-950/70 px-1 py-0.2 text-[8px] font-black text-amber-200">
+                                  EVOLUSI ★3
+                                </span>
+                              )}
+                              {isS3Evolved && (
+                                <span className="rounded border border-rose-400/75 bg-rose-950/75 px-1 py-0.2 text-[8px] font-black text-rose-200">
+                                  EVOLUSI ★5
+                                </span>
+                              )}
                             </div>
                             <h4 className="mt-1 font-display text-xs font-bold text-[#f2ece1] truncate">
                               {sk.name}

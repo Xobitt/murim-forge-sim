@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { audioEngine } from '../audio';
 import {
   HERO_MAP,
+  MAX_HERO_STARS,
   PASS_XP_REWARDS,
   POTION_MAP,
   SLOT_ORDER,
@@ -9,6 +10,7 @@ import {
   WEAPON_CLASS_META,
   addForgePassXp,
   applyExpeditionClaimPure,
+  applySquadPresetPure,
   buildExpedition,
   calcWorldBossDamage,
   canHeroEquipItem,
@@ -23,10 +25,12 @@ import {
   getItemPowerScore,
   incrementQuestProgressPure,
   runAbyssBattle,
+  saveSquadPresetPure,
+  setSquadSlotHeroPure,
   upgradeHeroSkillPure,
 } from '../engine';
 import { services } from '../../services';
-import type { DungeonDifficulty, GameState, SlotId, SquadId, SquadState } from '../types';
+import type { DungeonDifficulty, GameState, SlotId, SquadId, SquadPresetId, SquadState } from '../types';
 import type { ActionDeps } from './types';
 
 function consumeOrRestockQiPill(prev: GameState): {
@@ -78,9 +82,72 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       gold: prev.gold - cost,
       squads: prev.squads.map((sq) => (sq.id === squadId ? { ...sq, unlocked: true } : sq)),
     }));
-    pushToast(`Regu ${squadId} & 4 Hero baru resmi dibuka!`, 'amber');
+    pushToast(`Regu ${squadId} resmi dibuka! Bebas isi 4 slot dari 18 Pendekar.`, 'amber');
     return true;
   }, [pushToast, setState, stateRef]);
+
+  const handleSetSquadSlot = useCallback(
+    (squadId: SquadId, slotIndex: number, heroId: string | null): boolean => {
+      const res = setSquadSlotHeroPure(stateRef.current, squadId, slotIndex, heroId);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      if (heroId) {
+        const hName = HERO_MAP[heroId]?.name ?? heroId;
+        pushToast(
+          res.swappedFromSquadId
+            ? `${hName} dipindahkan dari Regu ${res.swappedFromSquadId} ke Regu ${squadId} (Slot ${slotIndex + 1})!`
+            : `${hName} dipasang di Regu ${squadId} (Slot ${slotIndex + 1})!`,
+          'jade',
+        );
+      } else {
+        pushToast(`Slot ${slotIndex + 1} Regu ${squadId} dikosongkan.`, 'amber');
+      }
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleSaveSquadPreset = useCallback(
+    (presetId: SquadPresetId, squadId: SquadId): boolean => {
+      const res = saveSquadPresetPure(stateRef.current, presetId, squadId);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      pushToast(`Formasi & Pusaka Regu ${squadId} disimpan ke ${res.preset.name}!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleApplySquadPreset = useCallback(
+    (presetId: SquadPresetId, squadId: SquadId): boolean => {
+      const res = applySquadPresetPure(stateRef.current, presetId, squadId);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      pushToast(
+        res.skippedCount > 0
+          ? `${res.preset.name} diterapkan ke Regu ${squadId} (${res.skippedCount} Hero sedang misi dilewati).`
+          : `${res.preset.name} diterapkan ke Regu ${squadId}!`,
+        'jade',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
 
   const handleEquipItem = useCallback((heroId: string, slot: SlotId, itemId: string | null) => {
     if (itemId) {
@@ -156,7 +223,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
 
   const handleAwakenHero = useCallback((heroId: string, opts?: { silent?: boolean }): boolean => {
     const info = getHeroAwakeningInfo(stateRef.current, heroId);
-    if (info.stars >= 5 || info.shards < info.costNext) return false;
+    if (info.stars >= MAX_HERO_STARS || info.shards < info.costNext) return false;
     const nextStars = info.stars + 1;
     stateRef.current = {
       ...stateRef.current,
@@ -164,14 +231,24 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     };
     setState((prev) => {
       const i = getHeroAwakeningInfo(prev, heroId);
-      if (i.stars >= 5 || i.shards < i.costNext) return prev;
+      if (i.stars >= MAX_HERO_STARS || i.shards < i.costNext) return prev;
       return {
         ...prev,
         heroAwakening: { ...prev.heroAwakening, [heroId]: { stars: i.stars + 1, shards: i.shards - i.costNext } },
       };
     });
     playRepeatSfx('gong');
-    if (!opts?.silent) pushToast(`${HERO_MAP[heroId].name} bangkit ke ★${nextStars}!`, 'amber');
+    if (!opts?.silent) {
+      const hName = HERO_MAP[heroId]?.name ?? heroId;
+      pushToast(
+        nextStars === 1
+          ? `${hName} berhasil direkrut (★1) dan siap bergabung ke Regu!`
+          : nextStars >= 6
+            ? `${hName} mencapai Transendensi Merah ★${nextStars}!`
+            : `${hName} bangkit ke ★${nextStars}!`,
+        nextStars >= 6 ? 'crimson' : nextStars === 1 ? 'jade' : 'amber',
+      );
+    }
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
@@ -448,6 +525,9 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   return {
     handlePatchSquad,
     handleUnlockSquad,
+    handleSetSquadSlot,
+    handleSaveSquadPreset,
+    handleApplySquadPreset,
     handleEquipItem,
     handleAutoEquipHero,
     handleUnequipAllHero,

@@ -75,6 +75,7 @@ interface SimHero {
   name: string;
   roleId: ReturnType<typeof getHeroRole>;
   qiElement: QiElement;
+  stars: number;
   stats: HeroComputedStats;
   skillLevels: [number, number, number];
   maxHp: number;
@@ -109,7 +110,10 @@ function getHeroRole(heroId: string) {
 export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const rng = input.rng ?? createSeededRng(input.seed ?? 1337);
   const legion = calcSectLegionBonus(input.state);
-  const inferredSquadId = (HERO_MAP[input.heroIds[0]]?.squadId ?? 1) as SquadId;
+  const matchedSquad = (input.state.squads ?? []).find((sq) =>
+    input.heroIds.some((hid) => sq.heroIds.includes(hid)),
+  );
+  const inferredSquadId = (matchedSquad?.id ?? HERO_MAP[input.heroIds[0]]?.squadId ?? 1) as SquadId;
   const squadArtifact = getSquadArtifact(input.state, inferredSquadId);
   const dt = 0.5;
   const maxTime = input.maxDurationSec ?? 60;
@@ -145,6 +149,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         name: hero.name,
         roleId: hero.roleId,
         qiElement: hero.qiElement,
+        stars: Math.max(1, input.state.heroAwakening?.[id]?.stars ?? 1),
         stats,
         skillLevels: getHeroSkillLevels(input.state, id),
         maxHp,
@@ -390,7 +395,22 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       else if (hero.s2Cd <= 0) slotIdx = 1;
 
       const skill = kit.skills[slotIdx];
-      const eff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
+      const baseEff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
+      // ★3 S2 Evolution (-1s CD, +15% mult, +25% effect) & ★5 S3 Ultimate Evolution (+25% mult, +25% effect)
+      const eff =
+        slotIdx === 1 && hero.stars >= 3
+          ? {
+              multPct: Math.round(baseEff.multPct * 1.15),
+              cooldownSec: Math.max(2, baseEff.cooldownSec - 1),
+              effectValue: Math.round(baseEff.effectValue * 1.25),
+            }
+          : slotIdx === 2 && hero.stars >= 5
+            ? {
+                multPct: Math.round(baseEff.multPct * 1.25),
+                cooldownSec: baseEff.cooldownSec,
+                effectValue: Math.round(baseEff.effectValue * 1.25),
+              }
+            : baseEff;
 
       if (slotIdx === 2) {
         hero.qi = 0;
@@ -532,7 +552,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const skillExecPct =
         skill.effect === 'execute' && enemyHpRatio <= 0.45 ? (eff.effectValue || 30) : 0;
       const aoePct = skill.effect === 'aoe_sweep' && !curWave.isBoss ? (eff.effectValue || 25) : 0;
-      const dmgPctBucket = 1 + (atkBuffPct + bossPct + roleExecPct + skillExecPct + aoePct) / 100;
+      const berserkPct = hero.heroId === 'lei_gang' && hero.hp / hero.maxHp < 0.6 ? 22 : 0;
+      const dmgPctBucket = 1 + (atkBuffPct + bossPct + roleExecPct + skillExecPct + aoePct + berserkPct) / 100;
 
       // Bucket 3: CritMult (strictly hard-capped CRIT <= 100% & Crit DMG 150..450%)
       const netCrit = Math.max(0, Math.min(STAT_HARD_CAPS.crit, hero.stats.crit) - activeRes.critRes);
@@ -655,6 +676,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             const abs = Math.min(target.shield, dmgIn);
             target.shield -= abs;
             dmgIn -= abs;
+            // Zhen Wu reflects 25% DEF back to enemy when blocking with his Qi Shield!
+            if (target.heroId === 'zhen_wu' && abs > 0) {
+              const reflect = Math.max(1, Math.round(target.stats.def * 0.25));
+              applyEnemyDamage(reflect, t, curWave.enemyName);
+              target.totalDamage += reflect;
+            }
           }
           target.hp = Math.max(0, target.hp - dmgIn);
         };
@@ -748,6 +775,7 @@ export interface PvpTeamSpec {
   name: string;
   heroIds: string[];
   heroStatsMap: Record<string, HeroComputedStats>;
+  heroStars?: Record<string, number>;
   skillLevels: Record<string, [number, number, number]>;
   formationName: string;
   formationHpPct: number;
@@ -817,6 +845,7 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         name: hero.name,
         roleId: hero.roleId,
         qiElement: hero.qiElement,
+        stars: Math.max(1, spec.heroStars?.[id] ?? 1),
         stats,
         skillLevels: spec.skillLevels[id] ?? [1, 1, 1],
         maxHp,
@@ -998,7 +1027,22 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       else if (hero.s2Cd <= 0) slotIdx = 1;
 
       const skill = kit.skills[slotIdx];
-      const eff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
+      const baseEff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
+      // ★3 S2 Evolution (-1s CD, +15% mult, +25% effect) & ★5 S3 Ultimate Evolution (+25% mult, +25% effect)
+      const eff =
+        slotIdx === 1 && hero.stars >= 3
+          ? {
+              multPct: Math.round(baseEff.multPct * 1.15),
+              cooldownSec: Math.max(2, baseEff.cooldownSec - 1),
+              effectValue: Math.round(baseEff.effectValue * 1.25),
+            }
+          : slotIdx === 2 && hero.stars >= 5
+            ? {
+                multPct: Math.round(baseEff.multPct * 1.25),
+                cooldownSec: baseEff.cooldownSec,
+                effectValue: Math.round(baseEff.effectValue * 1.25),
+              }
+            : baseEff;
 
       if (slotIdx === 2) {
         hero.qi = 0;

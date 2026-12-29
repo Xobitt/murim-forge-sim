@@ -127,9 +127,20 @@ export interface SquadState {
   name: string;
   unlocked: boolean;
   heroIds: string[];
+  /** Positional 4-slot tactical layout: [Front 1, Front 2, Back 1, Back 2] */
+  slots?: (string | null)[];
   autoRaid: boolean;
   autoRaidDungeonId: string;
   autoRaidDifficulty?: DungeonDifficulty;
+}
+
+export type SquadPresetId = 'boss' | 'abyss' | 'arena';
+
+export interface SquadPreset {
+  id: SquadPresetId;
+  name: string;
+  slots: (string | null)[];
+  artifactId: ArtifactId | null;
 }
 
 export interface BatchForgeSummary {
@@ -264,7 +275,7 @@ export interface SpiritGem {
 }
 
 export interface HeroAwakeningEntry {
-  stars: number; // 1..5
+  stars: number; // 0 = locked (recruitable for 30 shards), 1..5 = Gold Stars, 6..10 = Red Transcendence Stars
   shards: number;
 }
 
@@ -1472,6 +1483,7 @@ export interface GameState {
   customers: Customer[];
   heroLoadouts: Record<string, Partial<Record<SlotId, string>>>;
   squads: SquadState[];
+  squadPresets?: SquadPreset[];
   expeditions: ActiveExpedition[];
   upgrades: WorkshopUpgrades;
   audio: AudioSettings;

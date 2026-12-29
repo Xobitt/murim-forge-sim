@@ -290,11 +290,11 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const st5 = computeHeroStats(s5, 'vex');
     // Void Phantom 6pc +38% CritDMG connected directly into critDmg
     expect(st1.critDmg).toBeGreaterThanOrEqual(220);
-    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & stays within healthy hard-capped CritDMG <= 450%
-    expect(st5.atk).toBeGreaterThan(st1.atk * 2.1);
+    // ★5 (1.75x + 15% Primary AGI) multiplies full Base+Gear+Gem ATK & stays within healthy hard-capped CritDMG <= 450%
+    expect(st5.atk).toBeGreaterThan(st1.atk * 1.7);
     expect(st5.critDmg).toBeGreaterThan(st1.critDmg);
     expect(st5.critDmg).toBeLessThanOrEqual(450);
-    expect(st5.cp).toBeGreaterThan(st1.cp * 1.45);
+    expect(st5.cp).toBeGreaterThan(st1.cp * 1.35);
   });
 
   it('evaluates all 4 RPG counter-stat pairs (Anti-Crit/CritDMG, ArmorPen/DmgRed, Acc/Eva, Lifesteal/Anti-Heal)', () => {
@@ -422,7 +422,7 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
 
   it('v3.4p1 6 Hero Roles & 2+2 Squad Formation synergies/penalties evaluate cleanly', () => {
     expect(ROLES).toHaveLength(6);
-    expect(HEROES).toHaveLength(12);
+    expect(HEROES).toHaveLength(18);
     HEROES.forEach((h) => {
       expect(ROLE_MAP[h.roleId]).toBeDefined();
       expect(['bara', 'embun', 'guntur', 'bayangan', 'langit']).toContain(h.qiElement);

@@ -15,7 +15,9 @@ import {
   SAVE_V12_BACKUP_KEY,
   SAVE_V13_BACKUP_KEY,
   SAVE_V14_BACKUP_KEY,
+  SAVE_V15_BACKUP_KEY,
   HERO_MAP,
+  MAX_HERO_STARS,
   createDailyQuests,
   createWeeklyQuests,
   createDefaultArenaState,
@@ -28,22 +30,26 @@ import {
   createDefaultHeroPillsConsumed,
   createDefaultHeroSkillLevels,
   createDefaultPermanentPills,
+  createDefaultSquadPresets,
   createDefaultSquads,
   createInitialState,
   createInitialWorldBoss,
   createMigrationV15Mail,
+  createMigrationV16Mail,
   createWelcomeMail,
   findWeaponBlueprintForSetAndClass,
   generateBlackMarketOffers,
   generateCustomer,
   generateSectOrders,
   getHeroRequiredWeaponClass,
+  getSquadSlots,
   getTodayKey,
   getWeekKey,
   getVipTierInfo,
   sanitizeGem,
   sanitizeItem,
   scanCodexRetroactive,
+  syncSquadFromSlots,
   toWebpPath,
 } from './engine';
 import type { DungeonDifficulty, GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
@@ -88,6 +94,7 @@ export function migrateSaveData(raw: unknown): GameState {
 
   const rawSchemaVersion = typeof src.schemaVersion === 'number' ? src.schemaVersion : 1;
   const migratingToV15 = rawSchemaVersion < 15;
+  const migratingToV16 = rawSchemaVersion < 16;
 
   const inventory = Array.isArray(src.inventory)
     ? src.inventory.map((rawIt) => {
@@ -193,14 +200,27 @@ export function migrateSaveData(raw: unknown): GameState {
     Array.isArray(src.squads) && src.squads.length === 3
       ? src.squads.map((sq, idx) => {
           const fallback = createDefaultSquads()[idx];
-          return {
+          const merged = {
             ...fallback,
             ...sq,
             autoRaidDifficulty: validDiff(sq.autoRaidDifficulty),
             heroIds: Array.isArray(sq.heroIds) && sq.heroIds.length > 0 ? sq.heroIds : fallback.heroIds,
           };
+          return syncSquadFromSlots(merged, getSquadSlots(merged));
         })
       : createDefaultSquads(Boolean(autoSrc.autoRaid), autoSrc.autoRaidDungeonId || 'crypt_iron');
+
+  const squadPresets =
+    Array.isArray(src.squadPresets) && src.squadPresets.length === 3
+      ? src.squadPresets.map((p, idx) => {
+          const fb = createDefaultSquadPresets()[idx];
+          return {
+            ...fb,
+            ...p,
+            slots: Array.isArray(p.slots) && p.slots.length === 4 ? p.slots : fb.slots,
+          };
+        })
+      : createDefaultSquadPresets();
 
   const rawCustomers =
     Array.isArray(src.customers) && src.customers.length > 0 ? src.customers : defaults.customers;
@@ -255,7 +275,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 15,
+    version: 16,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     arenaCoins:
       typeof src.arenaCoins === 'number' && Number.isFinite(src.arenaCoins) && src.arenaCoins >= 0
@@ -347,6 +367,7 @@ export function migrateSaveData(raw: unknown): GameState {
       : [],
     heroLoadouts,
     squads,
+    squadPresets,
     expeditions: Array.isArray(src.expeditions)
       ? src.expeditions.map((exp) => ({
           ...exp,
@@ -440,10 +461,19 @@ export function migrateSaveData(raw: unknown): GameState {
     gems: Array.isArray(src.gems)
       ? src.gems.map((g) => sanitizeGem(g)).filter((g): g is SpiritGem => g !== null)
       : defaults.gems,
-    heroAwakening: {
-      ...createDefaultAwakening(),
-      ...(src.heroAwakening ?? {}),
-    },
+    heroAwakening: (() => {
+      const base = createDefaultAwakening();
+      const merged = { ...base, ...(src.heroAwakening ?? {}) };
+      Object.keys(merged).forEach((hid) => {
+        const entry = merged[hid];
+        if (!entry) return;
+        merged[hid] = {
+          stars: Math.max(0, Math.min(MAX_HERO_STARS, Math.floor(Number(entry.stars) || 0))),
+          shards: Math.max(0, Math.floor(Number(entry.shards) || 0)),
+        };
+      });
+      return merged;
+    })(),
     heroSkillLevels: (() => {
       const base = createDefaultHeroSkillLevels();
       const incoming = src.heroSkillLevels ?? {};
@@ -587,6 +617,33 @@ export function migrateSaveData(raw: unknown): GameState {
     migrated.inbox = [createMigrationV15Mail(), ...migrated.inbox];
   }
 
+  // v15 -> v16 Shard Compression & Fair 1x Compensation Mail for legacy flooded shards
+  if (migratingToV16) {
+    let totalCompressedExcess = 0;
+    const nextAwk = { ...migrated.heroAwakening };
+    Object.entries(nextAwk).forEach(([hid, entry]) => {
+      if (!entry) return;
+      if (entry.shards > 30) {
+        const compressed = Math.max(30, Math.min(350, Math.ceil(entry.shards / 120)));
+        if (compressed < entry.shards) {
+          totalCompressedExcess += entry.shards - compressed;
+          nextAwk[hid] = { ...entry, shards: compressed };
+        }
+      }
+    });
+    migrated.heroAwakening = nextAwk;
+
+    if (totalCompressedExcess > 0 && !migrated.inbox.some((m) => m.id === 'mail_migration_v16')) {
+      const rewardTickets = Math.min(150, Math.max(5, Math.floor(totalCompressedExcess / 150)));
+      const rewardSkillBooks = Math.min(100, Math.max(5, Math.floor(totalCompressedExcess / 250)));
+      const rewardAbyssCoins = Math.min(1500, Math.max(50, Math.floor(totalCompressedExcess / 18)));
+      migrated.inbox = [
+        createMigrationV16Mail(rewardTickets, rewardSkillBooks, rewardAbyssCoins, totalCompressedExcess),
+        ...migrated.inbox,
+      ];
+    }
+  }
+
   // Retroactive Codex scan: immediately discovers all blueprints in legacy inventory & mastery
   migrated.codex = scanCodexRetroactive(migrated);
 
@@ -650,7 +707,9 @@ export function loadAndMigrateFromStorage(): {
                                 ? SAVE_V12_BACKUP_KEY
                                 : oldSchema === 13
                                   ? SAVE_V13_BACKUP_KEY
-                                  : SAVE_V14_BACKUP_KEY;
+                                  : oldSchema === 14
+                                    ? SAVE_V14_BACKUP_KEY
+                                    : SAVE_V15_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

@@ -57,6 +57,7 @@ import {
 } from './constants';
 import { createDefaultArenaState } from './arena';
 import { createDefaultRaidsState } from './raids';
+import { createDefaultSquadPresets } from './squads';
 import { createDailyQuests, createWeeklyQuests, incrementQuestProgressPure } from './quests';
 import { GEM_KINDS, GEM_META, createGem, getItemPowerScore, getStarStatMultiplier } from './enhance';
 import { createCraftedItem } from './crafting';
@@ -1373,17 +1374,17 @@ export function rollRelicChestPull(
           badge: 'Segel ★',
           tintStarSeal: true,
         });
-      } else if (jackRoll < 0.65) {
+      } else if (jackRoll < 0.55) {
         const hero = HEROES[pickIdx(HEROES.length)];
-        shards[hero.id] = (shards[hero.id] ?? 0) + 8;
+        shards[hero.id] = (shards[hero.id] ?? 0) + 5;
         recordPull({
           groupKey: `shard_${hero.id}`,
           label: `Shard ${hero.name}`,
-          subLabel: 'Awakening Hero',
+          subLabel: 'Awakening Hero (Langka)',
           rarity: 'legendary',
           kind: 'shard',
           icon: hero.portrait,
-          qty: 8,
+          qty: 5,
           badge: 'Shard',
           isPortrait: true,
         });
@@ -1452,9 +1453,9 @@ export function rollRelicChestPull(
         qty: 1,
         badge: 'Kitab',
       });
-    } else if (r < 60) {
+    } else if (r < 54) {
       const hero = HEROES[pickIdx(HEROES.length)];
-      const amt = 2 + pickIdx(3); // 2..4
+      const amt = 1 + pickIdx(2); // Rare Shard Economy: 1..2 shards
       shards[hero.id] = (shards[hero.id] ?? 0) + amt;
       recordPull({
         groupKey: `shard_${hero.id}`,
@@ -1735,7 +1736,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 15,
+    version: 16,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1784,6 +1785,7 @@ export function createInitialState(): GameState {
     customers: [],
     heroLoadouts: Object.fromEntries(HEROES.map((h) => [h.id, {}])),
     squads: createDefaultSquads(),
+    squadPresets: createDefaultSquadPresets(),
     expeditions: [],
     upgrades: { furnace: 1, anvil: 1, rack: 1, apprentice: 1 },
     audio: { bgmVolume: 0.35, sfxVolume: 0.65, muted: false },

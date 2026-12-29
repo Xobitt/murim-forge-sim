@@ -402,15 +402,15 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
         </div>
       </div>
 
-      {/* Formasi Sekte Global (12 Hero Legion) */}
+      {/* Formasi Sekte Global (18 Hero Legion) */}
       <div className="rounded-2xl border border-emerald-500/35 bg-black/55 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-display text-xs sm:text-sm font-bold text-emerald-200">
-              Formasi Sekte Global — 12 Hero ({sectLegion.activeHeroes}/12 Aktif)
+              Formasi Sekte Global — {sectLegion.totalHeroes} Hero ({sectLegion.activeHeroes}/{sectLegion.totalHeroes} Aktif)
             </h3>
             <p className="text-[10px] text-zinc-400">
-              Bonus permanen lintas Regu 1–3 dari setiap Hero Awakening ★3 &amp; ★5.
+              Bonus permanen lintas seluruh Regu dari setiap Pendekar Awakening ★3 &amp; ★5+.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5 text-[9px] font-bold">

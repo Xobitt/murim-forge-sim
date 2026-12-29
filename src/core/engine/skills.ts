@@ -8,7 +8,7 @@ import type {
   QiReactionId,
   SectLegionBonus,
 } from '../types';
-import { HEROES, HERO_MAP } from './constants';
+import { HEROES, HERO_MAP, MAX_HERO_STARS } from './constants';
 
 export const SKILL_KITS = skillsData as HeroSkillKit[];
 export const SKILL_KIT_MAP = Object.fromEntries(SKILL_KITS.map((k) => [k.heroId, k])) as Record<string, HeroSkillKit>;
@@ -191,8 +191,8 @@ export function upgradeHeroSkillPure(
 }
 
 /**
- * Sect Legion System (12-Hero global roster synergy):
- * Every Hero across Squads 1–3 reaching ★3 or ★5 grants permanent global bonuses to ALL squads!
+ * Sect Legion System (18-Hero global roster synergy):
+ * Every unlocked Hero across the 18-Hero roster reaching ★3 or ★5+ grants permanent global bonuses!
  */
 export function calcSectLegionBonus(state: GameState): SectLegionBonus {
   let activeHeroes = 0;
@@ -210,9 +210,9 @@ export function calcSectLegionBonus(state: GameState): SectLegionBonus {
   const contributors: SectLegionBonus['contributors'] = [];
 
   HEROES.forEach((h) => {
-    const stars = Math.max(1, Math.min(5, state.heroAwakening?.[h.id]?.stars ?? 1));
+    const stars = Math.max(0, Math.min(MAX_HERO_STARS, state.heroAwakening?.[h.id]?.stars ?? 0));
     const tier: 0 | 3 | 5 = stars >= 5 ? 5 : stars >= 3 ? 3 : 0;
-    let bonusLabel = 'Buka di ★3';
+    let bonusLabel = stars < 1 ? 'Terkunci (★0)' : 'Buka di ★3';
 
     if (tier > 0) activeHeroes += 1;
 

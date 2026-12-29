@@ -14,7 +14,7 @@ import type {
   SmithTitleDef,
   SquadId,
 } from '../types';
-import { BLUEPRINTS, HEROES, ITEM_ICONS } from './constants';
+import { BLUEPRINTS, HEROES, ITEM_ICONS, MAX_HERO_STARS } from './constants';
 
 interface RawCodexMilestone {
   id: string;
@@ -194,11 +194,10 @@ export function getCodexEntries(state: GameState): CodexEntryDef[] {
     });
   });
 
-  // Category 2: Arsip Pendekar (12 Heroes × Unlock / ★3 / ★5)
-  const unlockedSquadIds = new Set((state.squads ?? []).filter((sq) => sq.unlocked).map((sq) => sq.id));
+  // Category 2: Arsip Pendekar (18 Heroes × Unlock ★1 / ★3 / ★5)
   HEROES.forEach((h) => {
-    const squadUnlocked = unlockedSquadIds.has((h.squadId ?? 1) as SquadId);
-    const stars = Math.max(1, Math.min(5, state.heroAwakening?.[h.id]?.stars ?? 1));
+    const stars = Math.max(0, Math.min(MAX_HERO_STARS, state.heroAwakening?.[h.id]?.stars ?? 0));
+    const heroUnlocked = stars >= 1;
     const idOpen = `hero_open_${h.id}`;
     const idS3 = `hero_s3_${h.id}`;
     const idS5 = `hero_s5_${h.id}`;
@@ -207,36 +206,36 @@ export function getCodexEntries(state: GameState): CodexEntryDef[] {
       id: idOpen,
       category: 'heroes',
       title: `Rekrut ${h.name}`,
-      desc: `Buka Regu ${h.squadId ?? 1} untuk mengaktifkan ${h.name}.`,
+      desc: `Miliki ${h.name} (★1+) dalam daftar 18 Pendekar Sekte.`,
       icon: h.portrait,
       isPortrait: true,
       points: 2,
       bonus: { atkPct: 1, hpPct: 1 },
-      unlocked: squadUnlocked,
+      unlocked: heroUnlocked,
       claimed: claimedSet.has(idOpen),
     });
     entries.push({
       id: idS3,
       category: 'heroes',
       title: `${h.name} Awakening ★★★`,
-      desc: `Bangkitkan ${h.name} hingga bintang ★3.`,
+      desc: `Bangkitkan ${h.name} hingga bintang ★3 (Evolusi S2).`,
       icon: h.portrait,
       isPortrait: true,
       points: 4,
       bonus: { critDmgPct: 6, defPct: 2 },
-      unlocked: squadUnlocked && stars >= 3,
+      unlocked: heroUnlocked && stars >= 3,
       claimed: claimedSet.has(idS3),
     });
     entries.push({
       id: idS5,
       category: 'heroes',
       title: `${h.name} Awakening ★★★★★`,
-      desc: `Capai puncak Awakening ★5 untuk ${h.name}.`,
+      desc: `Capai Awakening ★5 (Evolusi S3) untuk ${h.name}.`,
       icon: h.portrait,
       isPortrait: true,
       points: 8,
       bonus: { finalDmgPct: 2, armorPenPct: 2, critDmgPct: 10 },
-      unlocked: squadUnlocked && stars >= 5,
+      unlocked: heroUnlocked && stars >= 5,
       claimed: claimedSet.has(idS5),
     });
   });
@@ -555,7 +554,7 @@ export function craftPermanentPillBatchPure(
   };
 }
 
-/** Detects all ★5 max-awakened Heroes who still hold excess Hero Shards */
+/** Detects all ★10 max-awakened Heroes who still hold excess Hero Shards */
 export function getOverShardSummary(state: GameState): {
   totalOverShards: number;
   entries: { heroId: string; name: string; portrait: string; shards: number }[];
@@ -564,7 +563,7 @@ export function getOverShardSummary(state: GameState): {
   let totalOverShards = 0;
   HEROES.forEach((h) => {
     const awk = state.heroAwakening?.[h.id];
-    if (awk && awk.stars >= 5 && awk.shards > 0) {
+    if (awk && awk.stars >= MAX_HERO_STARS && awk.shards > 0) {
       entries.push({ heroId: h.id, name: h.name, portrait: h.portrait, shards: awk.shards });
       totalOverShards += awk.shards;
     }
@@ -573,10 +572,10 @@ export function getOverShardSummary(state: GameState): {
 }
 
 /**
- * Pure Hero ★5 Over-Shard Conversion:
- * - Strictly allows ONLY Heroes at ★5 max awakening (rejects stars < 5).
+ * Pure Hero ★10 Over-Shard Conversion:
+ * - Strictly allows ONLY Heroes at ★10 max awakening (rejects stars < 10).
  * - Mode 'skill_book': 2× Over-Shard -> 1× Kitab Jurus Murim.
- * - Mode 'hero_shard': 3× Over-Shard -> 1× Shard Hero Target (must be stars < 5).
+ * - Mode 'hero_shard': 3× Over-Shard -> 1× Shard Hero Target (must be stars < 10).
  */
 export function convertOverShardsPure(
   state: GameState,
@@ -594,8 +593,8 @@ export function convertOverShardsPure(
   if (opts.targetKind === 'hero_shard') {
     const targetHero = HEROES.find((h) => h.id === opts.targetHeroId);
     if (!targetHero) return { ok: false, error: 'Pilih Hero tujuan yang valid.' };
-    if ((state.heroAwakening?.[targetHero.id]?.stars ?? 1) >= 5) {
-      return { ok: false, error: `${targetHero.name} sudah ★5 maksimum. Pilih Hero yang belum ★5!` };
+    if ((state.heroAwakening?.[targetHero.id]?.stars ?? 0) >= MAX_HERO_STARS) {
+      return { ok: false, error: `${targetHero.name} sudah ★${MAX_HERO_STARS} maksimum. Pilih Hero yang belum ★${MAX_HERO_STARS}!` };
     }
     if (opts.sourceHeroId !== 'all' && opts.sourceHeroId === targetHero.id) {
       return { ok: false, error: 'Hero sumber dan tujuan tidak boleh sama.' };
@@ -607,15 +606,15 @@ export function convertOverShardsPure(
   if (opts.sourceHeroId === 'all') {
     HEROES.forEach((h) => {
       const awk = state.heroAwakening?.[h.id];
-      if (awk && awk.stars >= 5 && awk.shards > 0) {
+      if (awk && awk.stars >= MAX_HERO_STARS && awk.shards > 0) {
         available += awk.shards;
         sources.push(h.id);
       }
     });
   } else {
     const awk = state.heroAwakening?.[opts.sourceHeroId];
-    if (!awk || awk.stars < 5) {
-      return { ok: false, error: 'Hanya kelebihan Shard dari Hero ★5 (Maks) yang bisa dikonversi!' };
+    if (!awk || awk.stars < MAX_HERO_STARS) {
+      return { ok: false, error: `Hanya kelebihan Shard dari Hero ★${MAX_HERO_STARS} (Maks) yang bisa dikonversi!` };
     }
     available = awk.shards;
     if (available > 0) sources.push(opts.sourceHeroId);
@@ -623,7 +622,7 @@ export function convertOverShardsPure(
 
   const maxConversions = Math.floor(available / rate);
   if (maxConversions <= 0) {
-    return { ok: false, error: `Butuh minimal ${rate}× Over-Shard ★5 (tersedia ${available}).` };
+    return { ok: false, error: `Butuh minimal ${rate}× Over-Shard ★${MAX_HERO_STARS} (tersedia ${available}).` };
   }
 
   const rewardQty = opts.count === 'max' ? maxConversions : Math.min(maxConversions, Math.max(1, Math.floor(opts.count)));

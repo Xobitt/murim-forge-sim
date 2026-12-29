@@ -117,7 +117,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.5 (Schema v14)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.5.5 (Schema v16)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -221,6 +221,7 @@ function useGameController() {
       state.inventory,
       state.heroLoadouts,
       state.heroAwakening,
+      state.squads,
       state.heroMeridians,
       state.heroPillsConsumed,
       state.artifacts,

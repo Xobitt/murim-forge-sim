@@ -59,7 +59,8 @@ export const SAVE_V11_BACKUP_KEY = 'murim_forge_save_v11_backup';
 export const SAVE_V12_BACKUP_KEY = 'murim_forge_save_v12_backup';
 export const SAVE_V13_BACKUP_KEY = 'murim_forge_save_v13_backup';
 export const SAVE_V14_BACKUP_KEY = 'murim_forge_save_v14_backup';
-export const CURRENT_SCHEMA_VERSION = 15;
+export const SAVE_V15_BACKUP_KEY = 'murim_forge_save_v15_backup';
+export const CURRENT_SCHEMA_VERSION = 16;
 
 export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
   {
@@ -472,11 +473,41 @@ export function getMaxShopQueue(rackLevel: number): number {
   return Math.min(5, 2 + Math.max(1, rackLevel));
 }
 
-/** Parallel Awakening Multiplier applied to (Base + Gear + Spirit Gems) for ★1..★5 */
-export const AWAKENING_STAT_MULTIPLIERS = [1, 1, 1.18, 1.42, 1.75, 2.2] as const;
+/** Recalibrated v3.5.5 Part 2 10-Star Awakening (★1–★5 Gold Mechanical + ★6–★10 Red Transcendence) */
+export const MAX_HERO_STARS = 10;
+export const AWAKENING_STAT_MULTIPLIERS = [
+  1.0,  // ★0 (locked placeholder)
+  1.0,  // ★1
+  1.15, // ★2 (+Pasif S4)
+  1.32, // ★3 (+Evolusi S2)
+  1.52, // ★4 (+Aura Regu)
+  1.75, // ★5 (+Evolusi S3 & +15% Atribut Utama)
+  1.9,  // ★6 (Merah 1)
+  2.06, // ★7 (Merah 2)
+  2.23, // ★8 (Merah 3)
+  2.41, // ★9 (Merah 4)
+  2.6,  // ★10 (Merah 5 Maks)
+] as const;
+
+/** Shard cost to advance FROM `stars` -> `stars + 1` (0->1 = Recruit 30 shards, 9->10 = 800 shards) */
+export const HERO_AWAKENING_SHARD_COSTS: Record<number, number> = {
+  0: 30,
+  1: 30,
+  2: 60,
+  3: 100,
+  4: 150,
+  5: 200,
+  6: 300,
+  7: 450,
+  8: 600,
+  9: 800,
+};
+
+export const STARTER_UNLOCKED_NEW_HEROES = ['zhen_wu', 'su_yan', 'hua_ling'] as const;
+export const STARTER_LOCKED_NEW_HEROES = ['lin_ying', 'lei_gang', 'mei_zhu'] as const;
 
 export function getAwakeningStatMultiplier(stars: number): number {
-  const s = Math.max(1, Math.min(5, Math.floor(stars)));
+  const s = Math.max(0, Math.min(MAX_HERO_STARS, Math.floor(stars)));
   return AWAKENING_STAT_MULTIPLIERS[s];
 }
 
@@ -645,9 +676,33 @@ export const SQUAD_UNLOCK_CONFIG: Record<
 
 export function createDefaultSquads(seedAutoRaid = false, seedDungeonId = 'crypt_iron'): SquadState[] {
   return [
-    { id: 1, name: 'Regu 1', unlocked: true, heroIds: [...SQUAD_UNLOCK_CONFIG[1].defaultHeroIds], autoRaid: seedAutoRaid, autoRaidDungeonId: seedDungeonId },
-    { id: 2, name: 'Regu 2', unlocked: false, heroIds: [...SQUAD_UNLOCK_CONFIG[2].defaultHeroIds], autoRaid: false, autoRaidDungeonId: 'jade_pagoda' },
-    { id: 3, name: 'Regu 3', unlocked: false, heroIds: [...SQUAD_UNLOCK_CONFIG[3].defaultHeroIds], autoRaid: false, autoRaidDungeonId: 'dragon_sanctum' },
+    {
+      id: 1,
+      name: 'Regu 1',
+      unlocked: true,
+      heroIds: [...SQUAD_UNLOCK_CONFIG[1].defaultHeroIds],
+      slots: [...SQUAD_UNLOCK_CONFIG[1].defaultHeroIds],
+      autoRaid: seedAutoRaid,
+      autoRaidDungeonId: seedDungeonId,
+    },
+    {
+      id: 2,
+      name: 'Regu 2',
+      unlocked: false,
+      heroIds: [...SQUAD_UNLOCK_CONFIG[2].defaultHeroIds],
+      slots: [...SQUAD_UNLOCK_CONFIG[2].defaultHeroIds],
+      autoRaid: false,
+      autoRaidDungeonId: 'jade_pagoda',
+    },
+    {
+      id: 3,
+      name: 'Regu 3',
+      unlocked: false,
+      heroIds: [...SQUAD_UNLOCK_CONFIG[3].defaultHeroIds],
+      slots: [...SQUAD_UNLOCK_CONFIG[3].defaultHeroIds],
+      autoRaid: false,
+      autoRaidDungeonId: 'dragon_sanctum',
+    },
   ];
 }
 
@@ -746,6 +801,25 @@ export function createMigrationV15Mail(): InboxMail {
   };
 }
 
+export function createMigrationV16Mail(
+  rewardTickets: number,
+  rewardSkillBooks: number,
+  rewardAbyssCoins: number,
+  compressedTotal: number,
+): InboxMail {
+  return {
+    id: 'mail_migration_v16',
+    title: 'Kompensasi Ekonomi Shard & 18 Hero (v3.5.5 Part 2)',
+    sender: 'Dewan Agung Murim',
+    body: `Selamat datang di era 18 Hero (6 Role × 3 Hero), Formasi Regu 4 Slot Bebas, dan Awakening ★1–★10! Sebanyak ${compressedTotal.toLocaleString('id-ID')} kelebihan Shard lama telah dikalibrasi adil ke sistem Shard Langka dan dikompensasi dengan hadiah progresi berikut. 3 Pendekar baru (Zhen Wu, Su Yan, Hua Ling) langsung bergabung di ★1!`,
+    createdAt: Date.now(),
+    claimed: false,
+    rewardTickets,
+    rewardSkillBooks,
+    rewardAbyssCoins,
+  };
+}
+
 export function createDefaultAutomation(): AutomationSettings {
   return {
     autoClaim: false,
@@ -771,9 +845,14 @@ export function createDefaultAutomation(): AutomationSettings {
 }
 
 export function createDefaultAwakening(): Record<string, HeroAwakeningEntry> {
+  const lockedSet = new Set<string>(STARTER_LOCKED_NEW_HEROES);
   const out: Record<string, HeroAwakeningEntry> = {};
   HEROES.forEach((h) => {
-    out[h.id] = { stars: 1, shards: h.squadId === 1 ? 5 : 3 };
+    if (lockedSet.has(h.id)) {
+      out[h.id] = { stars: 0, shards: 15 }; // 15/30 shards toward recruiting at ★1
+    } else {
+      out[h.id] = { stars: 1, shards: h.squadId === 1 ? 5 : 3 };
+    }
   });
   return out;
 }

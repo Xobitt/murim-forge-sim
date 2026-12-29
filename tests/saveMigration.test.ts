@@ -243,7 +243,7 @@ describe('saveMigration (v1–v14 -> v15)', () => {
       heroLoadouts: { ...base.heroLoadouts, vex: { weapon: legacyVexWeapon.id } },
     };
     const migratedV14 = migrateSaveData(v14);
-    expect(migratedV14.schemaVersion).toBe(15);
+    expect(migratedV14.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migratedV14.gold).toBe(888_000);
     expect(migratedV14.inventory).toHaveLength(2);
 

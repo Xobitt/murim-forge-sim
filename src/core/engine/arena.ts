@@ -454,9 +454,11 @@ export function fightArenaOpponentPure(
 
   const atkStatsMap: Record<string, HeroComputedStats> = {};
   const atkSkillLevels: Record<string, [number, number, number]> = {};
+  const atkStars: Record<string, number> = {};
   atkHeroIds.forEach((hid) => {
     atkStatsMap[hid] = computeHeroStats(synced, hid);
     atkSkillLevels[hid] = getHeroSkillLevels(synced, hid);
+    atkStars[hid] = Math.max(1, synced.heroAwakening?.[hid]?.stars ?? 1);
   });
 
   const atkArtifact = getSquadArtifact(synced, atkSquad.id);
@@ -468,6 +470,7 @@ export function fightArenaOpponentPure(
       name: synced.workshopName,
       heroIds: atkHeroIds,
       heroStatsMap: atkStatsMap,
+      heroStars: atkStars,
       skillLevels: atkSkillLevels,
       formationName: atkForm.name,
       formationHpPct: atkForm.hpPct,

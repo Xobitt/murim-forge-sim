@@ -31,7 +31,7 @@ import {
   ENEMY_ARCHETYPE_MAP,
   ENEMY_CASTE_META,
   ENEMY_MAP,
-  HEROES,
+  HERO_MAP,
   ITEM_ICONS,
   MATERIAL_MAP,
   QI_REACTIONS,
@@ -51,6 +51,7 @@ import {
   getReputationLevel,
   getSquadArtifact,
   getSquadPossibleReactions,
+  getSquadTacticalWarnings,
   getWorldBossMilestones,
 } from '../../core/engine';
 import { services } from '../../services';
@@ -151,13 +152,12 @@ export const ExpeditionTab: React.FC<Props> = ({
   const repLv = getReputationLevel(state.reputation);
   const squads = state.squads ?? [];
   const activeSquad = squads.find((s) => s.id === activeSquadId) ?? squads[0];
-  const squadHeroes = HEROES.filter((h) => (h.squadId ?? 1) === activeSquadId);
-  const selectedParty = activeSquad?.heroIds ?? squadHeroes.map((h) => h.id);
+  const selectedParty = activeSquad?.heroIds ?? SQUAD_UNLOCK_CONFIG[activeSquadId].defaultHeroIds;
   const activeFormation = evaluateSquadFormation(selectedParty);
   const busyHeroIds = new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
   const completedExpsCount = state.expeditions.filter((e) => e.completed).length;
 
-  // Precompute all 12 Hero stats ONCE per hero-state change (zero recompute on 1s useTick()!)
+  // Precompute all 18 Hero stats ONCE per hero-state change (zero recompute on 1s useTick()!)
   const allHeroStats = useMemo(
     () => computeAllHeroStats(state),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,6 +165,7 @@ export const ExpeditionTab: React.FC<Props> = ({
       state.inventory,
       state.heroLoadouts,
       state.heroAwakening,
+      state.squads,
       state.heroMeridians,
       state.heroPillsConsumed,
       state.artifacts,
@@ -180,16 +181,6 @@ export const ExpeditionTab: React.FC<Props> = ({
   const squadEffectiveCp = Math.round(squadFullCp * activeFormation.cpMult);
   const availableParty = selectedParty.filter((id) => !busyHeroIds.has(id));
   const isSquadBusy = Boolean(activeSquad?.unlocked) && availableParty.length === 0;
-
-  const toggleHero = (heroId: string) => {
-    if (!activeSquad?.unlocked || busyHeroIds.has(heroId)) return;
-    const next = selectedParty.includes(heroId)
-      ? selectedParty.filter((id) => id !== heroId)
-      : selectedParty.length < 4
-        ? [...selectedParty, heroId]
-        : selectedParty;
-    onPatchSquad(activeSquadId, { heroIds: next });
-  };
 
   const handleLaunch = (dungeonId: string) => {
     if (!activeSquad?.unlocked) {
@@ -255,7 +246,7 @@ export const ExpeditionTab: React.FC<Props> = ({
             <h2 className="font-display text-xs lg:text-sm font-bold text-amber-300">
               Komando 3 Regu Paralel
             </h2>
-            <p className="text-[9px] text-zinc-400">Ketuk avatar untuk mengatur formasi 2+2 regu</p>
+            <p className="text-[9px] text-zinc-400">Ubah 4 slot bebas &amp; Preset di Tab Hero</p>
           </div>
           <div className="flex items-center gap-1.5">
             {state.lastBattleReport && (
@@ -274,7 +265,7 @@ export const ExpeditionTab: React.FC<Props> = ({
               className="btn-murim-gold inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold"
             >
               <Users className="h-3 w-3" />
-              <span>Atur Gear Hero</span>
+              <span>Atur Regu &amp; Hero</span>
               <ArrowRight className="h-3 w-3" />
             </button>
             <button
@@ -292,12 +283,13 @@ export const ExpeditionTab: React.FC<Props> = ({
           {([1, 2, 3] as SquadId[]).map((sid) => {
             const sq = squads.find((s) => s.id === sid);
             const cfg = SQUAD_UNLOCK_CONFIG[sid];
-            const heroes = HEROES.filter((h) => (h.squadId ?? 1) === sid);
             const unlocked = Boolean(sq?.unlocked);
             const activeExp = state.expeditions.find((e) => !e.completed && (e.squadId ?? 1) === sid);
             const remSec = activeExp ? Math.max(0, Math.ceil((activeExp.startedAt + activeExp.durationMs - now) / 1000)) : 0;
-            const sqParty = sq?.heroIds ?? heroes.map((h) => h.id);
+            const sqParty = sq?.heroIds && sq.heroIds.length > 0 ? sq.heroIds : cfg.defaultHeroIds;
+            const heroes = sqParty.map((id) => HERO_MAP[id]).filter(Boolean);
             const sqForm = evaluateSquadFormation(sqParty);
+            const sqWarnings = getSquadTacticalWarnings(sqParty);
             const sqCp = sqParty.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
             const sqArt = getSquadArtifact(state, sid);
             const sqReactions = getSquadPossibleReactions(sqParty);
@@ -363,8 +355,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                         disabled={!unlocked || busy}
                         onClick={(e) => {
                           e.stopPropagation();
-                          if (activeSquadId !== sid) setActiveSquadId(sid);
-                          else toggleHero(h.id);
+                          setActiveSquadId(sid);
                         }}
                         title={`${h.name} (${role?.name} · ${role?.position === 'front' ? 'Depan' : 'Belakang'}) · CP ${(allHeroStats[h.id]?.cp ?? 0).toLocaleString('id-ID')}`}
                         className={`relative h-10 w-10 overflow-hidden rounded-full border-2 bg-black transition-transform hover:scale-105 ${
@@ -406,6 +397,14 @@ export const ExpeditionTab: React.FC<Props> = ({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-1">
                       <FormationBadge formation={sqForm} showDetail={false} />
+                      {sqWarnings.length > 0 && (
+                        <span
+                          title={sqWarnings.join(' · ')}
+                          className="rounded-md border border-amber-500/45 bg-amber-950/45 px-1.5 py-0.5 text-[8px] font-bold text-amber-200"
+                        >
+                          ⚠ {sqWarnings.length === 2 ? 'No Tank/Tabib' : sqWarnings[0].includes('Pelindung') ? 'No Tank' : 'No Tabib'}
+                        </span>
+                      )}
                       {sqArt ? (
                         <span
                           title={`Pusaka Regu: ${sqArt.def.name} Lv.${sqArt.level} (${sqArt.def.battleEffectLabel})`}

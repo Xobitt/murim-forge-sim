@@ -225,7 +225,7 @@ describe('v3.4.2 Part 2: Codex, Meridian Cultivation, Permanent Pills & Squad Ar
     expect(mirrorEvents.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('v3.4.3 convertOverShardsPure allows ONLY ★5 Heroes, rejects <★5, and converts 2:1 Skill Books & 3:1 Target Shards', () => {
+  it('v3.5.5p2 convertOverShardsPure allows ONLY ★10 Heroes, rejects <★10, and converts 2:1 Skill Books & 3:1 Target Shards', () => {
     const base = createInitialState();
     let state = {
       ...base,
@@ -235,9 +235,9 @@ describe('v3.4.2 Part 2: Codex, Meridian Cultivation, Permanent Pills & Squad Ar
       materials: { ...base.materials, demon_core: 60, dragon_scale: 60, jade_crystal: 60, phoenix_ingot: 60, iron_ore: 100 },
       heroAwakening: {
         ...base.heroAwakening,
-        kael: { stars: 5, shards: 11 }, // ★5 with 11 over-shards
-        vex: { stars: 4, shards: 20 },  // ★4 (MUST be rejected!)
-        lyra: { stars: 2, shards: 3 },  // Target Hero < ★5
+        kael: { stars: 10, shards: 11 }, // ★10 max with 11 over-shards
+        vex: { stars: 5, shards: 20 },   // ★5 (NOT max anymore — MUST be rejected!)
+        lyra: { stars: 2, shards: 3 },   // Target Hero < ★10
       },
     };
 

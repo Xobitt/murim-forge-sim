@@ -26,8 +26,8 @@ function buildStatsMap(state: ReturnType<typeof createInitialState>, heroIds: st
 }
 
 describe('v3.4 Part 2: 48 Hero Skills, 5 Qi Reactions, Sect Legion & battleSim', () => {
-  it('defines complete 4-skill kits (S1–S4) for all 12 Heroes', () => {
-    expect(HEROES).toHaveLength(12);
+  it('defines complete 4-skill kits (S1–S4) for all 18 Heroes', () => {
+    expect(HEROES).toHaveLength(18);
     HEROES.forEach((hero) => {
       const kit = SKILL_KIT_MAP[hero.id];
       expect(kit).toBeDefined();

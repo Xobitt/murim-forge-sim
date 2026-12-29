@@ -8,8 +8,8 @@
     "roleId": "tank",
     "qiElement": "bara",
     "squadId": 1,
-    "baseStats": { "atk": 55, "def": 32, "hp": 360, "crit": 10, "spd": 18 },
-    "bio": "Mantel merahnya ternoda ratusan duel sekte. Andal memecah barisan musuh."
+    "baseStats": { "atk": 55, "def": 36, "hp": 380, "crit": 10, "spd": 18 },
+    "bio": "Mantel merahnya ternoda ratusan duel sekte. Andal menahan serangan baris depan."
   },
   {
     "id": "vex",
@@ -32,8 +32,8 @@
     "roleId": "support",
     "qiElement": "langit",
     "squadId": 1,
-    "baseStats": { "atk": 58, "def": 26, "hp": 310, "crit": 15, "spd": 26 },
-    "bio": "Memadukan teknik qi kuno dan senjata roh untuk menembus pertahanan abyss."
+    "baseStats": { "atk": 58, "def": 26, "hp": 320, "crit": 12, "spd": 26 },
+    "bio": "Memadukan teknik qi kuno dan kipas giok untuk melindungi regu di abyss."
   },
   {
     "id": "aurelia",
@@ -44,8 +44,8 @@
     "roleId": "breaker",
     "qiElement": "guntur",
     "squadId": 1,
-    "baseStats": { "atk": 62, "def": 44, "hp": 460, "crit": 12, "spd": 20 },
-    "bio": "Berzirah emas kusam dan merah tua. Benteng hidup melawan monster bos."
+    "baseStats": { "atk": 66, "def": 32, "hp": 340, "crit": 14, "spd": 22 },
+    "bio": "Berzirah emas kusam dan merah tua. Pengendali petir penghancur bos."
   },
   {
     "id": "shen_lei",
@@ -68,7 +68,7 @@
     "roleId": "assassin",
     "qiElement": "embun",
     "squadId": 2,
-    "baseStats": { "atk": 96, "def": 30, "hp": 370, "crit": 26, "spd": 42 },
+    "baseStats": { "atk": 96, "def": 30, "hp": 370, "crit": 24, "spd": 42 },
     "bio": "Pita merah berkibar dalam gelap. Menghabisi musuh sebelum sempat bereaksi."
   },
   {
@@ -80,8 +80,8 @@
     "roleId": "controller",
     "qiElement": "embun",
     "squadId": 2,
-    "baseStats": { "atk": 88, "def": 36, "hp": 430, "crit": 18, "spd": 30 },
-    "bio": "Menguasai jimat petir kuno yang memanggil badai biru dari langit."
+    "baseStats": { "atk": 84, "def": 36, "hp": 430, "crit": 16, "spd": 32 },
+    "bio": "Menguasai jimat petir kuno yang memanggil badai biru dan mengunci lawan."
   },
   {
     "id": "tie_shan",
@@ -98,14 +98,14 @@
   {
     "id": "xue_ling",
     "name": "Xue Ling",
-    "title": "Permaisuri Pedang Bulan Darah",
+    "title": "Permaisuri Suling Bulan Darah",
     "portrait": "/assets/portraits/char_empress.webp",
     "role": "Empress",
-    "roleId": "fighter",
+    "roleId": "controller",
     "qiElement": "embun",
     "squadId": 3,
-    "baseStats": { "atk": 135, "def": 56, "hp": 620, "crit": 24, "spd": 36 },
-    "bio": "Penguasa sekte terlarang berjubah hitam-merah. Setiap tebasan membelah bulan."
+    "baseStats": { "atk": 124, "def": 54, "hp": 600, "crit": 20, "spd": 38 },
+    "bio": "Penguasa sekte terlarang berjubah hitam-merah. Alunan kutukannya melumpuhkan musuh."
   },
   {
     "id": "mo_yan",
@@ -116,8 +116,8 @@
     "roleId": "breaker",
     "qiElement": "bara",
     "squadId": 3,
-    "baseStats": { "atk": 148, "def": 42, "hp": 510, "crit": 32, "spd": 48 },
-    "bio": "Mata ungu menyala dari balik tudung obsidian. Panahnya tak pernah meleset."
+    "baseStats": { "atk": 148, "def": 42, "hp": 510, "crit": 26, "spd": 44 },
+    "bio": "Mata ungu menyala dari balik tudung obsidian. Ledakan apinya menghanguskan barisan musuh."
   },
   {
     "id": "bing_xin",
@@ -128,8 +128,8 @@
     "roleId": "support",
     "qiElement": "embun",
     "squadId": 3,
-    "baseStats": { "atk": 128, "def": 62, "hp": 690, "crit": 22, "spd": 32 },
-    "bio": "Tetua bijak berambut putih yang membekukan gelombang iblis dengan kristal sian."
+    "baseStats": { "atk": 124, "def": 62, "hp": 690, "crit": 16, "spd": 32 },
+    "bio": "Tetua bijak berambut putih yang memulihkan regu dengan kristal giok beku."
   },
   {
     "id": "long_di",
@@ -140,7 +140,73 @@
     "roleId": "fighter",
     "qiElement": "langit",
     "squadId": 3,
-    "baseStats": { "atk": 152, "def": 88, "hp": 960, "crit": 20, "spd": 28 },
+    "baseStats": { "atk": 152, "def": 88, "hp": 960, "crit": 18, "spd": 28 },
     "bio": "Berzirah emas kaisar dengan mata bara amber. Aura rajanya menggetarkan dunia."
+  },
+  {
+    "id": "zhen_wu",
+    "name": "Zhen Wu",
+    "title": "Penjaga Gerbang Giok",
+    "portrait": "/assets/portraits/char_guardian.webp",
+    "role": "Bulwark",
+    "roleId": "tank",
+    "qiElement": "langit",
+    "baseStats": { "atk": 64, "def": 68, "hp": 680, "crit": 8, "spd": 17 },
+    "bio": "Tetua gerbang utara yang memantulkan serangan musuh dengan perisai Qi Langit."
+  },
+  {
+    "id": "lin_ying",
+    "name": "Lin Ying",
+    "title": "Bayangan Kilat Senyap",
+    "portrait": "/assets/portraits/char_rogue.webp",
+    "role": "Nightblade",
+    "roleId": "assassin",
+    "qiElement": "guntur",
+    "baseStats": { "atk": 112, "def": 32, "hp": 390, "crit": 26, "spd": 46 },
+    "bio": "Pembunuh bertopeng petir yang menghabisi target sekarat dan memutar ulang jurus seketika."
+  },
+  {
+    "id": "su_yan",
+    "name": "Su Yan",
+    "title": "Petapa Api Langit",
+    "portrait": "/assets/portraits/char_empress.webp",
+    "role": "Pyromancer",
+    "roleId": "breaker",
+    "qiElement": "bara",
+    "baseStats": { "atk": 118, "def": 34, "hp": 410, "crit": 20, "spd": 30 },
+    "bio": "Pengendali tongkat api kuno yang memicu reaksi berantai AoE pembakar."
+  },
+  {
+    "id": "hua_ling",
+    "name": "Hua Ling",
+    "title": "Tabib Teratai Giok",
+    "portrait": "/assets/portraits/char_cultivator.webp",
+    "role": "Herbalist",
+    "roleId": "support",
+    "qiElement": "langit",
+    "baseStats": { "atk": 76, "def": 42, "hp": 520, "crit": 12, "spd": 30 },
+    "bio": "Master ramuan teratai yang menyembuhkan luka terus-menerus dan menggandakan Skill DMG regu."
+  },
+  {
+    "id": "lei_gang",
+    "name": "Lei Gang",
+    "title": "Pendekar Guntur Besi",
+    "portrait": "/assets/portraits/char_spearmaster.webp",
+    "role": "Berserker",
+    "roleId": "fighter",
+    "qiElement": "guntur",
+    "baseStats": { "atk": 126, "def": 64, "hp": 720, "crit": 16, "spd": 26 },
+    "bio": "Pejuang guntur liar; semakin tipis nyawanya, semakin ganas Lifesteal dan hantamannya."
+  },
+  {
+    "id": "mei_zhu",
+    "name": "Mei Zhu",
+    "title": "Suling Bayangan Malam",
+    "portrait": "/assets/portraits/char_taoist.webp",
+    "role": "Hexweaver",
+    "roleId": "controller",
+    "qiElement": "bayangan",
+    "baseStats": { "atk": 106, "def": 44, "hp": 510, "crit": 16, "spd": 40 },
+    "bio": "Alunan suling bayangannya membungkam jurus Bos, meretakkan zirah, dan memperlambat lawan."
   }
 ]
