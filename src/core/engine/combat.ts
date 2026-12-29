@@ -846,6 +846,7 @@ export function getAbyssFloorInfo(floor: number): {
   rewardReforge: number;
   rewardStabilizer: number;
   rewardStarSeal: number;
+  rewardAbyssCoins: number;
   rareMat?: MaterialId;
   rareQty?: number;
 } {
@@ -866,6 +867,7 @@ export function getAbyssFloorInfo(floor: number): {
     rewardReforge: isBoss ? 1 : 0,
     rewardStabilizer: isBoss && floor % 10 === 0 ? 1 : 0,
     rewardStarSeal: isBoss && floor % 10 === 0 ? 1 : 0,
+    rewardAbyssCoins: isBoss ? 16 + Math.floor(floor / 2) : 5 + Math.floor(floor / 5),
     rareMat: isBoss ? (floor >= 15 ? 'phoenix_ingot' : floor >= 5 ? 'demon_core' : 'jade_crystal') : undefined,
     rareQty: isBoss ? 1 + Math.floor(floor / 20) : 0,
   };
@@ -890,6 +892,7 @@ export function runAbyssBattle(
   rewardShards: { heroId: string; amount: number }[];
   rewardTicket: number;
   rewardSkillBooks: number;
+  rewardAbyssCoins: number;
   battleReport: BattleSimReport;
 } {
   const info = getAbyssFloorInfo(floor);
@@ -1003,6 +1006,7 @@ export function runAbyssBattle(
     rewardShards,
     rewardTicket: isFirstClear && info.isBoss ? 1 : 0,
     rewardSkillBooks,
+    rewardAbyssCoins: won ? Math.round(info.rewardAbyssCoins * (isFirstClear ? 1.5 : 1)) : 0,
     battleReport,
   };
 }

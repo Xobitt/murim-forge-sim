@@ -26,6 +26,7 @@ import {
   getActiveTitle,
   getSalvageYield,
   salvageAutoPure,
+  transferEnhanceLevelPure,
 } from '../engine';
 import { services } from '../../services';
 import type {
@@ -40,6 +41,7 @@ import type {
   MaterialId,
   RarityId,
   SubStatGrade,
+  TransferEnhancePreview,
 } from '../types';
 import type { ActionDeps } from './types';
 
@@ -385,12 +387,39 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     return { count: res.count };
   }, [setState, stateRef]);
 
+  const handleTransferEnhance = useCallback(
+    (opts: {
+      donorId: string;
+      targetId: string;
+      mode?: 'transfer' | 'swap';
+      moveGems?: boolean;
+      useScroll?: boolean;
+    }): { ok: false; error: string } | { ok: true; preview: TransferEnhancePreview } => {
+      const res = transferEnhanceLevelPure(stateRef.current, opts);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      const refundNote = res.preview.refundedStones > 0 ? ` (+${res.preview.refundedStones} Batu+ refund 80%!)` : '';
+      pushToast(
+        `${res.preview.mode === 'swap' ? 'Tukar' : 'Transfer'} level berhasil! Target kini +${res.preview.targetNewLevel}${refundNote}`,
+        'jade',
+      );
+      return { ok: true, preview: res.preview };
+    },
+    [pushToast, setState, stateRef],
+  );
+
   return {
     handleBatchForge,
     handleStartForge,
     handleCompleteForge,
     handleToggleLock,
     handleEnhance,
+    handleTransferEnhance,
     handleAscendItem,
     handleToggleSubStatLock,
     handleRollReforge,

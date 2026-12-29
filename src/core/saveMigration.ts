@@ -9,6 +9,7 @@ import {
   SAVE_V6_BACKUP_KEY,
   SAVE_V7_BACKUP_KEY,
   SAVE_V8_BACKUP_KEY,
+  SAVE_V9_BACKUP_KEY,
   createDailyMissions,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -19,6 +20,7 @@ import {
   createWelcomeMail,
   generateBlackMarketOffers,
   generateCustomer,
+  generateSectOrders,
   getTodayKey,
   getVipTierInfo,
   sanitizeGem,
@@ -99,7 +101,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 9,
+    version: 10,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
@@ -248,6 +250,31 @@ export function migrateSaveData(raw: unknown): GameState {
       typeof src.skillBooks === 'number' && Number.isFinite(src.skillBooks) && src.skillBooks >= 0
         ? Math.floor(src.skillBooks)
         : 0,
+    abyssCoins:
+      typeof src.abyssCoins === 'number' && Number.isFinite(src.abyssCoins) && src.abyssCoins >= 0
+        ? Math.floor(src.abyssCoins)
+        : 0,
+    bossMedals:
+      typeof src.bossMedals === 'number' && Number.isFinite(src.bossMedals) && src.bossMedals >= 0
+        ? Math.floor(src.bossMedals)
+        : 0,
+    transferScrolls:
+      typeof src.transferScrolls === 'number' && Number.isFinite(src.transferScrolls) && src.transferScrolls >= 0
+        ? Math.floor(src.transferScrolls)
+        : 2,
+    sectOrders:
+      Array.isArray(src.sectOrders) && src.sectOrders.length > 0
+        ? src.sectOrders
+        : generateSectOrders(defaults, 3),
+    dailyKioskClaims:
+      src.dailyKioskDate === today && src.dailyKioskClaims && typeof src.dailyKioskClaims === 'object'
+        ? { ...src.dailyKioskClaims }
+        : {},
+    dailyKioskDate: typeof src.dailyKioskDate === 'string' && src.dailyKioskDate === today ? src.dailyKioskDate : today,
+    exchangeShopClaims:
+      src.dailyKioskDate === today && src.exchangeShopClaims && typeof src.exchangeShopClaims === 'object'
+        ? { ...src.exchangeShopClaims }
+        : {},
     lastBattleReport: src.lastBattleReport ?? null,
     relicChest: {
       ...defaults.relicChest,
@@ -344,7 +371,9 @@ export function loadAndMigrateFromStorage(): {
                     ? SAVE_V6_BACKUP_KEY
                     : oldSchema === 7
                       ? SAVE_V7_BACKUP_KEY
-                      : SAVE_V8_BACKUP_KEY;
+                      : oldSchema === 8
+                        ? SAVE_V8_BACKUP_KEY
+                        : SAVE_V9_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

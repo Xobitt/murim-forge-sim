@@ -14,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v8 -> v9)', () => {
+describe('saveMigration (v1–v9 -> v10)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -70,7 +70,7 @@ describe('saveMigration (v1–v8 -> v9)', () => {
     expect(migrated.dailyTopUpClaims.purchasedProductIds).toEqual([]);
   });
 
-  it('migrates v7 and v8 saves seamlessly to v9 initializing heroSkillLevels and skillBooks without losing progress', () => {
+  it('migrates v7, v8, and v9 saves seamlessly to v10 initializing Shop & Transfer fields without losing progress', () => {
     const base = createInitialState();
     const v7 = {
       ...base,
@@ -83,9 +83,16 @@ describe('saveMigration (v1–v8 -> v9)', () => {
       topUpHistory: undefined,
       heroSkillLevels: undefined,
       skillBooks: undefined,
+      abyssCoins: undefined,
+      bossMedals: undefined,
+      transferScrolls: undefined,
+      sectOrders: undefined,
+      dailyKioskClaims: undefined,
+      dailyKioskDate: undefined,
+      exchangeShopClaims: undefined,
     };
     const migratedV7 = migrateSaveData(v7);
-    expect(migratedV7.schemaVersion).toBe(9);
+    expect(migratedV7.schemaVersion).toBe(10);
     expect(migratedV7.gold).toBe(42000);
     expect(migratedV7.jadeCurrency).toBe(0);
     expect(migratedV7.vipPoints).toBe(0);
@@ -93,25 +100,40 @@ describe('saveMigration (v1–v8 -> v9)', () => {
     expect(migratedV7.topUpHistory).toEqual([]);
     expect(migratedV7.dailyTopUpClaims.purchasedProductIds).toEqual([]);
     expect(migratedV7.skillBooks).toBe(0);
+    expect(migratedV7.abyssCoins).toBe(0);
+    expect(migratedV7.bossMedals).toBe(0);
+    expect(migratedV7.transferScrolls).toBe(2);
+    expect(migratedV7.sectOrders).toHaveLength(3);
     expect(Object.keys(migratedV7.heroSkillLevels)).toHaveLength(HEROES.length);
     HEROES.forEach((h) => {
       expect(migratedV7.heroSkillLevels[h.id]).toEqual([1, 1, 1]);
     });
 
-    const v8 = {
+    const v9 = {
       ...base,
-      schemaVersion: 8,
+      schemaVersion: 9,
       gold: 77777,
       jadeCurrency: 450,
-      heroSkillLevels: undefined,
-      skillBooks: undefined,
+      skillBooks: 14,
+      abyssCoins: undefined,
+      bossMedals: undefined,
+      transferScrolls: undefined,
+      sectOrders: undefined,
+      dailyKioskClaims: undefined,
+      dailyKioskDate: undefined,
+      exchangeShopClaims: undefined,
     };
-    const migratedV8 = migrateSaveData(v8);
-    expect(migratedV8.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
-    expect(migratedV8.gold).toBe(77777);
-    expect(migratedV8.jadeCurrency).toBe(450);
-    expect(migratedV8.skillBooks).toBe(0);
-    expect(migratedV8.heroSkillLevels.kael).toEqual([1, 1, 1]);
+    const migratedV9 = migrateSaveData(v9);
+    expect(migratedV9.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
+    expect(migratedV9.gold).toBe(77777);
+    expect(migratedV9.jadeCurrency).toBe(450);
+    expect(migratedV9.skillBooks).toBe(14);
+    expect(migratedV9.abyssCoins).toBe(0);
+    expect(migratedV9.bossMedals).toBe(0);
+    expect(migratedV9.transferScrolls).toBe(2);
+    expect(migratedV9.sectOrders).toHaveLength(3);
+    expect(migratedV9.dailyKioskClaims).toEqual({});
+    expect(migratedV9.exchangeShopClaims).toEqual({});
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

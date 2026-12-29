@@ -88,6 +88,12 @@ export function App() {
               onSellItem={g.handleSellItem}
               onNegotiate={g.handleNegotiate}
               onBuyMaterial={g.handleBuyMaterial}
+              onBuyPotion={g.handleBuyPotion}
+              onFulfillSectOrder={g.handleFulfillSectOrder}
+              onRefreshSectOrders={g.handleRefreshSectOrders}
+              onBulkSellFreeItems={g.handleBulkSellFreeItems}
+              onBuyDailyKiosk={g.handleBuyDailyKiosk}
+              onBuyExchangeShop={g.handleBuyExchangeShop}
               onCreatePlayerAuction={g.handleCreatePlayerAuction}
               onClaimAuction={g.handleClaimAuction}
               onBidMarketAuction={g.handleBidMarketAuction}

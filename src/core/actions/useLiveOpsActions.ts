@@ -43,6 +43,8 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     let nextStarSeal = prev.consumables.starSeal ?? 0;
     let nextJade = prev.jadeCurrency ?? 0;
     let nextSkillBooks = prev.skillBooks ?? 0;
+    let nextAbyssCoins = prev.abyssCoins ?? 0;
+    let nextBossMedals = prev.bossMedals ?? 0;
     let nextTickets = prev.relicChest.tickets;
     let nextTitle = prev.activeTitleId;
 
@@ -94,6 +96,8 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       nextStarSeal += m.rewardStarSeal ?? 0;
       nextJade += m.rewardJade ?? 0;
       nextSkillBooks += m.rewardSkillBooks ?? 0;
+      nextAbyssCoins += m.rewardAbyssCoins ?? 0;
+      nextBossMedals += m.rewardBossMedals ?? 0;
       if (m.rewardMaterials) {
         (Object.entries(m.rewardMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
           nextMats[k] = (nextMats[k] ?? 0) + v;
@@ -117,6 +121,8 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         gold: next.gold + goldGained,
         jadeCurrency: nextJade,
         skillBooks: nextSkillBooks,
+        abyssCoins: nextAbyssCoins,
+        bossMedals: nextBossMedals,
         materials: nextMats,
         potions: nextPotions,
         consumables: { stabilizer: nextStab, reforgeCrystal: nextReforge, starSeal: nextStarSeal },
@@ -253,6 +259,8 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         gold: prev.gold + (m.rewardGold ?? 0),
         jadeCurrency: (prev.jadeCurrency ?? 0) + (m.rewardJade ?? 0),
         skillBooks: (prev.skillBooks ?? 0) + (m.rewardSkillBooks ?? 0),
+        abyssCoins: (prev.abyssCoins ?? 0) + (m.rewardAbyssCoins ?? 0),
+        bossMedals: (prev.bossMedals ?? 0) + (m.rewardBossMedals ?? 0),
         materials: nextMats,
         potions: nextPotions,
         consumables: {

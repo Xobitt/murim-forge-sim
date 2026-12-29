@@ -10,6 +10,9 @@ import {
   batchForgePure,
   batchFuseGemPure,
   buildExpedition,
+  bulkSellFreeItemsPure,
+  buyDailyKioskOfferPure,
+  buyExchangeShopItemPure,
   computeHeroStats,
   createCraftedItem,
   createGem,
@@ -19,15 +22,18 @@ import {
   evaluateSquadCounterStats,
   evaluateSquadFormation,
   executeGachaReforgePure,
+  fulfillSectOrderPure,
   getAbyssFloorEncounter,
   getAbyssFloorInfo,
   getEnemyResistances,
   getGachaReforgeCost,
   getGemEffectiveStats,
+  getTotalEnhanceStonesInvested,
   resolveExpedition,
   rollGachaSubStatsPure,
   rollRelicChestBatchPure,
   sanitizeItem,
+  transferEnhanceLevelPure,
 } from '../src/core/engine';
 import { computeOfflineReward } from '../src/core/saveMigration';
 import {
@@ -465,5 +471,149 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       expect(entry.icon.startsWith('/assets/')).toBe(true);
       expect(entry.icon.endsWith('.webp')).toBe(true);
     });
+  });
+
+  it('v3.4.2p1 transferEnhanceLevelPure is non-destructive, rejects cross-slot, refunds 80% overflow stones, and moves gems', () => {
+    const base = createInitialState();
+    const donor = createCraftedItem(BLUEPRINT_MAP.ca_weapon, 92, 4, 'mythic');
+    donor.stars = 2;
+    donor.enhanceLevel = 45;
+    donor.gems = [createGem('ruby', 4, 0), createGem('jade', 3, 0)];
+
+    const targetWeapon = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 96, 5, 'epic'); // 1 socket, ★0 -> cap +15
+    targetWeapon.stars = 0;
+    targetWeapon.enhanceLevel = 0;
+    targetWeapon.gems = [];
+
+    const wrongSlotArmor = createCraftedItem(BLUEPRINT_MAP.ps_armor, 95, 5, 'mythic');
+    wrongSlotArmor.enhanceLevel = 0;
+
+    const state = {
+      ...base,
+      gold: 50_000,
+      transferScrolls: 2,
+      materials: { ...base.materials, enhance_stone: 10 },
+      gems: [],
+      inventory: [donor, targetWeapon, wrongSlotArmor],
+    };
+
+    // Cross-slot (weapon -> armor) MUST be rejected
+    const bad = transferEnhanceLevelPure(state, {
+      donorId: donor.id,
+      targetId: wrongSlotArmor.id,
+      useScroll: true,
+    });
+    expect(bad.ok).toBe(false);
+
+    // Non-destructive transfer (+45 ★2 -> +0 ★0 cap +15) with Scroll & moveGems=true
+    const overflowExpected = Math.round(
+      (getTotalEnhanceStonesInvested(donor) - getTotalEnhanceStonesInvested({ ...donor, enhanceLevel: 15 })) * 0.8,
+    );
+    const res = transferEnhanceLevelPure(state, {
+      donorId: donor.id,
+      targetId: targetWeapon.id,
+      mode: 'transfer',
+      moveGems: true,
+      useScroll: true,
+    });
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.preview.targetNewLevel).toBe(15);
+    expect(res.preview.donorNewLevel).toBe(0);
+    expect(res.preview.refundedStones).toBe(overflowExpected);
+    expect(res.state.transferScrolls).toBe(1);
+    expect(res.state.materials.enhance_stone).toBe(10 + overflowExpected);
+
+    // Donor is NOT destroyed — stays intact at +0 with 0 gems; Target gets 1 gem and 2nd returns to Laci Batu!
+    const nextDonor = res.state.inventory.find((i) => i.id === donor.id);
+    const nextTarget = res.state.inventory.find((i) => i.id === targetWeapon.id);
+    expect(nextDonor).toBeDefined();
+    expect(nextDonor?.enhanceLevel).toBe(0);
+    expect(nextDonor?.gems).toHaveLength(0);
+    expect(nextTarget?.enhanceLevel).toBe(15);
+    expect(nextTarget?.gems).toHaveLength(1);
+    expect(res.state.gems).toHaveLength(1);
+  });
+
+  it('v3.4.2p1 Sect Orders, Safe Bulk Sell (+0 only), Daily Kiosk limits, and Exchange Shop work cleanly', () => {
+    const base = createInitialState();
+    const equippedPlus20 = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 90, 3, 'common');
+    equippedPlus20.enhanceLevel = 20;
+    equippedPlus20.equippedBy = 'kael';
+
+    const freeW1 = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 75, 1, 'rare');
+    freeW1.locked = false;
+    const freeW2 = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 78, 1, 'rare');
+    freeW2.locked = false;
+    const freeCommon = createCraftedItem(BLUEPRINT_MAP.iw_armor, 70, 1, 'common');
+    freeCommon.locked = false;
+
+    const customOrder = {
+      id: 'ord_test_1',
+      sectName: 'Sekte Kunlun',
+      title: '2× Senjata T1+ (RARE+)',
+      slot: 'weapon' as const,
+      minTier: 1,
+      minRarity: 'rare' as const,
+      requiredQty: 2,
+      rewardGold: 900,
+      rewardRep: 20,
+      rewardSkillBooks: 2,
+      rewardAbyssCoins: 15,
+      rewardTransferScrolls: 1,
+      completed: false,
+    };
+
+    let state = {
+      ...base,
+      gold: 5000,
+      abyssCoins: 100,
+      bossMedals: 80,
+      inventory: [equippedPlus20, freeW1, freeW2, freeCommon],
+      sectOrders: [customOrder],
+    };
+
+    // Fulfill Sect Order consumes only the 2 free +0 weapons and grants all rewards
+    const ordRes = fulfillSectOrderPure(state, customOrder.id);
+    expect(ordRes.ok).toBe(true);
+    if (!ordRes.ok) return;
+    expect(ordRes.state.gold).toBe(5900);
+    expect(ordRes.state.skillBooks).toBe(2);
+    expect(ordRes.state.abyssCoins).toBe(115);
+    expect(ordRes.state.transferScrolls).toBe(3);
+    expect(ordRes.state.inventory.some((i) => i.id === equippedPlus20.id)).toBe(true);
+    state = ordRes.state;
+
+    // Safe Bulk Sell sells ONLY +0 free items (never touches equipped +20)
+    const bulkRes = bulkSellFreeItemsPure(state, 'rare');
+    expect(bulkRes.ok).toBe(true);
+    if (!bulkRes.ok) return;
+    expect(bulkRes.count).toBe(1);
+    expect(bulkRes.state.inventory.map((i) => i.id)).toEqual([equippedPlus20.id]);
+    state = bulkRes.state;
+
+    // Daily Kiosk enforces daily limit (2/2) and resets on next calendar day
+    const day1 = '2026-12-29';
+    const day2 = '2026-12-30';
+    const dk1 = buyDailyKioskOfferPure(state, 'dk_transfer_scroll', day1);
+    expect(dk1.ok).toBe(true);
+    if (!dk1.ok) return;
+    const dk2 = buyDailyKioskOfferPure(dk1.state, 'dk_transfer_scroll', day1);
+    expect(dk2.ok).toBe(true);
+    if (!dk2.ok) return;
+    expect(buyDailyKioskOfferPure(dk2.state, 'dk_transfer_scroll', day1).ok).toBe(false);
+    expect(buyDailyKioskOfferPure(dk2.state, 'dk_transfer_scroll', day2).ok).toBe(true);
+
+    // Exchange Shop: Abyss Coins Hero Shard + Boss Medals Star Seal
+    const ex1 = buyExchangeShopItemPure(dk2.state, 'ex_abyss_shard_5', { chosenHeroId: 'vex', todayKey: day1 });
+    expect(ex1.ok).toBe(true);
+    if (!ex1.ok) return;
+    expect(ex1.state.heroAwakening.vex.shards).toBe(dk2.state.heroAwakening.vex.shards + 5);
+
+    const ex2 = buyExchangeShopItemPure(ex1.state, 'ex_boss_star_seal', { todayKey: day1 });
+    expect(ex2.ok).toBe(true);
+    if (!ex2.ok) return;
+    expect(ex2.state.consumables.starSeal).toBe(ex1.state.consumables.starSeal + 1);
+    expect(ex2.state.bossMedals).toBe(ex1.state.bossMedals - 35);
   });
 });

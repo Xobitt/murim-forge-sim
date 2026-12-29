@@ -211,6 +211,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
         ...prev,
         gold: prev.gold + res.rewardGold,
         skillBooks: (prev.skillBooks ?? 0) + res.rewardSkillBooks,
+        abyssCoins: (prev.abyssCoins ?? 0) + res.rewardAbyssCoins,
         lastBattleReport: res.battleReport,
         potions: nextPotions,
         materials: nextMats,
@@ -248,10 +249,15 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
         text: `${prev.workshopName} mencatat ${dmg.toLocaleString('id-ID')} damage ke ${prev.worldBoss.name}!`,
         color: '#f97316',
       });
-      pushToast(`Serangan Boss: ${dmg.toLocaleString('id-ID')} DMG (${battleReport.reactionsTriggered} Reaksi Qi)!`, 'amber');
+      const medalsGain = Math.max(5, Math.min(15, 5 + Math.floor(dmg / 25000)));
+      pushToast(
+        `Serangan Boss: ${dmg.toLocaleString('id-ID')} DMG (${battleReport.reactionsTriggered} Reaksi Qi · +${medalsGain} Lencana Boss)!`,
+        'amber',
+      );
       return addForgePassXp(
         {
           ...prev,
+          bossMedals: (prev.bossMedals ?? 0) + medalsGain,
           lastBattleReport: battleReport,
           worldBoss: res.boss,
           stats: { ...prev.stats, totalBossDamage: prev.stats.totalBossDamage + dmg },
@@ -282,6 +288,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
             rewardStabilizer: reward.stabilizer,
             rewardStarSeal: reward.starSeal,
             rewardSkillBooks: reward.skillBooks,
+            rewardBossMedals: reward.bossMedals,
             rewardMaterials: { demon_core: reward.demonCores, phoenix_ingot: reward.phoenix },
           },
           ...prev.inbox,

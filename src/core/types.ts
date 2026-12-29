@@ -160,6 +160,79 @@ export interface AutoFuseGemsSummary {
   gainedByTier: Record<number, number>;
 }
 
+export interface TransferEnhancePreview {
+  valid: boolean;
+  error?: string;
+  mode: 'transfer' | 'swap';
+  donorOldLevel: number;
+  targetOldLevel: number;
+  donorNewLevel: number;
+  targetNewLevel: number;
+  donorCap: number;
+  targetCap: number;
+  refundedStones: number;
+  goldCost: number;
+  stoneCost: number;
+  gemsMoved: number;
+  gemsReturnedToBag: number;
+}
+
+export interface SectOrderDef {
+  id: string;
+  sectName: string;
+  title: string;
+  slot: SlotId;
+  minTier: number;
+  minRarity: RarityId;
+  requiredQty: number;
+  rewardGold: number;
+  rewardRep: number;
+  rewardSkillBooks: number;
+  rewardAbyssCoins: number;
+  rewardTransferScrolls: number;
+  completed: boolean;
+}
+
+export interface DailyKioskOfferDef {
+  id: string;
+  label: string;
+  desc: string;
+  icon: string;
+  tintStarSeal?: boolean;
+  discountPct: number;
+  origPrice: number;
+  price: number;
+  dailyLimit: number;
+  kind: 'material' | 'stabilizer' | 'reforge' | 'skill_book' | 'transfer_scroll';
+  materialId?: MaterialId;
+  qty: number;
+  badge: string;
+  minTier?: number;
+}
+
+export interface ExchangeShopItemDef {
+  id: string;
+  currency: 'abyssCoins' | 'bossMedals';
+  label: string;
+  desc: string;
+  icon: string;
+  tintStarSeal?: boolean;
+  cost: number;
+  dailyLimit: number;
+  kind:
+    | 'hero_shard_5'
+    | 'skill_book'
+    | 'transfer_scroll'
+    | 'reforge'
+    | 'enhance_stone_50'
+    | 'star_seal'
+    | 'gem_chest_t34'
+    | 'dragon_scale'
+    | 'celestial_essence';
+  qty: number;
+  badge?: string;
+}
+
 export type QiReactionId =
   | 'uap_meleleh'
   | 'pecah_zirah'
@@ -291,6 +364,8 @@ export interface InboxMail {
   rewardStarSeal?: number;
   rewardJade?: number;
   rewardSkillBooks?: number;
+  rewardAbyssCoins?: number;
+  rewardBossMedals?: number;
 }
 
 export interface AutomationSettings {
@@ -949,6 +1024,13 @@ export interface GameState {
   heroAwakening: Record<string, HeroAwakeningEntry>;
   heroSkillLevels: Record<string, [number, number, number]>;
   skillBooks: number;
+  abyssCoins: number;
+  bossMedals: number;
+  transferScrolls: number;
+  sectOrders: SectOrderDef[];
+  dailyKioskClaims: Record<string, number>;
+  dailyKioskDate: string;
+  exchangeShopClaims: Record<string, number>;
   lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
   inbox: InboxMail[];

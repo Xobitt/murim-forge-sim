@@ -6,6 +6,11 @@ import {
   RARITY_META,
   applyNegotiationPure,
   applyShopSalePure,
+  bulkSellFreeItemsPure,
+  buyDailyKioskOfferPure,
+  buyExchangeShopItemPure,
+  fulfillSectOrderPure,
+  refreshSectOrdersPure,
   rollBlackMarketChestItem,
 } from '../engine';
 import { services } from '../../services';
@@ -363,10 +368,86 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
+  const handleFulfillSectOrder = useCallback((orderId: string): boolean => {
+    const res = fulfillSectOrderPure(stateRef.current, orderId);
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playGong('medium');
+    pushToast(
+      `Kontrak ${res.order.sectName} selesai! +${res.order.rewardGold.toLocaleString('id-ID')}g, +${res.order.rewardAbyssCoins} Koin Abyss`,
+      'jade',
+    );
+    return true;
+  }, [pushToast, setState, stateRef]);
+
+  const handleRefreshSectOrders = useCallback((): boolean => {
+    const res = refreshSectOrdersPure(stateRef.current);
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playCoins();
+    pushToast('Papan Kontrak Sekte diperbarui!', 'amber');
+    return true;
+  }, [pushToast, setState, stateRef]);
+
+  const handleBulkSellFreeItems = useCallback((maxRarity: 'common' | 'rare' | 'epic'): boolean => {
+    const res = bulkSellFreeItemsPure(stateRef.current, maxRarity);
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playCoins();
+    pushToast(
+      `Jual Cepat Massal: ${res.count} item (+0) terjual +${res.totalGold.toLocaleString('id-ID')}g (+${res.repGain} Rep)!`,
+      'amber',
+    );
+    return true;
+  }, [pushToast, setState, stateRef]);
+
+  const handleBuyDailyKiosk = useCallback((offerId: string): boolean => {
+    const res = buyDailyKioskOfferPure(stateRef.current, offerId);
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    playRepeatSfx('coins');
+    pushToast(`Membeli ${res.offer.label} (${res.offer.price.toLocaleString('id-ID')}g)!`, 'jade');
+    return true;
+  }, [playRepeatSfx, pushToast, setState, stateRef]);
+
+  const handleBuyExchangeShop = useCallback((itemId: string, chosenHeroId?: string): boolean => {
+    const res = buyExchangeShopItemPure(stateRef.current, itemId, { chosenHeroId });
+    if (!res.ok) {
+      pushToast(res.error, 'crimson');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playGong('medium');
+    pushToast(`Tukar berhasil: ${res.rewardNote}!`, 'jade');
+    return true;
+  }, [pushToast, setState, stateRef]);
+
   return {
     handleSellItem,
     handleNegotiate,
     handleBuyMaterial,
+    handleFulfillSectOrder,
+    handleRefreshSectOrders,
+    handleBulkSellFreeItems,
+    handleBuyDailyKiosk,
+    handleBuyExchangeShop,
     handleCreatePlayerAuction,
     handleClaimAuction,
     handleBidMarketAuction,

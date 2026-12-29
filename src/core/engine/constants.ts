@@ -50,7 +50,8 @@ export const SAVE_V5_BACKUP_KEY = 'murim_forge_save_v5_backup';
 export const SAVE_V6_BACKUP_KEY = 'murim_forge_save_v6_backup';
 export const SAVE_V7_BACKUP_KEY = 'murim_forge_save_v7_backup';
 export const SAVE_V8_BACKUP_KEY = 'murim_forge_save_v8_backup';
-export const CURRENT_SCHEMA_VERSION = 9;
+export const SAVE_V9_BACKUP_KEY = 'murim_forge_save_v9_backup';
+export const CURRENT_SCHEMA_VERSION = 10;
 
 /** Normalize legacy persisted .png asset paths to .webp */
 export function toWebpPath(path: string): string {
@@ -66,6 +67,7 @@ export const ITEM_ICONS = {
   star_seal: '/assets/icons/items/item_stabilizer.webp',
   relic_chest: '/assets/icons/items/item_relic_chest.webp',
   skill_book: '/assets/icons/skill_book.webp',
+  transfer_scroll: '/assets/icons/mat_blueprint_scroll.webp',
 } as const;
 
 export function uid(prefix: string): string {

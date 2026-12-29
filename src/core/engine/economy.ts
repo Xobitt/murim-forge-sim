@@ -4,7 +4,9 @@ import type {
   CraftedItem,
   Customer,
   CustomerArchetype,
+  DailyKioskOfferDef,
   DailyMission,
+  ExchangeShopItemDef,
   GameState,
   MaterialId,
   MissionKind,
@@ -13,6 +15,7 @@ import type {
   RelicBatchPullSummary,
   RelicGroupedEntry,
   RelicPullResult,
+  SectOrderDef,
   SetId,
   SpiritGem,
 } from '../types';
@@ -47,7 +50,7 @@ import {
   randInt,
   uid,
 } from './constants';
-import { GEM_KINDS, GEM_META, createGem, getStarStatMultiplier } from './enhance';
+import { GEM_KINDS, GEM_META, createGem, getItemPowerScore, getStarStatMultiplier } from './enhance';
 import { createCraftedItem } from './crafting';
 import { createInitialWorldBoss } from './combat';
 
@@ -165,6 +168,558 @@ export function rollBlackMarketChestItem(
   const r = rng();
   const rarity = r < 0.08 ? 'mythic' : r < 0.35 ? 'legendary' : 'epic';
   return createCraftedItem(bp, 86, state.upgrades.anvil, rarity);
+}
+
+const RARITY_ORDER_RANK: Record<RarityId, number> = {
+  common: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+  mythic: 5,
+};
+
+const SECT_NAMES = [
+  'Sekte Kunlun',
+  'Paviliun Giok Abadi',
+  'Klan Naga Hitam',
+  'Benteng Besi Utara',
+  'Istana Bulan Sabit',
+  'Aliran Guntur Langit',
+];
+
+/** Generates 3 Murim Sect Orders scaled to unlocked tiers */
+export function generateSectOrders(
+  state: GameState,
+  count = 3,
+  rng: () => number = Math.random,
+): SectOrderDef[] {
+  const maxUnlockedTier = isTierUnlocked(state, 5).unlocked
+    ? 5
+    : isTierUnlocked(state, 4).unlocked
+      ? 4
+      : isTierUnlocked(state, 3).unlocked
+        ? 3
+        : isTierUnlocked(state, 2).unlocked
+          ? 2
+          : 1;
+
+  const orders: SectOrderDef[] = [];
+  const usedSlots = new Set<string>();
+  const pickIdx = (len: number) => Math.min(len - 1, Math.floor(rng() * len));
+
+  for (let i = 0; i < count; i++) {
+    let slot = SLOT_ORDER[pickIdx(SLOT_ORDER.length)];
+    if (usedSlots.has(slot)) {
+      slot = SLOT_ORDER.find((s) => !usedSlots.has(s)) ?? slot;
+    }
+    usedSlots.add(slot);
+
+    const minTier = Math.max(1, Math.min(maxUnlockedTier, i === 0 ? 1 : maxUnlockedTier - (i === 1 ? 1 : 0)));
+    const minRarity: RarityId =
+      i === 0 ? 'common' : i === 1 ? (minTier >= 3 ? 'rare' : 'common') : minTier >= 3 ? 'epic' : 'rare';
+    const requiredQty = i === 0 ? 2 : i === 1 ? 2 : 1;
+    const sectName = SECT_NAMES[(i * 2 + pickIdx(2)) % SECT_NAMES.length];
+    const rarityLabel = minRarity === 'common' ? 'Semua Rarity' : `${minRarity.toUpperCase()}+`;
+
+    const tierScale = 1 + (minTier - 1) * 0.65;
+    const rarScale = RARITY_ORDER_RANK[minRarity] * 0.55;
+    const rewardGold = Math.round((260 + requiredQty * 140) * tierScale * rarScale);
+    const rewardRep = Math.round((8 + minTier * 4) * requiredQty);
+    const rewardSkillBooks = minTier >= 3 || minRarity === 'epic' ? 2 : 1;
+    const rewardAbyssCoins = 8 + minTier * 5;
+    const rewardTransferScrolls = i === 2 || minRarity === 'epic' ? 1 : 0;
+
+    orders.push({
+      id: `ord_${Date.now().toString(36)}_${i}_${Math.floor(rng() * 1e5)}`,
+      sectName,
+      title: `${requiredQty}× ${SLOT_LABELS[slot]} T${minTier}+ (${rarityLabel})`,
+      slot,
+      minTier,
+      minRarity,
+      requiredQty,
+      rewardGold,
+      rewardRep,
+      rewardSkillBooks,
+      rewardAbyssCoins,
+      rewardTransferScrolls,
+      completed: false,
+    });
+  }
+  return orders;
+}
+
+/** Finds safe (+0, unlocked, unequipped) items matching a Sect Order, sorted lowest CP first */
+export function findMatchingSectOrderItems(inventory: CraftedItem[], order: SectOrderDef): CraftedItem[] {
+  const minRarRank = RARITY_ORDER_RANK[order.minRarity] ?? 1;
+  return inventory
+    .filter(
+      (it) =>
+        !it.locked &&
+        !it.equippedBy &&
+        (it.enhanceLevel ?? 0) === 0 &&
+        it.slot === order.slot &&
+        it.tier >= order.minTier &&
+        (RARITY_ORDER_RANK[it.rarity] ?? 1) >= minRarRank,
+    )
+    .sort((a, b) => getItemPowerScore(a) - getItemPowerScore(b));
+}
+
+export function fulfillSectOrderPure(
+  state: GameState,
+  orderId: string,
+): { ok: false; error: string } | { ok: true; state: GameState; order: SectOrderDef } {
+  const order = (state.sectOrders ?? []).find((o) => o.id === orderId && !o.completed);
+  if (!order) return { ok: false, error: 'Kontrak Sekte tidak ditemukan atau sudah selesai.' };
+
+  const matches = findMatchingSectOrderItems(state.inventory, order);
+  if (matches.length < order.requiredQty) {
+    return {
+      ok: false,
+      error: `Butuh ${order.requiredQty}× item bebas (+0) sesuai syarat (tersedia ${matches.length}).`,
+    };
+  }
+
+  const consumeIds = new Set(matches.slice(0, order.requiredQty).map((m) => m.id));
+  let next: GameState = {
+    ...state,
+    gold: state.gold + order.rewardGold,
+    reputation: state.reputation + order.rewardRep,
+    skillBooks: (state.skillBooks ?? 0) + order.rewardSkillBooks,
+    abyssCoins: (state.abyssCoins ?? 0) + order.rewardAbyssCoins,
+    transferScrolls: (state.transferScrolls ?? 0) + order.rewardTransferScrolls,
+    inventory: state.inventory.filter((it) => !consumeIds.has(it.id)),
+    sectOrders: state.sectOrders.map((o) => (o.id === orderId ? { ...o, completed: true } : o)),
+    stats: { ...state.stats, totalSold: state.stats.totalSold + order.requiredQty },
+  };
+  next = advanceDailyMission(next, 'sell', order.requiredQty);
+  next = addForgePassXp(next, PASS_XP_REWARDS.sell * 2);
+  return { ok: true, state: next, order };
+}
+
+export function refreshSectOrdersPure(
+  state: GameState,
+  costGold = 120,
+  rng: () => number = Math.random,
+): { ok: false; error: string } | { ok: true; state: GameState } {
+  const allCompleted = (state.sectOrders ?? []).length > 0 && state.sectOrders.every((o) => o.completed);
+  const fee = allCompleted ? 0 : costGold;
+  if (state.gold < fee) {
+    return { ok: false, error: `Butuh ${fee.toLocaleString('id-ID')}g untuk menyegarkan Kontrak Sekte.` };
+  }
+  return {
+    ok: true,
+    state: {
+      ...state,
+      gold: state.gold - fee,
+      sectOrders: generateSectOrders(state, 3, rng),
+    },
+  };
+}
+
+/** Safe Bulk Fast-Sell from Display Rack (ONLY unequipped, unlocked, +0 items up to maxRarity) */
+export function bulkSellFreeItemsPure(
+  state: GameState,
+  maxRarity: 'common' | 'rare' | 'epic',
+): { ok: false; error: string } | { ok: true; state: GameState; count: number; totalGold: number; repGain: number } {
+  const maxRank = RARITY_ORDER_RANK[maxRarity];
+  const targets = state.inventory.filter(
+    (it) => !it.locked && !it.equippedBy && (it.enhanceLevel ?? 0) === 0 && RARITY_ORDER_RANK[it.rarity] <= maxRank,
+  );
+  if (targets.length === 0) {
+    return { ok: false, error: `Tidak ada item bebas (+0) dengan rarity ≤ ${maxRarity.toUpperCase()}.` };
+  }
+  const rackMult = 1 + (state.upgrades.rack - 1) * 0.08;
+  const repMult = 1 + Math.min(0.35, state.reputation / 400);
+  const titleMult = 1 + (getActiveTitle(state)?.goldPct ?? 0) / 100;
+  const buffMult = getActiveBuffEffects(state).shopPriceMult;
+
+  let totalGold = 0;
+  targets.forEach((it) => {
+    const val = Math.max(10, Math.round(it.baseValue * getStarStatMultiplier(it.stars ?? 0) * rackMult * repMult * titleMult * buffMult));
+    totalGold += val;
+  });
+
+  const sellIds = new Set(targets.map((t) => t.id));
+  const repGain = Math.min(40, targets.length * 2);
+  let next: GameState = {
+    ...state,
+    gold: state.gold + totalGold,
+    reputation: state.reputation + repGain,
+    inventory: state.inventory.filter((it) => !sellIds.has(it.id)),
+    stats: { ...state.stats, totalSold: state.stats.totalSold + targets.length },
+  };
+  next = advanceDailyMission(next, 'sell', targets.length);
+  next = addForgePassXp(next, Math.min(180, targets.length * PASS_XP_REWARDS.autoSell));
+  return { ok: true, state: next, count: targets.length, totalGold, repGain };
+}
+
+/** Daily Kiosk Discounted Catalog (resets 00:00 via dailyKioskDate) — 100% verified .webp paths */
+export const DAILY_KIOSK_OFFERS: DailyKioskOfferDef[] = [
+  {
+    id: 'dk_stones_10',
+    label: '10× Batu Penguatan',
+    desc: 'Paket diskon harian untuk tempa +15 hingga +90.',
+    icon: '/assets/icons/mat_enhance_stone.webp',
+    discountPct: 40,
+    origPrice: 450,
+    price: 270,
+    dailyLimit: 3,
+    kind: 'material',
+    materialId: 'enhance_stone',
+    qty: 10,
+    badge: '-40%',
+  },
+  {
+    id: 'dk_transfer_scroll',
+    label: '1× Gulungan Pewarisan',
+    desc: 'Transfer level enhance gratis tanpa biaya Gold/Batu+.',
+    icon: ITEM_ICONS.transfer_scroll,
+    discountPct: 50,
+    origPrice: 1200,
+    price: 600,
+    dailyLimit: 2,
+    kind: 'transfer_scroll',
+    qty: 1,
+    badge: '-50%',
+  },
+  {
+    id: 'dk_skill_books_3',
+    label: '3× Kitab Jurus Murim',
+    desc: 'Tingkatkan level Jurus S1–S3 Hero lebih cepat.',
+    icon: ITEM_ICONS.skill_book,
+    discountPct: 35,
+    origPrice: 1100,
+    price: 715,
+    dailyLimit: 2,
+    kind: 'skill_book',
+    qty: 3,
+    badge: '-35%',
+  },
+  {
+    id: 'dk_reforge_3',
+    label: '3× Reforge Essence',
+    desc: 'Bahan Gacha Potensi B–SSS di Meja Reforge.',
+    icon: '/assets/icons/mat_jade_crystal.webp',
+    discountPct: 40,
+    origPrice: 840,
+    price: 505,
+    dailyLimit: 2,
+    kind: 'reforge',
+    qty: 3,
+    badge: '-40%',
+  },
+  {
+    id: 'dk_stabilizer_2',
+    label: '2× Batu Stabilizer',
+    desc: '+20% peluang sukses penguatan tingkat tinggi.',
+    icon: ITEM_ICONS.stabilizer,
+    discountPct: 35,
+    origPrice: 720,
+    price: 470,
+    dailyLimit: 2,
+    kind: 'stabilizer',
+    qty: 2,
+    badge: '-35%',
+  },
+  {
+    id: 'dk_demon_core_4',
+    label: '4× Inti Iblis Merah',
+    desc: 'Material inti set Crimson Asura (T3).',
+    icon: '/assets/icons/mat_demon_core.webp',
+    discountPct: 30,
+    origPrice: 840,
+    price: 590,
+    dailyLimit: 2,
+    kind: 'material',
+    materialId: 'demon_core',
+    qty: 4,
+    badge: '-30%',
+  },
+  {
+    id: 'dk_phoenix_3',
+    label: '3× Batangan Bara Phoenix',
+    desc: 'Ingot langka untuk senjata & zirah T3–T5.',
+    icon: '/assets/icons/mat_phoenix_ingot.webp',
+    discountPct: 30,
+    origPrice: 1020,
+    price: 715,
+    dailyLimit: 2,
+    kind: 'material',
+    materialId: 'phoenix_ingot',
+    qty: 3,
+    badge: '-30%',
+  },
+  {
+    id: 'dk_dragon_scale_2',
+    label: '2× Sisik Naga Langit',
+    desc: 'Bahan langka Set T4 (Celestial Dragon / Void Phantom).',
+    icon: '/assets/icons/mat_dragon_scale.webp',
+    discountPct: 30,
+    origPrice: 1600,
+    price: 1120,
+    dailyLimit: 2,
+    kind: 'material',
+    materialId: 'dragon_scale',
+    qty: 2,
+    badge: '-30%',
+  },
+];
+
+export function buyDailyKioskOfferPure(
+  state: GameState,
+  offerId: string,
+  todayKey = getTodayKey(),
+): { ok: false; error: string } | { ok: true; state: GameState; offer: DailyKioskOfferDef } {
+  const offer = DAILY_KIOSK_OFFERS.find((o) => o.id === offerId);
+  if (!offer) return { ok: false, error: 'Promo Kios Harian tidak ditemukan.' };
+  const claims = state.dailyKioskDate === todayKey ? { ...(state.dailyKioskClaims ?? {}) } : {};
+  const exchangeClaims = state.dailyKioskDate === todayKey ? { ...(state.exchangeShopClaims ?? {}) } : {};
+  const bought = claims[offerId] ?? 0;
+  if (bought >= offer.dailyLimit) {
+    return { ok: false, error: `Batas harian tercapai (${bought}/${offer.dailyLimit}). Reset pukul 00:00.` };
+  }
+  if (state.gold < offer.price) {
+    return { ok: false, error: `Gold tidak cukup (butuh ${offer.price.toLocaleString('id-ID')}g).` };
+  }
+
+  const nextMats = { ...state.materials };
+  const nextCons = { ...state.consumables };
+  let nextSkillBooks = state.skillBooks ?? 0;
+  let nextScrolls = state.transferScrolls ?? 0;
+
+  if (offer.kind === 'material' && offer.materialId) {
+    nextMats[offer.materialId] = (nextMats[offer.materialId] ?? 0) + offer.qty;
+  } else if (offer.kind === 'stabilizer') {
+    nextCons.stabilizer = (nextCons.stabilizer ?? 0) + offer.qty;
+  } else if (offer.kind === 'reforge') {
+    nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + offer.qty;
+  } else if (offer.kind === 'skill_book') {
+    nextSkillBooks += offer.qty;
+  } else if (offer.kind === 'transfer_scroll') {
+    nextScrolls += offer.qty;
+  }
+
+  claims[offerId] = bought + 1;
+  return {
+    ok: true,
+    offer,
+    state: {
+      ...state,
+      gold: state.gold - offer.price,
+      materials: nextMats,
+      consumables: nextCons,
+      skillBooks: nextSkillBooks,
+      transferScrolls: nextScrolls,
+      dailyKioskDate: todayKey,
+      dailyKioskClaims: claims,
+      exchangeShopClaims: exchangeClaims,
+    },
+  };
+}
+
+/** Exchange Shop Catalog (Abyss Coins & Boss Medals) — 100% verified .webp paths */
+export const EXCHANGE_SHOP_ITEMS: ExchangeShopItemDef[] = [
+  // Abyss Coins section
+  {
+    id: 'ex_abyss_shard_5',
+    currency: 'abyssCoins',
+    label: 'Peti Pilihan 5× Hero Shard',
+    desc: 'Pilih langsung Hero favorit untuk mempercepat Awakening ★5.',
+    icon: '/assets/portraits/char_swordsman.webp',
+    cost: 40,
+    dailyLimit: 3,
+    kind: 'hero_shard_5',
+    qty: 5,
+    badge: 'POPULER',
+  },
+  {
+    id: 'ex_abyss_skill_book',
+    currency: 'abyssCoins',
+    label: '2× Kitab Jurus Murim',
+    desc: 'Upgrade Jurus S1–S3 Hero menuju Lv.10.',
+    icon: ITEM_ICONS.skill_book,
+    cost: 30,
+    dailyLimit: 4,
+    kind: 'skill_book',
+    qty: 2,
+  },
+  {
+    id: 'ex_abyss_transfer_scroll',
+    currency: 'abyssCoins',
+    label: '1× Gulungan Pewarisan',
+    desc: 'Wariskan level +90 antar equipment slot sama tanpa biaya.',
+    icon: ITEM_ICONS.transfer_scroll,
+    cost: 45,
+    dailyLimit: 2,
+    kind: 'transfer_scroll',
+    qty: 1,
+    badge: 'BARU',
+  },
+  {
+    id: 'ex_abyss_reforge',
+    currency: 'abyssCoins',
+    label: '3× Reforge Essence',
+    desc: 'Berburu baris potensi SS & SSS di Meja Reforge.',
+    icon: '/assets/icons/mat_jade_crystal.webp',
+    cost: 35,
+    dailyLimit: 3,
+    kind: 'reforge',
+    qty: 3,
+  },
+  {
+    id: 'ex_abyss_stones_50',
+    currency: 'abyssCoins',
+    label: 'Paket 50× Batu Penguatan',
+    desc: 'Stok besar Batu+ untuk menembus +45 sampai +90.',
+    icon: '/assets/icons/mat_enhance_stone.webp',
+    cost: 60,
+    dailyLimit: 2,
+    kind: 'enhance_stone_50',
+    qty: 50,
+    badge: 'HEMAT',
+  },
+  // Boss Medals section
+  {
+    id: 'ex_boss_star_seal',
+    currency: 'bossMedals',
+    label: '1× Segel Pelindung Bintang',
+    desc: 'Melindungi item/batu utama 100% dari kehancuran saat Ascension.',
+    icon: ITEM_ICONS.star_seal,
+    tintStarSeal: true,
+    cost: 35,
+    dailyLimit: 2,
+    kind: 'star_seal',
+    qty: 1,
+    badge: 'MITOS',
+  },
+  {
+    id: 'ex_boss_gem_t34',
+    currency: 'bossMedals',
+    label: 'Peti Batu Roh T3–T4',
+    desc: 'Berisi 1 Batu Roh acak Tier 3 (65%) atau Tier 4 (35%).',
+    icon: '/assets/icons/gems/gem_ruby.webp',
+    cost: 30,
+    dailyLimit: 3,
+    kind: 'gem_chest_t34',
+    qty: 1,
+    badge: 'T3–T4',
+  },
+  {
+    id: 'ex_boss_dragon_scale',
+    currency: 'bossMedals',
+    label: '3× Sisik Naga Langit (T4)',
+    desc: 'Material tempa Set Celestial Dragon & Void Phantom.',
+    icon: '/assets/icons/mat_dragon_scale.webp',
+    cost: 25,
+    dailyLimit: 3,
+    kind: 'dragon_scale',
+    qty: 3,
+  },
+  {
+    id: 'ex_boss_celestial',
+    currency: 'bossMedals',
+    label: '2× Esensi Kaisar Langit (T5)',
+    desc: 'Material puncak Set Primordial Sovereign (Tier 5).',
+    icon: '/assets/icons/mat_celestial_essence.webp',
+    cost: 40,
+    dailyLimit: 2,
+    kind: 'celestial_essence',
+    qty: 2,
+    badge: 'ENDGAME',
+  },
+];
+
+export function buyExchangeShopItemPure(
+  state: GameState,
+  itemId: string,
+  opts?: { chosenHeroId?: string; todayKey?: string; rng?: () => number },
+): { ok: false; error: string } | { ok: true; state: GameState; item: ExchangeShopItemDef; rewardNote: string } {
+  const item = EXCHANGE_SHOP_ITEMS.find((x) => x.id === itemId);
+  if (!item) return { ok: false, error: 'Item Toko Tukar tidak ditemukan.' };
+  const todayKey = opts?.todayKey ?? getTodayKey();
+  const rng = opts?.rng ?? Math.random;
+
+  const kioskClaims = state.dailyKioskDate === todayKey ? { ...(state.dailyKioskClaims ?? {}) } : {};
+  const claims = state.dailyKioskDate === todayKey ? { ...(state.exchangeShopClaims ?? {}) } : {};
+  const bought = claims[itemId] ?? 0;
+  if (bought >= item.dailyLimit) {
+    return { ok: false, error: `Batas tukar harian tercapai (${bought}/${item.dailyLimit}).` };
+  }
+
+  const balance = item.currency === 'abyssCoins' ? (state.abyssCoins ?? 0) : (state.bossMedals ?? 0);
+  if (balance < item.cost) {
+    const cLabel = item.currency === 'abyssCoins' ? 'Koin Abyss' : 'Lencana Boss';
+    return { ok: false, error: `${cLabel} tidak cukup (butuh ${item.cost}, milik ${balance}).` };
+  }
+
+  const nextMats = { ...state.materials };
+  const nextCons = { ...state.consumables };
+  const nextAwk = { ...state.heroAwakening };
+  let nextGems = state.gems;
+  let nextSkillBooks = state.skillBooks ?? 0;
+  let nextScrolls = state.transferScrolls ?? 0;
+  let rewardNote = item.label;
+
+  switch (item.kind) {
+    case 'hero_shard_5': {
+      const hid = opts?.chosenHeroId && HEROES.some((h) => h.id === opts.chosenHeroId) ? opts.chosenHeroId : HEROES[0].id;
+      const cur = nextAwk[hid] ?? { stars: 1, shards: 0 };
+      nextAwk[hid] = { ...cur, shards: cur.shards + item.qty };
+      const hName = HEROES.find((h) => h.id === hid)?.name ?? hid;
+      rewardNote = `+${item.qty} Shard ${hName}`;
+      break;
+    }
+    case 'skill_book':
+      nextSkillBooks += item.qty;
+      break;
+    case 'transfer_scroll':
+      nextScrolls += item.qty;
+      break;
+    case 'reforge':
+      nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + item.qty;
+      break;
+    case 'enhance_stone_50':
+      nextMats.enhance_stone = (nextMats.enhance_stone ?? 0) + item.qty;
+      break;
+    case 'star_seal':
+      nextCons.starSeal = (nextCons.starSeal ?? 0) + item.qty;
+      break;
+    case 'gem_chest_t34': {
+      const kind = GEM_KINDS[Math.min(GEM_KINDS.length - 1, Math.floor(rng() * GEM_KINDS.length))];
+      const tier = rng() < 0.35 ? 4 : 3;
+      const g = createGem(kind, tier, 0);
+      nextGems = [g, ...nextGems];
+      rewardNote = `${GEM_META[kind].name} T${tier}`;
+      break;
+    }
+    case 'dragon_scale':
+      nextMats.dragon_scale = (nextMats.dragon_scale ?? 0) + item.qty;
+      break;
+    case 'celestial_essence':
+      nextMats.celestial_essence = (nextMats.celestial_essence ?? 0) + item.qty;
+      break;
+  }
+
+  claims[itemId] = bought + 1;
+  return {
+    ok: true,
+    item,
+    rewardNote,
+    state: {
+      ...state,
+      abyssCoins: item.currency === 'abyssCoins' ? balance - item.cost : (state.abyssCoins ?? 0),
+      bossMedals: item.currency === 'bossMedals' ? balance - item.cost : (state.bossMedals ?? 0),
+      materials: nextMats,
+      consumables: nextCons,
+      heroAwakening: nextAwk,
+      gems: nextGems,
+      skillBooks: nextSkillBooks,
+      transferScrolls: nextScrolls,
+      dailyKioskDate: todayKey,
+      dailyKioskClaims: kioskClaims,
+      exchangeShopClaims: claims,
+    },
+  };
 }
 
 /** Ensures zero duplicate customer names & avoids duplicate portraits when < 4 in queue */
@@ -682,7 +1237,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 9,
+    version: 10,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -778,6 +1333,13 @@ export function createInitialState(): GameState {
     heroAwakening: createDefaultAwakening(),
     heroSkillLevels: createDefaultHeroSkillLevels(),
     skillBooks: 0,
+    abyssCoins: 0,
+    bossMedals: 0,
+    transferScrolls: 2,
+    sectOrders: [],
+    dailyKioskClaims: {},
+    dailyKioskDate: today,
+    exchangeShopClaims: {},
     lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },
     inbox: [createWelcomeMail()],
@@ -799,5 +1361,6 @@ export function createInitialState(): GameState {
   const c2 = generateCustomer(baseState, [c1]);
   const c3 = generateCustomer(baseState, [c1, c2]);
   baseState.customers = [c1, c2, c3];
+  baseState.sectOrders = generateSectOrders(baseState, 3);
   return baseState;
 }

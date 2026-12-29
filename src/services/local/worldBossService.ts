@@ -55,6 +55,7 @@ export const localWorldBossService: IWorldBossService = {
         stabilizer: 1 + (cycleId >= 3 ? 1 : 0),
         starSeal: 2,
         skillBooks: 6,
+        bossMedals: 25,
       };
     }
     if (rank <= 2) {
@@ -67,6 +68,7 @@ export const localWorldBossService: IWorldBossService = {
         stabilizer: 1,
         starSeal: 1,
         skillBooks: 4,
+        bossMedals: 18,
       };
     }
     if (rank <= 3) {
@@ -79,6 +81,7 @@ export const localWorldBossService: IWorldBossService = {
         stabilizer: 0,
         starSeal: 1,
         skillBooks: 3,
+        bossMedals: 12,
       };
     }
     return {
@@ -90,6 +93,7 @@ export const localWorldBossService: IWorldBossService = {
       stabilizer: 0,
       starSeal: 0,
       skillBooks: 2,
+      bossMedals: 8,
     };
   },
 };

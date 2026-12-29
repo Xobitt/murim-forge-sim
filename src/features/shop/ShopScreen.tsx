@@ -1,12 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Award,
   Bot,
+  CheckCircle2,
   Clock,
   Coins,
+  Eye,
+  EyeOff,
   FlaskConical,
   Gavel,
   Handshake,
-  Package,
+  RefreshCw,
+  ScrollText,
   ShieldAlert,
   ShoppingBag,
   Sparkles,
@@ -15,16 +20,20 @@ import {
   ThumbsDown,
   TrendingUp,
   X,
+  Zap,
 } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import { useTick } from '../../core/TickContext';
 import {
   EVENT_MAP,
-  MATERIALS,
   RARITY_META,
   SET_MAP,
   SLOT_LABELS,
+  findMatchingSectOrderItems,
+  getActiveBuffEffects,
+  getActiveTitle,
   getShopOfferPrice,
+  getStarStatMultiplier,
 } from '../../core/engine';
 import type {
   AuctionAssetKind,
@@ -35,20 +44,28 @@ import type {
   Customer,
   GameState,
   MaterialId,
+  PotionId,
 } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { AuctionHousePanel } from './AuctionHousePanel';
+import { DailyKioskPanel, ExchangeShopPanel } from './KioskExchangePanels';
 
-type ShopMode = 'counter' | 'auction' | 'blackmarket';
+type ShopMode = 'counter' | 'kiosk' | 'exchange' | 'auction' | 'blackmarket';
 
 interface Props {
   state: GameState;
   onSellItem: (customerId: string, itemId: string, price: number, repDelta: number) => void;
   onNegotiate: (customerId: string, action: 'surcharge' | 'discount' | 'decline') => void;
   onBuyMaterial: (materialId: MaterialId, qty: number, opts?: { silent?: boolean }) => boolean;
+  onBuyPotion: (potionId: PotionId, opts?: { silent?: boolean }) => boolean;
+  onFulfillSectOrder: (orderId: string) => boolean;
+  onRefreshSectOrders: () => boolean;
+  onBulkSellFreeItems: (maxRarity: 'common' | 'rare' | 'epic') => boolean;
+  onBuyDailyKiosk: (offerId: string) => boolean;
+  onBuyExchangeShop: (itemId: string, chosenHeroId?: string) => boolean;
   onCreatePlayerAuction: (payload: {
     assetKind: AuctionAssetKind;
     itemId?: string;
@@ -70,11 +87,19 @@ interface Props {
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
 
+const BULK_RARITY_RANK: Record<string, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+
 export const ShopTab: React.FC<Props> = ({
   state,
   onSellItem,
   onNegotiate,
   onBuyMaterial,
+  onBuyPotion,
+  onFulfillSectOrder,
+  onRefreshSectOrders,
+  onBulkSellFreeItems,
+  onBuyDailyKiosk,
+  onBuyExchangeShop,
   onCreatePlayerAuction,
   onClaimAuction,
   onBidMarketAuction,
@@ -90,17 +115,19 @@ export const ShopTab: React.FC<Props> = ({
   const [mode, setMode] = useState<ShopMode>('counter');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(state.customers[0]?.id ?? null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
-  const [merchantOpen, setMerchantOpen] = useState(false);
+  const [showEnhancedInRack, setShowEnhancedInRack] = useState(false);
+  const [bulkRarity, setBulkRarity] = useState<'common' | 'rare' | 'epic'>('rare');
   const [autoOpen, setAutoOpen] = useState(false);
 
   const event = EVENT_MAP[state.eventId];
   const activeCustomer: Customer | undefined =
     state.customers.find((c) => c.id === selectedCustomerId) ?? state.customers[0];
 
+  // Safe Display Rack: hides equipped, locked, AND +1+ enhanced items by default!
   const sellableItems = useMemo(
     () =>
       state.inventory
-        .filter((it) => !it.locked && !it.equippedBy)
+        .filter((it) => !it.locked && !it.equippedBy && (showEnhancedInRack || (it.enhanceLevel ?? 0) === 0))
         .sort((a, b) => {
           if (!activeCustomer) return b.baseValue - a.baseValue;
           const aMatch =
@@ -111,8 +138,30 @@ export const ShopTab: React.FC<Props> = ({
             (activeCustomer.requestedSetId && b.setId === activeCustomer.requestedSetId ? 2 : 0);
           return bMatch - aMatch || b.baseValue - a.baseValue;
         }),
-    [activeCustomer, state.inventory],
+    [activeCustomer, showEnhancedInRack, state.inventory],
   );
+
+  // Bulk fast-sell preview (strictly +0, unequipped, unlocked)
+  const bulkSellEstimate = useMemo(() => {
+    const maxRank = BULK_RARITY_RANK[bulkRarity];
+    const items = state.inventory.filter(
+      (it) => !it.locked && !it.equippedBy && (it.enhanceLevel ?? 0) === 0 && (BULK_RARITY_RANK[it.rarity] ?? 9) <= maxRank,
+    );
+    const rackMult = 1 + (state.upgrades.rack - 1) * 0.08;
+    const repMult = 1 + Math.min(0.35, state.reputation / 400);
+    const titleMult = 1 + (getActiveTitle(state)?.goldPct ?? 0) / 100;
+    const buffMult = getActiveBuffEffects(state).shopPriceMult;
+    const totalGold = items.reduce(
+      (sum, it) =>
+        sum +
+        Math.max(
+          10,
+          Math.round(it.baseValue * getStarStatMultiplier(it.stars ?? 0) * rackMult * repMult * titleMult * buffMult),
+        ),
+      0,
+    );
+    return { count: items.length, totalGold };
+  }, [bulkRarity, state]);
 
   const chosenItem: CraftedItem | undefined =
     sellableItems.find((i) => i.id === selectedItemId) ?? sellableItems[0];
@@ -134,6 +183,12 @@ export const ShopTab: React.FC<Props> = ({
   ).length;
   const auctionBadge = settledUnclaimedCount + wonMarketCount;
 
+  const sectOrders = state.sectOrders ?? [];
+  const allOrdersCompleted = sectOrders.length > 0 && sectOrders.every((o) => o.completed);
+  const readyOrdersCount = sectOrders.filter(
+    (o) => !o.completed && findMatchingSectOrderItems(state.inventory, o).length >= o.requiredQty,
+  ).length;
+
   const handleSell = () => {
     if (!activeCustomer || !chosenItem) return;
     audioEngine.playCoins();
@@ -143,82 +198,100 @@ export const ShopTab: React.FC<Props> = ({
     onToast(`Terjual ${chosenItem.name} seharga ${offerPrice}g (+${repGain} Rep)!`, 'amber');
   };
 
-  const buyableMaterials = MATERIALS.filter((m) => m.buyable);
-
   return (
-    <div className="relative flex h-full flex-col gap-2 overflow-hidden min-h-0">
-      {/* Slim Shop Top Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
-        <div className="flex items-center gap-1.5">
+    <div className="relative flex h-full w-full max-w-full flex-col gap-2 overflow-hidden min-h-0 min-w-0">
+      {/* 5-Tab Symmetric Shop Navigation + Compact Auto & Alkimia Controls */}
+      <div className="flex w-full min-w-0 items-center justify-between gap-1 shrink-0">
+        <div className="grid flex-1 grid-cols-5 gap-1 min-w-0">
           <button
             type="button"
             onClick={() => setMode('counter')}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all ${
+            className={`inline-flex min-h-[34px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] lg:text-xs font-bold transition-all ${
               mode === 'counter'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                 : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <Store className="h-3.5 w-3.5" /> Toko
+            <Store className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Kasir &amp; Pesanan</span>
+            {readyOrdersCount > 0 && (
+              <span className="shrink-0 rounded-full bg-emerald-500 px-1 text-[8px] font-black text-black">{readyOrdersCount}</span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('kiosk')}
+            className={`inline-flex min-h-[34px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] lg:text-xs font-bold transition-all ${
+              mode === 'kiosk'
+                ? 'border-rose-400 bg-rose-500/20 text-rose-200'
+                : 'btn-murim-obsidian text-zinc-400'
+            }`}
+          >
+            <Tag className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Kios Harian</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('exchange')}
+            className={`inline-flex min-h-[34px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] lg:text-xs font-bold transition-all ${
+              mode === 'exchange'
+                ? 'border-sky-400 bg-sky-500/20 text-sky-200'
+                : 'btn-murim-obsidian text-zinc-400'
+            }`}
+          >
+            <Award className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Toko Tukar</span>
           </button>
           <button
             type="button"
             onClick={() => setMode('auction')}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all ${
+            className={`inline-flex min-h-[34px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] lg:text-xs font-bold transition-all ${
               mode === 'auction'
                 ? 'border-purple-400 bg-purple-500/20 text-purple-200'
                 : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <Gavel className="h-3.5 w-3.5" /> Lelang
+            <Gavel className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Lelang</span>
             {auctionBadge > 0 && (
-              <span className="rounded-full bg-emerald-500 px-1.5 text-[9px] text-black">{auctionBadge}</span>
+              <span className="shrink-0 rounded-full bg-emerald-500 px-1 text-[8px] font-black text-black">{auctionBadge}</span>
             )}
           </button>
           <button
             type="button"
             onClick={() => setMode('blackmarket')}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-all ${
+            className={`inline-flex min-h-[34px] min-w-0 overflow-hidden items-center justify-center gap-1 rounded-xl border px-1 text-[10px] lg:text-xs font-bold transition-all ${
               mode === 'blackmarket'
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                 : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <ShoppingBag className="h-3.5 w-3.5" /> Black Market
-            <span className="text-[9px] text-zinc-400">{restockLabel}</span>
+            <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Black Market</span>
           </button>
         </div>
 
-        <div className="relative flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMerchantOpen(true)}
-            className="btn-murim-obsidian inline-flex min-h-[34px] items-center gap-1 rounded-xl px-2.5 text-[11px] font-bold text-amber-200"
-          >
-            <Package className="h-3.5 w-3.5 text-amber-300" />
-            <span>Pedagang Bahan</span>
-          </button>
-
+        <div className="relative flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setAutoOpen((v) => !v)}
-            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold ${
+            className={`inline-flex min-h-[34px] items-center gap-1 rounded-xl border px-2 text-[10px] font-bold ${
               state.automation.autoShop
                 ? 'border-emerald-400 bg-emerald-950/65 text-emerald-200'
                 : 'btn-murim-obsidian text-zinc-300'
             }`}
           >
             <Bot className="h-3.5 w-3.5" />
-            <span>Auto {state.automation.autoShop ? 'ON' : 'OFF'}</span>
+            <span className="hidden lg:inline">Auto {state.automation.autoShop ? 'ON' : 'OFF'}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenAlchemy}
-            className="btn-murim-obsidian inline-flex min-h-[34px] items-center gap-1 rounded-xl px-2.5 text-[11px] font-bold text-amber-200"
+            className="btn-murim-obsidian inline-flex min-h-[34px] items-center gap-1 rounded-xl px-2 text-[10px] font-bold text-amber-200"
           >
             <FlaskConical className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Alkimia</span>
+            <span className="hidden lg:inline">Alkimia</span>
           </button>
 
           {/* Compact Auto-Shop Popover */}
@@ -272,20 +345,20 @@ export const ShopTab: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* Mode 1: Visual-Novel / Shop Titans Counter */}
+      {/* Mode 1: Kasir & Pesanan Sekte */}
       {mode === 'counter' && (
-        <div className="relative grid flex-1 grid-cols-1 gap-2 overflow-hidden rounded-2xl border border-amber-500/30 md:grid-cols-[1fr_240px] lg:grid-cols-[1fr_290px] min-h-0">
+        <div className="relative grid flex-1 w-full min-w-0 grid-cols-1 gap-2 overflow-hidden rounded-2xl border border-amber-500/30 md:grid-cols-[minmax(0,1fr)_235px] lg:grid-cols-[minmax(0,1fr)_295px] min-h-0">
           <img
             src="/assets/bg/bg_shop.webp"
             alt="Toko Senjata Murim"
             className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-90"
           />
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0a090d]/92 via-[#0a090d]/28 to-[#0a090d]/15" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0a090d]/94 via-[#0a090d]/35 to-[#0a090d]/45" />
           <AmbientParticles variant="lantern" />
 
-          {/* Main Stage: Queue + Visual Novel Customer + Counter Offer */}
-          <div className="relative z-10 flex flex-col justify-between gap-2 p-2.5 min-h-0 overflow-hidden">
-            {/* Queue Portraits */}
+          {/* Main Stage: Queue + Papan Pesanan Sekte + Customer VN Counter */}
+          <div className="relative z-10 flex flex-col justify-between gap-1.5 p-2 min-h-0 overflow-y-auto lg:overflow-hidden">
+            {/* Customer Queue + Market Event */}
             <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto pb-0.5">
               {state.customers.map((c) => {
                 const active = activeCustomer?.id === c.id;
@@ -306,7 +379,7 @@ export const ShopTab: React.FC<Props> = ({
                     <img
                       src={c.portrait}
                       alt={c.name}
-                      className="h-7 w-7 rounded-full border border-amber-400/70 object-cover bg-black"
+                      className="h-6 w-6 rounded-full border border-amber-400/70 object-cover bg-black"
                     />
                     <span className="text-[10px] font-bold text-[#f2ece1]">{c.name}</span>
                   </button>
@@ -322,11 +395,83 @@ export const ShopTab: React.FC<Props> = ({
               )}
             </div>
 
+            {/* Papan Pesanan Sekte (3 Active Contracts filling the lantern-lit counter backdrop) */}
+            <div className="obsidian-glass shrink-0 rounded-2xl border border-amber-500/40 bg-black/65 p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-display text-[11px] font-bold text-amber-200">
+                  <ScrollText className="h-3.5 w-3.5 text-amber-400" />
+                  Papan Pesanan Sekte (3 Kontrak Aktif)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onRefreshSectOrders()}
+                  className="btn-murim-obsidian inline-flex min-h-[24px] items-center gap-1 rounded-lg px-2 text-[9px] font-bold text-amber-200"
+                >
+                  <RefreshCw className="h-2.5 w-2.5" />
+                  {allOrdersCompleted ? 'Kontrak Baru (Gratis)' : 'Refresh (120g)'}
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                {sectOrders.map((ord) => {
+                  const matches = findMatchingSectOrderItems(state.inventory, ord);
+                  const ready = !ord.completed && matches.length >= ord.requiredQty;
+                  return (
+                    <div
+                      key={ord.id}
+                      className={`flex flex-col justify-between gap-1 rounded-xl border px-2 py-1.5 text-[9px] ${
+                        ord.completed
+                          ? 'border-emerald-500/35 bg-emerald-950/25 opacity-75'
+                          : ready
+                            ? 'border-emerald-400/75 bg-emerald-950/35'
+                            : 'border-amber-500/25 bg-black/55'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate font-bold text-amber-300">{ord.sectName}</span>
+                          {ord.completed ? (
+                            <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-400" />
+                          ) : (
+                            <span className={ready ? 'font-black text-emerald-300' : 'text-zinc-400'}>
+                              {matches.length}/{ord.requiredQty}
+                            </span>
+                          )}
+                        </div>
+                        <div className="truncate font-semibold text-[#f2ece1]">{ord.title}</div>
+                        <div className="mt-0.5 flex flex-wrap gap-1 text-[8px] text-zinc-300">
+                          <span className="text-amber-300">+{ord.rewardGold}g</span>
+                          <span className="text-emerald-300">+{ord.rewardRep} Rep</span>
+                          <span className="text-sky-300">+{ord.rewardSkillBooks} Kitab</span>
+                          <span className="text-purple-300">+{ord.rewardAbyssCoins} Abyss</span>
+                          {ord.rewardTransferScrolls > 0 && (
+                            <span className="text-amber-200 font-bold">+{ord.rewardTransferScrolls} Gulungan</span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!ready}
+                        onClick={() => onFulfillSectOrder(ord.id)}
+                        className={`min-h-[24px] w-full rounded-lg text-[9px] font-bold ${
+                          ord.completed
+                            ? 'bg-zinc-900 text-emerald-400'
+                            : ready
+                              ? 'btn-murim-jade'
+                              : 'bg-zinc-900 text-zinc-500'
+                        }`}
+                      >
+                        {ord.completed ? 'Selesai ✓' : ready ? 'Serahkan' : 'Belum Cukup (+0)'}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Visual Novel Customer Rising Behind Counter + Speech Bubble */}
             {activeCustomer && (
               <div className="flex flex-1 items-center sm:items-end justify-center gap-2.5 min-h-0 px-1">
-                <div className="relative flex h-full max-h-[130px] sm:max-h-[260px] lg:max-h-[310px] items-end shrink-0">
-                  {/* Soft amber lantern rim halo behind character so portrait blends naturally into shop */}
+                <div className="relative flex h-full max-h-[115px] sm:max-h-[195px] lg:max-h-[235px] items-end shrink-0">
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-3/4 rounded-full bg-[radial-gradient(ellipse_at_center,rgba(245,158,11,0.28),transparent_72%)] blur-md" />
                   <div
                     className="relative h-full overflow-hidden rounded-t-full border-x border-t border-amber-400/40 bg-transparent px-1 pt-1 shadow-[0_-4px_24px_rgba(245,158,11,0.18)]"
@@ -338,7 +483,7 @@ export const ShopTab: React.FC<Props> = ({
                     <img
                       src={activeCustomer.portrait}
                       alt={activeCustomer.name}
-                      className="h-full w-auto max-w-[105px] sm:max-w-[180px] lg:max-w-[235px] object-cover object-top mix-blend-lighten drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]"
+                      className="h-full w-auto max-w-[95px] sm:max-w-[150px] lg:max-w-[185px] object-cover object-top mix-blend-lighten drop-shadow-[0_12px_28px_rgba(0,0,0,0.85)]"
                       style={{
                         WebkitMaskImage: 'radial-gradient(ellipse 80% 88% at 50% 45%, black 60%, transparent 100%)',
                         maskImage: 'radial-gradient(ellipse 80% 88% at 50% 45%, black 60%, transparent 100%)',
@@ -348,10 +493,10 @@ export const ShopTab: React.FC<Props> = ({
                 </div>
 
                 {/* Speech Bubble */}
-                <div className="obsidian-glass murim-ornate sm:mb-2 max-w-md flex-1 rounded-2xl border border-amber-400/55 p-2 sm:p-3 shadow-2xl space-y-1 sm:space-y-1.5">
+                <div className="obsidian-glass murim-ornate sm:mb-1 max-w-md flex-1 rounded-2xl border border-amber-400/55 p-2 sm:p-2.5 shadow-2xl space-y-1">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <div className="min-w-0">
-                      <h3 className="font-display text-xs sm:text-sm lg:text-base font-bold text-amber-200 leading-tight truncate">
+                      <h3 className="font-display text-xs sm:text-sm font-bold text-amber-200 leading-tight truncate">
                         {activeCustomer.name}
                       </h3>
                       <span className="text-[9px] text-zinc-400 truncate block">{activeCustomer.title} · {activeCustomer.archetype}</span>
@@ -362,11 +507,10 @@ export const ShopTab: React.FC<Props> = ({
                     </span>
                   </div>
 
-                  <p className="text-[10px] sm:text-[11px] lg:text-xs italic leading-snug text-zinc-100 line-clamp-2">
+                  <p className="text-[10px] sm:text-[11px] italic leading-snug text-zinc-100 line-clamp-2">
                     “{activeCustomer.dialogue}”
                   </p>
 
-                  {/* Slim Patience Bar */}
                   <div className="flex items-center gap-2 pt-0.5">
                     <span className="text-[9px] font-semibold text-zinc-400">Sabar</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-black/75 border border-zinc-800">
@@ -389,13 +533,13 @@ export const ShopTab: React.FC<Props> = ({
               </div>
             )}
 
-            {/* Mahogany Counter Offer Bar (1 sculpted primary CTA + 3 soft secondary actions) */}
+            {/* Mahogany Counter Offer Bar */}
             {activeCustomer && (
-              <div className="obsidian-glass shrink-0 rounded-2xl border border-amber-500/40 p-2.5 shadow-2xl">
+              <div className="obsidian-glass shrink-0 rounded-2xl border border-amber-500/40 p-2 shadow-2xl">
                 {chosenItem ? (
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className={`rpg-slot flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border p-1 ${RARITY_META[chosenItem.rarity].border}`}>
+                  <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className={`rpg-slot flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border p-1 ${RARITY_META[chosenItem.rarity].border}`}>
                         <ItemIcon icon={chosenItem.icon} tint={chosenItem.tint} alt={chosenItem.name} className="h-full w-full" />
                       </div>
                       <div className="min-w-0">
@@ -414,11 +558,11 @@ export const ShopTab: React.FC<Props> = ({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-4 gap-1.5 sm:w-[300px] shrink-0">
+                    <div className="grid grid-cols-4 gap-1 sm:w-[290px] shrink-0">
                       <button
                         type="button"
                         onClick={handleSell}
-                        className="btn-murim-gold inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl text-xs font-bold"
+                        className="btn-murim-gold inline-flex min-h-[38px] items-center justify-center gap-1 rounded-xl text-xs font-bold"
                       >
                         <Handshake className="h-3.5 w-3.5" />
                         <span>{isExactMatch ? 'Jual' : 'Tawar'}</span>
@@ -427,7 +571,7 @@ export const ShopTab: React.FC<Props> = ({
                         type="button"
                         disabled={activeCustomer.surcharged}
                         onClick={() => onNegotiate(activeCustomer.id, 'surcharge')}
-                        className="btn-murim-obsidian inline-flex min-h-[40px] items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold text-rose-200 disabled:opacity-40"
+                        className="btn-murim-obsidian inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold text-rose-200 disabled:opacity-40"
                       >
                         <TrendingUp className="h-3 w-3" /> +25%
                       </button>
@@ -435,14 +579,14 @@ export const ShopTab: React.FC<Props> = ({
                         type="button"
                         disabled={activeCustomer.discounted}
                         onClick={() => onNegotiate(activeCustomer.id, 'discount')}
-                        className="btn-murim-obsidian inline-flex min-h-[40px] items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold text-emerald-200 disabled:opacity-40"
+                        className="btn-murim-obsidian inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold text-emerald-200 disabled:opacity-40"
                       >
                         <Tag className="h-3 w-3" /> -15%
                       </button>
                       <button
                         type="button"
                         onClick={() => onNegotiate(activeCustomer.id, 'decline')}
-                        className="btn-murim-obsidian inline-flex min-h-[40px] items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold text-zinc-300"
+                        className="btn-murim-obsidian inline-flex min-h-[38px] items-center justify-center gap-0.5 rounded-xl text-[10px] font-bold text-zinc-300"
                       >
                         <ThumbsDown className="h-3 w-3" /> Tolak
                       </button>
@@ -451,19 +595,62 @@ export const ShopTab: React.FC<Props> = ({
                 ) : (
                   <div className="flex items-center gap-2 py-1 text-xs text-zinc-300">
                     <ShieldAlert className="h-4 w-4 shrink-0 text-amber-400" />
-                    Tidak ada item bebas untuk dijual. Tempa item baru di Bengkel!
+                    Tidak ada item bebas (+0) untuk dijual. Tempa item baru di Bengkel!
                   </div>
                 )}
               </div>
             )}
           </div>
 
-          {/* Right: Square Icon-First Display Rack */}
-          <aside className="relative z-10 flex flex-col border-t border-amber-500/25 bg-black/70 p-2 backdrop-blur-md md:border-l md:border-t-0 min-h-0 overflow-hidden">
-            <div className="mb-1.5 flex items-center justify-between px-0.5">
-              <h3 className="font-display text-[11px] font-bold text-amber-200">Rak Pajang ({sellableItems.length})</h3>
-              <span className="text-[9px] text-zinc-400">Ketuk item</span>
+          {/* Right: Safe Display Rack (+0 only by default) + Jual Cepat Massal */}
+          <aside className="relative z-10 flex flex-col gap-1.5 border-t border-amber-500/25 bg-black/75 p-2 backdrop-blur-md md:border-l md:border-t-0 min-h-0 overflow-hidden">
+            <div className="flex items-center justify-between px-0.5 shrink-0">
+              <h3 className="font-display text-[11px] font-bold text-amber-200">
+                Rak Pajang ({sellableItems.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowEnhancedInRack((v) => !v)}
+                title="Secara default item +1+ disembunyikan agar senjata utama tidak terjual tak sengaja"
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[8px] font-bold ${
+                  showEnhancedInRack
+                    ? 'border-rose-400/70 bg-rose-950/60 text-rose-200'
+                    : 'border-zinc-700 bg-zinc-900/80 text-zinc-400'
+                }`}
+              >
+                {showEnhancedInRack ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
+                {showEnhancedInRack ? '+1+ Tampil' : '+1+ Aman'}
+              </button>
             </div>
+
+            {/* Bulk Fast Sell Bar */}
+            <div className="rounded-xl border border-amber-500/30 bg-black/60 p-1.5 space-y-1 shrink-0">
+              <div className="flex items-center justify-between gap-1 text-[9px]">
+                <span className="font-bold text-amber-200 inline-flex items-center gap-1">
+                  <Zap className="h-2.5 w-2.5 text-amber-400" /> Jual Massal (+0)
+                </span>
+                <select
+                  value={bulkRarity}
+                  onChange={(e) => setBulkRarity(e.target.value as 'common' | 'rare' | 'epic')}
+                  className="rounded border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] font-bold text-zinc-200 outline-none"
+                >
+                  <option value="common">Common</option>
+                  <option value="rare">≤ Rare</option>
+                  <option value="epic">≤ Epic</option>
+                </select>
+              </div>
+              <button
+                type="button"
+                disabled={bulkSellEstimate.count === 0}
+                onClick={() => onBulkSellFreeItems(bulkRarity)}
+                className="btn-murim-gold min-h-[28px] w-full rounded-lg text-[9px] font-bold disabled:opacity-35"
+              >
+                {bulkSellEstimate.count > 0
+                  ? `Jual ${bulkSellEstimate.count} Item (+${bulkSellEstimate.totalGold.toLocaleString('id-ID')}g)`
+                  : 'Tidak ada item (+0) cocok'}
+              </button>
+            </div>
+
             <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
               <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
                 {sellableItems.map((item) => {
@@ -487,13 +674,33 @@ export const ShopTab: React.FC<Props> = ({
                     />
                   );
                 })}
+                {sellableItems.length === 0 && (
+                  <div className="col-span-full py-6 text-center text-[10px] text-zinc-500">
+                    Rak kosong (item dipakai/terkunci/+1+ terlindungi).
+                  </div>
+                )}
               </div>
             </div>
           </aside>
         </div>
       )}
 
-      {/* Mode 2: MMO Auction House */}
+      {/* Mode 2: Kios Harian */}
+      {mode === 'kiosk' && (
+        <DailyKioskPanel
+          state={state}
+          onBuyDailyKiosk={onBuyDailyKiosk}
+          onBuyMaterial={onBuyMaterial}
+          onBuyPotion={onBuyPotion}
+        />
+      )}
+
+      {/* Mode 3: Toko Tukar (Abyss Coins & Boss Medals) */}
+      {mode === 'exchange' && (
+        <ExchangeShopPanel state={state} onBuyExchangeShop={onBuyExchangeShop} />
+      )}
+
+      {/* Mode 4: MMO Auction House */}
       {mode === 'auction' && (
         <AuctionHousePanel
           state={state}
@@ -507,7 +714,7 @@ export const ShopTab: React.FC<Props> = ({
         />
       )}
 
-      {/* Mode 3: Black Market */}
+      {/* Mode 5: Black Market */}
       {mode === 'blackmarket' && (
         <div className="obsidian-glass murim-ornate flex flex-1 flex-col rounded-2xl border border-emerald-500/30 p-3 min-h-0 overflow-hidden">
           <div className="mb-2 flex items-center justify-between">
@@ -558,66 +765,6 @@ export const ShopTab: React.FC<Props> = ({
                 </HoldRepeatButton>
               </div>
             ))}
-          </div>
-        </div>
-      )}
-
-      {/* Slide-out Pedagang Bahan Modal/Drawer */}
-      {merchantOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-end bg-black/70 backdrop-blur-sm">
-          <div className="obsidian-glass murim-ornate flex h-full w-full max-w-sm flex-col border-l border-amber-500/40 p-3.5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-amber-500/25 pb-2.5">
-              <div>
-                <h3 className="font-display text-sm font-bold text-amber-200">Pedagang Bahan Baku</h3>
-                <p className="text-[10px] text-zinc-400">Tekan &amp; tahan +1 / +5 untuk beli cepat</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMerchantOpen(false)}
-                className="btn-murim-obsidian flex h-9 w-9 items-center justify-center rounded-xl"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="mt-2 flex items-center justify-between rounded-lg border border-amber-500/30 bg-black/50 px-3 py-1.5 text-xs">
-              <span className="text-zinc-400">Gold Tersedia</span>
-              <strong className="inline-flex items-center gap-1 text-amber-300">
-                <Coins className="h-3.5 w-3.5" />{state.gold.toLocaleString('id-ID')}g
-              </strong>
-            </div>
-            <div className="mt-2.5 flex-1 space-y-2 overflow-y-auto pr-1 min-h-0">
-              {buyableMaterials.map((mat) => (
-                <div key={mat.id} className="rpg-slot flex items-center justify-between gap-2 rounded-xl border border-zinc-800 p-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <img src={mat.icon} alt={mat.name} className="h-10 w-10 shrink-0 object-contain" />
-                    <div className="min-w-0 leading-tight">
-                      <div className="truncate text-xs font-bold text-[#f2ece1]">{mat.name}</div>
-                      <div className="text-[10px] text-zinc-400">
-                        Milik: <strong className="text-emerald-300">{state.materials[mat.id] ?? 0}</strong> ·{' '}
-                        <span className="text-amber-300">{mat.buyPrice}g</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex gap-1 shrink-0">
-                    <HoldRepeatButton
-                      disabled={state.gold < mat.buyPrice}
-                      onAction={() => onBuyMaterial(mat.id, 1, { silent: true })}
-                      className="btn-murim-obsidian min-h-[34px] rounded-lg px-2.5 text-[10px] font-bold disabled:opacity-40"
-                    >
-                      +1
-                    </HoldRepeatButton>
-                    <HoldRepeatButton
-                      disabled={state.gold < mat.buyPrice * 5}
-                      onAction={() => onBuyMaterial(mat.id, 5, { silent: true })}
-                      repeatBadgePrefix="×"
-                      className="btn-murim-gold min-h-[34px] rounded-lg px-2.5 text-[10px] font-bold disabled:opacity-40"
-                    >
-                      +5
-                    </HoldRepeatButton>
-                  </div>
-                </div>
-              ))}
-            </div>
           </div>
         </div>
       )}

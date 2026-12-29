@@ -115,6 +115,7 @@ export interface IWorldBossService {
     stabilizer: number;
     starSeal: number;
     skillBooks: number;
+    bossMedals: number;
   };
 }
 

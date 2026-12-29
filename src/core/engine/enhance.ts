@@ -7,6 +7,7 @@ import type {
   RarityId,
   SpiritGem,
   Stats,
+  TransferEnhancePreview,
 } from '../types';
 import { PASS_XP_REWARDS, uid } from './constants';
 
@@ -510,5 +511,186 @@ export function enhanceItemPure(
     milestone: info.isMilestone,
     itemName: target.name,
     passXp: success ? PASS_XP_REWARDS.enhanceSuccess : PASS_XP_REWARDS.enhanceFail,
+  };
+}
+
+/**
+ * Preview for Non-Destructive Equipment Level Transfer / Swap (0% failure risk):
+ * - Same slot required (`weapon -> weapon`, etc.)
+ * - Donor is NEVER destroyed (returns to +0 in transfer mode, or receives target's level in swap mode)
+ * - Excess levels above star cap refund 80% of overflow Enhance Stones!
+ */
+export function getEnhanceTransferPreview(
+  donor: CraftedItem,
+  target: CraftedItem,
+  opts?: { mode?: 'transfer' | 'swap'; moveGems?: boolean; useScroll?: boolean },
+): TransferEnhancePreview {
+  const donorCap = getItemMaxEnhance(donor.stars ?? 0);
+  const targetCap = getItemMaxEnhance(target.stars ?? 0);
+  const donorOldLevel = donor.enhanceLevel ?? 0;
+  const targetOldLevel = target.enhanceLevel ?? 0;
+  const mode: 'transfer' | 'swap' = opts?.mode ?? (targetOldLevel > 0 ? 'swap' : 'transfer');
+
+  const baseInvalid = (error: string): TransferEnhancePreview => ({
+    valid: false,
+    error,
+    mode,
+    donorOldLevel,
+    targetOldLevel,
+    donorNewLevel: donorOldLevel,
+    targetNewLevel: targetOldLevel,
+    donorCap,
+    targetCap,
+    refundedStones: 0,
+    goldCost: 0,
+    stoneCost: 0,
+    gemsMoved: 0,
+    gemsReturnedToBag: 0,
+  });
+
+  if (donor.id === target.id) return baseInvalid('Pilih dua equipment berbeda.');
+  if (donor.slot !== target.slot) return baseInvalid('Transfer level wajib pada slot equipment yang sama!');
+  if (donorOldLevel <= 0) return baseInvalid('Equipment Donor harus memiliki level penguatan (+1 atau lebih).');
+  if (mode === 'transfer' && donorOldLevel <= targetOldLevel) {
+    return baseInvalid('Level Donor harus lebih tinggi dari Target (atau gunakan mode Tukar).');
+  }
+  if (mode === 'swap' && targetOldLevel <= 0) {
+    return baseInvalid('Mode Tukar membutuhkan kedua item memiliki level > +0.');
+  }
+
+  const targetNewLevel = Math.min(targetCap, donorOldLevel);
+  const donorNewLevel = mode === 'swap' ? Math.min(donorCap, targetOldLevel) : 0;
+
+  let overflowStones = 0;
+  if (donorOldLevel > targetCap) {
+    const totalInvested = getTotalEnhanceStonesInvested(donor);
+    const keptInvested = getTotalEnhanceStonesInvested({ ...donor, enhanceLevel: targetCap });
+    overflowStones += Math.max(0, totalInvested - keptInvested);
+  }
+  if (mode === 'swap' && targetOldLevel > donorCap) {
+    const totalInvested = getTotalEnhanceStonesInvested(target);
+    const keptInvested = getTotalEnhanceStonesInvested({ ...target, enhanceLevel: donorCap });
+    overflowStones += Math.max(0, totalInvested - keptInvested);
+  }
+  const refundedStones = overflowStones > 0 ? Math.max(1, Math.round(overflowStones * 0.8)) : 0;
+
+  const maxLv = Math.max(donorOldLevel, targetOldLevel);
+  const useScroll = Boolean(opts?.useScroll);
+  const goldCost = useScroll ? 0 : 120 + maxLv * 38;
+  const stoneCost = useScroll ? 0 : Math.max(1, Math.floor(maxLv / 8));
+
+  let gemsMoved = 0;
+  let gemsReturnedToBag = 0;
+  if (opts?.moveGems && (donor.gems?.length ?? 0) > 0) {
+    const donorGems = donor.gems ?? [];
+    const targetGems = target.gems ?? [];
+    const targetFreeSlots = Math.max(0, getItemMaxSockets(target.rarity) - targetGems.length);
+    gemsMoved = Math.min(donorGems.length, targetFreeSlots);
+    gemsReturnedToBag = Math.max(0, donorGems.length - gemsMoved);
+  }
+
+  return {
+    valid: true,
+    mode,
+    donorOldLevel,
+    targetOldLevel,
+    donorNewLevel,
+    targetNewLevel,
+    donorCap,
+    targetCap,
+    refundedStones,
+    goldCost,
+    stoneCost,
+    gemsMoved,
+    gemsReturnedToBag,
+  };
+}
+
+/** Pure Non-Destructive Equipment Enhance Level Transfer / Swap */
+export function transferEnhanceLevelPure(
+  state: GameState,
+  opts: {
+    donorId: string;
+    targetId: string;
+    mode?: 'transfer' | 'swap';
+    moveGems?: boolean;
+    useScroll?: boolean;
+  },
+): { ok: false; error: string } | { ok: true; state: GameState; preview: TransferEnhancePreview } {
+  const donor = state.inventory.find((i) => i.id === opts.donorId);
+  const target = state.inventory.find((i) => i.id === opts.targetId);
+  if (!donor || !target) return { ok: false, error: 'Equipment Donor atau Target tidak ditemukan.' };
+
+  const preview = getEnhanceTransferPreview(donor, target, opts);
+  if (!preview.valid) return { ok: false, error: preview.error ?? 'Transfer tidak valid.' };
+
+  const useScroll = Boolean(opts.useScroll);
+  if (useScroll) {
+    if ((state.transferScrolls ?? 0) < 1) {
+      return { ok: false, error: 'Gulungan Pewarisan tidak cukup.' };
+    }
+  } else {
+    if (state.gold < preview.goldCost) {
+      return { ok: false, error: `Gold tidak cukup (butuh ${preview.goldCost.toLocaleString('id-ID')}g).` };
+    }
+    if ((state.materials.enhance_stone ?? 0) < preview.stoneCost) {
+      return { ok: false, error: `Batu Penguatan tidak cukup (butuh ${preview.stoneCost}).` };
+    }
+  }
+
+  let nextGemsBag = state.gems;
+  let nextDonorGems = donor.gems ?? [];
+  let nextTargetGems = target.gems ?? [];
+  if (opts.moveGems && nextDonorGems.length > 0) {
+    const freeSlots = Math.max(0, getItemMaxSockets(target.rarity) - nextTargetGems.length);
+    const toTarget = nextDonorGems.slice(0, freeSlots);
+    const toBag = nextDonorGems.slice(freeSlots);
+    nextTargetGems = [...nextTargetGems, ...toTarget];
+    nextDonorGems = [];
+    if (toBag.length > 0) {
+      nextGemsBag = [...toBag, ...nextGemsBag];
+    }
+  }
+
+  const nextInventory = state.inventory.map((it) => {
+    if (it.id === donor.id) {
+      return {
+        ...it,
+        enhanceLevel: preview.donorNewLevel,
+        enhancePity: 0,
+        gems: nextDonorGems,
+      };
+    }
+    if (it.id === target.id) {
+      return {
+        ...it,
+        enhanceLevel: preview.targetNewLevel,
+        enhancePity: 0,
+        gems: nextTargetGems,
+      };
+    }
+    return it;
+  });
+
+  const nextStones = Math.max(0, (state.materials.enhance_stone ?? 0) - preview.stoneCost) + preview.refundedStones;
+
+  return {
+    ok: true,
+    preview,
+    state: {
+      ...state,
+      gold: state.gold - preview.goldCost,
+      transferScrolls: useScroll ? Math.max(0, (state.transferScrolls ?? 0) - 1) : (state.transferScrolls ?? 0),
+      materials: {
+        ...state.materials,
+        enhance_stone: nextStones,
+      },
+      gems: nextGemsBag,
+      inventory: nextInventory,
+      stats: {
+        ...state.stats,
+        highestEnhance: Math.max(state.stats.highestEnhance, preview.targetNewLevel, preview.donorNewLevel),
+      },
+    },
   };
 }

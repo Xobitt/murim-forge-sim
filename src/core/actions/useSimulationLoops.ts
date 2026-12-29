@@ -365,6 +365,7 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           ...prev,
           gold: nextGold + res.rewardGold,
           skillBooks: (prev.skillBooks ?? 0) + res.rewardSkillBooks,
+          abyssCoins: (prev.abyssCoins ?? 0) + res.rewardAbyssCoins,
           lastBattleReport: res.battleReport,
           potions: nextPotions,
           materials: nextMats,
