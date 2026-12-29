@@ -1386,26 +1386,26 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   const endgameHpScale =
     dungeon.tier >= 5
       ? difficulty === 'hell'
-        ? 560
+        ? 880
         : difficulty === 'nightmare'
-          ? 240
+          ? 380
           : difficulty === 'hard'
-            ? 140
-            : 85
+            ? 220
+            : 135
       : dungeon.tier === 4
         ? difficulty === 'hell'
-          ? 280
+          ? 440
           : difficulty === 'nightmare'
-            ? 150
-            : 65
+            ? 235
+            : 100
         : dungeon.tier === 3
           ? difficulty === 'hell'
-            ? 135
-            : 45
-          : 26;
-  const waveBaseHp = Math.max(1800, Math.round(dStats.recommendedCp * endgameHpScale));
+            ? 210
+            : 70
+          : 40;
+  const waveBaseHp = Math.max(2400, Math.round(dStats.recommendedCp * endgameHpScale));
   const atkScale = dungeon.tier >= 5 && (difficulty === 'hell' || difficulty === 'nightmare') ? 0.14 : 0.18;
-  // Build real Multi-Unit waves from `dungeon.encounterWaves` with per-enemy P.DEF/M.DEF & attackType!
+  // Build real Multi-Unit waves from `dungeon.encounterWaves` with per-enemy P.DEF/M.DEF, attackType & combatBehavior!
   const buildDungeonUnits = (waveIdxNum: number, waveTotalHp: number, waveAtk: number): BattleWaveUnitSpec[] => {
     const encWave = dungeon.encounterWaves?.[waveIdxNum];
     if (!encWave || encWave.enemies.length === 0) return [];
@@ -1419,6 +1419,7 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
           hp: Math.max(300, Math.round(waveTotalHp / totalCount)),
           atk: Math.max(20, Math.round(waveAtk / Math.sqrt(totalCount))),
           attackType: def.attackType ?? 'hybrid',
+          combatBehavior: def.combatBehavior ?? (def.caste === 'boss' ? 'boss_standard' : 'standard'),
           pDefBias: def.pDefBias ?? 1.0,
           mDefBias: def.mDefBias ?? 1.0,
           isBoss: def.caste === 'boss',
@@ -1466,6 +1467,7 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
         hp: Math.round(waveBaseHp * 1.35),
         atk: Math.round(dStats.recommendedCp * atkScale),
         attackType: bossDef.attackType ?? 'hybrid',
+        combatBehavior: bossDef.combatBehavior ?? 'boss_standard',
         pDefBias: bossDef.pDefBias ?? 1.0,
         mDefBias: bossDef.mDefBias ?? 1.0,
         shield: Math.round(waveBaseHp * 0.14),
@@ -1806,19 +1808,19 @@ export function runAbyssBattle(
       (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1),
   );
   // Real deterministic 0.5s battle timeline simulation determines Abyss Floor Victory!
-  // v3.5.9: Logarithmic HP boost & power-law ATK prevent Lt.300-500+ from becoming 1-shot wipes while keeping deep floors genuinely tactical!
+  // v3.5.12b 6-Hero Calibration: Logarithmic HP boost & power-law ATK keep Lt.1..500+ tactical (15-45s, no <5s 1-shot!)
   const highFloorHpBoost =
     floor <= 50
       ? 1 + floor * 0.08
       : floor <= 100
         ? 5.0 + (floor - 50) * 0.25
         : 17.5 + Math.log2(1 + (floor - 100) / 18) * 14;
-  const escortWaveHp = Math.max(1200, Math.round(info.enemyCp * 4.6 * highFloorHpBoost));
-  const leadWaveHp = Math.max(2400, Math.round(info.enemyCp * (info.isBoss ? 11.0 : 8.2) * highFloorHpBoost));
+  const escortWaveHp = Math.max(1500, Math.round(info.enemyCp * 4.2 * highFloorHpBoost));
+  const leadWaveHp = Math.max(2800, Math.round(info.enemyCp * (info.isBoss ? 9.5 : 7.5) * highFloorHpBoost));
   const abyssBaseAtk = Math.max(70, Math.round(Math.pow(info.enemyCp, 0.86) * 0.95));
   const escortWaveAtk = Math.round(abyssBaseAtk * 0.88);
   const leadWaveAtk = Math.round(abyssBaseAtk * (info.isBoss ? 1.38 : 1.08));
-  // Build genuine Multi-Unit Escort wave for Abyss Floors (AoE shines clearing 3 escorts!)
+  // Build genuine Multi-Unit Escort wave for Abyss Floors (AoE & Kroco behaviors active!)
   const escortTotalUnits = Math.max(1, encounter.escorts.reduce((s, e) => s + e.count, 0));
   const abyssEscortUnits: BattleWaveUnitSpec[] = [];
   encounter.escorts.forEach((es) => {
@@ -1828,6 +1830,7 @@ export function runAbyssBattle(
         hp: Math.max(400, Math.round(escortWaveHp / escortTotalUnits)),
         atk: Math.max(30, Math.round(escortWaveAtk / Math.sqrt(escortTotalUnits))),
         attackType: es.enemy.attackType ?? 'hybrid',
+        combatBehavior: es.enemy.combatBehavior ?? 'standard',
         pDefBias: es.enemy.pDefBias ?? 1.0,
         mDefBias: es.enemy.mDefBias ?? 1.0,
         isBoss: false,
@@ -1864,6 +1867,7 @@ export function runAbyssBattle(
         hp: leadWaveHp,
         atk: leadWaveAtk,
         attackType: encounter.leadEnemy.attackType ?? 'hybrid',
+        combatBehavior: encounter.leadEnemy.combatBehavior ?? (info.isBoss ? 'boss_standard' : 'standard'),
         pDefBias: encounter.leadEnemy.pDefBias ?? 1.0,
         mDefBias: encounter.leadEnemy.mDefBias ?? 1.0,
         shield: info.isBoss ? Math.round(leadWaveHp * 0.15) : 0,
@@ -2197,11 +2201,11 @@ export function calcWorldBossDamage(
   const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
   const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);
   const teamCp = squadStats.reduce((sum, s) => sum + s.cp, 0);
-  // v3.5.9 Balanced World Boss barHp so 60s fights break ~8-28 Bars with smooth progressive Enrage (never x385+ instant cap!)
+  // v3.5.12b 6-Hero Calibration: Balanced World Boss barHp so 6-Hero 60s fights break ~8-28 Bars with active Boss Shield/Self-Buff/Ult!
   const barHp = Math.max(
-    18_000,
+    25_000,
     state.worldBoss.barHp ?? Math.round(state.worldBoss.maxHp / 10),
-    Math.round(teamCp * 78),
+    Math.round(teamCp * 115),
   );
 
   // Apply Hero Awakening World Boss team passive INSIDE battleSim so heroSummaries sum matches combat DPS!
@@ -2210,11 +2214,11 @@ export function calcWorldBossDamage(
     passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
   });
 
-  // v3.5.7 Dynamic Tian Mo ATK (NO MORE hardcoded 115!): scales off average Hero CP & Cycle so Tank/Healer/HealRecv are genuinely tested!
+  // v3.5.12b Dynamic Tian Mo ATK scaled for 6-Hero squads & Boss Self-Buff cycles
   const avgHeroCp = squadStats.reduce((sum, s) => sum + s.cp, 0) / Math.max(1, squadStats.length);
   const dynamicBossAtk = Math.max(
-    140,
-    Math.round(avgHeroCp * 0.095 * (1 + Math.max(0, state.worldBoss.cycleId - 1) * 0.15)),
+    150,
+    Math.round(avgHeroCp * 0.105 * (1 + Math.max(0, state.worldBoss.cycleId - 1) * 0.15)),
   );
 
   // World Boss rotates Physical / Qi / Balanced profile across cycles!

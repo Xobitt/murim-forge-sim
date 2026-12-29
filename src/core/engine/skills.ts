@@ -9,7 +9,7 @@ import type {
   SectLegionBonus,
 } from '../types';
 import { HEROES, HERO_MAP, MAX_HERO_STARS } from './constants';
-import { getRoleCombatProfile } from './roleStats';
+import { getHeroDamagePath } from './roleStats';
 
 export const SKILL_KITS = skillsData as HeroSkillKit[];
 export const SKILL_KIT_MAP = Object.fromEntries(SKILL_KITS.map((k) => [k.heroId, k])) as Record<string, HeroSkillKit>;
@@ -118,19 +118,15 @@ export function getHeroSkillLevels(state: GameState, heroId: string): [number, n
 }
 
 /**
- * Returns the exact combat attribute label used by `battleSim.ts` for a Hero skill:
- * - `P.ATK`, `M.ATK`, `P.DEF`, `M.DEF`, `P.DEF+M.DEF` (Kael All-Rounder), `SPI` (Support), or `HP`.
+ * Returns the exact combat attribute label used by `battleSim.ts` for a Hero skill (v3.5.12b):
+ * - Tanks (`scalingStat === 'def'`): balanced `P.DEF+M.DEF` across all 3 Tanks (no rigid Anti-Phys/Anti-Qi lock!).
+ * - Attack skills (`scalingStat === 'atk'`): follows Hero's data-driven `damageType` (`P.ATK` vs `M.ATK`)!
  */
 export function getSkillScaleLabel(heroId: string, skill: HeroSkillDef): string {
   if (skill.scalingStat === 'spi') return 'SPI';
   if (skill.scalingStat === 'hp') return 'HP';
-  if (skill.scalingStat === 'def') {
-    if (heroId === 'zhen_wu') return 'M.DEF';
-    if (heroId === 'tie_shan') return 'P.DEF';
-    return 'P.DEF+M.DEF';
-  }
-  const roleId = HERO_MAP[heroId]?.roleId ?? 'fighter';
-  const dt = skill.damageType ?? getRoleCombatProfile(roleId).damagePath;
+  if (skill.scalingStat === 'def') return 'P.DEF+M.DEF';
+  const dt = skill.damageType === 'true' ? 'true' : getHeroDamagePath(heroId);
   return dt === 'magic' ? 'M.ATK' : 'P.ATK';
 }
 

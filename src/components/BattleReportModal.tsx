@@ -33,6 +33,22 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
   const reactionEntries = (Object.entries(report.reactionBreakdown) as [QiReactionId, number][]).filter(
     ([, cnt]) => cnt > 0,
   );
+  const ms = report.mechanicsStats;
+  const mechanicBadges: { label: string; value: string; cls: string }[] = ms
+    ? [
+        ms.bossUltsCast > 0 && { label: 'Ult Boss', value: `${ms.bossUltsCast}×`, cls: 'border-rose-500/50 bg-rose-950/50 text-rose-200' },
+        ms.bossShieldsRaised > 0 && { label: 'Perisai Boss', value: `${ms.bossShieldsRaised}×`, cls: 'border-amber-500/50 bg-amber-950/50 text-amber-200' },
+        ms.bossBuffsCast > 0 && { label: 'Buff Boss', value: `${ms.bossBuffsCast}×`, cls: 'border-orange-500/50 bg-orange-950/50 text-orange-200' },
+        ms.dispelsTriggered > 0 && { label: 'Dispel', value: `${ms.dispelsTriggered}×`, cls: 'border-cyan-500/55 bg-cyan-950/50 text-cyan-200' },
+        ms.shieldsShattered > 0 && { label: 'Pecah Perisai', value: `${ms.shieldsShattered}×`, cls: 'border-fuchsia-500/55 bg-fuchsia-950/50 text-fuchsia-200' },
+        ms.shieldPierceHits > 0 && { label: 'Tembus Perisai', value: `${ms.shieldPierceHits}×`, cls: 'border-indigo-500/55 bg-indigo-950/50 text-indigo-200' },
+        ms.qiDrainedTotal > 0 && { label: 'Curi Qi', value: `${ms.qiDrainedTotal} Qi`, cls: 'border-violet-500/55 bg-violet-950/50 text-violet-200' },
+        ms.burnsDetonated > 0 && { label: 'Ledak Bara', value: `${ms.burnsDetonated}×`, cls: 'border-red-500/55 bg-red-950/50 text-red-200' },
+        ms.undyingProcs > 0 && { label: 'Kebal Maut', value: `${ms.undyingProcs}×`, cls: 'border-emerald-500/55 bg-emerald-950/50 text-emerald-200' },
+        ms.killResets > 0 && { label: 'Kill Reset', value: `${ms.killResets}×`, cls: 'border-yellow-500/55 bg-yellow-950/50 text-yellow-200' },
+        ms.ccImmunityBlocks > 0 && { label: 'Kebal CC', value: `${ms.ccImmunityBlocks}×`, cls: 'border-sky-500/55 bg-sky-950/50 text-sky-200' },
+      ].filter((x): x is { label: string; value: string; cls: string } => Boolean(x))
+    : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
@@ -212,6 +228,32 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
               </div>
             </div>
 
+            {/* Active Combat Mechanics Counter Summary (v3.5.12b) */}
+            {mechanicBadges.length > 0 && (
+              <div className="rounded-xl border border-cyan-500/35 bg-black/55 p-2.5 space-y-1.5">
+                <div className="font-display text-xs font-bold text-cyan-200 flex items-center justify-between gap-1.5">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Shield className="h-3.5 w-3.5 text-cyan-400" /> Mekanik Tempur & Counter Aktif
+                  </span>
+                  {report.replayEvents && report.replayEvents.length > 0 && (
+                    <span className="text-[9px] font-mono font-normal text-zinc-400">
+                      {report.replayEvents.length} Replay Event
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {mechanicBadges.map((b) => (
+                    <span
+                      key={b.label}
+                      className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold ${b.cls}`}
+                    >
+                      {b.label}: {b.value}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Qi Reactions Summary */}
             <div className="rounded-xl border border-purple-500/35 bg-black/55 p-2.5 space-y-1.5">
               <div className="font-display text-xs font-bold text-purple-200 flex items-center gap-1.5">
@@ -259,11 +301,15 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
                       ? 'border-purple-500/45 bg-purple-950/35 text-purple-100'
                       : ev.kind === 'ultimate'
                         ? 'border-amber-500/45 bg-amber-950/30 text-amber-100'
-                        : ev.kind === 'bind'
-                          ? 'border-sky-500/45 bg-sky-950/35 text-sky-100'
-                          : ev.kind === 'result'
-                            ? 'border-emerald-500/50 bg-emerald-950/35 text-emerald-100 font-bold'
-                            : 'border-zinc-800/80 bg-black/50 text-zinc-300'
+                        : ev.kind === 'boss_skill'
+                          ? 'border-rose-500/50 bg-rose-950/35 text-rose-100'
+                          : ev.kind === 'mechanic'
+                            ? 'border-cyan-500/50 bg-cyan-950/35 text-cyan-100'
+                            : ev.kind === 'bind'
+                              ? 'border-sky-500/45 bg-sky-950/35 text-sky-100'
+                              : ev.kind === 'result'
+                                ? 'border-emerald-500/50 bg-emerald-950/35 text-emerald-100 font-bold'
+                                : 'border-zinc-800/80 bg-black/50 text-zinc-300'
                   }`}
                 >
                   <span className="shrink-0 font-mono text-[9px] text-zinc-400">

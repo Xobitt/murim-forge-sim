@@ -681,6 +681,32 @@ export interface HeroSkillDef {
   dualShred?: boolean;
   qiBattery?: number;
   silenceSec?: number;
+  /** v3.5.12b Data-Driven Active Mechanics (100% plug-and-play via skills.json!) */
+  dispelEnemyBuffs?: boolean;
+  weakenAtkPct?: number;
+  selfHealPct?: number;
+  thornsReflectPct?: number;
+  aoeGuardPct?: number;
+  shieldPiercePct?: number;
+  shieldShatter?: boolean;
+  ignoreMDefPct?: number;
+  trueMaxHpPct?: number;
+  applyBurn?: boolean;
+  detonateBurn?: boolean;
+  undyingSec?: number;
+  berserkScaling?: boolean;
+  targetLowestHp?: boolean;
+  resetOnKill?: boolean;
+  qiDrain?: number;
+  vulnerabilityPct?: number;
+  teamPenBuffPct?: number;
+  reduceAllyCdSec?: number;
+  cleanseTeam?: boolean;
+  hotRegenSec?: number;
+  emergencyHealThreshold?: number;
+  personalShieldBelowHpPct?: number;
+  qiPerTargetHit?: number;
+  bonusDmgVsFrozenPct?: number;
   baseMultPct: number;
   qiGain: number;
   cooldownSec: number;
@@ -731,15 +757,57 @@ export interface SectLegionBonus {
   }[];
 }
 
+export type BattleTimelineEventKind =
+  | 'skill'
+  | 'ultimate'
+  | 'reaction'
+  | 'bind'
+  | 'wave'
+  | 'mechanic'
+  | 'boss_skill'
+  | 'result';
+
 export interface BattleTimelineEvent {
   timeSec: number;
-  kind: 'skill' | 'ultimate' | 'reaction' | 'bind' | 'wave' | 'result';
+  kind: BattleTimelineEventKind;
   actorName: string;
   text: string;
   damage?: number;
   reactionId?: QiReactionId;
   vfxKey?: string;
   animKey?: string;
+}
+
+/** 3D-Ready Structured Replay Event Stream (v3.5.12b -> v4.0 Interactive 3D Stage) */
+export type CombatReplayEventType =
+  | 'hit'
+  | 'heal'
+  | 'shield'
+  | 'buff'
+  | 'debuff'
+  | 'dispel'
+  | 'shield_shatter'
+  | 'shield_pierce'
+  | 'qi_drain'
+  | 'detonate'
+  | 'undying'
+  | 'cc_immune'
+  | 'reaction'
+  | 'boss_ult'
+  | 'boss_shield'
+  | 'boss_buff'
+  | 'ko';
+
+export interface CombatReplayEvent {
+  t: number;
+  type: CombatReplayEventType;
+  actorId: string;
+  targetIds: string[];
+  value?: number;
+  damageType?: DamageType;
+  vfxKey?: string;
+  animKey?: string;
+  tag?: string;
 }
 
 export interface BattleHeroSummary {
@@ -755,6 +823,20 @@ export interface BattleHeroSummary {
   ultimatesCast: number;
   reactionsTriggered: number;
   survived: boolean;
+}
+
+export interface BattleSimMechanicsStats {
+  bossUltsCast: number;
+  bossShieldsRaised: number;
+  bossBuffsCast: number;
+  dispelsTriggered: number;
+  shieldsShattered: number;
+  shieldPierceHits: number;
+  qiDrainedTotal: number;
+  burnsDetonated: number;
+  undyingProcs: number;
+  killResets: number;
+  ccImmunityBlocks: number;
 }
 
 export interface BattleSimReport {
@@ -773,8 +855,10 @@ export interface BattleSimReport {
   survived?: boolean;
   artifactName?: string;
   artifactTriggers?: number;
+  mechanicsStats?: BattleSimMechanicsStats;
   heroSummaries: BattleHeroSummary[];
   timelineEvents: BattleTimelineEvent[];
+  replayEvents?: CombatReplayEvent[];
 }
 
 export interface InboxMail {
@@ -1078,6 +1162,8 @@ export interface EnemyArchetypeDef {
   description: string;
 }
 
+export type EnemyCombatBehavior = 'standard' | 'healer_minion' | 'flanker_minion' | 'shield_minion' | 'boss_standard';
+
 export interface EnemyDef {
   id: string;
   name: string;
@@ -1088,6 +1174,7 @@ export interface EnemyDef {
   pDefBias?: number;
   mDefBias?: number;
   weakness?: EnemyWeakness;
+  combatBehavior?: EnemyCombatBehavior;
   portraitKey: string;
   modelKey?: string;
   accentColor: string;

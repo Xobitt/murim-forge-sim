@@ -290,14 +290,17 @@ describe('v3.5.11 Universal Buffs & Explicit Skill Scale Label Sync', () => {
       }
     }
 
-    // Spot-check role-specific explicit labels
+    // Spot-check role-specific explicit labels (v3.5.12b: all 3 Tanks unified to balanced P.DEF+M.DEF)
     const kitOf = (id: string) => SKILL_KITS.find((k) => k.heroId === id)!.skills[2];
     expect(getSkillScaleLabel('kael', kitOf('kael'))).toBe('P.DEF+M.DEF');
-    expect(getSkillScaleLabel('tie_shan', kitOf('tie_shan'))).toBe('P.DEF');
-    expect(getSkillScaleLabel('zhen_wu', kitOf('zhen_wu'))).toBe('M.DEF');
+    expect(getSkillScaleLabel('tie_shan', kitOf('tie_shan'))).toBe('P.DEF+M.DEF');
+    expect(getSkillScaleLabel('zhen_wu', kitOf('zhen_wu'))).toBe('P.DEF+M.DEF');
     expect(getSkillScaleLabel('vex', kitOf('vex'))).toBe('P.ATK');
     expect(getSkillScaleLabel('long_di', kitOf('long_di'))).toBe('P.ATK');
+    expect(getSkillScaleLabel('mei_zhu', kitOf('mei_zhu'))).toBe('P.ATK');
     expect(getSkillScaleLabel('mo_yan', kitOf('mo_yan'))).toBe('M.ATK');
+    expect(getSkillScaleLabel('yue_ying', kitOf('yue_ying'))).toBe('M.ATK');
+    expect(getSkillScaleLabel('lei_gang', kitOf('lei_gang'))).toBe('M.ATK');
     expect(getSkillScaleLabel('qing_yun', kitOf('qing_yun'))).toBe('M.ATK');
     expect(getSkillScaleLabel('lyra', kitOf('lyra'))).toBe('SPI');
     expect(getSkillScaleLabel('bing_xin', kitOf('bing_xin'))).toBe('SPI');

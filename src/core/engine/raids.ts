@@ -66,11 +66,11 @@ export const DAILY_RAID_ROOMS: DailyRaidRoomDef[] = [
 ];
 
 const TIER_BASE_CP: Record<1 | 2 | 3 | 4 | 5, { cp: number; hp: number; atk: number }> = {
-  1: { cp: 1000, hp: 140_000, atk: 120 },
-  2: { cp: 3200, hp: 1_100_000, atk: 380 },
-  3: { cp: 12000, hp: 22_000_000, atk: 1_800 },
-  4: { cp: 180000, hp: 520_000_000, atk: 36_000 },
-  5: { cp: 1_500_000, hp: 10_500_000_000, atk: 580_000 },
+  1: { cp: 1000, hp: 205_000, atk: 125 },
+  2: { cp: 3200, hp: 1_600_000, atk: 400 },
+  3: { cp: 12000, hp: 32_000_000, atk: 1_900 },
+  4: { cp: 180000, hp: 750_000_000, atk: 38_000 },
+  5: { cp: 1_500_000, hp: 15_200_000_000, atk: 610_000 },
 };
 
 export function getDailyRaidTiers(roomId: DailyRaidRoomId): DailyRaidTierDef[] {
@@ -172,8 +172,8 @@ export const WEEKLY_RAID_MILESTONES: WeeklyRaidMilestoneDef[] = [
 
 export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
   const refCp = Math.max(3000, rosterCp || 3000);
-  const barUnit = Math.max(60_000, Math.round(refCp * 70));
-  const atkUnit = Math.max(180, Math.round(refCp * 0.032));
+  const barUnit = Math.max(90_000, Math.round(refCp * 105));
+  const atkUnit = Math.max(190, Math.round(refCp * 0.035));
 
   return [
     {
@@ -371,9 +371,10 @@ export function runDailyRaidPure(
           hp: tierDef.bossHp,
           atk: tierDef.bossAtk,
           attackType: room.attackType ?? bossDef.attackType ?? 'hybrid',
+          combatBehavior: bossDef.combatBehavior ?? 'boss_standard',
           pDefBias: room.pDefBias ?? bossDef.pDefBias ?? 1.0,
           mDefBias: room.mDefBias ?? bossDef.mDefBias ?? 1.0,
-          shield: Math.round(tierDef.bossHp * 0.1),
+          shield: Math.round(tierDef.bossHp * 0.12),
           isBoss: true,
         },
       ],
@@ -534,8 +535,10 @@ export function runWeeklyRaidRelayPure(
           hp: ph.barHp,
           atk: ph.baseAtk,
           attackType: ph.attackType ?? 'hybrid',
+          combatBehavior: 'boss_standard',
           pDefBias: ph.pDefBias ?? 1.15,
           mDefBias: ph.mDefBias ?? 1.15,
+          shield: Math.round(ph.barHp * 0.12),
           isBoss: true,
         },
       ],

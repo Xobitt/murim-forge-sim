@@ -47,6 +47,7 @@
       "pDefBias": 1.85,
       "mDefBias": 0.45,
       "weakness": "magic",
+      "combatBehavior": "shield_minion",
       "portraitKey": "boss_iron_guard",
       "modelKey": "clay_mob_iron_guard",
       "accentColor": "#94a3b8"
@@ -61,6 +62,7 @@
       "pDefBias": 0.85,
       "mDefBias": 0.85,
       "weakness": "balanced",
+      "combatBehavior": "flanker_minion",
       "portraitKey": "boss_mist_assassin",
       "modelKey": "clay_mob_mist_assassin",
       "accentColor": "#a855f7"
@@ -75,6 +77,7 @@
       "pDefBias": 0.45,
       "mDefBias": 1.95,
       "weakness": "physical",
+      "combatBehavior": "healer_minion",
       "portraitKey": "boss_blood_hexer",
       "modelKey": "clay_mob_blood_hexer",
       "accentColor": "#fb7185"
@@ -89,6 +92,7 @@
       "pDefBias": 2.1,
       "mDefBias": 0.45,
       "weakness": "magic",
+      "combatBehavior": "shield_minion",
       "portraitKey": "boss_jade_golem",
       "modelKey": "clay_mob_jade_golem",
       "accentColor": "#10b981"
@@ -103,6 +107,7 @@
       "pDefBias": 1.15,
       "mDefBias": 1.15,
       "weakness": "balanced",
+      "combatBehavior": "boss_standard",
       "portraitKey": "boss_void_warden",
       "modelKey": "clay_mob_void_warden",
       "accentColor": "#eab308"
