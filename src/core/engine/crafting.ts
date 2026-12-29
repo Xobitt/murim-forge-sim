@@ -14,6 +14,7 @@ import type {
   Stats,
   SubStat,
   SubStatGrade,
+  WeaponClass,
 } from '../types';
 import {
   BLUEPRINTS,
@@ -26,11 +27,11 @@ import {
   REFORGE_STONE_COST,
   SET_MAP,
   SLOT_LABELS,
-  SLOT_SUBSTAT_KEYS,
   SUBSTAT_GRADE_META,
   SUBSTAT_POOL_MAP,
   getActiveBuffEffects,
   getActiveTitle,
+  getSubStatKeysForItem,
   isTierUnlocked,
   toWebpPath,
   uid,
@@ -88,14 +89,17 @@ export function rollSubStatGrade(rng: () => number = Math.random): SubStatGrade 
   return 'B';
 }
 
+export const MAX_DUPLICATE_SUBSTATS_PER_ITEM = 2;
+
 function rollSingleSubStat(
   slot: SlotId,
   tier: number,
-  excludeKeys: Set<SubStat['key']>,
+  keyCounts: Map<SubStat['key'], number>,
   rng: () => number = Math.random,
+  weaponClass?: WeaponClass,
 ): SubStat {
-  const slotKeys = SLOT_SUBSTAT_KEYS[slot] ?? SLOT_SUBSTAT_KEYS.weapon;
-  let candidates = slotKeys.filter((k) => !excludeKeys.has(k));
+  const slotKeys = getSubStatKeysForItem(slot, weaponClass);
+  let candidates = slotKeys.filter((k) => (keyCounts.get(k) ?? 0) < MAX_DUPLICATE_SUBSTATS_PER_ITEM);
   if (candidates.length === 0) candidates = slotKeys;
   const pickKey = candidates[Math.floor(rng() * candidates.length)] ?? slotKeys[0];
   const def = SUBSTAT_POOL_MAP[pickKey] ?? SUBSTAT_POOL_MAP.critDmg;
@@ -103,7 +107,11 @@ function rollSingleSubStat(
   const gradeMult = SUBSTAT_GRADE_META[grade].mult;
   const tierMult = getSubStatTierMultiplier(tier);
   const baseRoll = def.min + rng() * (def.max - def.min);
-  const value = Math.max(1, Math.round(baseRoll * tierMult * gradeMult));
+  const rawVal = baseRoll * tierMult * gradeMult;
+  const value =
+    def.key === 'hpRegenPct'
+      ? Math.max(0.2, Math.round(rawVal * 10) / 10)
+      : Math.max(1, Math.round(rawVal));
   return {
     key: def.key,
     label: def.label,
@@ -136,13 +144,14 @@ export function rollSubStats(
   rarity: RarityId,
   slot: SlotId = 'weapon',
   rng: () => number = Math.random,
+  weaponClass?: WeaponClass,
 ): SubStat[] {
   const subCount = getSubStatLineCount(rarity);
-  const used = new Set<SubStat['key']>();
+  const counts = new Map<SubStat['key'], number>();
   const subStats: SubStat[] = [];
   for (let i = 0; i < subCount; i++) {
-    const rolled = rollSingleSubStat(slot, tier, used, rng);
-    used.add(rolled.key);
+    const rolled = rollSingleSubStat(slot, tier, counts, rng, weaponClass);
+    counts.set(rolled.key, (counts.get(rolled.key) ?? 0) + 1);
     subStats.push(rolled);
   }
   return subStats;
@@ -183,10 +192,10 @@ export function rollGachaSubStatsPure(
     validLocked.delete(last);
   }
 
-  const usedKeys = new Set<SubStat['key']>();
+  const keyCounts = new Map<SubStat['key'], number>();
   validLocked.forEach((idx) => {
     const existing = item.subStats?.[idx];
-    if (existing) usedKeys.add(existing.key);
+    if (existing) keyCounts.set(existing.key, (keyCounts.get(existing.key) ?? 0) + 1);
   });
 
   const out: SubStat[] = [];
@@ -199,8 +208,8 @@ export function rollGachaSubStatsPure(
         locked: true,
       });
     } else {
-      const rolled = rollSingleSubStat(item.slot, item.tier, usedKeys, rng);
-      usedKeys.add(rolled.key);
+      const rolled = rollSingleSubStat(item.slot, item.tier, keyCounts, rng, item.weaponClass);
+      keyCounts.set(rolled.key, (keyCounts.get(rolled.key) ?? 0) + 1);
       out.push(rolled);
     }
   }
@@ -307,7 +316,7 @@ export function executeGachaReforgePure(
   return { ok: true, state: nextState, rollsUsed, stoppedOnGrade, candidate: bestCandidate };
 }
 
-const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp', 'str', 'agi', 'int', 'spi']);
+const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp', 'vit', 'str', 'agi', 'int', 'spi']);
 
 function scaleBlueprintBaseStat(key: keyof Stats, rawVal: number, rMetaStatMult: number, qualityScore: number): number {
   const qFactor = 0.92 + (qualityScore / 100) * 0.16;
@@ -338,9 +347,9 @@ export function createCraftedItem(
     scaledBase[k] = scaleBlueprintBaseStat(k, v, rMeta.statMult, qualityScore);
   });
 
-  const subStats = rollSubStats(blueprint.tier, rarity, blueprint.slot);
-  const baseValue = Math.round(blueprint.basePrice * rMeta.priceMult * (0.95 + (qualityScore / 100) * 0.25));
   const weaponClass = blueprint.slot === 'weapon' ? getWeaponClassForBlueprint(blueprint) : undefined;
+  const subStats = rollSubStats(blueprint.tier, rarity, blueprint.slot, Math.random, weaponClass);
+  const baseValue = Math.round(blueprint.basePrice * rMeta.priceMult * (0.95 + (qualityScore / 100) * 0.25));
 
   return {
     id: uid('itm'),
@@ -639,12 +648,16 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   const qualityScore = typeof raw.qualityScore === 'number' ? raw.qualityScore : 70;
   const rMeta = RARITY_META[rarity];
 
-  // Auto-normalize baseStats for v3.5.5: backfill new role/weapon stats & drop legacy non-glaive lifesteal inflation
+  // Auto-normalize baseStats for v3.5.7: backfill full Mythic/Legendary base VIT on shieldblades, buffed seal_flutes, & neutral amulets
   const rawBase: Stats = {};
   (Object.entries(bp.baseStats) as [keyof Stats, number][]).forEach(([k, bpVal]) => {
     const targetVal = scaleBlueprintBaseStat(k, bpVal, rMeta.statMult, qualityScore);
     const prevVal = raw.baseStats && typeof raw.baseStats === 'object' ? raw.baseStats[k] : undefined;
     if (typeof prevVal !== 'number') {
+      rawBase[k] = targetVal;
+    } else if (k === 'vit' && prevVal < Math.round(targetVal * 0.92)) {
+      rawBase[k] = targetVal;
+    } else if ((k === 'atk' || k === 'int') && bp.weaponClass === 'seal_flute' && prevVal < Math.round(targetVal * 0.92)) {
       rawBase[k] = targetVal;
     } else if (!CORE_FLAT_BASE.has(k) && prevVal > Math.round(targetVal * 1.25)) {
       rawBase[k] = targetVal;
@@ -655,7 +668,7 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
 
   const weaponClass = slot === 'weapon' ? (getWeaponClassForBlueprint(bp) ?? raw.weaponClass ?? 'dragon_glaive') : undefined;
 
-  // Auto-normalize subStats: preserve grade B..SSS & lock, tame legacy over-inflated values to healthy v3.5.6 Tier bands
+  // Auto-normalize subStats: preserve grade B..SSS & lock, tame legacy over-inflated values to healthy Tier bands
   const normalizedSubs: SubStat[] = Array.isArray(raw.subStats)
     ? raw.subStats.map((s) => {
         const grade = inferSubStatGrade(s, tier);
@@ -665,10 +678,11 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     : [];
   const targetLines = getSubStatLineCount(rarity);
   if (normalizedSubs.length < targetLines) {
-    const used = new Set<SubStat['key']>(normalizedSubs.map((s) => s.key));
+    const counts = new Map<SubStat['key'], number>();
+    normalizedSubs.forEach((s) => counts.set(s.key, (counts.get(s.key) ?? 0) + 1));
     while (normalizedSubs.length < targetLines) {
-      const extra = rollSingleSubStat(slot, tier, used);
-      used.add(extra.key);
+      const extra = rollSingleSubStat(slot, tier, counts, Math.random, weaponClass);
+      counts.set(extra.key, (counts.get(extra.key) ?? 0) + 1);
       normalizedSubs.push(extra);
     }
   }

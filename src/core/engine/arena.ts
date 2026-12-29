@@ -14,7 +14,7 @@ import { HEROES, HERO_MAP, getReputationLevel, getTodayKey, getWeekKey } from '.
 import { createSeededRng, runPvpBattleSimulation } from './battleSim';
 import { computeHeroStats, evaluateSquadFormation } from './combat';
 import { getSquadArtifact } from './progression';
-import { applyStatHardCaps, computeRoleNormalizedCp, getRoleCombatProfile } from './roleStats';
+import { computeRoleNormalizedCp, getRoleCombatProfile } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 import { calcSectLegionBonus, getHeroSkillLevels } from './skills';
 
@@ -167,24 +167,22 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
   const spi = Math.round(atk * profile.attrWeights.spi * 0.7);
   const spd = Math.round(def.baseStats.spd + Math.min(55, logCp * 9));
 
-  const capped = applyStatHardCaps(
-    {
-      crit: def.baseStats.crit + profile.baseCrit + Math.min(40, logCp * 8),
-      critDmg: 155 + profile.baseCritDmg + Math.min(180, logCp * 38),
-      armorPen: profile.baseArmorPen + Math.min(35, logCp * 7),
-      dmgRed: profile.baseDmgRed + Math.min(32, logCp * 5),
-      acc: 100 + profile.baseAcc + Math.min(35, logCp * 6),
-      eva: 3 + profile.baseEva + Math.min(20, logCp * 4),
-      lifesteal: profile.baseLifesteal + Math.min(8, logCp * 1.5),
-      bossDmg: 10 + profile.baseBossDmg,
-      skillDmgPct: profile.baseSkillDmg + Math.min(45, logCp * 9),
-      healingPowerPct: profile.baseHealingPower + Math.min(55, logCp * 11),
-      effectAccPct: profile.baseEffectAcc + Math.min(35, logCp * 7),
-      qiGainPct: profile.baseQiGain + Math.min(20, logCp * 4),
-      blockPct: profile.baseBlockPct + (def.roleId === 'tank' ? Math.min(20, logCp * 4) : 0),
-    },
-    def.roleId,
-  );
+  // v3.5.7 Fair Arena Rival Synthesis (NO artificial applyStatHardCaps clamp so Jade-Emperor rivals match uncapped players!)
+  const crit = Math.round(def.baseStats.crit + profile.baseCrit + Math.min(95, logCp * 14));
+  const critDmg = Math.round(155 + profile.baseCritDmg + Math.min(340, logCp * 52));
+  const armorPen = Math.round(profile.baseArmorPen + Math.min(60, logCp * 9));
+  const dmgRed = Math.round(profile.baseDmgRed + Math.min(52, logCp * 8));
+  const acc = Math.round(100 + profile.baseAcc + Math.min(50, logCp * 8));
+  const eva = Math.round(3 + profile.baseEva + Math.min(32, logCp * 5));
+  const lifesteal = Math.round(profile.baseLifesteal + Math.min(12, logCp * 1.8));
+  const bossDmg = Math.round(10 + profile.baseBossDmg);
+  const skillDmgPct = Math.round(profile.baseSkillDmg + Math.min(95, logCp * 14));
+  const healingPowerPct = Math.round(profile.baseHealingPower + Math.min(110, logCp * 16));
+  const healingReceivedPct = def.roleId === 'tank' ? Math.round(12 + Math.min(30, logCp * 5)) : def.roleId === 'support' ? 8 : 4;
+  const hpRegenPct = def.roleId === 'tank' ? Math.min(3.5, Math.round((0.6 + logCp * 0.35) * 10) / 10) : def.roleId === 'fighter' ? 0.8 : 0;
+  const effectAccPct = Math.round(profile.baseEffectAcc + Math.min(55, logCp * 9));
+  const qiGainPct = Math.round(profile.baseQiGain + Math.min(35, logCp * 5));
+  const blockPct = Math.round(profile.baseBlockPct + (def.roleId === 'tank' ? Math.min(38, logCp * 6) : 0));
 
   const cp = computeRoleNormalizedCp(
     {
@@ -196,20 +194,22 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
       agi,
       int: intStat,
       spi,
-      crit: capped.crit,
-      critDmg: capped.critDmg,
-      armorPen: capped.armorPen,
-      dmgRed: capped.dmgRed,
-      blockPct: capped.blockPct,
-      acc: capped.acc,
-      eva: capped.eva,
+      crit,
+      critDmg,
+      armorPen,
+      dmgRed,
+      blockPct,
+      acc,
+      eva,
       spd,
-      bossDmg: capped.bossDmg,
-      lifesteal: capped.lifesteal,
-      skillDmgPct: capped.skillDmgPct,
-      healingPowerPct: capped.healingPowerPct,
-      effectAccPct: capped.effectAccPct,
-      qiGainPct: capped.qiGainPct,
+      bossDmg,
+      lifesteal,
+      skillDmgPct,
+      healingPowerPct,
+      healingReceivedPct,
+      hpRegenPct,
+      effectAccPct,
+      qiGainPct,
     },
     def.roleId,
   );
@@ -223,25 +223,26 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
     agi,
     int: intStat,
     spi,
-    crit: capped.crit,
-    critDmg: capped.critDmg,
-    armorPen: capped.armorPen,
-    dmgRed: capped.dmgRed,
-    acc: capped.acc,
-    eva: capped.eva,
+    crit,
+    critDmg,
+    armorPen,
+    dmgRed,
+    acc,
+    eva,
     spd,
-    lifesteal: capped.lifesteal,
-    bossDmg: capped.bossDmg,
-    skillDmgPct: capped.skillDmgPct,
-    healingPowerPct: capped.healingPowerPct,
-    effectAccPct: capped.effectAccPct,
-    qiGainPct: capped.qiGainPct,
-    blockPct: capped.blockPct,
+    lifesteal,
+    bossDmg,
+    skillDmgPct,
+    healingPowerPct,
+    healingReceivedPct,
+    hpRegenPct,
+    effectAccPct,
+    qiGainPct,
+    blockPct,
     expeditionSpeedPct: 0,
     rareDropPct: 0,
     finalDmgPct: 0,
     cp,
-    cappedFlags: capped.cappedFlags,
     activeSets: [],
   };
 }

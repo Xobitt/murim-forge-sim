@@ -129,8 +129,8 @@
       "iron_ore": 4
     },
     "baseStats": {
-      "atk": 20,
-      "int": 16,
+      "atk": 24,
+      "int": 19,
       "effectAccPct": 12,
       "spd": 8,
       "acc": 8
@@ -236,9 +236,8 @@
       "enhance_stone": 1
     },
     "baseStats": {
-      "hp": 110,
-      "skillDmgPct": 5,
-      "healingPowerPct": 6,
+      "hp": 125,
+      "def": 10,
       "qiGainPct": 4,
       "dmgRed": 2
     },
@@ -388,8 +387,8 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 40,
-      "int": 32,
+      "atk": 48,
+      "int": 38,
       "effectAccPct": 18,
       "spd": 13,
       "acc": 12
@@ -501,9 +500,8 @@
       "enhance_stone": 1
     },
     "baseStats": {
-      "hp": 210,
-      "skillDmgPct": 8,
-      "healingPowerPct": 11,
+      "hp": 240,
+      "def": 22,
       "qiGainPct": 6,
       "dmgRed": 3
     },
@@ -654,8 +652,8 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 84,
-      "int": 68,
+      "atk": 98,
+      "int": 80,
       "effectAccPct": 24,
       "spd": 18,
       "acc": 16
@@ -768,9 +766,8 @@
       "jade_crystal": 1
     },
     "baseStats": {
-      "hp": 410,
-      "skillDmgPct": 12,
-      "healingPowerPct": 15,
+      "hp": 470,
+      "def": 46,
       "qiGainPct": 9,
       "dmgRed": 4
     },
@@ -922,8 +919,8 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 168,
-      "int": 138,
+      "atk": 196,
+      "int": 160,
       "effectAccPct": 30,
       "spd": 24,
       "acc": 20
@@ -1033,9 +1030,8 @@
       "phoenix_ingot": 2
     },
     "baseStats": {
-      "hp": 840,
-      "skillDmgPct": 16,
-      "healingPowerPct": 20,
+      "hp": 960,
+      "def": 88,
       "qiGainPct": 11,
       "dmgRed": 6
     },
@@ -1185,8 +1181,8 @@
       "blueprint_scroll": 1
     },
     "baseStats": {
-      "atk": 165,
-      "int": 142,
+      "atk": 192,
+      "int": 165,
       "effectAccPct": 32,
       "spd": 28,
       "acc": 22
@@ -1297,9 +1293,8 @@
       "demon_core": 2
     },
     "baseStats": {
-      "hp": 740,
-      "skillDmgPct": 16,
-      "healingPowerPct": 18,
+      "hp": 860,
+      "def": 82,
       "qiGainPct": 12,
       "dmgRed": 5
     },
@@ -1451,8 +1446,8 @@
       "blueprint_scroll": 2
     },
     "baseStats": {
-      "atk": 335,
-      "int": 285,
+      "atk": 385,
+      "int": 330,
       "effectAccPct": 38,
       "spd": 36,
       "acc": 26
@@ -1564,9 +1559,8 @@
       "phoenix_ingot": 2
     },
     "baseStats": {
-      "hp": 1800,
-      "skillDmgPct": 22,
-      "healingPowerPct": 26,
+      "hp": 2100,
+      "def": 155,
       "qiGainPct": 14,
       "dmgRed": 8
     },

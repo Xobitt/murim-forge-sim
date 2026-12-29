@@ -4,6 +4,7 @@ import type {
   CraftedItem,
   GameState,
   GemKind,
+  HeroRoleId,
   RarityId,
   SpiritGem,
   Stats,
@@ -54,8 +55,14 @@ export const GEM_META: Record<
     bg: 'rgba(16,185,129,0.18)',
     statLabel: (t) => getGemStatLabel('jade', t, 0),
     stats: (t) => {
-      const s: Stats = { vitPct: t * 2, hpPct: t * 2, defPct: t * 2 };
-      if (t >= 3) s.blockPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
+      // v3.5.7 Jade calibration: VIT% 6% + HP% 8% + DEF% 8% at T5 (aligns Tank Gem CP gain ~+75% w/ DPS), Block% 3%, HealRecv% 8%!
+      const vitMap = [0, 1, 2, 3, 4, 6];
+      const corePctMap = [0, 2, 3, 5, 6, 8];
+      const s: Stats = { vitPct: vitMap[t] ?? t, hpPct: corePctMap[t] ?? t, defPct: corePctMap[t] ?? t };
+      if (t >= 3) {
+        s.blockPct = t >= 5 ? 3 : t === 4 ? 2 : 1;
+        s.healingReceivedPct = t >= 5 ? 8 : t === 4 ? 5 : 3;
+      }
       return s;
     },
   },
@@ -146,6 +153,7 @@ export function getGemStatLabel(kind: GemKind, tier: number, stars = 0): string 
   if (s.spd) parts.push(`SPD +${s.spd}`);
   if (s.crit) parts.push(`CRIT +${s.crit}%`);
   if (s.blockPct) parts.push(`Blokir +${s.blockPct}%`);
+  if (s.healingReceivedPct) parts.push(`HealRecv +${s.healingReceivedPct}%`);
   if (s.skillDmgPct) parts.push(`SkillDMG +${s.skillDmgPct}%`);
   if (s.healingPowerPct) parts.push(`Heal +${s.healingPowerPct}%`);
   if (s.qiGainPct) parts.push(`Isi Qi +${s.qiGainPct}%`);
@@ -452,6 +460,12 @@ export function normalizeSubStatValue(sub: SubStat, tier: number): number {
   const def = SUBSTAT_POOL_MAP[sub.key];
   if (!def) return sub.value;
   const tierMult = getSubStatTierMultiplier(tier);
+  if (sub.key === 'hpRegenPct') {
+    const sssMax = Math.max(0.4, Math.round(def.max * tierMult * SUBSTAT_GRADE_META.SSS.mult * 10) / 10);
+    if (sub.value <= sssMax) return Math.round(sub.value * 10) / 10;
+    const gradeMult = SUBSTAT_GRADE_META[sub.grade ?? 'S']?.mult ?? 1.25;
+    return Math.max(0.2, Math.round(def.max * tierMult * gradeMult * 10) / 10);
+  }
   const sssMax = Math.max(1, Math.round(def.max * tierMult * SUBSTAT_GRADE_META.SSS.mult));
   if (sub.value <= sssMax) return sub.value;
   // Clamp legacy inflated sub-stat to the exact top of its earned Grade band
@@ -526,6 +540,8 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     eva: 0,
     skillDmgPct: 0,
     healingPowerPct: 0,
+    healingReceivedPct: 0,
+    hpRegenPct: 0,
     effectAccPct: 0,
     qiGainPct: 0,
     blockPct: 0,
@@ -548,6 +564,8 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     if (!(s.key in out)) return;
     if (CORE_FLAT_KEYS.has(s.key)) {
       out[s.key] += Math.round(s.value * subFlatLegacyMult);
+    } else if (s.key === 'hpRegenPct') {
+      out.hpRegenPct = Math.round((out.hpRegenPct + normalizeSubStatValue(s, item.tier)) * 10) / 10;
     } else {
       out[s.key] += normalizeSubStatValue(s, item.tier);
     }
@@ -583,9 +601,103 @@ export function getItemPowerScore(item: CraftedItem): number {
       s.lifesteal * 18 +
       s.skillDmgPct * 14 +
       s.healingPowerPct * 14 +
+      s.healingReceivedPct * 15 +
+      s.hpRegenPct * 40 +
       s.effectAccPct * 13 +
       s.qiGainPct * 15,
   );
+}
+
+/** Role-aware Item Power Score used by Auto-Equip so Tanks/Supports/Controllers always pick Role-optimal gear! */
+export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId): number {
+  const s = getItemEffectiveStats(item);
+  switch (roleId) {
+    case 'tank':
+      return Math.round(
+        s.vit * 4.2 +
+          s.def * 3.4 +
+          s.hp * 0.55 +
+          s.atk * 0.8 +
+          (s.vitPct * 48 + s.defPct * 42 + s.hpPct * 40) +
+          s.dmgRed * 44 +
+          s.blockPct * 38 +
+          s.healingReceivedPct * 36 +
+          s.hpRegenPct * 95 +
+          s.qiGainPct * 18 +
+          s.spd * 4,
+      );
+    case 'support':
+      return Math.round(
+        s.spi * 4.5 +
+          s.hp * 0.48 +
+          s.def * 2.4 +
+          s.vit * 2.0 +
+          s.atk * 0.9 +
+          (s.spiPct * 50 + s.hpPct * 34 + s.defPct * 26 + s.vitPct * 24) +
+          s.healingPowerPct * 48 +
+          s.qiGainPct * 40 +
+          s.healingReceivedPct * 28 +
+          s.dmgRed * 30 +
+          s.spd * 12,
+      );
+    case 'assassin':
+      return Math.round(
+        s.agi * 4.4 +
+          s.atk * 3.8 +
+          s.hp * 0.25 +
+          s.def * 1.1 +
+          (s.agiPct * 48 + s.atkPct * 44) +
+          s.crit * 34 +
+          s.critDmg * 24 +
+          s.armorPen * 32 +
+          s.eva * 24 +
+          s.spd * 16 +
+          s.bossDmg * 16,
+      );
+    case 'breaker':
+      return Math.round(
+        s.int * 4.4 +
+          s.atk * 3.7 +
+          s.hp * 0.25 +
+          s.def * 1.1 +
+          (s.intPct * 48 + s.atkPct * 42) +
+          s.skillDmgPct * 36 +
+          s.critDmg * 20 +
+          s.crit * 24 +
+          s.qiGainPct * 28 +
+          s.armorPen * 26 +
+          s.bossDmg * 22,
+      );
+    case 'fighter':
+      return Math.round(
+        s.str * 4.0 +
+          s.atk * 3.1 +
+          s.hp * 0.42 +
+          s.def * 2.1 +
+          s.vit * 1.8 +
+          (s.strPct * 44 + s.atkPct * 38 + s.hpPct * 32 + s.defPct * 24) +
+          s.lifesteal * 45 +
+          s.hpRegenPct * 70 +
+          s.armorPen * 26 +
+          s.crit * 20 +
+          s.dmgRed * 24 +
+          s.bossDmg * 16,
+      );
+    case 'controller':
+      return Math.round(
+        s.int * 4.4 +
+          s.atk * 3.2 +
+          s.hp * 0.35 +
+          s.def * 1.6 +
+          (s.intPct * 48 + s.atkPct * 34 + s.hpPct * 22) +
+          s.effectAccPct * 48 +
+          s.acc * 22 +
+          s.qiGainPct * 38 +
+          s.spd * 26 +
+          s.skillDmgPct * 24 +
+          s.armorPen * 20,
+      );
+  }
 }
 
 export function getEnhanceInfo(

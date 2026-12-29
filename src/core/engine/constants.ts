@@ -41,6 +41,7 @@ import type {
   SubStatGrade,
   TitleDef,
   VipTierInfo,
+  WeaponClass,
   WorkshopKey,
 } from '../types';
 
@@ -456,6 +457,8 @@ export const SUBSTAT_POOL: SubStatPoolEntry[] = [
   { key: 'acc', label: 'Akurasi', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
   { key: 'effectAccPct', label: 'Akurasi Efek', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
   { key: 'qiGainPct', label: 'Isi Qi', min: 2.3, max: 3.9, suffix: '%', tierScale: 'rate' },
+  { key: 'healingReceivedPct', label: 'Pemulihan Diterima', min: 2.8, max: 5.0, suffix: '%', tierScale: 'rate' },
+  { key: 'hpRegenPct', label: 'Regen HP/d', min: 0.42, max: 0.84, suffix: '%', tierScale: 'rate' },
   { key: 'lifesteal', label: 'Lifesteal', min: 0.9, max: 1.7, suffix: '%', tierScale: 'rate' },
   { key: 'spd', label: 'SPD', min: 2.5, max: 4.5, suffix: '', tierScale: 'rate' },
 ];
@@ -464,15 +467,32 @@ export const SUBSTAT_POOL_MAP = Object.fromEntries(
   SUBSTAT_POOL.map((e) => [e.key, e]),
 ) as Record<SubStat['key'], SubStatPoolEntry>;
 
-/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds (now includes vitPct & blockPct!) */
-export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
-  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
-  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'spiPct', 'intPct', 'eva', 'acc'],
-  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
-  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
-  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'bossDmg', 'lifesteal'],
-  amulet: ['vitPct', 'skillDmgPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
+/** Role-aware Weapon Sub-Stat Gacha pools (eliminates cross-role junk rolls on all 6 Weapon Classes!) */
+export const WEAPON_CLASS_SUBSTAT_KEYS: Record<WeaponClass, SubStat['key'][]> = {
+  shieldblade: ['vitPct', 'defPct', 'hpPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct'],
+  twin_daggers: ['agiPct', 'atkPct', 'crit', 'critDmg', 'armorPen', 'spd', 'eva', 'bossDmg'],
+  spirit_staff: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg', 'crit', 'qiGainPct', 'armorPen', 'bossDmg'],
+  jade_fan: ['spiPct', 'hpPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'spd', 'healingReceivedPct', 'defPct'],
+  dragon_glaive: ['strPct', 'atkPct', 'hpPct', 'lifesteal', 'crit', 'armorPen', 'hpRegenPct', 'bossDmg'],
+  seal_flute: ['intPct', 'effectAccPct', 'spd', 'acc', 'qiGainPct', 'skillDmgPct', 'hpPct', 'armorPen'],
 };
+
+/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds (Ring now includes full Tank & Support options!) */
+export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
+  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
+  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'intPct', 'eva', 'acc'],
+  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
+  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
+  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'bossDmg', 'lifesteal', 'vitPct', 'defPct', 'hpPct', 'spiPct', 'intPct', 'dmgRed', 'blockPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct'],
+  amulet: ['vitPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
+};
+
+export function getSubStatKeysForItem(slot: SlotId, weaponClass?: WeaponClass): SubStat['key'][] {
+  if (slot === 'weapon' && weaponClass && WEAPON_CLASS_SUBSTAT_KEYS[weaponClass]) {
+    return WEAPON_CLASS_SUBSTAT_KEYS[weaponClass];
+  }
+  return SLOT_SUBSTAT_KEYS[slot] ?? SLOT_SUBSTAT_KEYS.weapon;
+}
 
 /** Centralized gameplay balance constants (kept in engine so actions remain thin glue) */
 export const REFORGE_GOLD_COST = 120;

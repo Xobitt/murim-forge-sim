@@ -32,7 +32,7 @@
     "icon": "/assets/icons/mat_celestial_essence.webp",
     "color": "#38bdf8",
     "desc": "Cermin surgawi menyingkap celah pertahanan musuh dan meretakkan zirah Boss.",
-    "battleEffectLabel": "Memicu Retak Zirah (-25% DEF musuh, 8d) di detik ke-5 & ke-20",
+    "battleEffectLabel": "Memicu Retak Zirah (-25% DEF musuh, 8d) di detik ke-5 & tiap 15d",
     "baseStats": { "armorPen": 6, "acc": 8 },
     "perLevelStats": { "armorPen": 2, "acc": 2.5 },
     "unlockCurrency": "abyssCoins",

@@ -56,9 +56,9 @@ export const DAILY_RAID_ROOMS: DailyRaidRoomDef[] = [
 const TIER_BASE_CP: Record<1 | 2 | 3 | 4 | 5, { cp: number; hp: number; atk: number }> = {
   1: { cp: 1000, hp: 3200, atk: 88 },
   2: { cp: 3200, hp: 12000, atk: 250 },
-  3: { cp: 9500, hp: 38000, atk: 680 },
-  4: { cp: 28000, hp: 118000, atk: 1850 },
-  5: { cp: 75000, hp: 320000, atk: 4600 },
+  3: { cp: 12000, hp: 52000, atk: 820 },
+  4: { cp: 180000, hp: 1_800_000, atk: 16_000 },
+  5: { cp: 1_500_000, hp: 18_000_000, atk: 145_000 },
 };
 
 export function getDailyRaidTiers(roomId: DailyRaidRoomId): DailyRaidTierDef[] {
@@ -117,40 +117,40 @@ export const WEEKLY_RAID_MAX_ATTEMPTS = 3;
 export const WEEKLY_RAID_MILESTONES: WeeklyRaidMilestoneDef[] = [
   {
     id: 'wr_m1',
-    scoreThreshold: 50_000,
-    label: '50k Skor · 50 Giok + 3 Kitab + 15 Lencana',
+    scoreThreshold: 200_000,
+    label: '200k Skor · 50 Giok + 3 Kitab + 15 Lencana',
     jade: 50,
     skillBooks: 3,
     bossMedals: 15,
   },
   {
     id: 'wr_m2',
-    scoreThreshold: 180_000,
-    label: '180k Skor · 70 Giok + 3 Reforge + 25 Lencana',
+    scoreThreshold: 1_500_000,
+    label: '1,5M Skor · 70 Giok + 3 Reforge + 25 Lencana',
     jade: 70,
     reforge: 3,
     bossMedals: 25,
   },
   {
     id: 'wr_m3',
-    scoreThreshold: 550_000,
-    label: '550k Skor · 90 Giok + 1 Segel ★ + 5 Kitab',
+    scoreThreshold: 10_000_000,
+    label: '10M Skor · 90 Giok + 1 Segel ★ + 5 Kitab',
     jade: 90,
     starSeal: 1,
     skillBooks: 5,
   },
   {
     id: 'wr_m4',
-    scoreThreshold: 1_500_000,
-    label: '1,5M Skor · 100 Giok + 5 Reforge + 40 Lencana',
+    scoreThreshold: 50_000_000,
+    label: '50M Skor · 100 Giok + 5 Reforge + 40 Lencana',
     jade: 100,
     reforge: 5,
     bossMedals: 40,
   },
   {
     id: 'wr_m5',
-    scoreThreshold: 4_000_000,
-    label: '4M Skor · 110 Giok + 2 Segel ★ + 8 Kitab + 60 Lencana',
+    scoreThreshold: 200_000_000,
+    label: '200M Skor · 110 Giok + 2 Segel ★ + 8 Kitab + 60 Lencana',
     jade: 110,
     starSeal: 2,
     skillBooks: 8,
@@ -160,8 +160,8 @@ export const WEEKLY_RAID_MILESTONES: WeeklyRaidMilestoneDef[] = [
 
 export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
   const refCp = Math.max(3000, rosterCp || 3000);
-  const barUnit = Math.max(25_000, Math.round(refCp * 5.2));
-  const atkUnit = Math.max(120, Math.round(refCp * 0.028));
+  const barUnit = Math.max(40_000, Math.round(refCp * 12));
+  const atkUnit = Math.max(180, Math.round(refCp * 0.035));
 
   return [
     {
@@ -174,7 +174,7 @@ export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
       bossEnemyId: 'boss_eclipse_emperor',
       barHp: barUnit,
       baseAtk: Math.round(atkUnit * 0.85),
-      resistances: { critRes: 12, antiHeal: 6, dmgRed: 34, eva: 5 },
+      resistances: { critRes: 15, antiHeal: 8, dmgRed: 34, eva: 6, armorPen: 18, acc: 12 },
     },
     {
       phase: 2,
@@ -186,7 +186,7 @@ export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
       bossEnemyId: 'boss_tian_mo',
       barHp: Math.round(barUnit * 1.15),
       baseAtk: Math.round(atkUnit * 0.98),
-      resistances: { critRes: 16, antiHeal: 25, dmgRed: 18, eva: 10 },
+      resistances: { critRes: 20, antiHeal: 28, dmgRed: 20, eva: 12, armorPen: 24, acc: 18 },
     },
     {
       phase: 3,
@@ -198,7 +198,7 @@ export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
       bossEnemyId: 'boss_eclipse_emperor',
       barHp: Math.round(barUnit * 1.35),
       baseAtk: Math.round(atkUnit * 1.12),
-      resistances: { critRes: 28, antiHeal: 20, dmgRed: 28, eva: 16 },
+      resistances: { critRes: 32, antiHeal: 24, dmgRed: 32, eva: 18, armorPen: 35, acc: 25 },
     },
   ];
 }
@@ -337,6 +337,8 @@ export function runDailyRaidPure(
         antiHeal: (tier - 1) * 6,
         dmgRed: 8 + (tier - 1) * 9,
         eva: (tier - 1) * 5,
+        armorPen: Math.max(0, (tier - 2) * 12),
+        acc: Math.max(0, (tier - 2) * 10),
       },
       waves: [
         {

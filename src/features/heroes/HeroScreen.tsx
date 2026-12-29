@@ -678,6 +678,7 @@ export const HeroScreen: React.FC = () => {
                 </div>
                 <div className="mb-1.5 grid grid-cols-5 gap-1">
                   <StatPill
+                    compact
                     label="VIT"
                     value={heroStats.vit.toLocaleString('id-ID')}
                     color="#38bdf8"
@@ -685,6 +686,7 @@ export const HeroScreen: React.FC = () => {
                     onClick={() => g.openStatGuide('vit', selectedHero.id)}
                   />
                   <StatPill
+                    compact
                     label="STR"
                     value={heroStats.str.toLocaleString('id-ID')}
                     color="#f97316"
@@ -692,6 +694,7 @@ export const HeroScreen: React.FC = () => {
                     onClick={() => g.openStatGuide('str', selectedHero.id)}
                   />
                   <StatPill
+                    compact
                     label="AGI"
                     value={heroStats.agi.toLocaleString('id-ID')}
                     color="#c084fc"
@@ -699,6 +702,7 @@ export const HeroScreen: React.FC = () => {
                     onClick={() => g.openStatGuide('agi', selectedHero.id)}
                   />
                   <StatPill
+                    compact
                     label="INT"
                     value={heroStats.int.toLocaleString('id-ID')}
                     color="#fb7185"
@@ -706,6 +710,7 @@ export const HeroScreen: React.FC = () => {
                     onClick={() => g.openStatGuide('int', selectedHero.id)}
                   />
                   <StatPill
+                    compact
                     label="SPI"
                     value={heroStats.spi.toLocaleString('id-ID')}
                     color="#34d399"
@@ -756,7 +761,7 @@ export const HeroScreen: React.FC = () => {
                 <div className="mb-1.5 flex items-center gap-1 font-display text-[11px] font-bold text-emerald-300">
                   <Shield className="h-3.5 w-3.5" /> Pertahanan, Pemulihan &amp; Utilitas
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" tip={`Daya tahan nyawa total (Skala Role ×${heroRoleProfile.hpMult.toFixed(2)}).`} onClick={() => g.openStatGuide('hp', selectedHero.id)} />
                   <StatPill label="DEF" value={heroStats.def.toLocaleString('id-ID')} color="#60a5fa" tip={`Pertahanan fisik kurva RPG (Skala Role ×${heroRoleProfile.defMult.toFixed(2)}).`} onClick={() => g.openStatGuide('def', selectedHero.id)} />
                   <StatPill
@@ -788,6 +793,8 @@ export const HeroScreen: React.FC = () => {
                     onClick={() => g.openStatGuide('lifesteal', selectedHero.id)}
                   />
                   <StatPill label="Healing+" value={`+${heroStats.healingPowerPct}%`} color="#10b981" tip="Memperkuat Heal Tabib & Perisai Overheal (hingga 35% Max HP)." onClick={() => g.openStatGuide('healingPowerPct', selectedHero.id)} />
+                  <StatPill label="Heal Masuk" value={`+${heroStats.healingReceivedPct}%`} color="#34d399" tip="Pemulihan Diterima: memperbesar Heal & Perisai Overheal yang masuk sekaligus melawan Anti-Heal musuh." onClick={() => g.openStatGuide('healingReceivedPct', selectedHero.id)} />
+                  <StatPill label="Regen HP" value={`+${heroStats.hpRegenPct}%/d`} color="#4ade80" tip="Regen HP pasif per detik (% Max HP, efektif maks 6%/d) tanpa bergantung pada Lifesteal." onClick={() => g.openStatGuide('hpRegenPct', selectedHero.id)} />
                   <StatPill label="Isi Qi+" value={`+${heroStats.qiGainPct}%`} color="#38bdf8" tip="Mempercepat pengisian Bar Qi untuk melepaskan Ultimate (S3)." onClick={() => g.openStatGuide('qiGainPct', selectedHero.id)} />
                   <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan giliran serangan di battleSim." onClick={() => g.openStatGuide('spd', selectedHero.id)} />
                   <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} color="#2dd4bf" tip="Meningkatkan peluang drop langka dari Dungeon." onClick={() => g.openStatGuide('builds', selectedHero.id)} />
@@ -1357,6 +1364,8 @@ export const HeroScreen: React.FC = () => {
                           ['Crit DMG', es.critDmg ? `+${es.critDmg}%` : ''],
                           ['Skill DMG', es.skillDmgPct ? `+${es.skillDmgPct}%` : ''],
                           ['Healing+', es.healingPowerPct ? `+${es.healingPowerPct}%` : ''],
+                          ['Heal Masuk', es.healingReceivedPct ? `+${es.healingReceivedPct}%` : ''],
+                          ['Regen HP/d', es.hpRegenPct ? `+${es.hpRegenPct}%` : ''],
                           ['Akurasi Efek', es.effectAccPct ? `+${es.effectAccPct}%` : ''],
                           ['Isi Qi+', es.qiGainPct ? `+${es.qiGainPct}%` : ''],
                           ['Penetrasi', es.armorPen ? `+${es.armorPen}%` : ''],
@@ -1677,17 +1686,20 @@ const StatPill: React.FC<{
   value: string;
   color: string;
   tip?: string;
+  compact?: boolean;
   onClick?: () => void;
-}> = ({ label, value, color, tip, onClick }) => (
+}> = ({ label, value, color, tip, compact = false, onClick }) => (
   <button
     type="button"
     title={tip}
     onClick={onClick}
-    className="group rounded-xl border border-zinc-800 bg-black/55 px-2 py-1.5 flex items-center justify-between gap-1 text-[10px] text-left transition-colors hover:border-amber-400/65 hover:bg-amber-950/20 cursor-pointer"
+    className={`group rounded-xl border border-zinc-800 bg-black/55 flex items-center justify-between gap-1 text-left transition-colors hover:border-amber-400/65 hover:bg-amber-950/20 cursor-pointer ${
+      compact ? 'px-1.5 py-1 text-[9.5px]' : 'px-2 py-1.5 text-[10px]'
+    }`}
   >
-    <span className="inline-flex items-center gap-0.5 text-zinc-400 font-semibold truncate">
+    <span className="inline-flex items-center gap-0.5 text-zinc-400 font-semibold min-w-0">
       <span className="truncate">{label}</span>
-      <Info className="h-2.5 w-2.5 shrink-0 opacity-45 group-hover:opacity-100 text-amber-300" />
+      {!compact && <Info className="h-2.5 w-2.5 shrink-0 opacity-45 group-hover:opacity-100 text-amber-300" />}
     </span>
     <strong className="shrink-0" style={{ color }}>
       {value}

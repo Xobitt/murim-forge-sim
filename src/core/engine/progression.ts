@@ -187,7 +187,7 @@ export function getCodexEntries(state: GameState): CodexEntryDef[] {
       points: bp.tier * 2,
       bonus:
         bp.slot === 'weapon' || bp.slot === 'amulet'
-          ? { critDmgPct: 4 + bp.tier * 2, armorPenPct: bp.tier >= 4 ? 2 : 1 }
+          ? { critDmgPct: Math.min(3, Math.ceil(bp.tier / 2)), armorPenPct: bp.tier >= 4 ? 2 : 1 }
           : { defPct: 2, hpPct: 2, finalDmgPct: bp.tier >= 5 ? 1 : 0 },
       unlocked: stage >= 2,
       claimed: claimedSet.has(id2),
@@ -222,7 +222,7 @@ export function getCodexEntries(state: GameState): CodexEntryDef[] {
       icon: h.portrait,
       isPortrait: true,
       points: 4,
-      bonus: { critDmgPct: 6, defPct: 2 },
+      bonus: { critDmgPct: 2, defPct: 2 },
       unlocked: heroUnlocked && stars >= 3,
       claimed: claimedSet.has(idS3),
     });
@@ -234,7 +234,7 @@ export function getCodexEntries(state: GameState): CodexEntryDef[] {
       icon: h.portrait,
       isPortrait: true,
       points: 8,
-      bonus: { finalDmgPct: 2, armorPenPct: 2, critDmgPct: 10 },
+      bonus: { finalDmgPct: 2, armorPenPct: 2, critDmgPct: 3 },
       unlocked: heroUnlocked && stars >= 5,
       claimed: claimedSet.has(idS5),
     });

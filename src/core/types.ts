@@ -721,6 +721,8 @@ export interface Stats {
   eva?: number;
   skillDmgPct?: number;
   healingPowerPct?: number;
+  healingReceivedPct?: number;
+  hpRegenPct?: number;
   effectAccPct?: number;
   qiGainPct?: number;
   blockPct?: number;
@@ -777,6 +779,8 @@ export interface SubStat {
     | 'eva'
     | 'skillDmgPct'
     | 'healingPowerPct'
+    | 'healingReceivedPct'
+    | 'hpRegenPct'
     | 'effectAccPct'
     | 'qiGainPct'
     | 'blockPct';
@@ -1572,6 +1576,8 @@ export interface HeroComputedStats {
   lifesteal: number;
   skillDmgPct: number;
   healingPowerPct: number;
+  healingReceivedPct: number;
+  hpRegenPct: number;
   effectAccPct: number;
   qiGainPct: number;
   blockPct: number;

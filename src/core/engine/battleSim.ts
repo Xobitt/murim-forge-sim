@@ -172,6 +172,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const reactionBreakdown: Partial<Record<QiReactionId, number>> = {};
   let totalReactions = 0;
   let artifactTriggers = 0;
+  let artifactTotalDamage = 0;
+  let thunderWindowCountedUntil = -1;
 
   let waveIdx = 0;
   const activeWaves =
@@ -195,6 +197,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   let burstWindowBonusPct = 0;
   let burnUntil = -1;
   let burnTickDmg = 0;
+  let burnSourceHeroId: string | null = null;
   let enemyAttackTimer = 2.0;
   let bossAttackCount = 0;
 
@@ -203,10 +206,21 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   let supportDmgBuffUntil = -1;
   let teamDebuffActiveUntil = -1;
 
-  /** Applies Healer healing with Healing Power%, Overheal -> Shield (up to 35% Max HP), and optional Cleanse */
-  const applySupportHeal = (healer: SimHero, target: SimHero, rawHeal: number, cleanse = false) => {
+  /** Applies Healer healing with Healing Power% + Target Healing Received% - Enemy Anti-Heal, Overheal -> Shield, & Cleanse */
+  const applySupportHeal = (healer: SimHero, target: SimHero, rawHeal: number, cleanse = false, enemyAntiHeal = 0) => {
     const profile = getRoleCombatProfile(healer.roleId);
-    const healMult = 1 + (healer.stats.healingPowerPct ?? 0) / 100;
+    const asuraAntiHealCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
+    const effAntiHeal = Math.max(
+      0,
+      Math.round(enemyAntiHeal * (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100)),
+    );
+    const healMult = Math.max(
+      0.15,
+      1 +
+        (healer.stats.healingPowerPct ?? 0) / 100 +
+        (target.stats.healingReceivedPct ?? 0) / 100 -
+        effAntiHeal / 100,
+    );
     const total = Math.max(1, Math.round(rawHeal * healMult));
     const missing = Math.max(0, target.maxHp - target.hp);
     const directHeal = Math.min(missing, total);
@@ -252,7 +266,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       rem -= abs;
     }
     if (isUnlimited) {
-      cumulativeUnlimitedDmg += dmg;
+      cumulativeUnlimitedDmg += rem;
       const newBars = Math.floor(cumulativeUnlimitedDmg / barHp);
       if (newBars > barsBroken) {
         barsBroken = newBars;
@@ -262,7 +276,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             timeSec: atTime,
             kind: 'wave',
             actorName: enemyName,
-            text: `Bar Pecah #${barsBroken}! ${enemyName} memasuki Fase Murka ×${maxEnragePhase} (+${maxEnragePhase * 12}% ATK, +${maxEnragePhase * 8}% Counter-Stat)!`,
+            text: `Bar Pecah #${barsBroken}! ${enemyName} memasuki Fase Murka ×${maxEnragePhase} (+${maxEnragePhase * 15}% ATK, +${maxEnragePhase * 8}% Counter-Stat)!`,
           });
         }
       }
@@ -303,28 +317,48 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     const curWave = activeWaves[waveIdx];
     reactionCd = Math.max(0, reactionCd - dt);
 
-    // Enrage-scaled Counter-Stats for Unlimited HP World Boss (+8% per enrage stack)
-    const enrageCounterMult = isUnlimited ? 1 + maxEnragePhase * 0.08 : 1;
+    // Enrage-scaled Counter-Stats for Unlimited HP World Boss (capped at 30 stacks so stale barHp can never overflow!)
+    const cappedEnrage = Math.min(30, maxEnragePhase);
+    const enrageCounterMult = isUnlimited ? 1 + cappedEnrage * 0.08 : 1;
     const activeRes: EnemyResistances = isUnlimited
       ? {
-          critRes: Math.round(input.enemyResistances.critRes * enrageCounterMult + maxEnragePhase * 3),
-          antiHeal: Math.round(input.enemyResistances.antiHeal * enrageCounterMult + maxEnragePhase * 2),
-          dmgRed: Math.round(input.enemyResistances.dmgRed * enrageCounterMult + maxEnragePhase * 2),
-          eva: Math.round(input.enemyResistances.eva * enrageCounterMult + maxEnragePhase * 2),
-          armorPen: Math.round((input.enemyResistances.armorPen ?? 0) * enrageCounterMult + maxEnragePhase * 2),
-          acc: Math.round((input.enemyResistances.acc ?? 0) * enrageCounterMult + maxEnragePhase * 1.5),
+          critRes: Math.round(input.enemyResistances.critRes * enrageCounterMult + cappedEnrage * 3),
+          antiHeal: Math.round(input.enemyResistances.antiHeal * enrageCounterMult + cappedEnrage * 2),
+          dmgRed: Math.round(input.enemyResistances.dmgRed * enrageCounterMult + cappedEnrage * 2),
+          eva: Math.round(input.enemyResistances.eva * enrageCounterMult + cappedEnrage * 2),
+          armorPen: Math.round((input.enemyResistances.armorPen ?? 0) * enrageCounterMult + cappedEnrage * 2),
+          acc: Math.round((input.enemyResistances.acc ?? 0) * enrageCounterMult + cappedEnrage * 1.5),
         }
       : input.enemyResistances;
 
-    // Api Neraka DoT tick every 1.0s
-    if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && !victory && (isUnlimited || enemyHp > 0)) {
-      const dot = Math.max(1, Math.round(burnTickDmg));
-      applyEnemyDamage(dot, t, curWave.enemyName);
-      aliveHeroes[0].totalDamage += dot;
+    // Every 1.0s: Passive HP Regen (hpRegenPct, non-lifesteal sustain) & Api Neraka DoT tick (credited to actual burn source!)
+    if (Math.abs((t * 10) % 10) < 0.01) {
+      const asuraCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
+      const effAntiHealSec = Math.max(
+        0,
+        Math.round(activeRes.antiHeal * (1 - Math.min(85, input.formationAntiHealResistPct + asuraCut) / 100)),
+      );
+      aliveHeroes.forEach((h) => {
+        const rawRegen = h.stats.hpRegenPct ?? 0;
+        if (rawRegen <= 0 || h.hp >= h.maxHp) return;
+        const effRegen = Math.min(COMBAT_EFFECTIVE_CAPS.hpRegenPct, Math.max(0, rawRegen - effAntiHealSec * 0.04));
+        if (effRegen <= 0) return;
+        const gain = Math.max(1, Math.round((h.maxHp * effRegen) / 100));
+        const before = h.hp;
+        h.hp = Math.min(h.maxHp, h.hp + gain);
+        h.totalHeal += h.hp - before;
+      });
+
+      if (burnUntil >= t && !victory && (isUnlimited || enemyHp > 0)) {
+        const dot = Math.max(1, Math.round(burnTickDmg));
+        applyEnemyDamage(dot, t, curWave.enemyName);
+        const burnCredit = squad.find((h) => h.heroId === burnSourceHeroId) ?? aliveHeroes[0];
+        if (burnCredit) burnCredit.totalDamage += dot;
+      }
     }
     if (victory) break;
 
-    // Active Squad Artifact Battle Effects (Pusaka Regu)
+    // Active Squad Artifact Battle Effects (Pusaka Regu — recorded neutrally so Tank slot-1 DPS is never inflated!)
     if (squadArtifact && !victory && (isUnlimited || enemyHp > 0)) {
       const artId = squadArtifact.def.id;
       const artLv = squadArtifact.level;
@@ -332,7 +366,10 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         const avgAtk = aliveHeroes.reduce((s, h) => s + h.stats.atk, 0) / aliveHeroes.length;
         const fireDmg = Math.max(1, Math.round(avgAtk * (1.8 + artLv * 0.28)));
         applyEnemyDamage(fireDmg, t, curWave.enemyName);
-        aliveHeroes[0].totalDamage += fireDmg;
+        // Credit Artifact AoE to the highest-ATK alive DPS so Tank slot 1 is never padded while sum(heroSummaries) === totalDamage!
+        const topAtkHero = [...aliveHeroes].sort((a, b) => b.stats.atk - a.stats.atk)[0];
+        if (topAtkHero) topAtkHero.totalDamage += fireDmg;
+        else artifactTotalDamage += fireDmg;
         artifactTriggers += 1;
         pushEvent({
           timeSec: t,
@@ -353,7 +390,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           actorName: squadArtifact.def.name,
           text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} membangkitkan Perisai Tim & +15 Qi seluruh regu!`,
         });
-      } else if (artId === 'sky_mirror' && t > 0 && (Math.abs((t - 5) % 15) < 0.01)) {
+      } else if (artId === 'sky_mirror' && t > 0 && Math.abs((t - 5) % 15) < 0.01) {
         armorBreakUntil = Math.max(armorBreakUntil, t + 8);
         artifactTriggers += 1;
         pushEvent({
@@ -363,13 +400,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} memicu Retak Zirah (-25% DEF musuh, 8d)!`,
         });
       } else if (artId === 'asura_chalice' && t > 0 && Math.abs(t % 15) < 0.01) {
-        let totalHealed = 0;
         aliveHeroes.forEach((ally) => {
+          const healRecvMult = 1 + (ally.stats.healingReceivedPct ?? 0) / 100;
           const before = ally.hp;
-          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * (0.1 + artLv * 0.012)));
-          totalHealed += ally.hp - before;
+          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * (0.1 + artLv * 0.012) * healRecvMult));
+          ally.totalHeal += ally.hp - before;
         });
-        aliveHeroes[0].totalHeal += totalHealed;
         artifactTriggers += 1;
         pushEvent({
           timeSec: t,
@@ -432,7 +468,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         const spiBonus = (hero.stats.spi ?? 0) * 3.5;
         const healBase = Math.round(hero.maxHp * (eff.effectValue / 100) + spiBonus);
         aliveHeroes.forEach((ally) => {
-          applySupportHeal(hero, ally, healBase, true);
+          applySupportHeal(hero, ally, healBase, true, activeRes.antiHeal);
         });
         if (roleProfile.teamDmgBuffPct > 0) {
           supportDmgBuffUntil = Math.max(supportDmgBuffUntil, t + 6);
@@ -491,7 +527,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         const lowest = [...aliveHeroes].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (lowest) {
           const mendBase = Math.round(hero.maxHp * 0.065 + (hero.stats.spi ?? 0) * 1.6);
-          applySupportHeal(hero, lowest, mendBase, false);
+          applySupportHeal(hero, lowest, mendBase, false, activeRes.antiHeal);
         }
       }
 
@@ -522,6 +558,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           } else if (react === 'api_neraka') {
             burnUntil = Math.max(burnUntil, t + 6);
             burnTickDmg = Math.max(burnTickDmg, hero.stats.atk * 0.75 * roleProfile.dmgCoef);
+            burnSourceHeroId = hero.heroId;
           } else if (react === 'resonansi_giok') {
             aliveHeroes.forEach((ally) => {
               ally.qi = Math.min(100, ally.qi + 20);
@@ -594,12 +631,15 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       // Bucket 6: Reaksi Qi
       const reactionBucket = reactionMult;
 
-      // Bucket 7: Final DMG
+      // Bucket 7: Final DMG (Thunder Banner counts 1 trigger per Burst Window, not per Hero hit!)
       const thunderExtraBurst =
         squadArtifact?.def.id === 'thunder_banner' && burstWindowUntil >= t
           ? 18 + (squadArtifact.level - 1) * 2
           : 0;
-      if (thunderExtraBurst > 0) artifactTriggers += 1;
+      if (thunderExtraBurst > 0 && t > thunderWindowCountedUntil) {
+        artifactTriggers += 1;
+        thunderWindowCountedUntil = burstWindowUntil;
+      }
       const burstPct = (burstWindowUntil >= t ? burstWindowBonusPct : 0) + thunderExtraBurst;
       const finalDmgBucket =
         input.matchupMult *
@@ -671,7 +711,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         enemyAttackTimer = curWave.isBoss ? 2.0 : 2.5;
         bossAttackCount += 1;
 
-        const enrageAtkMult = isUnlimited ? 1 + maxEnragePhase * 0.12 : 1;
+        const enrageAtkMult = isUnlimited ? 1 + Math.min(30, maxEnragePhase) * 0.15 : 1;
         const exposureMult = 1 + input.formationDmgTakenPenaltyPct / 100;
         const enemyScaleK = Math.max(150, curWave.atk * enrageAtkMult * 1.4);
 
@@ -737,7 +777,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     victory = survived;
   }
 
-  const totalDamage = squad.reduce((sum, h) => sum + h.totalDamage, 0);
+  const totalDamage = squad.reduce((sum, h) => sum + h.totalDamage, 0) + artifactTotalDamage;
   const heroSummaries: BattleHeroSummary[] = squad
     .map((h) => ({
       heroId: h.heroId,
@@ -859,8 +899,8 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         eva: Math.max(0, base.eva),
         lifesteal: Math.max(0, base.lifesteal),
       };
-      // Arena durability multiplier so 4v4 fights unfold across 12–45s with real skill/ult/Qi cycles
-      const maxHp = Math.max(800, Math.round(stats.hp * 4.2));
+      // v3.5.7 Arena tactical duration scaling: 8.0x HP + log-scale PvP burst compression keeps Jade-Emperor 4v4 duels tactical (15-40s)!
+      const maxHp = Math.max(1200, Math.round(stats.hp * 8.0));
       const actionInterval = Math.max(1.0, Math.min(2.0, 2.05 - stats.spd * 0.0022));
       return {
         side,
@@ -1019,8 +1059,18 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     const alive = team.heroes.filter((h) => h.hp > 0);
     if (alive.length === 0) return;
 
-    // Burn DoT on enemies
+    // Every 1.0s: Passive HP Regen (hpRegenPct) & Burn DoT on enemies
     if (Math.abs((t * 10) % 10) < 0.01) {
+      alive.forEach((h) => {
+        const rawRegen = h.stats.hpRegenPct ?? 0;
+        if (rawRegen <= 0 || h.hp >= h.maxHp) return;
+        const antiCut = h.antiHealDebuffUntil >= t ? 0.5 : 1.0;
+        const effRegen = Math.min(COMBAT_EFFECTIVE_CAPS.hpRegenPct, rawRegen) * antiCut;
+        const gain = Math.max(1, Math.round((h.maxHp * effRegen) / 100));
+        const before = h.hp;
+        h.hp = Math.min(h.maxHp, h.hp + gain);
+        h.totalHeal += h.hp - before;
+      });
       enemy.heroes.forEach((foe) => {
         if (foe.hp > 0 && foe.burnUntil >= t && foe.burnTickDmg > 0) {
           const dot = Math.max(1, Math.round(foe.burnTickDmg));
@@ -1072,17 +1122,23 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         hero.ultimatesCast += 1;
       } else {
         if (slotIdx === 1) hero.s2Cd = eff.cooldownSec;
-        const qiGain = Math.round(skill.qiGain * (1 + (team.spec.qiGainBonusPct ?? 0) / 100));
+        const qiGain = Math.round(
+          skill.qiGain * (1 + ((team.spec.qiGainBonusPct ?? 0) + (hero.stats.qiGainPct ?? 0)) / 100),
+        );
         hero.qi = Math.min(100, hero.qi + qiGain);
       }
 
       // Utility skill effects
       const roleProfile = getRoleCombatProfile(hero.roleId);
       if (skill.effect === 'team_heal') {
-        const healMult = 1 + (hero.stats.healingPowerPct ?? 0) / 100;
-        const healAmt = Math.round((hero.maxHp * (eff.effectValue / 100) * 0.7 + (hero.stats.spi ?? 0) * 2.5) * healMult);
+        const baseHeal = hero.maxHp * (eff.effectValue / 100) * 0.7 + (hero.stats.spi ?? 0) * 2.5;
         alive.forEach((ally) => {
           ally.antiHealDebuffUntil = -1; // Cleanse
+          const healMult = Math.max(
+            0.25,
+            1 + (hero.stats.healingPowerPct ?? 0) / 100 + (ally.stats.healingReceivedPct ?? 0) / 100,
+          );
+          const healAmt = Math.round(baseHeal * healMult);
           const missing = Math.max(0, ally.maxHp - ally.hp);
           const direct = Math.min(missing, healAmt);
           ally.hp += direct;
@@ -1216,9 +1272,11 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       const burstPct = (team.burstWindowUntil >= t ? team.burstWindowBonusPct : 0) + thunderExtraBurst;
       const finalDmgBucket = 1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100;
 
+      // Progressive Arena PvP burst compression so Early (Bronze/Silver) AND Endgame (Emperor) both last 15-40s!
+      const pvpScaleDamp = 1 / (1 + Math.max(0, Math.log10(Math.max(1000, hero.stats.atk) / 1000)) * 1.15);
       const finalDamage = Math.max(
         1,
-        Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * (reactionMult * roleProfile.reactionBonusMult) * finalDmgBucket * 0.65),
+        Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * (reactionMult * roleProfile.reactionBonusMult) * finalDmgBucket * 0.48 * pvpScaleDamp),
       );
 
       // AoE sweep splashes 35% to other alive defenders

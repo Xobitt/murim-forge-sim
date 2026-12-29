@@ -272,9 +272,10 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(rubyT5s2.atkPct).toBe(Math.round(10 * 1.56)); // T5 ATK% 10% * (1 + 2*0.28)
     expect(rubyT5s2.crit).toBe(Math.round(8 * 1.44)); // T5 CRIT 8% * (1 + 2*0.22)
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
-    expect(jadeT5.vitPct).toBe(10);
-    expect(jadeT5.defPct).toBe(10);
-    expect(jadeT5.blockPct).toBe(6);
+    expect(jadeT5.vitPct).toBe(6);
+    expect(jadeT5.defPct).toBe(8);
+    expect(jadeT5.blockPct).toBe(3);
+    expect(jadeT5.healingReceivedPct).toBe(8);
 
     const loadout = Object.fromEntries(gear.map((g) => [g.slot, g.id]));
     const s1 = {

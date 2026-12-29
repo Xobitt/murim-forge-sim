@@ -51,6 +51,8 @@ function formatHeroStatValue(stats: HeroComputedStats, key: string): string | nu
     case 'acc': return `${stats.acc}%`;
     case 'skillDmgPct': return `+${stats.skillDmgPct}%`;
     case 'healingPowerPct': return `+${stats.healingPowerPct}%`;
+    case 'healingReceivedPct': return `+${stats.healingReceivedPct}%`;
+    case 'hpRegenPct': return `+${stats.hpRegenPct}%/d`;
     case 'effectAccPct': return `+${stats.effectAccPct}%`;
     case 'qiGainPct': return `+${stats.qiGainPct}%`;
     case 'finalDmgPct': return `+${stats.finalDmgPct}%`;
@@ -388,7 +390,14 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
           )}
 
           {tab === 'builds' && (
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+            <div className="space-y-2">
+              <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 text-[10px] text-emerald-100 leading-snug">
+                <strong className="text-emerald-300">Aturan Gacha Sub-Stat v3.5.7:</strong> Setiap equipment dapat memiliki{' '}
+                <strong>maksimal 2× baris stat identik</strong> (misal 2× VIT% + 2× DEF% atau 2× Crit DMG + 2× AGI%). Pool{' '}
+                <strong>6 Kelas Senjata</strong> kini 100% terarah sesuai Role, dan <strong>Cincin</strong> mendukung opsi
+                Tank &amp; Tabib (VIT%, DEF%, HP%, Pemulihan Diterima%, Regen HP/d).
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {ROLE_BUILD_GUIDES.map((b) => {
                 const isHeroRole = hero?.roleId === b.roleId;
                 return (
@@ -473,6 +482,7 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                   </div>
                 );
               })}
+              </div>
             </div>
           )}
         </div>

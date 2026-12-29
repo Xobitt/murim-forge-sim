@@ -26,6 +26,7 @@ export const COMBAT_EFFECTIVE_CAPS = {
   blockPct: 65,
   armorPen: 85,
   acc: 200,
+  hpRegenPct: 6,
 } as const;
 
 /** Reference ceiling table (retained for backward compatibility & Arena rival synthesis) */
@@ -571,6 +572,8 @@ export function computeRoleNormalizedCp(
     lifesteal: number;
     skillDmgPct: number;
     healingPowerPct: number;
+    healingReceivedPct?: number;
+    hpRegenPct?: number;
     effectAccPct: number;
     qiGainPct: number;
   },
@@ -585,17 +588,21 @@ export function computeRoleNormalizedCp(
   const penScore = Math.min(120, s.armorPen);
   const lsScore = Math.min(45, s.lifesteal);
   const accScore = Math.min(120, Math.max(0, s.acc - 100));
+  const healRecvScore = Math.min(120, s.healingReceivedPct ?? 0);
+  const regenScore = Math.min(12, s.hpRegenPct ?? 0);
 
   let core = 0;
   switch (roleId) {
     case 'tank':
       core =
-        s.atk * 1.1 +
-        s.def * 0.78 +
-        s.hp * 0.13 +
-        s.vit * 0.48 +
+        s.atk * 1.0 +
+        s.def * 0.72 +
+        s.hp * 0.125 +
+        s.vit * 0.52 +
         dmgRedScore * 24 +
         blockScore * 22 +
+        healRecvScore * 28 +
+        regenScore * 280 +
         s.spd * 3.5 +
         s.effectAccPct * 6 +
         s.qiGainPct * 8;
@@ -605,7 +612,7 @@ export function computeRoleNormalizedCp(
         s.atk * 3.15 +
         s.def * 1.45 +
         s.hp * 0.3 +
-        s.agi * 1.2 +
+        s.agi * 1.25 +
         critScore * 24 +
         critDmgScore * 14 +
         penScore * 24 +
@@ -619,7 +626,7 @@ export function computeRoleNormalizedCp(
         s.atk * 3.1 +
         s.def * 1.45 +
         s.hp * 0.3 +
-        s.int * 1.25 +
+        s.int * 1.3 +
         s.skillDmgPct * 28 +
         s.qiGainPct * 22 +
         penScore * 22 +
@@ -631,11 +638,13 @@ export function computeRoleNormalizedCp(
       break;
     case 'support':
       core =
-        s.atk * 1.7 +
-        s.def * 1.85 +
-        s.hp * 0.34 +
-        s.spi * 1.65 +
+        s.atk * 1.55 +
+        s.def * 1.65 +
+        s.hp * 0.31 +
+        s.spi * 1.6 +
         s.healingPowerPct * 34 +
+        healRecvScore * 20 +
+        regenScore * 180 +
         s.qiGainPct * 28 +
         dmgRedScore * 22 +
         s.spd * 6 +
@@ -643,11 +652,12 @@ export function computeRoleNormalizedCp(
       break;
     case 'fighter':
       core =
-        s.atk * 2.4 +
-        s.def * 1.55 +
-        s.hp * 0.27 +
-        s.str * 1.05 +
+        s.atk * 2.15 +
+        s.def * 1.38 +
+        s.hp * 0.235 +
+        s.str * 0.98 +
         lsScore * 32 +
+        regenScore * 220 +
         penScore * 20 +
         critScore * 16 +
         critDmgScore * 10 +
@@ -657,17 +667,17 @@ export function computeRoleNormalizedCp(
       break;
     case 'controller':
       core =
-        s.atk * 2.55 +
-        s.def * 1.65 +
-        s.hp * 0.3 +
-        s.int * 1.3 +
-        s.effectAccPct * 32 +
-        accScore * 14 +
-        s.qiGainPct * 24 +
-        s.spd * 12 +
-        critScore * 14 +
-        penScore * 16 +
-        s.skillDmgPct * 16;
+        s.atk * 3.65 +
+        s.def * 1.9 +
+        s.hp * 0.36 +
+        s.int * 4.55 +
+        s.effectAccPct * 54 +
+        accScore * 20 +
+        s.qiGainPct * 38 +
+        s.spd * 22 +
+        critScore * 16 +
+        penScore * 22 +
+        s.skillDmgPct * 28;
       break;
   }
   return Math.round(core * (1 + multPct / 100));

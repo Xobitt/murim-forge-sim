@@ -44,7 +44,7 @@ import {
   randInt,
   uid,
 } from './constants';
-import { GEM_KINDS, createGem, getItemEffectiveStats, getItemPowerScore } from './enhance';
+import { GEM_KINDS, createGem, getItemEffectiveStats, getItemPowerScoreForRole } from './enhance';
 import {
   COMBAT_EFFECTIVE_CAPS,
   canHeroEquipItem,
@@ -669,13 +669,20 @@ export function computeHeroStats(
   let rawHp = hero.baseStats.hp + meridianInfo.bonus.hp + pillBonus.hp;
   let rawCrit = hero.baseStats.crit + profile.baseCrit + legionBonus.critPct + (artStats?.crit ?? 0);
   let rawSpd = hero.baseStats.spd + (artStats?.spd ?? 0);
+  const codexCritDmgWeight =
+    hero.roleId === 'tank' || hero.roleId === 'support'
+      ? 0.25
+      : hero.roleId === 'fighter' || hero.roleId === 'controller'
+        ? 0.65
+        : 1.0;
+
   let rawCritDmgBonus =
     profile.baseCritDmg +
-    codexBonus.critDmgPct +
+    Math.round(codexBonus.critDmgPct * codexCritDmgWeight) +
     meridianInfo.bonus.critDmg +
     pillBonus.critDmg +
-    Math.round(legionBonus.critDmgPct * 0.6) +
-    Math.round((artStats?.critDmg ?? 0) * 0.6);
+    Math.round(legionBonus.critDmgPct * 0.6 * codexCritDmgWeight) +
+    Math.round((artStats?.critDmg ?? 0) * 0.6 * codexCritDmgWeight);
   let rawArmorPen =
     profile.baseArmorPen +
     Math.round(codexBonus.armorPenPct * 0.6) +
@@ -697,6 +704,9 @@ export function computeHeroStats(
     Math.round((artStats?.lifesteal ?? 0) * 0.4);
   let rawSkillDmg = profile.baseSkillDmg;
   let rawHealingPower = profile.baseHealingPower;
+  let rawHealingReceived =
+    hero.roleId === 'tank' ? 10 : hero.roleId === 'support' ? 6 : hero.roleId === 'fighter' ? 4 : 0;
+  let rawHpRegen = hero.roleId === 'tank' ? 0.5 : hero.roleId === 'fighter' ? 0.3 : 0;
   let rawEffectAcc = profile.baseEffectAcc;
   let rawQiGain = profile.baseQiGain + Math.round(legionBonus.qiGainPct * 0.6);
   let rawBlock = profile.baseBlockPct;
@@ -752,6 +762,8 @@ export function computeHeroStats(
     rawEva += s.eva;
     rawSkillDmg += s.skillDmgPct;
     rawHealingPower += s.healingPowerPct;
+    rawHealingReceived += s.healingReceivedPct;
+    rawHpRegen += s.hpRegenPct;
     rawEffectAcc += s.effectAccPct;
     rawQiGain += s.qiGainPct;
     rawBlock += s.blockPct;
@@ -908,9 +920,11 @@ export function computeHeroStats(
 
   // Uncapped Raw Combat Stats (overstacking counters Enemy Anti-Crit / Armor Pen / Acc / Anti-Heal!)
   const crit = Math.max(0, Math.round(rawCrit + setCrit + agiCritBonus + awkSteps * 1.5 + (squadAura?.critPct ?? 0)));
+  const awkCritDmgStep =
+    hero.roleId === 'tank' || hero.roleId === 'support' ? 0 : hero.roleId === 'assassin' || hero.roleId === 'breaker' ? 6 : 4;
   const critDmg = Math.max(
     150,
-    Math.round(150 + rawCritDmgBonus + setCritDmg + awkSteps * 10 + (squadAura?.critDmgPct ?? 0) + redCritDmg),
+    Math.round(150 + rawCritDmgBonus + setCritDmg + awkSteps * awkCritDmgStep + (squadAura?.critDmgPct ?? 0) + redCritDmg),
   );
   const armorPen = Math.max(
     0,
@@ -929,6 +943,8 @@ export function computeHeroStats(
     0,
     Math.round(rawHealingPower + setHealingPower + spiHealBonus + (squadAura?.healingPowerPct ?? 0) + redHealPow),
   );
+  const healingReceivedPct = Math.max(0, Math.round(rawHealingReceived));
+  const hpRegenPct = Math.max(0, Math.round(rawHpRegen * 10) / 10);
   const effectAccPct = Math.max(
     0,
     Math.round(
@@ -975,6 +991,8 @@ export function computeHeroStats(
       lifesteal,
       skillDmgPct,
       healingPowerPct,
+      healingReceivedPct,
+      hpRegenPct,
       effectAccPct,
       qiGainPct,
     },
@@ -1011,6 +1029,8 @@ export function computeHeroStats(
     lifesteal,
     skillDmgPct,
     healingPowerPct,
+    healingReceivedPct,
+    hpRegenPct,
     effectAccPct,
     qiGainPct,
     blockPct,
@@ -1037,9 +1057,10 @@ export function getTotalRosterCp(state: GameState): number {
   return HEROES.reduce((sum, h) => sum + computeHeroStats(state, h.id, shared).cp, 0);
 }
 
-/** Pure Auto-Equip for a Hero strictly enforcing `canHeroEquipItem()` (role-exclusive weapons) */
+/** Pure Role-aware Auto-Equip strictly enforcing `canHeroEquipItem()` & `getItemPowerScoreForRole()` */
 export function autoEquipHeroPure(state: GameState, heroId: string): GameState {
-  if (!HERO_MAP[heroId]) return state;
+  const hero = HERO_MAP[heroId];
+  if (!hero) return state;
   const nextLoadouts = { ...state.heroLoadouts };
   const heroLoad = { ...(nextLoadouts[heroId] ?? {}) };
   const assigned = new Map<string, string | null>();
@@ -1053,7 +1074,7 @@ export function autoEquipHeroPure(state: GameState, heroId: string): GameState {
           canHeroEquipItem(heroId, i) &&
           (assigned.get(i.id) === null || assigned.get(i.id) === heroId),
       )
-      .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a))[0];
+      .sort((a, b) => getItemPowerScoreForRole(b, hero.roleId) - getItemPowerScoreForRole(a, hero.roleId))[0];
     if (!best) return;
     const prevId = heroLoad[slot];
     if (prevId && prevId !== best.id) assigned.set(prevId, null);
@@ -1111,9 +1132,26 @@ export function getDungeonEffectiveStats(dungeon: DungeonDef, difficulty: Dungeo
           armorPen: Math.round((baseRes.armorPen ?? 0) + Math.round(add * 0.5)),
           acc: Math.round((baseRes.acc ?? 0) + Math.round(add * 0.45)),
         };
+  // v3.5.7 Endgame Dungeon Calibration: T4/T5 Nightmare & Hell bridge smoothly into Endgame CP (T5 Nightmare ~2.5M, T5 Hell ~12M!)
+  const endgameDiffBoost =
+    dungeon.tier >= 5
+      ? difficulty === 'hell'
+        ? 20.8
+        : difficulty === 'nightmare'
+          ? 10.4
+          : difficulty === 'hard'
+            ? 2.2
+            : 1
+      : dungeon.tier === 4
+        ? difficulty === 'hell'
+          ? 10.5
+          : difficulty === 'nightmare'
+            ? 4.5
+            : 1
+        : 1;
   return {
     diffDef,
-    recommendedCp: Math.round(dungeon.recommendedCp * diffDef.cpMult),
+    recommendedCp: Math.round(dungeon.recommendedCp * diffDef.cpMult * endgameDiffBoost),
     resistances,
     goldMin: Math.round(dungeon.goldMin * diffDef.goldMult),
     goldMax: Math.round(dungeon.goldMax * diffDef.goldMult),
@@ -1198,7 +1236,16 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
   const matchup = evaluateRoleMatchup(exp.heroIds, waveEnemyIds);
   const bossDef = ENEMY_MAP[dungeon.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
-  const waveBaseHp = Math.max(950, Math.round(dStats.recommendedCp * 4.2));
+  const endgameHpScale =
+    dungeon.tier >= 5
+      ? difficulty === 'hell'
+        ? 380
+        : difficulty === 'nightmare'
+          ? 120
+          : 4.2
+      : 4.2;
+  const waveBaseHp = Math.max(950, Math.round(dStats.recommendedCp * endgameHpScale));
+  const atkScale = dungeon.tier >= 5 && (difficulty === 'hell' || difficulty === 'nightmare') ? 0.14 : 0.19;
   const battleReport = runBattleSimulation({
     mode: 'dungeon',
     title: `${dungeon.name} [${diffDef.label}]`,
@@ -1215,9 +1262,9 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     matchupMult: matchup.matchupMult,
     enemyResistances: dStats.resistances,
     waves: [
-      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dStats.recommendedCp * 0.11) },
-      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dStats.recommendedCp * 0.14) },
-      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.15), atk: Math.round(dStats.recommendedCp * 0.19), shield: Math.round(waveBaseHp * 0.12), isBoss: true },
+      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dStats.recommendedCp * 0.08) },
+      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dStats.recommendedCp * 0.11) },
+      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.35), atk: Math.round(dStats.recommendedCp * atkScale), shield: Math.round(waveBaseHp * 0.14), isBoss: true },
     ],
     useQiPill: exp.usedQiPill,
     seed: (exp.startedAt ^ (dungeon.tier * 9973)) >>> 0,
@@ -1464,9 +1511,15 @@ export function getAbyssFloorInfo(floor: number): {
   rareQty?: number;
 } {
   const isBoss = floor % 5 === 0;
-  // Piecewise smooth curve calibrated to v3.5.5 capped CP (Lt.1 ~520 -> Lt.35 ~4.1k -> Lt.100 ~38k -> Lt.200 ~880k)
+  // v3.5.7 Piecewise Endgame Curve: Lt.1 ~520 -> Lt.40 ~4.7k -> Lt.100 ~255k -> Lt.150 ~2.55M -> Lt.200 ~18.1M -> Lt.250 ~65.3M
   const enemyCp = Math.round(
-    520 * Math.pow(1.058, Math.min(40, floor - 1)) * Math.pow(1.032, Math.max(0, floor - 41)) * (isBoss ? 1.18 : 1),
+    520 *
+      Math.pow(1.058, Math.min(40, Math.max(0, floor - 1))) *
+      Math.pow(1.069, Math.min(60, Math.max(0, floor - 41))) *
+      Math.pow(1.047, Math.min(50, Math.max(0, floor - 101))) *
+      Math.pow(1.04, Math.min(50, Math.max(0, floor - 151))) *
+      Math.pow(1.026, Math.max(0, floor - 201)) *
+      (isBoss ? 1.18 : 1),
   );
   const bossNames = ['Raja Tulang Besi', 'Naga Giok Kelam', 'Panglima Bara', 'Kaisar Asura', 'Iblis Void'];
   const mobNames = ['Penjaga Abyss', 'Bayangan Menara', 'Roh Pedang Retak', 'Kultivator Sesat'];
@@ -1545,8 +1598,9 @@ export function runAbyssBattle(
       (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1),
   );
   // Real deterministic 0.5s battle timeline simulation determines Abyss Floor Victory!
-  const escortWaveHp = Math.max(750, Math.round(info.enemyCp * 4.5));
-  const leadWaveHp = Math.max(1400, Math.round(info.enemyCp * (info.isBoss ? 13.5 : 9.0)));
+  const highFloorHpBoost = floor >= 100 ? 1 + (floor - 90) * 0.45 : 1;
+  const escortWaveHp = Math.max(750, Math.round(info.enemyCp * 4.5 * highFloorHpBoost));
+  const leadWaveHp = Math.max(1400, Math.round(info.enemyCp * (info.isBoss ? 13.5 : 9.0) * highFloorHpBoost));
   const battleReport = runBattleSimulation({
     mode: 'abyss',
     title: `Menara Abyss Lt.${floor} — ${encounter.leadEnemy.name}`,
@@ -1759,7 +1813,7 @@ export function getWorldBossMilestones(boss: WorldBossState): WorldBossMilestone
       : n >= 1_000_000
         ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
         : `${Math.round(n / 1_000)}K`;
-  const mults = [0.5, 1.5, 4, 10, 25, 60];
+  const mults = [1, 3, 7, 14, 25, 40];
   const rewards = [
     { bossMedals: 8, skillBooks: 1, starSeal: 0, gold: 800 },
     { bossMedals: 14, skillBooks: 2, starSeal: 0, gold: 1800 },
@@ -1869,13 +1923,26 @@ export function calcWorldBossDamage(
   const matchup = evaluateRoleMatchup(heroIds, ['boss_tian_mo']);
   const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
   const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);
-  const barHp = Math.max(10_000, state.worldBoss.barHp ?? Math.round(state.worldBoss.maxHp / 10));
+  const teamCp = squadStats.reduce((sum, s) => sum + s.cp, 0);
+  // Protect against stale low starter barHp when player upgrades gear mid-cycle (prevents Enrage x49,000!)
+  const barHp = Math.max(
+    10_000,
+    state.worldBoss.barHp ?? Math.round(state.worldBoss.maxHp / 10),
+    Math.round(teamCp * 3.5),
+  );
 
-  // Apply Hero Awakening World Boss team passive INSIDE battleSim so heroSummaries sum === totalDamage!
+  // Apply Hero Awakening World Boss team passive INSIDE battleSim so heroSummaries sum matches combat DPS!
   let passiveBossMult = 0;
   heroIds.forEach((hid) => {
     passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
   });
+
+  // v3.5.7 Dynamic Tian Mo ATK (NO MORE hardcoded 115!): scales off average Hero CP & Cycle so Tank/Healer/HealRecv are genuinely tested!
+  const avgHeroCp = squadStats.reduce((sum, s) => sum + s.cp, 0) / Math.max(1, squadStats.length);
+  const dynamicBossAtk = Math.max(
+    140,
+    Math.round(avgHeroCp * 0.095 * (1 + Math.max(0, state.worldBoss.cycleId - 1) * 0.15)),
+  );
 
   const battleReport = runBattleSimulation({
     mode: 'boss',
@@ -1897,7 +1964,7 @@ export function calcWorldBossDamage(
         label: 'World Boss Unlimited HP',
         enemyName: state.worldBoss.name,
         hp: barHp,
-        atk: Math.round(115 * (1 + (state.worldBoss.cycleId - 1) * 0.2)),
+        atk: dynamicBossAtk,
         shield: Math.round(barHp * 0.12),
         isBoss: true,
       },
@@ -1936,7 +2003,7 @@ export function createInitialWorldBoss(cycleId = 1, scaleCp = 0): WorldBossState
   const pick = names[(cycleId - 1) % names.length];
   const cycleScale = 1 + Math.max(0, cycleId - 1) * 0.35;
   const maxHp = Math.max(2_500_000, Math.round(2_500_000 * cycleScale), Math.round(scaleCp * 45));
-  const barHp = Math.max(10_000, Math.round(Math.max(800, scaleCp) * 6 * (1 + (cycleId - 1) * 0.12)));
+  const barHp = Math.max(25_000, Math.round(Math.max(1000, scaleCp) * 14 * (1 + (cycleId - 1) * 0.15)));
   const rivalBase = Math.max(1, barHp / 12_000);
   return {
     cycleId,

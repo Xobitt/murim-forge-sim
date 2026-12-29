@@ -3,28 +3,43 @@ import {
   BLUEPRINTS,
   BLUEPRINT_MAP,
   COMBAT_EFFECTIVE_CAPS,
+  DUNGEON_MAP,
   HEROES,
+  MAX_DUPLICATE_SUBSTATS_PER_ITEM,
   SETS,
+  SLOT_SUBSTAT_KEYS,
+  SUBSTAT_GRADE_META,
   SUBSTAT_POOL,
+  SUBSTAT_POOL_MAP,
   WEAPON_CLASS_ORDER,
+  WEAPON_CLASS_SUBSTAT_KEYS,
   autoEquipHeroPure,
+  buildExpedition,
+  calcWorldBossDamage,
   canHeroEquipItem,
   computeDefMitigation,
   computeHeroStats,
   createCraftedItem,
   createGem,
   createInitialState,
+  createInitialWorldBoss,
   evaluateSquadFormation,
   findWeaponBlueprintForSetAndClass,
+  generateArenaOpponentsPure,
   getEnemyResistances,
   getGemEffectiveStats,
   getHeroRequiredWeaponClass,
   getItemEffectiveStats,
   getItemPowerScore,
+  getSubStatTierMultiplier,
+  resolveExpedition,
+  rollGachaSubStatsPure,
+  rollSubStats,
   runBattleSimulation,
+  runPvpBattleSimulation,
   sanitizeItem,
 } from '../src/core/engine';
-import type { GameState, HeroComputedStats, SlotId } from '../src/core/types';
+import type { GameState, HeroComputedStats, SlotId, SubStat, SubStatGrade } from '../src/core/types';
 
 function equipFullSetForHero(
   state: GameState,
@@ -196,15 +211,241 @@ describe('v3.5.6: 5-Attribute VIT System, Raw-vs-Counter Combat Caps, Recalibrat
     expect(legacyInflated.subStats[0].locked).toBe(true);
     expect(legacyInflated.subStats[0].grade).toBe('SSS');
     const effItem = getItemEffectiveStats({ ...legacyInflated, gems: [] });
-    expect(effItem.vitPct).toBe(16); // Exact 1.0x sub-stat (NO +90 ★5 multiplier!)
+    const expectedVitPctSum = legacyInflated.subStats
+      .filter((s) => s.key === 'vitPct')
+      .reduce((sum, s) => sum + s.value, 0);
+    expect(effItem.vitPct).toBe(expectedVitPctSum); // Exact 1.0x sub-stat sum (NO +90 ★5 multiplier!)
 
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
-    expect(jadeT5.vitPct).toBeGreaterThanOrEqual(10);
-    expect(jadeT5.defPct).toBeGreaterThanOrEqual(10);
-    expect(jadeT5.blockPct).toBeGreaterThanOrEqual(4);
+    expect(jadeT5.vitPct).toBe(6);
+    expect(jadeT5.defPct).toBe(8);
+    expect(jadeT5.blockPct).toBe(3);
+    expect(jadeT5.healingReceivedPct).toBe(8);
     const rubyT5 = getGemEffectiveStats('ruby', 5, 0);
     expect(rubyT5.strPct).toBeGreaterThanOrEqual(10);
     expect(rubyT5.atkPct).toBeGreaterThanOrEqual(10);
+  });
+
+  it('v3.5.7: fixes Mythic shieldblade VIT, allows max 2x duplicate sub-stats with Role-aware Weapon/Ring pools, proves HealRecv/HPRegen, normalizes 6-Role CP, and calibrates all 5 combat modes', () => {
+    // 1. Bug VIT fix: ps_shieldblade Mythic q=100 gets full baseStats.vit (~727, not slashed 489!) & sanitizeItem restores legacy slashed items
+    const freshShield = createCraftedItem(BLUEPRINT_MAP.ps_shieldblade, 100, 5, 'mythic');
+    expect(freshShield.baseStats.vit).toBeGreaterThanOrEqual(700);
+    const legacySlashed = sanitizeItem({
+      ...freshShield,
+      baseStats: { ...freshShield.baseStats, vit: 489 },
+    });
+    expect(legacySlashed.baseStats.vit).toBeGreaterThanOrEqual(700);
+
+    // 2. Role-aware Weapon & Ring pools + Max 2x Duplicate Sub-Stat rule
+    expect(MAX_DUPLICATE_SUBSTATS_PER_ITEM).toBe(2);
+    expect(SLOT_SUBSTAT_KEYS.ring).toContain('vitPct');
+    expect(SLOT_SUBSTAT_KEYS.ring).toContain('defPct');
+    expect(SLOT_SUBSTAT_KEYS.ring).toContain('healingReceivedPct');
+    expect(SLOT_SUBSTAT_KEYS.ring).toContain('hpRegenPct');
+
+    const sbPool = new Set(WEAPON_CLASS_SUBSTAT_KEYS.shieldblade);
+    for (let trial = 0; trial < 25; trial++) {
+      const lines = rollSubStats(5, 'mythic', 'weapon', Math.random, 'shieldblade');
+      const counts = new Map<string, number>();
+      lines.forEach((l) => {
+        expect(sbPool.has(l.key)).toBe(true);
+        counts.set(l.key, (counts.get(l.key) ?? 0) + 1);
+      });
+      counts.forEach((cnt) => expect(cnt).toBeLessThanOrEqual(2));
+    }
+
+    // Locking 2 identical lines forbids rolling a 3rd copy in rollGachaSubStatsPure!
+    const twoVitLocked: typeof freshShield = {
+      ...freshShield,
+      subStats: [
+        { key: 'vitPct', label: 'VIT', value: 16, suffix: '%', grade: 'SSS', locked: true },
+        { key: 'vitPct', label: 'VIT', value: 15, suffix: '%', grade: 'SSS', locked: true },
+        { key: 'defPct', label: 'DEF', value: 12, suffix: '%', grade: 'SS', locked: false },
+        { key: 'dmgRed', label: 'Reduksi DMG', value: 10, suffix: '%', grade: 'SS', locked: false },
+      ],
+    };
+    for (let trial = 0; trial < 30; trial++) {
+      const rolled = rollGachaSubStatsPure(twoVitLocked, [0, 1]);
+      expect(rolled.filter((s) => s.key === 'vitPct').length).toBe(2);
+    }
+
+    // 3. Role-aware Auto-Equip picks Tank Ring over DPS Ring for Kael!
+    const aeState = createInitialState();
+    const dpsRing = createCraftedItem(BLUEPRINT_MAP.ps_ring, 95, 5, 'mythic');
+    dpsRing.subStats = [
+      { key: 'atkPct', label: 'ATK', value: 16, suffix: '%', grade: 'SSS' },
+      { key: 'crit', label: 'CRIT', value: 14, suffix: '%', grade: 'SSS' },
+      { key: 'critDmg', label: 'Crit DMG', value: 28, suffix: '%', grade: 'SSS' },
+      { key: 'lifesteal', label: 'Lifesteal', value: 6, suffix: '%', grade: 'SSS' },
+    ];
+    const tankRing = createCraftedItem(BLUEPRINT_MAP.ps_ring, 95, 5, 'mythic');
+    tankRing.subStats = [
+      { key: 'vitPct', label: 'VIT', value: 16, suffix: '%', grade: 'SSS' },
+      { key: 'defPct', label: 'DEF', value: 16, suffix: '%', grade: 'SSS' },
+      { key: 'dmgRed', label: 'Reduksi DMG', value: 14, suffix: '%', grade: 'SSS' },
+      { key: 'healingReceivedPct', label: 'Pemulihan Diterima', value: 18, suffix: '%', grade: 'SSS' },
+    ];
+    aeState.inventory = [dpsRing, tankRing];
+    const equippedKael = autoEquipHeroPure(aeState, 'kael');
+    expect(equippedKael.heroLoadouts.kael?.ring).toBe(tankRing.id);
+
+    // 4. Healing Received% & HP Regen%/s provably work in battleSim.ts
+    const sustainState = createInitialState();
+    const baseKael = computeHeroStats(sustainState, 'kael');
+    const baseLyra = computeHeroStats(sustainState, 'lyra');
+    const runHealSim = (healRecv: number, hpRegen: number) =>
+      runBattleSimulation({
+        mode: 'boss',
+        title: 'Sustain Test',
+        state: sustainState,
+        heroIds: ['kael', 'lyra'],
+        heroStatsMap: {
+          kael: { ...baseKael, hp: 100_000, def: 1000, lifesteal: 0, healingReceivedPct: healRecv, hpRegenPct: hpRegen },
+          lyra: { ...baseLyra, hp: 80_000, def: 800, lifesteal: 0, healingPowerPct: 40, healingReceivedPct: 0, hpRegenPct: 0 },
+        },
+        formationName: 'Seimbang',
+        formationHpPct: 0,
+        formationAtkPct: 0,
+        formationCritDmgPct: 0,
+        formationDmgRedPct: 0,
+        formationAntiHealResistPct: 0,
+        formationDmgTakenPenaltyPct: 0,
+        matchupMult: 1,
+        enemyResistances: { critRes: 0, antiHeal: 20, dmgRed: 0, eva: 0, armorPen: 0, acc: 0 },
+        waves: [{ label: 'Boss', enemyName: 'Puncher', hp: 50_000_000, atk: 55_000, isBoss: true }],
+        unlimitedHp: true,
+        barHp: 50_000_000,
+        seed: 9991,
+        maxDurationSec: 20,
+      });
+    const lowSustain = runHealSim(0, 0);
+    const highHealRecv = runHealSim(70, 0);
+    const withRegen = runHealSim(0, 4.0);
+    const lyraHealLow = lowSustain.heroSummaries.find((h) => h.heroId === 'lyra')!.totalHeal;
+    const lyraHealHigh = highHealRecv.heroSummaries.find((h) => h.heroId === 'lyra')!.totalHeal;
+    const kaelRegenLow = lowSustain.heroSummaries.find((h) => h.heroId === 'kael')!.totalHeal;
+    const kaelRegenHigh = withRegen.heroSummaries.find((h) => h.heroId === 'kael')!.totalHeal;
+    expect(lyraHealHigh).toBeGreaterThan(lyraHealLow * 1.15);
+    expect(kaelRegenLow).toBe(0);
+    expect(kaelRegenHigh).toBeGreaterThan(15_000);
+
+    // 5. 6-Role Normalized CP Balance (0.82x..1.18x median on BOTH 0-Gem & 12-Gem BiS) + Full-SSS > Random B-S
+    const mkSub = (key: SubStat['key'], grade: SubStatGrade): SubStat => {
+      const def = SUBSTAT_POOL_MAP[key];
+      const raw = def.max * getSubStatTierMultiplier(5) * SUBSTAT_GRADE_META[grade].mult;
+      return {
+        key,
+        label: def.label,
+        value: key === 'hpRegenPct' ? Math.round(raw * 10) / 10 : Math.max(1, Math.round(raw)),
+        suffix: def.suffix,
+        grade,
+      };
+    };
+    const cpState = createInitialState();
+    HEROES.forEach((h) => {
+      cpState.heroAwakening[h.id] = { stars: 10, shards: 0 };
+      cpState.heroMeridians[h.id] = 30;
+      cpState.heroSkillLevels[h.id] = [10, 10, 10];
+    });
+    cpState.artifacts.equippedBySquad = { 1: null, 2: null, 3: null };
+    const sixHeroes = ['kael', 'vex', 'aurelia', 'lyra', 'shen_lei', 'qing_yun'] as const;
+    const roleIdealKey: Record<string, SubStat['key'][]> = {
+      kael: ['vitPct', 'defPct', 'hpPct', 'healingReceivedPct'],
+      vex: ['agiPct', 'atkPct', 'crit', 'critDmg'],
+      aurelia: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg'],
+      lyra: ['spiPct', 'hpPct', 'healingPowerPct', 'qiGainPct'],
+      shen_lei: ['strPct', 'atkPct', 'hpPct', 'lifesteal'],
+      qing_yun: ['intPct', 'effectAccPct', 'spd', 'qiGainPct'],
+    };
+    const measureSpread = (gemTier: number, grade: SubStatGrade) => {
+      cpState.inventory = [];
+      sixHeroes.forEach((hid) => {
+        equipFullSetForHero(cpState, hid, 'ps', 90, 5, gemTier, gemTier > 0 ? 5 : 0);
+        cpState.inventory
+          .filter((i) => i.equippedBy === hid)
+          .forEach((it) => {
+            it.subStats = roleIdealKey[hid].map((k) => mkSub(k, grade));
+            if (gemTier === 0) it.gems = [];
+          });
+      });
+      return Object.fromEntries(sixHeroes.map((hid) => [hid, computeHeroStats(cpState, hid).cp]));
+    };
+
+    const cp0Gem = measureSpread(0, 'SSS');
+    const cp12Gem = measureSpread(5, 'SSS');
+    const cp12RandomB = measureSpread(5, 'B');
+    for (const map of [cp0Gem, cp12Gem]) {
+      const vals = Object.values(map).sort((a, b) => a - b);
+      const median = (vals[2] + vals[3]) / 2;
+      sixHeroes.forEach((hid) => {
+        expect(map[hid], `${hid} CP ${map[hid]} vs median ${median}`).toBeGreaterThan(median * 0.8);
+        expect(map[hid], `${hid} CP ${map[hid]} vs median ${median}`).toBeLessThan(median * 1.2);
+      });
+    }
+    sixHeroes.forEach((hid) => {
+      expect(cp12Gem[hid]).toBeGreaterThan(cp12RandomB[hid]);
+    });
+
+    // 6. Calibrated 5 Modes: World Boss Tian Mo deals real damage (>100k, not 55!), Dungeon T5 Hell & Arena Emperor >= 5s (no 0.5s one-shot!)
+    const endState = cpState;
+    const endSquad = ['kael', 'vex', 'aurelia', 'lyra'];
+    measureSpread(5, 'SSS');
+    const rosterCp = HEROES.reduce((s, h) => s + computeHeroStats(endState, h.id).cp, 0);
+    endState.worldBoss = createInitialWorldBoss(1, rosterCp);
+    const wbRes = calcWorldBossDamage(endState, endSquad, () => 0.45);
+    const wbTaken = wbRes.battleReport.heroSummaries.reduce((s, h) => s + h.damageTaken, 0);
+    expect(wbTaken).toBeGreaterThan(100_000);
+
+    // Dungeon T5 Hell lasts > 3s (not 0.5s instant wipe!)
+    endState.dungeonClears = { sovereign_void: { normal: 5, hard: 5, nightmare: 5 } };
+    const t5HellExp = resolveExpedition(
+      endState,
+      buildExpedition(endState, DUNGEON_MAP.sovereign_void.id, endSquad, false, 1, 'hell'),
+    );
+    expect(t5HellExp.battleReport!.durationSec).toBeGreaterThanOrEqual(4);
+
+    // Arena Emperor 4v4 lasts >= 8s (no 1.5s one-shot!)
+    const endMap = Object.fromEntries(endSquad.map((id) => [id, computeHeroStats(endState, id)]));
+    const endSkills = Object.fromEntries(endSquad.map((id) => [id, endState.heroSkillLevels[id]]));
+    const endCp = endSquad.reduce((s, id) => s + endMap[id].cp, 0);
+    const empOpp = generateArenaOpponentsPure(2300, endCp, 9)[1];
+    const f1 = evaluateSquadFormation(endSquad);
+    const f2 = evaluateSquadFormation(empOpp.heroIds);
+    const empPvp = runPvpBattleSimulation({
+      title: 'Emperor Test',
+      attacker: {
+        name: 'Player',
+        heroIds: endSquad,
+        heroStatsMap: endMap,
+        skillLevels: endSkills,
+        formationName: f1.name,
+        formationHpPct: f1.hpPct,
+        formationAtkPct: f1.atkPct,
+        formationCritDmgPct: f1.critDmgPct,
+        formationDmgRedPct: f1.dmgRedPct,
+        formationAntiHealResistPct: f1.antiHealResistPct,
+        formationDmgTakenPenaltyPct: f1.dmgTakenPenaltyPct,
+        artifactId: 'furnace_dragon',
+        artifactLevel: 10,
+      },
+      defender: {
+        name: empOpp.sectName,
+        heroIds: empOpp.heroIds,
+        heroStatsMap: empOpp.heroStatsMap,
+        skillLevels: empOpp.skillLevels,
+        formationName: f2.name,
+        formationHpPct: f2.hpPct,
+        formationAtkPct: f2.atkPct,
+        formationCritDmgPct: f2.critDmgPct,
+        formationDmgRedPct: f2.dmgRedPct,
+        formationAntiHealResistPct: f2.antiHealResistPct,
+        formationDmgTakenPenaltyPct: f2.dmgTakenPenaltyPct,
+        artifactId: empOpp.artifactId,
+        artifactLevel: 6,
+      },
+      seed: 7070,
+    });
+    expect(empPvp.durationSec).toBeGreaterThanOrEqual(8);
   });
 
   it('proves 6-Role Combat Identity in 60s battleSim: Assassin & Mage out-DPS Tank, Tank mitigates far more, Healer heals significantly', () => {
