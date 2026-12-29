@@ -80,6 +80,7 @@ import {
 } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
+import { InnerArtSlotPanel } from './InnerArtSlotPanel';
 import { HeroFactionBadge, HeroPathBadge, HeroStarBadge, SquadSlotEditor } from './SquadSlotEditor';
 
 /** Dedicated Tab 3: Full management of 18 Heroes, 1 Main Squad × 6 Free Slots + 3 Presets, 6 gear slots & 10-Star Awakening */
@@ -166,6 +167,7 @@ export const HeroScreen: React.FC = () => {
       state.squads,
       state.heroMeridians,
       state.heroPillsConsumed,
+      state.innerArts,
       state.artifacts,
       state.codex,
       state.clearedDungeons,
@@ -669,6 +671,19 @@ export const HeroScreen: React.FC = () => {
               </p>
             </div>
           </div>
+
+          {/* Slot #7: Adaptive Modular Passive — Kitab Seni Dalam (Nei Gong T1-T5) */}
+          <InnerArtSlotPanel
+            state={state}
+            heroId={selectedHero.id}
+            onEquipInnerArt={g.handleEquipInnerArt}
+            onUnequipInnerArt={g.handleUnequipInnerArt}
+            onUpgradeInnerArt={g.handleUpgradeInnerArt}
+            onOpenWorkshopRelic={() => {
+              g.setForgeSubTab('socket');
+              g.setActiveTab('forge');
+            }}
+          />
 
           {/* Clean 4-Tab Sub-Panel Switcher: Awakening | Jurus (S1–S4) | Kultivasi & Pil | Pusaka & Sekte */}
           <div className="grid grid-cols-4 gap-1">

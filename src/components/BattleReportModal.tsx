@@ -47,6 +47,7 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
         ms.undyingProcs > 0 && { label: 'Kebal Maut', value: `${ms.undyingProcs}×`, cls: 'border-emerald-500/55 bg-emerald-950/50 text-emerald-200' },
         ms.killResets > 0 && { label: 'Kill Reset', value: `${ms.killResets}×`, cls: 'border-yellow-500/55 bg-yellow-950/50 text-yellow-200' },
         ms.ccImmunityBlocks > 0 && { label: 'Kebal CC', value: `${ms.ccImmunityBlocks}×`, cls: 'border-sky-500/55 bg-sky-950/50 text-sky-200' },
+        (ms.innerArtProcs ?? 0) > 0 && { label: 'Kitab Aktif', value: `${ms.innerArtProcs}×`, cls: 'border-amber-400/60 bg-amber-950/55 text-amber-200' },
       ].filter((x): x is { label: string; value: string; cls: string } => Boolean(x))
     : [];
 

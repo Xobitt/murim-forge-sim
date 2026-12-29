@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Gem, Info, Sparkles, Star } from 'lucide-react';
+import { BookOpen, Gem, Info, Sparkles, Star } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_FORMATIONS,
@@ -31,6 +31,8 @@ import type {
   GemExtractionSummary,
   GemKind,
   GemTransmuteSummary,
+  HeroRoleId,
+  InnerArtExtractionSummary,
 } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
@@ -39,6 +41,7 @@ import { GemDetailModal, type GemInspectorTarget } from '../../components/GemDet
 import { GemFilterBar } from '../../components/GemFilterBar';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
+import { InnerArtRelicPanel } from './InnerArtRelicPanel';
 
 interface Props {
   state: GameState;
@@ -59,6 +62,14 @@ interface Props {
     targetKind: GemKind | 'random',
     count?: number,
   ) => { ok: false; error: string } | { ok: true; summary: GemTransmuteSummary };
+  onUpgradeInnerArt: (artUid: string, payWith?: 'dust' | 'books') => boolean;
+  onFuseInnerArt: (targetUid: string, fodderUid: string) => boolean;
+  onSalvageInnerArt: (artUid: string) => boolean;
+  onExtractInnerArts: (
+    count: 1 | 10,
+    focusRole: HeroRoleId | 'all',
+    currency: 'gold' | 'abyssCoins',
+  ) => { ok: false; error: string } | { ok: true; summary: InnerArtExtractionSummary };
   onGoAscendGem: (gemId: string) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
@@ -87,10 +98,14 @@ export const SocketRelicStation: React.FC<Props> = ({
   onAutoFuseAllGems,
   onExtractGems,
   onTransmuteGems,
+  onUpgradeInnerArt,
+  onFuseInnerArt,
+  onSalvageInnerArt,
+  onExtractInnerArts,
   onGoAscendGem,
   onToast,
 }) => {
-  const [relicCategory] = useState<'spirit_gems'>('spirit_gems');
+  const [relicCategory, setRelicCategory] = useState<'spirit_gems' | 'inner_arts'>('spirit_gems');
   const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
   const [drawerTab, setDrawerTab] = useState<'bag' | 'extract' | 'transmute'>('bag');
@@ -203,29 +218,51 @@ export const SocketRelicStation: React.FC<Props> = ({
 
   return (
     <div className="tab-enter flex h-full flex-col gap-2 overflow-hidden min-h-0">
-      {/* Modular Relic Sub-Category Strip (Ready for future Relic expansions!) */}
+      {/* Modular Relic Sub-Category Strip (Batu Roh + Kitab Seni Dalam) */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/30 bg-black/55 px-2.5 py-1.5 shrink-0">
         <div className="flex items-center gap-1.5">
           <span className="text-[9.5px] font-bold uppercase tracking-wider text-zinc-400">Relik:</span>
           <button
             type="button"
-            className={`inline-flex min-h-[26px] items-center gap-1 rounded-lg border px-2.5 text-[10px] font-bold ${
+            onClick={() => setRelicCategory('spirit_gems')}
+            className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg border px-2.5 text-[10px] font-bold transition-colors ${
               relicCategory === 'spirit_gems'
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                : 'border-zinc-800 bg-black/40 text-zinc-400'
+                : 'border-zinc-800 bg-black/40 text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Gem className="h-3 w-3" /> Batu Roh (6 Warna)
           </button>
-          <span className="inline-flex min-h-[26px] items-center gap-1 rounded-lg border border-dashed border-zinc-700/80 bg-zinc-950/60 px-2 text-[9.5px] font-semibold text-zinc-500">
-            Segel Relik Baru (Ekspansi)
-          </span>
+          <button
+            type="button"
+            onClick={() => setRelicCategory('inner_arts')}
+            className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg border px-2.5 text-[10px] font-bold transition-colors ${
+              relicCategory === 'inner_arts'
+                ? 'border-purple-400 bg-purple-500/25 text-purple-100'
+                : 'border-zinc-800 bg-black/40 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <BookOpen className="h-3 w-3" /> Kitab Seni Dalam ({(state.innerArts ?? []).length})
+          </button>
         </div>
         <span className="hidden sm:inline-flex items-center gap-1 text-[9.5px] text-emerald-300/90">
-          <Info className="h-3 w-3" /> Klik batu mana pun di Laci atau Slot untuk melihat info lengkap &amp; Formasi Segel
+          <Info className="h-3 w-3" />{' '}
+          {relicCategory === 'spirit_gems'
+            ? 'Klik batu mana pun di Laci atau Slot untuk melihat info lengkap & Formasi Segel'
+            : 'Pasif Modular Adaptif (T1–T5) — pasang di Slot 7 layar Hero'}
         </span>
       </div>
 
+      {relicCategory === 'inner_arts' ? (
+        <InnerArtRelicPanel
+          state={state}
+          onUpgradeInnerArt={onUpgradeInnerArt}
+          onFuseInnerArt={onFuseInnerArt}
+          onSalvageInnerArt={onSalvageInnerArt}
+          onExtractInnerArts={onExtractInnerArts}
+        />
+      ) : (
+      <>
       {/* 3-Zone Main Socket & Relic Grid */}
       <div className="grid flex-1 grid-cols-1 gap-2 overflow-hidden md:grid-cols-[200px_1fr_252px] lg:grid-cols-[236px_1fr_296px] min-h-0">
         {/* Left: Square Equipment Grid */}
@@ -915,6 +952,8 @@ export const SocketRelicStation: React.FC<Props> = ({
           }
           onClose={() => setInspectedGem(null)}
         />
+      )}
+      </>
       )}
     </div>
   );

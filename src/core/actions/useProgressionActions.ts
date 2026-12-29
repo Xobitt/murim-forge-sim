@@ -3,6 +3,7 @@ import { audioEngine } from '../audio';
 import {
   ARTIFACT_MAP,
   HERO_MAP,
+  INNER_ART_MAP,
   PERMANENT_PILL_MAP,
   claimAllCodexPure,
   claimCodexEntryPure,
@@ -10,13 +11,25 @@ import {
   convertOverShardsPure,
   craftPermanentPillBatchPure,
   craftPermanentPillPure,
+  equipInnerArtPure,
   equipSquadArtifactPure,
+  extractInnerArtsPure,
+  fuseInnerArtDuplicatePure,
   incrementQuestProgressPure,
+  salvageInnerArtPure,
+  unequipInnerArtPure,
   upgradeArtifactPure,
   upgradeHeroMeridianPure,
+  upgradeInnerArtLevelPure,
 } from '../engine';
 import { services } from '../../services';
-import type { ArtifactId, PermanentPillId, SquadId } from '../types';
+import type {
+  ArtifactId,
+  HeroRoleId,
+  InnerArtExtractionSummary,
+  PermanentPillId,
+  SquadId,
+} from '../types';
 import type { ActionDeps } from './types';
 
 /** Thin glue hook for v3.4.2 Part 2 Progression Systems (Codex, Meridian, Permanent Pills, Squad Artifacts) */
@@ -199,6 +212,115 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     [pushToast, setState, stateRef],
   );
 
+  const handleEquipInnerArt = useCallback(
+    (heroId: string, artUid: string): boolean => {
+      const res = equipInnerArtPure(stateRef.current, heroId, artUid);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      const def = INNER_ART_MAP[res.art.bookId];
+      pushToast(`${def?.name ?? 'Kitab'} (T${res.art.tier}) dipasang pada ${HERO_MAP[heroId]?.name}!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleUnequipInnerArt = useCallback(
+    (heroId: string): boolean => {
+      const res = unequipInnerArtPure(stateRef.current, heroId);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      pushToast(`Kitab Seni Dalam dilepas dari ${HERO_MAP[heroId]?.name}.`, 'amber');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleUpgradeInnerArt = useCallback(
+    (artUid: string, payWith: 'dust' | 'books' = 'dust'): boolean => {
+      const res = upgradeInnerArtLevelPure(stateRef.current, artUid, payWith);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      playRepeatSfx('gong');
+      const def = INNER_ART_MAP[res.art.bookId];
+      pushToast(`${def?.name ?? 'Kitab'} naik ke Lv.${res.art.level}!`, 'jade');
+      return true;
+    },
+    [playRepeatSfx, pushToast, setState, stateRef],
+  );
+
+  const handleFuseInnerArt = useCallback(
+    (targetUid: string, fodderUid: string): boolean => {
+      const res = fuseInnerArtDuplicatePure(stateRef.current, targetUid, fodderUid);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      const def = INNER_ART_MAP[res.art.bookId];
+      pushToast(
+        res.promotedTier
+          ? `PROMOSI TIER! ${def?.name} naik ke T${res.art.tier}!`
+          : `Fusi sukses! ${def?.name} (T${res.art.tier}) naik ke ★${res.art.star}!`,
+        'amber',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleSalvageInnerArt = useCallback(
+    (artUid: string): boolean => {
+      const res = salvageInnerArtPure(stateRef.current, artUid);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playCoins();
+      pushToast(`Kitab dilebur → +${res.dustGained} Debu Kitab & +${res.goldGained.toLocaleString('id-ID')}g!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleExtractInnerArts = useCallback(
+    (
+      count: 1 | 10,
+      focusRole: HeroRoleId | 'all',
+      currency: 'gold' | 'abyssCoins',
+    ): { ok: false; error: string } | { ok: true; summary: InnerArtExtractionSummary } => {
+      const seed = (services.time.getNowMs() ^ ((stateRef.current.innerArts?.length ?? 0) * 1013)) >>> 0;
+      const res = extractInnerArtsPure(stateRef.current, count, focusRole, currency, seed);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(count === 10 ? 'grand' : 'medium');
+      const bestTier = Math.max(...res.summary.obtained.map((b) => b.tier));
+      pushToast(`Ekstraksi ${count}× Kitab Seni Dalam selesai (Tertinggi T${bestTier})!`, bestTier >= 4 ? 'amber' : 'jade');
+      return { ok: true, summary: res.summary };
+    },
+    [pushToast, setState, stateRef],
+  );
+
   return {
     handleClaimCodexEntry,
     handleClaimAllCodex,
@@ -209,5 +331,11 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     handleConsumePermanentPill,
     handleUpgradeArtifact,
     handleEquipSquadArtifact,
+    handleEquipInnerArt,
+    handleUnequipInnerArt,
+    handleUpgradeInnerArt,
+    handleFuseInnerArt,
+    handleSalvageInnerArt,
+    handleExtractInnerArts,
   };
 }

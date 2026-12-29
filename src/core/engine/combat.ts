@@ -47,6 +47,7 @@ import {
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats, getItemPowerScoreForRole } from './enhance';
 import { computeHeroGemFormationSummary } from './gemFormations';
+import { getHeroEquippedInnerArt, getInnerArtComputedValues } from './innerArts';
 import {
   COMBAT_EFFECTIVE_CAPS,
   canHeroEquipItem,
@@ -826,6 +827,26 @@ export function computeHeroStats(
   let atkPct = gearAtkPct + codexBonus.atkPct + (synStats?.atkPct ?? 0) + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
   let defPct = gearDefPct + codexBonus.defPct + (synStats?.defPct ?? 0) + (squadAura?.defPct ?? 0);
   let hpPct = gearHpPct + codexBonus.hpPct + (synStats?.hpPct ?? 0) + (artStats?.hpPct ?? 0) + (squadAura?.hpPct ?? 0);
+
+  // v3.5.12c Adaptive Modular Passive Slot: Kitab Seni Dalam (Nei Gong T1-T5)
+  const equippedArt = getHeroEquippedInnerArt(state, heroId);
+  const innerArtPassive = equippedArt ? getInnerArtComputedValues(equippedArt, heroId) : null;
+  if (innerArtPassive) {
+    switch (innerArtPassive.statKey) {
+      case 'atkPct': atkPct += innerArtPassive.statValue; break;
+      case 'defPct': defPct += innerArtPassive.statValue; break;
+      case 'hpPct': hpPct += innerArtPassive.statValue; break;
+      case 'critDmg': rawCritDmgBonus += innerArtPassive.statValue; break;
+      case 'skillDmgPct': rawSkillDmg += innerArtPassive.statValue; break;
+      case 'healingPowerPct': rawHealingPower += innerArtPassive.statValue; break;
+      case 'effectAccPct': rawEffectAcc += innerArtPassive.statValue; break;
+    }
+    if (innerArtPassive.passiveKind === 'dispel_guard') {
+      rawDmgRed += 6;
+    } else if (innerArtPassive.passiveKind === 'overheal_surge') {
+      rawHealingPower += innerArtPassive.passiveValue;
+    }
+  }
   let spdPct = 0;
   let setCrit = 0;
   let setCritDmg = 0;
@@ -1129,6 +1150,7 @@ export function computeHeroStats(
     progressionTips,
     activeGemFormations: gemFormations.activeFormations,
     gemFormationCombat: gemFormations.combatTotals,
+    innerArtPassive,
     activeSets,
   };
 }
@@ -1204,6 +1226,7 @@ export function buildSquadSnapshotPure(
     const def = HERO_MAP[hid];
     const cp = statsMap[hid]?.cp ?? 0;
     totalCp += cp;
+    const eqArt = getHeroEquippedInnerArt(state, hid);
     heroes.push({
       slotIndex,
       heroId: hid,
@@ -1215,6 +1238,7 @@ export function buildSquadSnapshotPure(
       skillLevels: getHeroSkillLevels(state, hid),
       skinId: state.equippedSkins?.[hid] ?? def.defaultSkinId ?? `${hid}_default`,
       equippedItemIds: { ...(state.heroLoadouts?.[hid] ?? {}) },
+      innerArt: eqArt ? { bookId: eqArt.bookId, tier: eqArt.tier, level: eqArt.level, star: eqArt.star } : null,
       cp,
     });
   });

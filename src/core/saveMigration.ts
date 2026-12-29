@@ -39,6 +39,7 @@ import {
   createInitialWorldBoss,
   createMigrationV15Mail,
   createMigrationV16Mail,
+  createStarterInnerArts,
   createWelcomeMail,
   generateBlackMarketOffers,
   generateCustomer,
@@ -49,12 +50,20 @@ import {
   getVipTierInfo,
   sanitizeEquippedWeaponsPure,
   sanitizeGem,
+  sanitizeInnerArt,
   sanitizeItem,
   scanCodexRetroactive,
   syncSquadFromSlots,
   toWebpPath,
 } from './engine';
-import type { DungeonDifficulty, GameState, OfflineReward, SaveImportPreview, SpiritGem } from './types';
+import type {
+  DungeonDifficulty,
+  GameState,
+  InnerArtInstance,
+  OfflineReward,
+  SaveImportPreview,
+  SpiritGem,
+} from './types';
 
 /** Lightweight deterministic FNV-1a 32-bit checksum for save validation */
 export function computeChecksum(payload: string): string {
@@ -606,6 +615,30 @@ export function migrateSaveData(raw: unknown): GameState {
       }
       return base;
     })(),
+    innerArts: (() => {
+      if (!Array.isArray(src.innerArts)) {
+        return createStarterInnerArts();
+      }
+      const seenHero = new Set<string>();
+      const clean: InnerArtInstance[] = [];
+      for (const rawArt of src.innerArts) {
+        const art = sanitizeInnerArt(rawArt);
+        if (!art) continue;
+        if (art.equippedHeroId) {
+          if (seenHero.has(art.equippedHeroId)) {
+            art.equippedHeroId = null;
+          } else {
+            seenHero.add(art.equippedHeroId);
+          }
+        }
+        clean.push(art);
+      }
+      return clean;
+    })(),
+    innerArtDust:
+      typeof src.innerArtDust === 'number' && Number.isFinite(src.innerArtDust) && src.innerArtDust >= 0
+        ? Math.floor(src.innerArtDust)
+        : 120,
     artifacts: (() => {
       const def = createDefaultArtifactsState();
       if (!src.artifacts || typeof src.artifacts !== 'object') return def;

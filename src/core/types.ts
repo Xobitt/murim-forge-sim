@@ -227,6 +227,83 @@ export interface SquadSynergySummary {
   combatBonus: SquadSynergyCombatBonus;
 }
 
+export type InnerArtPassiveKind =
+  | 'emergency_shield'
+  | 'thorns_reflect'
+  | 'dispel_guard'
+  | 'execute_adaptive'
+  | 'ult_shield_pierce'
+  | 'high_hp_crit'
+  | 'low_hp_fury'
+  | 'armor_crush_proc'
+  | 'cleave_vanguard'
+  | 'reaction_amp'
+  | 'burn_amp'
+  | 'shield_breaker_amp'
+  | 'ult_qi_battery'
+  | 'overheal_surge'
+  | 'war_hymn'
+  | 'debuff_adaptive_dmg'
+  | 'cc_burst_echo'
+  | 'qi_siphon_amp';
+
+export type InnerArtBaseStatKey =
+  | 'atkPct'
+  | 'defPct'
+  | 'hpPct'
+  | 'critDmg'
+  | 'skillDmgPct'
+  | 'healingPowerPct'
+  | 'effectAccPct';
+
+export interface InnerArtDef {
+  id: string;
+  name: string;
+  roleId: HeroRoleId;
+  color: string;
+  icon: string;
+  isAdaptive: boolean;
+  passiveKind: InnerArtPassiveKind;
+  baseStatKey: InnerArtBaseStatKey;
+  baseStatValue: number;
+  passiveBaseValue: number;
+  passiveDescTemplate: string;
+  tagline: string;
+}
+
+export interface InnerArtInstance {
+  uid: string;
+  bookId: string;
+  tier: 1 | 2 | 3 | 4 | 5;
+  level: number; // 1..10
+  star: number; // 0..5
+  equippedHeroId?: string | null;
+}
+
+export interface HeroInnerArtPassive {
+  uid: string;
+  bookId: string;
+  name: string;
+  tier: 1 | 2 | 3 | 4 | 5;
+  level: number;
+  star: number;
+  isAdaptive: boolean;
+  passiveKind: InnerArtPassiveKind;
+  passiveValue: number;
+  statKey: InnerArtBaseStatKey;
+  statValue: number;
+  resolvedPathLabel: string;
+  resolvedDesc: string;
+}
+
+export interface InnerArtExtractionSummary {
+  count: 1 | 10;
+  focusRole: HeroRoleId | 'all';
+  currency: 'gold' | 'abyssCoins';
+  spent: number;
+  obtained: InnerArtInstance[];
+}
+
 export interface SquadSnapshotHeroEntry {
   slotIndex: number;
   heroId: string;
@@ -238,6 +315,7 @@ export interface SquadSnapshotHeroEntry {
   skillLevels: [number, number, number];
   skinId: string;
   equippedItemIds: Partial<Record<SlotId, string>>;
+  innerArt?: { bookId: string; tier: number; level: number; star: number } | null;
   cp: number;
 }
 
@@ -274,6 +352,8 @@ export interface RewardBundle {
   potions?: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
   shards?: { heroId: string; amount: number }[];
   gems?: SpiritGem[];
+  innerArtDust?: number;
+  innerArts?: InnerArtInstance[];
 }
 
 export interface SquadState {
@@ -837,6 +917,7 @@ export interface BattleSimMechanicsStats {
   undyingProcs: number;
   killResets: number;
   ccImmunityBlocks: number;
+  innerArtProcs?: number;
 }
 
 export interface BattleSimReport {
@@ -1886,6 +1967,9 @@ export interface GameState {
   heroPillsConsumed: Record<string, Record<PermanentPillId, number>>;
   /** Future v3.7 Hero Costume / Skin hook (heroId -> skinId) */
   equippedSkins?: Record<string, string>;
+  /** v3.5.12c Adaptive Modular Passive Slot (Kitab Seni Dalam / Nei Gong, T1-T5) */
+  innerArts: InnerArtInstance[];
+  innerArtDust: number;
   artifacts: ArtifactsState;
   lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
@@ -1953,6 +2037,7 @@ export interface HeroComputedStats {
     effectLabel: string;
   }[];
   gemFormationCombat?: GemFormationCombatBonus;
+  innerArtPassive?: HeroInnerArtPassive | null;
   activeSets: {
     setId: SetId;
     name: string;

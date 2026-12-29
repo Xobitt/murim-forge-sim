@@ -233,6 +233,7 @@ function useGameController() {
       state.squads,
       state.heroMeridians,
       state.heroPillsConsumed,
+      state.innerArts,
       state.artifacts,
       state.codex,
       state.clearedDungeons,

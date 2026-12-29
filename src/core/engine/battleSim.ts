@@ -133,6 +133,7 @@ interface SimHero {
   berserkScaling: boolean;
   personalShieldBelowHpPct: number;
   personalShieldCdUntil: number;
+  innerArtCdUntil: number;
   totalDamage: number;
   totalHeal: number;
   damageTaken: number;
@@ -203,6 +204,7 @@ function createEmptyMechanicsStats(): BattleSimMechanicsStats {
     undyingProcs: 0,
     killResets: 0,
     ccImmunityBlocks: 0,
+    innerArtProcs: 0,
   };
 }
 
@@ -354,6 +356,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         berserkScaling: Boolean(kitPassive?.berserkScaling),
         personalShieldBelowHpPct: kitPassive?.personalShieldBelowHpPct ?? 0,
         personalShieldCdUntil: -1,
+        innerArtCdUntil: -1,
         totalDamage: 0,
         totalHeal: 0,
         damageTaken: 0,
@@ -931,6 +934,31 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const targets = pickTargetsForPattern(targetPattern, Boolean(skill.targetLowestHp));
       if (targets.length === 0) break;
 
+      const ia = hero.stats.innerArtPassive ?? null;
+      if (ia && slotIdx >= 1 && ia.passiveKind === 'war_hymn') {
+        teamAtkBuffUntil = Math.max(teamAtkBuffUntil, t + 5);
+        teamAtkBuffPct = Math.max(teamAtkBuffPct, ia.passiveValue);
+        mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+      }
+      if (ia && slotIdx === 2 && ia.passiveKind === 'ult_qi_battery') {
+        const topDps = [...aliveHeroes]
+          .filter((a) => a.heroId !== hero.heroId)
+          .sort((a, b) => Math.max(b.stats.pAtk, b.stats.mAtk) - Math.max(a.stats.pAtk, a.stats.mAtk))[0];
+        if (topDps) {
+          topDps.qi = Math.min(100, topDps.qi + ia.passiveValue);
+          mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          pushReplay({ t, type: 'buff', actorId: hero.heroId, targetIds: [topDps.heroId], value: ia.passiveValue, tag: `Kitab: ${ia.name}` });
+        }
+      }
+      if (ia && slotIdx === 2 && ia.passiveKind === 'cleave_vanguard') {
+        const addSh = Math.round(hero.maxHp * (ia.passiveValue / 100));
+        const cap = Math.round(hero.maxHp * 0.45);
+        const before = hero.shield;
+        hero.shield = Math.min(cap, Math.max(before, before + addSh));
+        hero.shieldProvided += Math.max(0, hero.shield - before);
+        mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+      }
+
       // Tank Taunt (data-driven: any frontline tank on S2, or S1 with weakenAtkPct/thorns)
       if (
         hero.roleId === 'tank' &&
@@ -1259,13 +1287,22 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
 
         if (appliedHardCcUntil > t) {
           unit.ccImmuneUntil = Math.max(unit.ccImmuneUntil, appliedHardCcUntil + (unit.isBoss ? 4.5 : 2.5));
+          if (ia && ia.passiveKind === 'cc_burst_echo') {
+            hero.qi = Math.min(100, hero.qi + ia.passiveValue);
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          }
         }
 
-        // Data-driven Qi Drain (Mei Zhu drains Boss Qi & transfers 35% Qi to squad!)
-        if (skill.qiDrain && skill.qiDrain > 0 && unit.qi > 0) {
-          const drained = Math.min(unit.qi, skill.qiDrain);
+        // Data-driven Qi Drain (+ Kitab Seni Dalam qi_siphon_amp!)
+        const totalQiDrain =
+          (skill.qiDrain ?? 0) + (ia && ia.passiveKind === 'qi_siphon_amp' && slotIdx >= 1 ? ia.passiveValue : 0);
+        if (totalQiDrain > 0 && unit.qi > 0) {
+          const drained = Math.min(unit.qi, totalQiDrain);
           unit.qi = Math.max(0, unit.qi - drained);
           mechanicsStats.qiDrainedTotal += drained;
+          if (ia && ia.passiveKind === 'qi_siphon_amp' && slotIdx >= 1) {
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          }
           const transferQi = Math.max(2, Math.round(drained * 0.35));
           aliveHeroes.forEach((ally) => {
             if (ally.heroId !== hero.heroId) ally.qi = Math.min(100, ally.qi + transferQi);
@@ -1409,6 +1446,48 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           unit.weakenUntil >= t;
         const sealDebuffBonusPct = isUnitDebuffed ? (hero.formationCombat.debuffedTargetDmgPct ?? 0) : 0;
 
+        // v3.5.12c Adaptive Kitab Seni Dalam (Nei Gong) conditional DMG & CritDMG procs
+        let innerArtDmgBonusPct = 0;
+        let innerArtCritDmgBonus = 0;
+        if (ia) {
+          if (ia.passiveKind === 'execute_adaptive' && unitHpRatio <= 0.45) {
+            innerArtDmgBonusPct += ia.passiveValue;
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          } else if (ia.passiveKind === 'high_hp_crit' && hero.hp / hero.maxHp >= 0.7) {
+            innerArtDmgBonusPct += 8;
+            innerArtCritDmgBonus += ia.passiveValue;
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          } else if (ia.passiveKind === 'low_hp_fury' && hero.hp / hero.maxHp <= 0.6) {
+            innerArtDmgBonusPct += ia.passiveValue;
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          } else if (ia.passiveKind === 'dispel_guard' && unit.selfBuffUntil < t) {
+            innerArtDmgBonusPct += ia.passiveValue;
+          } else if (ia.passiveKind === 'cleave_vanguard' && targetPattern !== 'single') {
+            innerArtDmgBonusPct += 10;
+          } else if (ia.passiveKind === 'burn_amp') {
+            if (slotIdx >= 1 && unit.burnUntil < t) {
+              unit.burnStacks = Math.min(5, unit.burnStacks + 1);
+              unit.burnUntil = t + 5;
+              unit.burnSourceHeroId = hero.heroId;
+              unit.burnTickDmg = Math.max(unit.burnTickDmg, Math.round(heroPrimaryOffStat * 0.4));
+            }
+            if (unit.burnUntil >= t || isUnitDebuffed) {
+              innerArtDmgBonusPct += ia.passiveValue;
+              mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+            }
+          } else if (ia.passiveKind === 'shield_breaker_amp' && (unit.isBoss || unit.shield > 0)) {
+            innerArtDmgBonusPct += ia.passiveValue;
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          } else if (ia.passiveKind === 'debuff_adaptive_dmg' && isUnitDebuffed) {
+            innerArtDmgBonusPct += ia.passiveValue;
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          } else if (ia.passiveKind === 'cc_burst_echo' && (unit.bindUntil >= t || unit.silenceUntil >= t)) {
+            innerArtDmgBonusPct += 10;
+          } else if (ia.passiveKind === 'qi_siphon_amp') {
+            innerArtDmgBonusPct += 10;
+          }
+        }
+
         const dmgPctBucket =
           1 +
           (atkBuffPct +
@@ -1422,7 +1501,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             shieldShatterBonusPct +
             basicSingleSealBonus +
             aoeSealBonus +
-            sealDebuffBonusPct) /
+            sealDebuffBonusPct +
+            innerArtDmgBonusPct) /
             100;
 
         // Bucket 3: Crit vs Enemy Anti-Crit
@@ -1439,7 +1519,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           hero.stats.critDmg +
             (teamCritBuffUntil >= t ? teamCritBuffPct : 0) +
             assassinOverflowCritDmg +
-            hero.spdOverflowCritDmg,
+            hero.spdOverflowCritDmg +
+            innerArtCritDmgBonus,
         );
         const critBucket = isCrit ? effCritDmg / 100 : 1.0;
 
@@ -1494,8 +1575,14 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             Math.max(0.2, (1 - Math.min(65, effEnemyRed) / 100) * defFactor) * (1 + shatterPct / 100);
         }
 
-        // Bucket 6: Reaksi Qi
-        const reactionBucket = reactionMult;
+        // Bucket 6: Reaksi Qi (+ Kitab Seni Dalam reaction_amp!)
+        const reactionBucket =
+          triggeredReaction && ia && ia.passiveKind === 'reaction_amp'
+            ? reactionMult * (1 + ia.passiveValue / 100)
+            : reactionMult;
+        if (triggeredReaction && ia && ia.passiveKind === 'reaction_amp') {
+          mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+        }
 
         // Bucket 7: Final DMG (includes Vulnerability Mark!)
         const thunderExtraBurst =
@@ -1561,9 +1648,32 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             : 0;
 
         const hitTotal = normalDmg + trueDmgSlice + maxHpTrueSlice;
-        applyDamageToUnit(unit, hitTotal, t, skill.shieldPiercePct ?? 0, hero.heroId);
+        const innerArtPierceBonus =
+          ia && ia.passiveKind === 'ult_shield_pierce' && slotIdx >= 1 ? ia.passiveValue : 0;
+        if (innerArtPierceBonus > 0 && unit.shield > 0) {
+          mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+        }
+        applyDamageToUnit(unit, hitTotal, t, Math.min(80, (skill.shieldPiercePct ?? 0) + innerArtPierceBonus), hero.heroId);
         hero.totalDamage += hitTotal;
         totalHitDmgThisAction += hitTotal;
+
+        // Data-driven Adaptive Kitab Strike (armor_crush_proc: strictly follows Hero's own Physical vs Qi path!)
+        if (ia && ia.passiveKind === 'armor_crush_proc' && slotIdx >= 1 && unit === targets[0].unit && (isUnlimited || unit.hp > 0)) {
+          const procDmg = Math.max(1, Math.round(heroPrimaryOffStat * (ia.passiveValue / 100) * defPenBucket * finalDmgBucket));
+          applyDamageToUnit(unit, procDmg, t, 0, hero.heroId);
+          hero.totalDamage += procDmg;
+          totalHitDmgThisAction += procDmg;
+          mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          pushReplay({
+            t,
+            type: 'hit',
+            actorId: hero.heroId,
+            targetIds: [unit.id],
+            value: procDmg,
+            damageType: hero.damagePath,
+            tag: `Kitab Adaptif (${hero.damagePath === 'magic' ? 'Qi' : 'Fisik'})`,
+          });
+        }
 
         // Data-driven Detonate Burn DoT (Su Yan S3!)
         if (skill.detonateBurn && unit.burnUntil >= t && unit.burnTickDmg > 0 && (isUnlimited || unit.hp > 0)) {
@@ -1801,12 +1911,18 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         }
         target.damageMitigated += Math.max(0, preMit - postMit) + absorbed;
 
-        // Data-driven Thorns True DMG Reflect (Tie Shan & future Thorns Tanks!)
-        const activeThornsPct = target.thornsUntil >= t ? target.thornsReflectPct : target.passiveThornsPct;
+        // Data-driven Thorns True DMG Reflect (Tie Shan & Kitab Seni Dalam thorns_reflect!)
+        const iaTarget = target.stats.innerArtPassive ?? null;
+        const iaThornsExtra = iaTarget && iaTarget.passiveKind === 'thorns_reflect' ? iaTarget.passiveValue : 0;
+        const activeThornsPct =
+          (target.thornsUntil >= t ? target.thornsReflectPct : target.passiveThornsPct) + iaThornsExtra;
         if (activeThornsPct > 0 && (effectiveHit > 0 || absorbed > 0)) {
           const reflectTrue = Math.max(1, Math.round(target.stats.def * (activeThornsPct / 100)));
           applyDamageToUnit(unit, reflectTrue, t, 0, target.heroId);
           target.totalDamage += reflectTrue;
+          if (iaThornsExtra > 0) {
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+          }
         }
 
         // Data-driven Undying 3s lethal prevention (Lei Gang & future Undying heroes!)
@@ -1846,6 +1962,29 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
             target.shield = Math.min(cap, Math.max(before, addSh));
             target.shieldProvided += Math.max(0, target.shield - before);
             target.personalShieldCdUntil = t + 12;
+          }
+          // Kitab Seni Dalam: Emergency Shield <40% HP (CD 14d)
+          if (
+            iaTarget &&
+            iaTarget.passiveKind === 'emergency_shield' &&
+            target.hp / target.maxHp < 0.4 &&
+            t >= target.innerArtCdUntil
+          ) {
+            const addSh = Math.round(target.maxHp * (iaTarget.passiveValue / 100));
+            const cap = Math.round(target.maxHp * 0.48);
+            const before = target.shield;
+            target.shield = Math.min(cap, Math.max(before, before + addSh));
+            const granted = Math.max(0, target.shield - before);
+            target.shieldProvided += granted;
+            target.innerArtCdUntil = t + 14;
+            mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+            pushEvent({
+              timeSec: t,
+              kind: 'mechanic',
+              actorName: target.name,
+              text: `[KITAB] ${target.name} memicu ${iaTarget.name} (+Perisai Darurat ${granted.toLocaleString('id-ID')})!`,
+            });
+            pushReplay({ t, type: 'shield', actorId: target.heroId, targetIds: [target.heroId], value: granted, tag: `Kitab: ${iaTarget.name}` });
           }
         }
       };
@@ -2157,6 +2296,7 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         berserkScaling: Boolean(kitPassive?.berserkScaling),
         personalShieldBelowHpPct: kitPassive?.personalShieldBelowHpPct ?? 0,
         personalShieldCdUntil: -1,
+        innerArtCdUntil: -1,
         totalDamage: 0,
         totalHeal: 0,
         damageTaken: 0,
@@ -2308,7 +2448,9 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     target.hp = nextHp;
 
     // Data-driven Thorns True DMG Reflect in 6v6 Arena (no infinite loop: only when attacker is passed!)
-    const activeThorns = target.thornsUntil >= t ? target.thornsReflectPct : target.passiveThornsPct;
+    const iaTarget = target.stats.innerArtPassive ?? null;
+    const iaThorns = iaTarget && iaTarget.passiveKind === 'thorns_reflect' ? iaTarget.passiveValue : 0;
+    const activeThorns = (target.thornsUntil >= t ? target.thornsReflectPct : target.passiveThornsPct) + iaThorns;
     if (activeThorns > 0 && opts?.attacker && opts.attacker.hp > 0 && (clamped > 0 || absorbed > 0)) {
       const reflectDmg = Math.min(
         Math.round(opts.attacker.maxHp * 0.08),
@@ -2316,6 +2458,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       );
       opts.attacker.hp = Math.max(opts.attacker.undyingUntil >= t ? 1 : 0, opts.attacker.hp - reflectDmg);
       target.totalDamage += reflectDmg;
+      if (iaThorns > 0) mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
     }
 
     if (wasAlive && target.hp <= 0) {
@@ -2327,6 +2470,17 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       });
     } else if (target.hp > 0) {
       target.qi = Math.min(100, target.qi + (target.roleId === 'tank' ? 12 : 5));
+      if (
+        iaTarget &&
+        iaTarget.passiveKind === 'emergency_shield' &&
+        target.hp / target.maxHp < 0.4 &&
+        t >= target.innerArtCdUntil
+      ) {
+        const addSh = Math.round(target.maxHp * (iaTarget.passiveValue / 100) * 0.75);
+        target.shield = Math.min(Math.round(target.maxHp * 0.48), target.shield + addSh);
+        target.innerArtCdUntil = t + 14;
+        mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+      }
     }
     return hpLoss;
   };
@@ -2470,6 +2624,22 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
       const damageType: DamageType = skill.damageType === 'true' ? 'true' : hero.damagePath;
       const targetPattern: TargetPattern =
         skill.targetPattern ?? (skill.effect === 'aoe_sweep' ? 'aoe' : 'single');
+
+      const iaPvp = hero.stats.innerArtPassive ?? null;
+      if (iaPvp && slotIdx >= 1 && iaPvp.passiveKind === 'war_hymn') {
+        team.teamAtkBuffUntil = Math.max(team.teamAtkBuffUntil, t + 5);
+        team.teamAtkBuffPct = Math.max(team.teamAtkBuffPct, iaPvp.passiveValue);
+        mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+      }
+      if (iaPvp && slotIdx === 2 && iaPvp.passiveKind === 'ult_qi_battery') {
+        const topDps = [...alive]
+          .filter((a) => a !== hero)
+          .sort((a, b) => Math.max(b.stats.pAtk, b.stats.mAtk) - Math.max(a.stats.pAtk, a.stats.mAtk))[0];
+        if (topDps) {
+          topDps.qi = Math.min(100, topDps.qi + iaPvp.passiveValue);
+          mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+        }
+      }
 
       if (skill.thornsReflectPct && skill.thornsReflectPct > 0) {
         hero.thornsReflectPct = Math.max(hero.thornsReflectPct, skill.thornsReflectPct);
@@ -2731,7 +2901,19 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         const roleExec = roleProfile.executeThreshold > 0 && foeHpRatio <= roleProfile.executeThreshold ? roleProfile.executeBonusPct : 0;
         const execPct = (skill.effect === 'execute' && foeHpRatio <= 0.45 ? (eff.effectValue || 30) : 0) + roleExec;
         const frozenBonus = skill.bonusDmgVsFrozenPct && foe.bindUntil >= t ? skill.bonusDmgVsFrozenPct : 0;
-        const dmgPctBucket = 1 + (atkBuffPct + execPct + berserkPct + frozenBonus + shieldShatterBonusPct) / 100;
+        let iaPvpDmgPct = 0;
+        let iaPvpCritBonus = 0;
+        if (iaPvp) {
+          if (iaPvp.passiveKind === 'execute_adaptive' && foeHpRatio <= 0.45) iaPvpDmgPct += iaPvp.passiveValue;
+          else if (iaPvp.passiveKind === 'high_hp_crit' && hero.hp / hero.maxHp >= 0.7) {
+            iaPvpDmgPct += 8;
+            iaPvpCritBonus += iaPvp.passiveValue;
+          } else if (iaPvp.passiveKind === 'low_hp_fury' && hero.hp / hero.maxHp <= 0.6) iaPvpDmgPct += iaPvp.passiveValue;
+          else if (iaPvp.passiveKind === 'debuff_adaptive_dmg' && (foe.armorBreakUntil >= t || foe.bindUntil >= t || foe.burnUntil >= t)) iaPvpDmgPct += iaPvp.passiveValue;
+          else if (iaPvp.passiveKind === 'shield_breaker_amp' && foe.shield > 0) iaPvpDmgPct += iaPvp.passiveValue;
+          if (iaPvpDmgPct > 0) mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
+        }
+        const dmgPctBucket = 1 + (atkBuffPct + execPct + berserkPct + frozenBonus + shieldShatterBonusPct + iaPvpDmgPct) / 100;
 
         const netCrit = Math.max(0, hero.stats.crit);
         const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
@@ -2742,7 +2924,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             : 0;
         const effCritDmg = Math.max(
           COMBAT_EFFECTIVE_CAPS.critDmgMin,
-          hero.stats.critDmg + (team.teamCritBuffUntil >= t ? team.teamCritBuffPct : 0) + assassinOverflow,
+          hero.stats.critDmg + (team.teamCritBuffUntil >= t ? team.teamCritBuffPct : 0) + assassinOverflow + iaPvpCritBonus,
         );
         const critBucket = isCrit ? effCritDmg / 100 : 1.0;
 
@@ -2809,8 +2991,9 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             : 0;
         const finalDamage = normalPvp + trueSlice + maxHpTruePvp;
 
+        const iaPvpPierce = iaPvp && iaPvp.passiveKind === 'ult_shield_pierce' && slotIdx >= 1 ? iaPvp.passiveValue : 0;
         applyHitToHero(foe, finalDamage, enemy, t, {
-          shieldPiercePct: skill.shieldPiercePct ?? 0,
+          shieldPiercePct: Math.min(80, (skill.shieldPiercePct ?? 0) + iaPvpPierce),
           attacker: hero,
           attackerTeam: team,
         });

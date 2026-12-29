@@ -71,6 +71,7 @@ import {
   createDefaultPermanentPills,
   scanCodexRetroactive,
 } from './progression';
+import { createStarterInnerArts } from './innerArts';
 
 export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: GameState): number {
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
@@ -1778,6 +1779,10 @@ export function grantRewardsPure(state: GameState, bundle: RewardBundle): GameSt
 
   const nextGems =
     bundle.gems && bundle.gems.length > 0 ? [...bundle.gems, ...state.gems] : state.gems;
+  const nextInnerArts =
+    bundle.innerArts && bundle.innerArts.length > 0
+      ? [...bundle.innerArts, ...(state.innerArts ?? [])]
+      : (state.innerArts ?? []);
 
   return {
     ...state,
@@ -1788,12 +1793,14 @@ export function grantRewardsPure(state: GameState, bundle: RewardBundle): GameSt
     arenaCoins: (state.arenaCoins ?? 0) + Math.max(0, Math.floor(bundle.arenaCoins ?? 0)),
     skillBooks: (state.skillBooks ?? 0) + Math.max(0, Math.floor(bundle.skillBooks ?? 0)),
     transferScrolls: (state.transferScrolls ?? 0) + Math.max(0, Math.floor(bundle.transferScrolls ?? 0)),
+    innerArtDust: (state.innerArtDust ?? 0) + Math.max(0, Math.floor(bundle.innerArtDust ?? 0)),
     materials: nextMats,
     potions: nextPotions,
     consumables: nextConsumables,
     heroAwakening: nextAwk,
     relicChest: nextTickets,
     gems: nextGems,
+    innerArts: nextInnerArts,
   };
 }
 
@@ -1933,6 +1940,8 @@ export function createInitialState(): GameState {
     permanentPills: createDefaultPermanentPills(),
     heroPillsConsumed: createDefaultHeroPillsConsumed(),
     equippedSkins: {},
+    innerArts: createStarterInnerArts(),
+    innerArtDust: 120,
     artifacts: createDefaultArtifactsState(),
     lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },

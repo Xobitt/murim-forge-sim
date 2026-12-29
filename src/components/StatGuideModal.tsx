@@ -1,11 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BookOpen, Compass, Shield, Sparkles, Swords, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Compass, Layers, Shield, Sparkles, Swords, X } from 'lucide-react';
 import {
+  ARCHITECTURE_CONTRACTS,
+  COMBAT_MECHANIC_GLOSSARY,
   COMBAT_STAT_GUIDES,
+  FACTIONS,
   GEM_FORMATIONS,
   HERO_MAP,
   PRIMARY_ATTR_GUIDES,
   ROLE_BUILD_GUIDES,
+  ROLE_SYNERGY_GUIDES,
   WEAPON_CLASS_META,
   computeHeroStats,
   getHeroRequiredWeaponClass,
@@ -132,10 +136,10 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
           <div className="min-w-0">
             <h2 className="flex items-center gap-1.5 font-display text-sm sm:text-base font-bold text-amber-200">
               <BookOpen className="h-4 w-4 text-amber-400 shrink-0" />
-              <span className="truncate">Panduan Stat &amp; Build 6 Role</span>
+              <span className="truncate">Panduan Arsitektur, Sinergi 6-Slot &amp; Mekanik Murim</span>
             </h2>
             <p className="text-[9.5px] text-zinc-400">
-              Raw Stat vs Stat Anti Musuh · 5 Atribut Induk (VIT/STR/AGI/INT/SPI) · Pintasan Sumber
+              Fixed vs Adaptif · Sinergi Role &amp; 3 Faksi · Glosarium Mekanik Baru · Kitab Seni Dalam
             </p>
           </div>
           <button
@@ -194,12 +198,24 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
           </div>
         )}
 
-        {/* 3-Tab Navigation */}
-        <div className="grid grid-cols-3 gap-1.5 border-b border-zinc-800/80 bg-[#14111b] px-3 py-2 shrink-0">
+        {/* 4-Tab Navigation */}
+        <div className="grid grid-cols-2 gap-1.5 border-b border-zinc-800/80 bg-[#14111b] px-3 py-2 sm:grid-cols-4 shrink-0">
+          <button
+            type="button"
+            onClick={() => setTab('contracts')}
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10px] font-bold transition-colors ${
+              tab === 'contracts'
+                ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">Kontrak &amp; Sinergi</span>
+          </button>
           <button
             type="button"
             onClick={() => setTab('primary')}
-            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10.5px] font-bold transition-colors ${
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10px] font-bold transition-colors ${
               tab === 'primary'
                 ? 'border-amber-400 bg-amber-500/20 text-amber-200'
                 : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
@@ -211,19 +227,19 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
           <button
             type="button"
             onClick={() => setTab('combat')}
-            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10.5px] font-bold transition-colors ${
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10px] font-bold transition-colors ${
               tab === 'combat'
                 ? 'border-sky-400 bg-sky-500/20 text-sky-200'
                 : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Swords className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Stat Tempur &amp; Anti</span>
+            <span className="truncate">Stat &amp; Mekanik</span>
           </button>
           <button
             type="button"
             onClick={() => setTab('builds')}
-            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10.5px] font-bold transition-colors ${
+            className={`inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-xl border px-2 text-[10px] font-bold transition-colors ${
               tab === 'builds'
                 ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
                 : 'border-zinc-800 bg-black/45 text-zinc-400 hover:text-zinc-200'
@@ -236,6 +252,107 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
 
         {/* Scrollable Body */}
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-0">
+          {tab === 'contracts' && (
+            <div className="space-y-3">
+              {/* 4-Card Fixed vs Adaptive & Universal vs Specific Contract */}
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                {ARCHITECTURE_CONTRACTS.map((c) => (
+                  <div
+                    key={c.id}
+                    className="rounded-xl border border-zinc-800 bg-black/50 p-3 space-y-1.5"
+                    style={{ borderColor: `${c.color}55` }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="rounded-md border px-2 py-0.5 text-[8.5px] font-black uppercase tracking-wide"
+                        style={{ borderColor: `${c.color}77`, color: c.color, backgroundColor: `${c.color}18` }}
+                      >
+                        {c.badge}
+                      </span>
+                      {c.navTab && c.ctaLabel && (
+                        <button
+                          type="button"
+                          onClick={() => jumpTo(c.navTab, c.forgeSubTab)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-amber-500/35 bg-amber-950/35 px-2 py-0.5 text-[9px] font-bold text-amber-200 hover:border-amber-400"
+                        >
+                          <span>{c.ctaLabel}</span>
+                          <ArrowRight className="h-2.5 w-2.5" />
+                        </button>
+                      )}
+                    </div>
+                    <h3 className="font-display text-xs font-bold text-[#f2ece1]">{c.title}</h3>
+                    <p className="text-[10px] text-zinc-200 leading-snug">{c.summary}</p>
+                    <ul className="space-y-0.5 text-[9.5px] text-zinc-400 leading-snug">
+                      {c.bullets.map((b, i) => (
+                        <li key={i}>• {b}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+
+              {/* 6-Slot Squad Role Synergies */}
+              <div className="rounded-xl border border-amber-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-amber-200">
+                    ✦ Sinergi Formasi Role (Regu Utama 6 Slot)
+                  </div>
+                  <span className="text-[9px] text-zinc-400">Harmoni 6 Role atau Sinergi Ganda (2+ Role sama)</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {ROLE_SYNERGY_GUIDES.map((rs) => (
+                    <div key={rs.id} className="rounded-lg border border-zinc-800 bg-black/60 p-2 text-[9.5px] space-y-0.5">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold truncate" style={{ color: rs.color }}>
+                          {rs.name}
+                        </span>
+                        <span className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-300">
+                          {rs.req}
+                        </span>
+                      </div>
+                      <div className="text-[9px] text-zinc-300 leading-snug">{rs.effect}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3 Murim Factions (2 / 4 / 6) */}
+              <div className="rounded-xl border border-purple-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-purple-200">
+                    ✦ Sinergi 3 Faksi Murim (2 / 4 / 6 Pendekar)
+                  </div>
+                  <span className="text-[9px] text-zinc-400">Kombinasi 2+2+2, 4+2, atau 6/6 aktif otomatis</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
+                  {FACTIONS.map((fac) => (
+                    <div
+                      key={fac.id}
+                      className="rounded-xl border bg-black/60 p-2.5 space-y-1.5"
+                      style={{ borderColor: `${fac.color}55` }}
+                    >
+                      <div>
+                        <div className="font-display text-xs font-bold" style={{ color: fac.color }}>
+                          {fac.name}
+                        </div>
+                        <div className="text-[9px] text-zinc-400">{fac.tagline}</div>
+                      </div>
+                      <div className="space-y-1 text-[9.5px]">
+                        {fac.bonuses.map((bt) => (
+                          <div key={bt.pieces} className="rounded-lg border border-zinc-800/90 bg-black/50 px-2 py-1">
+                            <span className="font-black mr-1" style={{ color: fac.color }}>
+                              ({bt.pieces})
+                            </span>
+                            <span className="text-zinc-200">{bt.label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
           {tab === 'primary' && (
             <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {PRIMARY_ATTR_GUIDES.map((attr) => {
@@ -392,6 +509,30 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                 })}
               </div>
 
+              {/* Glosarium Mekanik Tempur Baru & Siklus Boss/Kroco (v3.5.12) */}
+              <div className="rounded-xl border border-cyan-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-cyan-200">
+                    ✦ Glosarium Mekanik Tempur, Counter &amp; Siklus Boss/Kroco
+                  </div>
+                  <span className="text-[9px] text-zinc-400">Aktif di PvE 6-Slot &amp; Arena 6v6</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {COMBAT_MECHANIC_GLOSSARY.map((gm) => (
+                    <div
+                      key={gm.id}
+                      className="rounded-lg border border-zinc-800 bg-black/60 p-2 text-[9.5px] space-y-0.5"
+                    >
+                      <div className="font-bold" style={{ color: gm.color }}>
+                        {gm.name}
+                      </div>
+                      <p className="text-zinc-300 leading-snug">{gm.desc}</p>
+                      <div className="text-[8.5px] text-amber-200/90 font-semibold">{gm.examples}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               {/* 12 Stone Seal Formations Reference Grid */}
               <div className="rounded-xl border border-purple-500/35 bg-black/50 p-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-1">
@@ -425,10 +566,9 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
           {tab === 'builds' && (
             <div className="space-y-2">
               <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 text-[10px] text-emerald-100 leading-snug">
-                <strong className="text-emerald-300">Sistem Fisik vs. Qi &amp; 3 Slot Formasi Segel Batu (v3.5.10):</strong>{' '}
-                Pejuang/Pembunuh/Pelindung menembus <strong>P.DEF</strong> lewat <strong>P.ATK</strong>, sedangkan
-                Penghancur/Pengendali/Tabib menembus <strong>M.DEF</strong> lewat <strong>M.ATK</strong>. Gear T4–T5
-                membuka <strong>3 slot Batu Roh</strong> untuk mengaktifkan <strong>12 Formasi Segel Batu</strong> (6 Murni + 6 Hibrida)!
+                <strong className="text-emerald-300">Arsitektur v3.5.12 (Fixed-vs-Adaptif &amp; Slot 7 Kitab Seni Dalam):</strong>{' '}
+                Jalur <strong>Fisik (8 Hero)</strong> vs. <strong>Qi (10 Hero)</strong> bersifat tetap pada Hero, sementara{' '}
+                <strong>6 Kelas Senjata</strong> &amp; <strong>Kitab Seni Dalam</strong> bersifat <strong>Adaptif</strong> mengikuti jalur pemakainya. 5 slot non-senjata adalah <strong>Equipment Universal</strong>!
               </div>
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {ROLE_BUILD_GUIDES.map((b) => {

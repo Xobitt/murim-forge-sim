@@ -143,6 +143,10 @@ export const ForgeHubScreen: React.FC = () => {
             onAutoFuseAllGems={g.handleAutoFuseAllGems}
             onExtractGems={g.handleExtractGems}
             onTransmuteGems={g.handleTransmuteGems}
+            onUpgradeInnerArt={g.handleUpgradeInnerArt}
+            onFuseInnerArt={g.handleFuseInnerArt}
+            onSalvageInnerArt={g.handleSalvageInnerArt}
+            onExtractInnerArts={g.handleExtractInnerArts}
             onGoAscendGem={(gid) => g.openWorkshopForGem('ascension', gid)}
             onToast={g.pushToast}
           />
