@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Coins, Gem, Layers, RefreshCw, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
@@ -121,11 +121,18 @@ export const AscensionAltar: React.FC<Props> = ({
     }
   }, [initialGemId]);
 
+  const lastHandledInitialIdRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (initialItemId) {
-      setMode('equipment');
-      setSelectedItemId(initialItemId);
+    if (!initialItemId || initialItemId === lastHandledInitialIdRef.current) return;
+    lastHandledInitialIdRef.current = initialItemId;
+    setMode('equipment');
+    setSelectedItemId(initialItemId);
+    const it = state.inventory.find((i) => i.id === initialItemId);
+    if (it?.equippedBy) {
+      setEquipFilter((prev) => (prev.status === 'free' ? { ...prev, status: 'all' } : prev));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialItemId]);
 
   useEffect(() => {
@@ -164,7 +171,7 @@ export const AscensionAltar: React.FC<Props> = ({
     [cpMap, equipFilter.stackDuplicates, equipSorted],
   );
   const mainItem: CraftedItem | undefined =
-    state.inventory.find((i) => i.id === selectedItemId) ?? equipEntries[0]?.item;
+    equipSorted.find((i) => i.id === selectedItemId) ?? equipEntries[0]?.item;
   const itemInfo = mainItem ? getItemAscensionInfo(mainItem) : null;
   const eligibleItemFodders = useMemo(
     () => (mainItem ? getEligibleAscensionSacrifices(state.inventory, mainItem) : []),

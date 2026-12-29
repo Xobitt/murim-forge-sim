@@ -70,12 +70,19 @@ export const EnhanceStation: React.FC<Props> = ({
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
-  // [B9] Auto-reset status filter when jumping directly to an equipped item (e.g. Hero Gear Inspector)
+  const lastHandledFocusIdRef = useRef<string | null>(null);
+
+  // [B9] One-shot auto-reset ONLY when a new equipped selectedItemId arrives (e.g. Hero Gear Inspector),
+  // NEVER re-triggered when the user manually switches equipFilter.status to 'free' / 'equipped'!
   useEffect(() => {
-    if (!selectedItemId || equipFilter.status !== 'free') return;
+    if (!selectedItemId || selectedItemId === lastHandledFocusIdRef.current) return;
+    lastHandledFocusIdRef.current = selectedItemId;
     const it = state.inventory.find((i) => i.id === selectedItemId);
-    if (it?.equippedBy) setEquipFilter((prev) => ({ ...prev, status: 'all' }));
-  }, [equipFilter.status, selectedItemId, state.inventory]);
+    if (it?.equippedBy) {
+      setEquipFilter((prev) => (prev.status === 'free' ? { ...prev, status: 'all' } : prev));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedItemId]);
 
   const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
 
@@ -114,7 +121,7 @@ export const EnhanceStation: React.FC<Props> = ({
   }, [activeTransferSlot, cpMap, donorItem, enhanceSortedItems, equipFilter, state.inventory, stationMode]);
 
   const selected: CraftedItem | undefined =
-    state.inventory.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
+    enhanceSortedItems.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
 
   const effectiveScroll = useScroll && (state.transferScrolls ?? 0) > 0;
   const activeTransferMode: 'transfer' | 'swap' =

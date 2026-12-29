@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
@@ -84,6 +84,17 @@ export const SocketReforgeStation: React.FC<Props> = ({
   const [fuseBanner, setFuseBanner] = useState<{ tone: 'jade' | 'amber' | 'crimson'; text: string } | null>(null);
   const [lastRollBanner, setLastRollBanner] = useState<string | null>(null);
 
+  const lastHandledFocusIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selectedItemId || selectedItemId === lastHandledFocusIdRef.current) return;
+    lastHandledFocusIdRef.current = selectedItemId;
+    const it = state.inventory.find((i) => i.id === selectedItemId);
+    if (it?.equippedBy) {
+      setEquipFilter((prev) => (prev.status === 'free' ? { ...prev, status: 'all' } : prev));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedItemId]);
+
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
@@ -98,7 +109,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
     [cpMap, equipFilter.stackDuplicates, sortedItems],
   );
   const selected: CraftedItem | undefined =
-    state.inventory.find((i) => i.id === selectedItemId) ?? displayEntries[0]?.item;
+    sortedItems.find((i) => i.id === selectedItemId) ?? displayEntries[0]?.item;
   const maxSockets = selected ? getItemMaxSockets(selected.rarity) : 0;
   const socketed = selected?.gems ?? [];
 

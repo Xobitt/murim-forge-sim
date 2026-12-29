@@ -55,19 +55,23 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
     const patch = (p: Partial<EquipmentFilterState>) => onChange({ ...value, ...p });
 
     const selectCls = compact
-      ? 'min-w-0 rounded-md border border-zinc-700/80 bg-zinc-950 px-1 py-0.5 text-[8.5px] font-semibold text-zinc-200 outline-none focus:border-amber-400/70'
-      : 'min-w-0 rounded-lg border border-zinc-700/80 bg-zinc-950 px-1.5 py-1 text-[10px] font-semibold text-zinc-200 outline-none focus:border-amber-400/70';
+      ? 'w-full min-w-0 rounded-md border border-zinc-700/80 bg-zinc-950 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-200 outline-none focus:border-amber-400/70'
+      : 'w-full min-w-0 rounded-lg border border-zinc-700/80 bg-zinc-950 px-1.5 py-1 text-[10px] font-semibold text-zinc-200 outline-none focus:border-amber-400/70';
 
     const showRow1 = !hideStatusFilter || !hideStackToggle || active;
-    const selectCols = hideStarFilter ? 'grid-cols-3' : 'grid-cols-4';
+    const selectCols = compact ? 'grid-cols-2' : hideStarFilter ? 'grid-cols-3' : 'grid-cols-4';
 
     return (
-      <div className={compact ? 'space-y-1 shrink-0' : 'space-y-1.5 shrink-0'}>
+      <div className={compact ? 'min-w-0 max-w-full space-y-1 shrink-0' : 'min-w-0 max-w-full space-y-1.5 shrink-0'}>
         {/* Row 1: Status pills + Tumpuk +0 toggle + Reset */}
         {showRow1 && (
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
             {!hideStatusFilter && (
-              <div className="grid flex-1 grid-cols-3 gap-0.5 rounded-lg border border-zinc-800 bg-black/55 p-0.5 min-w-[130px]">
+              <div
+                className={`grid grid-cols-3 gap-0.5 rounded-lg border border-zinc-800 bg-black/55 p-0.5 min-w-0 ${
+                  compact ? 'w-full' : 'flex-1 min-w-[150px]'
+                }`}
+              >
                 {(
                   [
                     { id: 'all', label: 'Semua', cnt: totalCount },
@@ -79,8 +83,8 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
                     key={t.id}
                     type="button"
                     onClick={() => patch({ status: t.id })}
-                    className={`rounded-md px-1 py-0.5 font-bold transition-colors truncate ${
-                      compact ? 'min-h-[20px] text-[8px]' : 'min-h-[24px] text-[9px]'
+                    className={`min-w-0 rounded-md px-1 py-0.5 font-bold transition-colors truncate ${
+                      compact ? 'min-h-[22px] text-[8.5px]' : 'min-h-[24px] text-[9px]'
                     } ${
                       value.status === t.id
                         ? t.id === 'equipped'
@@ -102,7 +106,7 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
                 onClick={() => patch({ stackDuplicates: !value.stackDuplicates })}
                 title="Gabungkan duplikat +0 bebas yang sama menjadi 1 tumpukan (roll CP tertinggi ditampilkan)"
                 className={`inline-flex shrink-0 items-center gap-1 rounded-lg border font-bold transition-colors ${
-                  compact ? 'min-h-[22px] px-1.5 text-[8px]' : 'min-h-[26px] px-2 text-[9px]'
+                  compact ? 'min-h-[22px] px-2 text-[8.5px]' : 'min-h-[26px] px-2 text-[9px]'
                 } ${
                   value.stackDuplicates
                     ? 'border-amber-400/80 bg-amber-500/22 text-amber-200'
@@ -120,7 +124,7 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
                 onClick={() => onChange({ ...baseline, stackDuplicates: value.stackDuplicates })}
                 title="Reset semua filter equipment"
                 className={`inline-flex shrink-0 items-center gap-0.5 rounded-lg border border-rose-500/50 bg-rose-950/55 font-bold text-rose-200 hover:bg-rose-900/70 ${
-                  compact ? 'min-h-[22px] px-1.5 text-[8px]' : 'min-h-[26px] px-2 text-[9px]'
+                  compact ? 'min-h-[22px] px-2 text-[8.5px]' : 'min-h-[26px] px-2 text-[9px]'
                 }`}
               >
                 <RotateCcw className="h-2.5 w-2.5" />
@@ -130,9 +134,9 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
           </div>
         )}
 
-        {/* Row 2: Slot Pill Strip */}
+        {/* Row 2: Slot Pill Strip (flex-wrap in compact mode so 0 labels clip inside narrow sidebars) */}
         {!hideSlotFilter && (
-          <div className="grid grid-cols-7 gap-0.5">
+          <div className={compact ? 'flex flex-wrap gap-0.5 min-w-0' : 'grid grid-cols-7 gap-0.5 min-w-0'}>
             {SLOT_PILLS.map((s) => {
               const sel = value.slot === s.id;
               return (
@@ -142,7 +146,9 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
                   title={s.label}
                   onClick={() => patch({ slot: s.id })}
                   className={`truncate rounded-md border font-bold transition-colors ${
-                    compact ? 'min-h-[20px] px-0.5 text-[7.5px]' : 'min-h-[24px] px-1 text-[9px]'
+                    compact
+                      ? 'min-h-[21px] flex-1 min-w-[28px] px-1 text-[8px] text-center'
+                      : 'min-h-[24px] px-1 text-[9px]'
                   } ${
                     sel
                       ? 'border-amber-400 bg-amber-500/25 text-amber-200'
@@ -156,8 +162,8 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
           </div>
         )}
 
-        {/* Row 3: Rarity | Tier | Stars | SortBy */}
-        <div className={`grid gap-1 ${selectCols}`}>
+        {/* Row 3: Rarity | Tier | Stars | SortBy (2x2 grid in compact mode for crisp readable selects) */}
+        <div className={`grid gap-1 min-w-0 ${selectCols}`}>
           <select
             aria-label="Filter Rarity"
             value={value.rarity}
