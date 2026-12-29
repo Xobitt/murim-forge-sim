@@ -337,7 +337,7 @@ export interface DailyKioskOfferDef {
 
 export interface ExchangeShopItemDef {
   id: string;
-  currency: 'abyssCoins' | 'bossMedals';
+  currency: 'abyssCoins' | 'bossMedals' | 'arenaCoins';
   label: string;
   desc: string;
   icon: string;
@@ -460,7 +460,7 @@ export interface BattleHeroSummary {
 }
 
 export interface BattleSimReport {
-  mode: 'dungeon' | 'abyss' | 'boss';
+  mode: 'dungeon' | 'abyss' | 'boss' | 'arena' | 'raid';
   title: string;
   victory: boolean;
   durationSec: number;
@@ -949,6 +949,131 @@ export interface GoldExchangeState {
   claims: Record<string, number>;
 }
 
+export type ArenaLeagueId = 'bronze' | 'silver' | 'gold' | 'jade' | 'grandmaster' | 'emperor';
+
+export interface ArenaLeagueDef {
+  id: ArenaLeagueId;
+  name: string;
+  minRating: number;
+  color: string;
+  badgeCls: string;
+  dailyJade: number;
+  dailyCoins: number;
+}
+
+export interface ArenaOpponent {
+  id: string;
+  sectName: string;
+  rating: number;
+  leagueId: ArenaLeagueId;
+  squadCp: number;
+  heroIds: string[];
+  artifactId: ArtifactId | null;
+  heroStatsMap: Record<string, HeroComputedStats>;
+  skillLevels: Record<string, [number, number, number]>;
+  estWinDelta: number;
+  estLoseDelta: number;
+}
+
+export interface ArenaLeaderboardEntry {
+  rank: number;
+  name: string;
+  sect: string;
+  rating: number;
+  leagueId: ArenaLeagueId;
+  cp: number;
+  isPlayer?: boolean;
+}
+
+export interface ArenaMatchLog {
+  id: string;
+  opponentName: string;
+  won: boolean;
+  ratingDelta: number;
+  coinsGained: number;
+  goldGained: number;
+  at: number;
+}
+
+export interface ArenaState {
+  rating: number;
+  highestRating: number;
+  wins: number;
+  losses: number;
+  ticketsLeft: number;
+  maxTickets: number;
+  lastDailyKey: string;
+  extraTicketsBoughtToday: number;
+  dailyRewardClaimedDate: string | null;
+  attackSquadId: SquadId;
+  defenseSquadId: SquadId;
+  refreshSeed: number;
+  history: ArenaMatchLog[];
+}
+
+export type DailyRaidRoomId = 'gold_vault' | 'skill_library' | 'spirit_mine';
+
+export interface DailyRaidRoomDef {
+  id: DailyRaidRoomId;
+  name: string;
+  subtitle: string;
+  bossEnemyId: string;
+  accentColor: string;
+  maxTicketsPerDay: number;
+  rewardFocus: string;
+}
+
+export interface DailyRaidTierDef {
+  tier: 1 | 2 | 3 | 4 | 5;
+  label: string;
+  recommendedCp: number;
+  bossHp: number;
+  bossAtk: number;
+  gold?: number;
+  skillBooks?: number;
+  abyssCoins?: number;
+  stones?: number;
+  reforge?: number;
+  gemTier?: number;
+}
+
+export interface WeeklyRaidPhaseDef {
+  phase: 1 | 2 | 3;
+  squadId: SquadId;
+  title: string;
+  subtitle: string;
+  archetype: EnemyArchetypeId;
+  bossName: string;
+  bossEnemyId: string;
+  barHp: number;
+  baseAtk: number;
+  resistances: EnemyResistances;
+}
+
+export interface WeeklyRaidMilestoneDef {
+  id: string;
+  scoreThreshold: number;
+  label: string;
+  jade: number;
+  starSeal?: number;
+  reforge?: number;
+  bossMedals?: number;
+  skillBooks?: number;
+}
+
+export interface RaidsState {
+  dailyKey: string;
+  dailyTicketsUsed: Record<DailyRaidRoomId, number>;
+  dailyClearedMaxTier: Record<DailyRaidRoomId, number>;
+  weeklyKey: string;
+  weeklyAttemptsUsed: number;
+  weeklyMaxAttempts: number;
+  weeklyPhaseBestDamage: Record<1 | 2 | 3, number>;
+  weeklyBestTotalDamage: number;
+  weeklyLastPhaseReports: Partial<Record<1 | 2 | 3, BattleSimReport>>;
+  claimedWeeklyMilestones: string[];
+}
+
 export interface WeeklyQuestsState {
   weekKey: string;
   quests: DailyMission[];
@@ -1267,7 +1392,10 @@ export interface GameState {
   skillBooks: number;
   abyssCoins: number;
   bossMedals: number;
+  arenaCoins: number;
   transferScrolls: number;
+  arena: ArenaState;
+  raids: RaidsState;
   sectOrders: SectOrderDef[];
   dailyKioskClaims: Record<string, number>;
   dailyKioskDate: string;

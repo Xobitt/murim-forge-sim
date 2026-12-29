@@ -13,8 +13,11 @@ import {
   SAVE_V10_BACKUP_KEY,
   SAVE_V11_BACKUP_KEY,
   SAVE_V12_BACKUP_KEY,
+  SAVE_V13_BACKUP_KEY,
   createDailyQuests,
   createWeeklyQuests,
+  createDefaultArenaState,
+  createDefaultRaidsState,
   createDefaultArtifactsState,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -177,11 +180,60 @@ export function migrateSaveData(raw: unknown): GameState {
     portrait: toWebpPath(typeof c.portrait === 'string' ? c.portrait : '/assets/portraits/char_swordsman.webp'),
   }));
 
+  const arenaDefault = createDefaultArenaState(today);
+  const arena = (() => {
+    if (!src.arena || typeof src.arena !== 'object') return arenaDefault;
+    const isSameDay = src.arena.lastDailyKey === today;
+    return {
+      ...arenaDefault,
+      ...src.arena,
+      rating: typeof src.arena.rating === 'number' && Number.isFinite(src.arena.rating) ? Math.max(800, Math.floor(src.arena.rating)) : arenaDefault.rating,
+      highestRating: typeof src.arena.highestRating === 'number' && Number.isFinite(src.arena.highestRating) ? Math.max(800, Math.floor(src.arena.highestRating)) : arenaDefault.highestRating,
+      ticketsLeft: isSameDay && typeof src.arena.ticketsLeft === 'number' ? Math.max(0, Math.floor(src.arena.ticketsLeft)) : arenaDefault.ticketsLeft,
+      extraTicketsBoughtToday: isSameDay && typeof src.arena.extraTicketsBoughtToday === 'number' ? Math.max(0, Math.floor(src.arena.extraTicketsBoughtToday)) : 0,
+      lastDailyKey: today,
+      history: Array.isArray(src.arena.history) ? src.arena.history.slice(0, 15) : [],
+    };
+  })();
+
+  const raidsDefault = createDefaultRaidsState(today, weekKey);
+  const raids = (() => {
+    if (!src.raids || typeof src.raids !== 'object') return raidsDefault;
+    const sameDay = src.raids.dailyKey === today;
+    const sameWeek = src.raids.weeklyKey === weekKey;
+    return {
+      ...raidsDefault,
+      ...src.raids,
+      dailyKey: today,
+      dailyTicketsUsed: sameDay
+        ? { ...raidsDefault.dailyTicketsUsed, ...(src.raids.dailyTicketsUsed ?? {}) }
+        : raidsDefault.dailyTicketsUsed,
+      dailyClearedMaxTier: {
+        ...raidsDefault.dailyClearedMaxTier,
+        ...(src.raids.dailyClearedMaxTier ?? {}),
+      },
+      weeklyKey: weekKey,
+      weeklyAttemptsUsed: sameWeek && typeof src.raids.weeklyAttemptsUsed === 'number' ? Math.max(0, Math.floor(src.raids.weeklyAttemptsUsed)) : 0,
+      weeklyPhaseBestDamage: sameWeek
+        ? { ...raidsDefault.weeklyPhaseBestDamage, ...(src.raids.weeklyPhaseBestDamage ?? {}) }
+        : raidsDefault.weeklyPhaseBestDamage,
+      weeklyBestTotalDamage: sameWeek && typeof src.raids.weeklyBestTotalDamage === 'number' ? Math.max(0, Math.floor(src.raids.weeklyBestTotalDamage)) : 0,
+      weeklyLastPhaseReports: sameWeek && src.raids.weeklyLastPhaseReports ? src.raids.weeklyLastPhaseReports : {},
+      claimedWeeklyMilestones: sameWeek && Array.isArray(src.raids.claimedWeeklyMilestones) ? src.raids.claimedWeeklyMilestones : [],
+    };
+  })();
+
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 13,
+    version: 14,
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    arenaCoins:
+      typeof src.arenaCoins === 'number' && Number.isFinite(src.arenaCoins) && src.arenaCoins >= 0
+        ? Math.floor(src.arenaCoins)
+        : 0,
+    arena,
+    raids,
     goldExchange,
     weeklyQuests,
     dailyActivityPoints: Math.min(100, dailyActivityPoints),
@@ -560,7 +612,9 @@ export function loadAndMigrateFromStorage(): {
                             ? SAVE_V10_BACKUP_KEY
                             : oldSchema === 11
                               ? SAVE_V11_BACKUP_KEY
-                              : SAVE_V12_BACKUP_KEY;
+                              : oldSchema === 12
+                                ? SAVE_V12_BACKUP_KEY
+                                : SAVE_V13_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

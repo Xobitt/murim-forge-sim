@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Award, Coins, FlaskConical, Info, Package, Skull, Sparkles, Tag, TowerControl } from 'lucide-react';
+import { Award, Coins, FlaskConical, Info, Package, Skull, Sparkles, Swords, Tag, TowerControl } from 'lucide-react';
 import { useGame } from '../../core/GameContext';
 import {
   DAILY_KIOSK_OFFERS,
@@ -230,6 +230,7 @@ export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchang
 
   const abyssItems = EXCHANGE_SHOP_ITEMS.filter((x) => x.currency === 'abyssCoins');
   const bossItems = EXCHANGE_SHOP_ITEMS.filter((x) => x.currency === 'bossMedals');
+  const arenaItems = EXCHANGE_SHOP_ITEMS.filter((x) => x.currency === 'arenaCoins');
 
   return (
     <div className="obsidian-glass murim-ornate flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-purple-500/35 p-3 min-h-0">
@@ -240,7 +241,7 @@ export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchang
             <Award className="h-4 w-4 text-amber-300" /> Toko Tukar Kehormatan Murim
           </h3>
           <p className="text-[10px] text-zinc-400">
-            Kumpulkan Koin Abyss dari Menara Abyss/Kontrak Sekte &amp; Lencana Boss dari World Boss Tian Mo.
+            Kumpulkan Koin Abyss, Lencana Boss, &amp; Koin Arena Murim untuk menukar material endgame.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
@@ -261,6 +262,15 @@ export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchang
           >
             <Skull className="h-3.5 w-3.5 text-rose-300" />
             Lencana Boss: {(state.bossMedals ?? 0).toLocaleString('id-ID')}
+          </button>
+          <button
+            type="button"
+            onClick={() => openItemInfo('arena_coin')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/55 bg-amber-950/60 px-2.5 py-1 text-amber-200 hover:border-amber-300"
+            title="Ketuk untuk Panduan Sumber Koin Arena"
+          >
+            <Swords className="h-3.5 w-3.5 text-amber-300" />
+            Koin Arena: {(state.arenaCoins ?? 0).toLocaleString('id-ID')}
           </button>
         </div>
       </div>
@@ -380,6 +390,61 @@ export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchang
                     disabled={!canBuy}
                     onClick={() => onBuyExchangeShop(it.id)}
                     className="btn-murim-gold min-h-[30px] shrink-0 rounded-lg px-3 text-[10px] font-bold disabled:opacity-35"
+                  >
+                    {left <= 0 ? 'Habis' : 'Tukar'}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Section 3: Arena Coins Exchange (Koin Arena Murim) */}
+      <div className="space-y-2 border-t border-zinc-800 pt-2.5">
+        <h4 className="font-display text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
+          <Swords className="h-3.5 w-3.5 text-amber-400" /> Penukaran Koin Arena (Duel 4v4)
+        </h4>
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+          {arenaItems.map((it) => {
+            const bought = claims[it.id] ?? 0;
+            const left = Math.max(0, it.dailyLimit - bought);
+            const canBuy = left > 0 && (state.arenaCoins ?? 0) >= it.cost;
+            const heroPreview =
+              it.kind === 'hero_shard_5' ? HEROES.find((h) => h.id === chosenHeroId)?.portrait ?? it.icon : it.icon;
+
+            return (
+              <div key={it.id} className="rpg-slot relative flex flex-col justify-between gap-2 rounded-xl border border-amber-500/35 p-2.5">
+                {it.badge && (
+                  <span className="absolute right-2 top-2 rounded bg-amber-600 px-1.5 py-0.2 text-[8px] font-black text-black">
+                    {it.badge}
+                  </span>
+                )}
+                <div className="flex items-start gap-2">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-400/45 bg-black/70 p-1">
+                    <img
+                      src={heroPreview}
+                      alt={it.label}
+                      className={`h-9 w-9 ${it.kind === 'hero_shard_5' ? 'rounded-full object-cover object-top' : 'object-contain'} ${it.tintStarSeal ? 'icon-star-seal-tint' : ''}`}
+                    />
+                  </div>
+                  <div className="min-w-0 leading-tight pr-14">
+                    <div className="text-[11px] font-bold text-[#f2ece1] line-clamp-2">{it.label}</div>
+                    <p className="mt-0.5 text-[9px] text-zinc-400 line-clamp-2">{it.desc}</p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-1.5 border-t border-zinc-800/80 pt-1.5">
+                  <div className="text-[9px]">
+                    <div className="font-bold text-amber-200">{it.cost} Koin Arena</div>
+                    <div className="text-[8px] text-zinc-400">
+                      Batas: <strong className={left > 0 ? 'text-emerald-300' : 'text-rose-400'}>{left}/{it.dailyLimit}</strong>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canBuy}
+                    onClick={() => onBuyExchangeShop(it.id, it.kind === 'hero_shard_5' ? chosenHeroId : undefined)}
+                    className="btn-murim-gold min-h-[30px] shrink-0 rounded-lg px-2.5 text-[10px] font-bold disabled:opacity-35"
                   >
                     {left <= 0 ? 'Habis' : 'Tukar'}
                   </button>

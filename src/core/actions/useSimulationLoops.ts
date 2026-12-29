@@ -10,7 +10,9 @@ import {
   applyShopSalePure,
   buildExpedition,
   computeHeroStats,
+  ensureArenaResetPure,
   ensureQuestsResetPure,
+  ensureRaidsResetPure,
   generateBlackMarketOffers,
   getShopOfferPrice,
   getTotalRosterCp,
@@ -45,10 +47,12 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
         let changed = false;
         let next = prev;
 
-        // Online-ready automatic daily/weekly quest & gold exchange rollover at 00:00 / Monday 00:00
+        // Online-ready automatic daily/weekly quest, arena, raid & gold exchange rollover
         const dailyKey = services.time.getDailyKey(now);
         const weeklyKey = services.time.getWeeklyKey(now);
-        const resetChecked = ensureQuestsResetPure(next, dailyKey, weeklyKey);
+        let resetChecked = ensureQuestsResetPure(next, dailyKey, weeklyKey);
+        resetChecked = ensureArenaResetPure(resetChecked, dailyKey);
+        resetChecked = ensureRaidsResetPure(resetChecked, dailyKey, weeklyKey);
         if (resetChecked !== next) {
           changed = true;
           next = resetChecked;

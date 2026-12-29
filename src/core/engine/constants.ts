@@ -57,7 +57,8 @@ export const SAVE_V9_BACKUP_KEY = 'murim_forge_save_v9_backup';
 export const SAVE_V10_BACKUP_KEY = 'murim_forge_save_v10_backup';
 export const SAVE_V11_BACKUP_KEY = 'murim_forge_save_v11_backup';
 export const SAVE_V12_BACKUP_KEY = 'murim_forge_save_v12_backup';
-export const CURRENT_SCHEMA_VERSION = 13;
+export const SAVE_V13_BACKUP_KEY = 'murim_forge_save_v13_backup';
+export const CURRENT_SCHEMA_VERSION = 14;
 
 export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
   {
@@ -906,6 +907,22 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     uses: ['Toko Tukar (Segel Bintang, Batu T3–T4, Sisik T4, Esensi T5)', 'Buka & Upgrade Pusaka Regu Endgame'],
     sources: [
       { label: 'Serang World Boss, 6 Milestone Damage & Peringkat Siklus', navTab: 'expedition' },
+      { label: 'Milestone Skor Raid Mingguan (Estafet 3 Regu)', navTab: 'expedition' },
+    ],
+  },
+  arena_coin: {
+    id: 'arena_coin',
+    name: 'Koin Arena Murim',
+    icon: '/assets/icons/mat_phoenix_ingot.webp',
+    category: 'currency',
+    rarity: 'legendary',
+    description: 'Koin kehormatan duel 4v4 Hero-vs-Hero di Arena Murim dan Gaji Harian Liga.',
+    uses: [
+      'Toko Tukar → Penukaran Koin Arena (Hero Shard, Segel ★, Gulungan, Kitab, Batu T3–T4)',
+    ],
+    sources: [
+      { label: 'Ekspedisi → Arena Murim 4v4 (Menang/Kalah tetap dapat Koin)', navTab: 'expedition' },
+      { label: 'Klaim Gaji Harian Liga Arena (40–180 Koin/hari)', navTab: 'expedition' },
     ],
   },
   blade_pill: {

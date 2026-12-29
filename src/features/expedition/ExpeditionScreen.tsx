@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -56,6 +56,7 @@ import {
 import { services } from '../../services';
 import type {
   AutomationSettings,
+  BattleSimReport,
   DungeonDifficulty,
   EnemyResistances,
   GameState,
@@ -65,6 +66,9 @@ import type {
 } from '../../core/types';
 import { BattleReportModal } from '../../components/BattleReportModal';
 import { EnemyPortrait, FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
+
+const ArenaPanel = lazy(() => import('./ArenaPanel').then((m) => ({ default: m.ArenaPanel })));
+const RaidPanel = lazy(() => import('./RaidPanel').then((m) => ({ default: m.RaidPanel })));
 
 const EnemyResistanceBadges: React.FC<{ res: EnemyResistances }> = ({ res }) => {
   const tags: { label: string; color: string }[] = [];
@@ -84,7 +88,7 @@ const EnemyResistanceBadges: React.FC<{ res: EnemyResistances }> = ({ res }) => 
   );
 };
 
-type ExpMode = 'dungeons' | 'abyss' | 'boss';
+type ExpMode = 'dungeons' | 'abyss' | 'boss' | 'raids' | 'arena';
 
 interface Props {
   state: GameState;
@@ -134,6 +138,12 @@ export const ExpeditionTab: React.FC<Props> = ({
   const [mode, setMode] = useState<ExpMode>('dungeons');
   const [activeSquadId, setActiveSquadId] = useState<SquadId>(1);
   const [showReport, setShowReport] = useState(false);
+  const [customReport, setCustomReport] = useState<BattleSimReport | null>(null);
+
+  const openBattleReport = (rep?: BattleSimReport | null) => {
+    setCustomReport(rep ?? null);
+    setShowReport(true);
+  };
 
   const selectedDiff: DungeonDifficulty = state.selectedDungeonDifficulty ?? 'normal';
   const selectedDiffDef = DUNGEON_DIFFICULTY_MAP[selectedDiff] ?? DUNGEON_DIFFICULTY_MAP.normal;
@@ -517,39 +527,67 @@ export const ExpeditionTab: React.FC<Props> = ({
         )}
       </section>
 
-      {/* Right: Mode Switcher (Dungeon | Abyss Tower | World Boss) */}
+      {/* Right: Mode Switcher (Dungeon | Abyss | World Boss | Raid | Arena) */}
       <aside className="flex flex-col gap-2 min-h-0 overflow-hidden">
-        <div className="grid grid-cols-3 gap-1 shrink-0">
+        <div className="grid grid-cols-5 gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setMode('dungeons')}
-            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border text-[11px] font-bold ${
+            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold ${
               mode === 'dungeons' ? 'border-amber-400 bg-amber-500/20 text-amber-200' : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <Swords className="h-3.5 w-3.5" /> Dungeon
+            <Swords className="h-3 w-3 shrink-0" /> <span className="truncate">Dungeon</span>
           </button>
           <button
             type="button"
             onClick={() => setMode('abyss')}
-            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border text-[11px] font-bold ${
+            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold ${
               mode === 'abyss' ? 'border-purple-400 bg-purple-500/20 text-purple-200' : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <TowerControl className="h-3.5 w-3.5" /> Abyss Lt.{abyssFloor}
+            <TowerControl className="h-3 w-3 shrink-0" /> <span className="truncate">Abyss</span>
           </button>
           <button
             type="button"
             onClick={() => setMode('boss')}
-            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border text-[11px] font-bold ${
+            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold ${
               mode === 'boss' ? 'border-rose-400 bg-rose-500/20 text-rose-200' : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <Skull className="h-3.5 w-3.5" /> Boss
+            <Skull className="h-3 w-3 shrink-0" /> <span className="truncate">Boss</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('raids')}
+            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold ${
+              mode === 'raids' ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200' : 'btn-murim-obsidian text-zinc-400'
+            }`}
+          >
+            <Flame className="h-3 w-3 shrink-0" /> <span className="truncate">Raid</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('arena')}
+            className={`inline-flex min-h-[36px] items-center justify-center gap-1 rounded-xl border px-1 text-[10px] sm:text-[11px] font-bold ${
+              mode === 'arena' ? 'border-amber-300 bg-amber-500/25 text-amber-100' : 'btn-murim-obsidian text-zinc-400'
+            }`}
+          >
+            <Trophy className="h-3 w-3 shrink-0" /> <span className="truncate">Arena</span>
           </button>
         </div>
 
         <div className="flex-1 space-y-2 overflow-y-auto pr-1 min-h-0">
+          {mode === 'raids' && (
+            <Suspense fallback={<div className="p-4 text-center text-xs text-zinc-400">Memuat Ruang Raid...</div>}>
+              <RaidPanel activeSquadId={activeSquadId} allHeroStats={allHeroStats} onOpenReport={openBattleReport} />
+            </Suspense>
+          )}
+          {mode === 'arena' && (
+            <Suspense fallback={<div className="p-4 text-center text-xs text-zinc-400">Memuat Arena Murim 4v4...</div>}>
+              <ArenaPanel allHeroStats={allHeroStats} onOpenReport={openBattleReport} />
+            </Suspense>
+          )}
           {/* MODE 1: DUNGEON ENCOUNTER CARDS + 4 DIFFICULTIES */}
           {mode === 'dungeons' && (
             <>
@@ -1219,8 +1257,14 @@ export const ExpeditionTab: React.FC<Props> = ({
         </div>
       </aside>
 
-      {showReport && state.lastBattleReport && (
-        <BattleReportModal report={state.lastBattleReport} onClose={() => setShowReport(false)} />
+      {showReport && (customReport ?? state.lastBattleReport) && (
+        <BattleReportModal
+          report={(customReport ?? state.lastBattleReport)!}
+          onClose={() => {
+            setShowReport(false);
+            setCustomReport(null);
+          }}
+        />
       )}
     </div>
   );

@@ -14,6 +14,7 @@ import {
   hasFreeGoldExchangeAvailable,
 } from './engine';
 import { services } from '../services';
+import { useArenaRaidActions } from './actions/useArenaRaidActions';
 import { useBillingActions } from './actions/useBillingActions';
 import { useExpeditionActions } from './actions/useExpeditionActions';
 import { useForgeActions } from './actions/useForgeActions';
@@ -116,7 +117,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.5 (Schema v13)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.5 (Schema v14)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -171,6 +172,7 @@ function useGameController() {
   );
 
   const billingActions = useBillingActions(deps);
+  const arenaRaidActions = useArenaRaidActions(deps);
   const forgeActions = useForgeActions(deps);
   const shopAuctionActions = useShopAuctionActions(deps);
   const expeditionActions = useExpeditionActions(deps);
@@ -336,6 +338,7 @@ function useGameController() {
       persistNow,
       handleClaimOfflineReward,
       ...billingActions,
+      ...arenaRaidActions,
       ...forgeActions,
       ...shopAuctionActions,
       ...expeditionActions,
@@ -371,6 +374,7 @@ function useGameController() {
       persistNow,
       handleClaimOfflineReward,
       billingActions,
+      arenaRaidActions,
       forgeActions,
       shopAuctionActions,
       expeditionActions,

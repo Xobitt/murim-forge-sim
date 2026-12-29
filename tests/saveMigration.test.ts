@@ -14,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v12 -> v13)', () => {
+describe('saveMigration (v1–v13 -> v14)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -189,7 +189,7 @@ describe('saveMigration (v1–v12 -> v13)', () => {
       claimedWeeklyMilestones: undefined,
     };
     const migratedV12 = migrateSaveData(v12);
-    expect(migratedV12.schemaVersion).toBe(13);
+    expect(migratedV12.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migratedV12.gold).toBe(123_456);
     expect(migratedV12.jadeCurrency).toBe(250);
     expect(migratedV12.dailyMissions.missions).toHaveLength(8);
@@ -200,6 +200,26 @@ describe('saveMigration (v1–v12 -> v13)', () => {
     expect(migratedV12.goldExchange.claims).toEqual({});
     expect(migratedV12.claimedDailyMilestones).toEqual([]);
     expect(migratedV12.claimedWeeklyMilestones).toEqual([]);
+
+    // v13 -> v14 migration: initializes arenaCoins, arena, and raids without deleting v13 data
+    const v13 = {
+      ...base,
+      schemaVersion: 13,
+      gold: 543_210,
+      jadeCurrency: 600,
+      arenaCoins: undefined,
+      arena: undefined,
+      raids: undefined,
+    };
+    const migratedV13 = migrateSaveData(v13);
+    expect(migratedV13.schemaVersion).toBe(14);
+    expect(migratedV13.gold).toBe(543_210);
+    expect(migratedV13.jadeCurrency).toBe(600);
+    expect(migratedV13.arenaCoins).toBe(0);
+    expect(migratedV13.arena.rating).toBe(1000);
+    expect(migratedV13.arena.ticketsLeft).toBe(5);
+    expect(migratedV13.raids.dailyTicketsUsed.gold_vault).toBe(0);
+    expect(migratedV13.raids.weeklyMaxAttempts).toBe(3);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

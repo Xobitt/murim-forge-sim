@@ -52,6 +52,8 @@ import {
   randInt,
   uid,
 } from './constants';
+import { createDefaultArenaState } from './arena';
+import { createDefaultRaidsState } from './raids';
 import { createDailyQuests, createWeeklyQuests, incrementQuestProgressPure } from './quests';
 import { GEM_KINDS, GEM_META, createGem, getItemPowerScore, getStarStatMultiplier } from './enhance';
 import { createCraftedItem } from './crafting';
@@ -643,6 +645,66 @@ export const EXCHANGE_SHOP_ITEMS: ExchangeShopItemDef[] = [
     qty: 2,
     badge: 'ENDGAME',
   },
+  // Arena Coins section (Koin Arena Murim)
+  {
+    id: 'ex_arena_shard_5',
+    currency: 'arenaCoins',
+    label: 'Peti Pilihan 5× Hero Shard',
+    desc: 'Pilih langsung Hero favorit untuk mempercepat Awakening ★5.',
+    icon: '/assets/portraits/char_swordsman.webp',
+    cost: 65,
+    dailyLimit: 3,
+    kind: 'hero_shard_5',
+    qty: 5,
+    badge: 'ARENA',
+  },
+  {
+    id: 'ex_arena_star_seal',
+    currency: 'arenaCoins',
+    label: '1× Segel Pelindung Bintang',
+    desc: 'Melindungi item/batu utama 100% dari kehancuran saat gagal Ascension.',
+    icon: ITEM_ICONS.star_seal,
+    tintStarSeal: true,
+    cost: 120,
+    dailyLimit: 2,
+    kind: 'star_seal',
+    qty: 1,
+    badge: 'MITOS',
+  },
+  {
+    id: 'ex_arena_transfer_scroll',
+    currency: 'arenaCoins',
+    label: '1× Gulungan Pewarisan',
+    desc: 'Wariskan level +90 antar equipment slot sama tanpa biaya Gold/Batu+.',
+    icon: ITEM_ICONS.transfer_scroll,
+    cost: 75,
+    dailyLimit: 2,
+    kind: 'transfer_scroll',
+    qty: 1,
+  },
+  {
+    id: 'ex_arena_skill_book',
+    currency: 'arenaCoins',
+    label: '3× Kitab Jurus Murim',
+    desc: 'Upgrade Jurus S1–S3 Hero menuju Lv.10.',
+    icon: ITEM_ICONS.skill_book,
+    cost: 60,
+    dailyLimit: 3,
+    kind: 'skill_book',
+    qty: 3,
+  },
+  {
+    id: 'ex_arena_gem_t34',
+    currency: 'arenaCoins',
+    label: 'Peti Batu Roh T3–T4',
+    desc: 'Berisi 1 Batu Roh acak Tier 3 (65%) atau Tier 4 (35%).',
+    icon: '/assets/icons/gems/gem_sapphire.webp',
+    cost: 85,
+    dailyLimit: 3,
+    kind: 'gem_chest_t34',
+    qty: 1,
+    badge: 'T3–T4',
+  },
 ];
 
 export function buyExchangeShopItemPure(
@@ -662,9 +724,19 @@ export function buyExchangeShopItemPure(
     return { ok: false, error: `Batas tukar harian tercapai (${bought}/${item.dailyLimit}).` };
   }
 
-  const balance = item.currency === 'abyssCoins' ? (state.abyssCoins ?? 0) : (state.bossMedals ?? 0);
+  const balance =
+    item.currency === 'abyssCoins'
+      ? (state.abyssCoins ?? 0)
+      : item.currency === 'bossMedals'
+        ? (state.bossMedals ?? 0)
+        : (state.arenaCoins ?? 0);
   if (balance < item.cost) {
-    const cLabel = item.currency === 'abyssCoins' ? 'Koin Abyss' : 'Lencana Boss';
+    const cLabel =
+      item.currency === 'abyssCoins'
+        ? 'Koin Abyss'
+        : item.currency === 'bossMedals'
+          ? 'Lencana Boss'
+          : 'Koin Arena';
     return { ok: false, error: `${cLabel} tidak cukup (butuh ${item.cost}, milik ${balance}).` };
   }
 
@@ -725,6 +797,7 @@ export function buyExchangeShopItemPure(
       ...state,
       abyssCoins: item.currency === 'abyssCoins' ? balance - item.cost : (state.abyssCoins ?? 0),
       bossMedals: item.currency === 'bossMedals' ? balance - item.cost : (state.bossMedals ?? 0),
+      arenaCoins: item.currency === 'arenaCoins' ? balance - item.cost : (state.arenaCoins ?? 0),
       materials: nextMats,
       consumables: nextCons,
       heroAwakening: nextAwk,
@@ -1472,7 +1545,7 @@ export function createInitialState(): GameState {
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 13,
+    version: 14,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1586,7 +1659,10 @@ export function createInitialState(): GameState {
     skillBooks: 0,
     abyssCoins: 0,
     bossMedals: 0,
+    arenaCoins: 0,
     transferScrolls: 2,
+    arena: createDefaultArenaState(today),
+    raids: createDefaultRaidsState(today, weekKey),
     sectOrders: [],
     dailyKioskClaims: {},
     dailyKioskDate: today,

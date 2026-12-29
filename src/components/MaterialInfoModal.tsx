@@ -26,6 +26,9 @@ function getOwnedQuantity(state: GameState, itemId: string): number {
   if (itemId === 'skill_book') return state.skillBooks ?? 0;
   if (itemId === 'abyss_coin') return state.abyssCoins ?? 0;
   if (itemId === 'boss_medal') return state.bossMedals ?? 0;
+  if (itemId === 'arena_coin') return state.arenaCoins ?? 0;
+  if (itemId === 'jade_currency') return state.jadeCurrency ?? 0;
+  if (itemId === 'relic_ticket') return state.relicChest.tickets ?? 0;
   if (itemId in (state.permanentPills ?? {})) return state.permanentPills[itemId as PermanentPillId] ?? 0;
   if (itemId in state.potions) return state.potions[itemId as Exclude<PotionId, 'stabilizer'>] ?? 0;
   return 0;

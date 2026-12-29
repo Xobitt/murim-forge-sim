@@ -9,3 +9,5 @@ export * from './combat';
 export * from './economy';
 export * from './itemFilters';
 export * from './quests';
+export * from './arena';
+export * from './raids';

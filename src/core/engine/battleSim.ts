@@ -1,4 +1,5 @@
 import type {
+  ArtifactId,
   BattleHeroSummary,
   BattleSimReport,
   BattleTimelineEvent,
@@ -10,7 +11,7 @@ import type {
   SquadId,
 } from '../types';
 import { HERO_MAP } from './constants';
-import { getSquadArtifact } from './progression';
+import { ARTIFACT_MAP, getSquadArtifact } from './progression';
 import {
   QI_REACTIONS,
   QI_REACTION_COOLDOWN_SEC,
@@ -43,7 +44,7 @@ export interface BattleWaveSpec {
 }
 
 export interface BattleSimInput {
-  mode: 'dungeon' | 'abyss' | 'boss';
+  mode: 'dungeon' | 'abyss' | 'boss' | 'raid';
   title: string;
   state: GameState;
   heroIds: string[];
@@ -639,6 +640,519 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     survived,
     artifactName: squadArtifact?.def.name,
     artifactTriggers: squadArtifact ? artifactTriggers : undefined,
+    heroSummaries,
+    timelineEvents: timeline,
+  };
+}
+
+// ============================================================================
+// DETERMINISTIC 4v4 HERO-VS-HERO ARENA SIMULATION (0.5s STEP, MAX 60s)
+// ============================================================================
+
+export interface PvpTeamSpec {
+  name: string;
+  heroIds: string[];
+  heroStatsMap: Record<string, HeroComputedStats>;
+  skillLevels: Record<string, [number, number, number]>;
+  formationName: string;
+  formationHpPct: number;
+  formationAtkPct: number;
+  formationCritDmgPct: number;
+  formationDmgRedPct: number;
+  formationAntiHealResistPct: number;
+  formationDmgTakenPenaltyPct: number;
+  artifactId: ArtifactId | null;
+  artifactLevel: number;
+  qiGainBonusPct?: number;
+}
+
+export interface PvpBattleSimInput {
+  title: string;
+  attacker: PvpTeamSpec;
+  defender: PvpTeamSpec;
+  seed?: number;
+  maxDurationSec?: number;
+}
+
+interface PvpHero extends SimHero {
+  side: 'atk' | 'def';
+  aura: QiElement | null;
+  armorBreakUntil: number;
+  bindUntil: number;
+  burnUntil: number;
+  burnTickDmg: number;
+  antiHealDebuffUntil: number;
+}
+
+interface PvpTeamRuntime {
+  spec: PvpTeamSpec;
+  heroes: PvpHero[];
+  reactionCd: number;
+  teamAtkBuffUntil: number;
+  teamCritBuffUntil: number;
+  burstWindowUntil: number;
+  burstWindowBonusPct: number;
+  artifactTriggers: number;
+  totalReactions: number;
+  reactionBreakdown: Partial<Record<QiReactionId, number>>;
+}
+
+function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
+  const heroes: PvpHero[] = spec.heroIds
+    .filter((id) => Boolean(HERO_MAP[id]) && Boolean(spec.heroStatsMap[id]))
+    .map((id) => {
+      const hero = HERO_MAP[id];
+      const base = spec.heroStatsMap[id];
+      const stats: HeroComputedStats = {
+        ...base,
+        atk: Math.round(base.atk * (1 + spec.formationAtkPct / 100)),
+        hp: Math.round(base.hp * (1 + spec.formationHpPct / 100)),
+        critDmg: base.critDmg + spec.formationCritDmgPct,
+        dmgRed: base.dmgRed + spec.formationDmgRedPct,
+      };
+      // Arena durability multiplier so 4v4 fights unfold across 12–45s with real skill/ult/Qi cycles
+      const maxHp = Math.max(800, Math.round(stats.hp * 4.2));
+      const actionInterval = Math.max(1.0, Math.min(2.0, 2.05 - stats.spd * 0.0022));
+      return {
+        side,
+        heroId: id,
+        name: hero.name,
+        roleId: hero.roleId,
+        qiElement: hero.qiElement,
+        stats,
+        skillLevels: spec.skillLevels[id] ?? [1, 1, 1],
+        maxHp,
+        hp: maxHp,
+        shield: 0,
+        qi: 20,
+        s2Cd: 0.5,
+        actionTimer: side === 'atk' ? 0.5 : 0.65,
+        actionInterval,
+        totalDamage: 0,
+        totalHeal: 0,
+        damageTaken: 0,
+        ultimatesCast: 0,
+        reactionsTriggered: 0,
+        aura: null,
+        armorBreakUntil: -1,
+        bindUntil: -1,
+        burnUntil: -1,
+        burnTickDmg: 0,
+        antiHealDebuffUntil: -1,
+      };
+    });
+
+  return {
+    spec,
+    heroes,
+    reactionCd: 0,
+    teamAtkBuffUntil: -1,
+    teamCritBuffUntil: -1,
+    burstWindowUntil: -1,
+    burstWindowBonusPct: 0,
+    artifactTriggers: 0,
+    totalReactions: 0,
+    reactionBreakdown: {},
+  };
+}
+
+/**
+ * Pure deterministic 4v4 Hero-vs-Hero simulation for Murim Arena.
+ * Runs 0.5s steps up to 60s using front/back 2+2 targeting, formation modifiers,
+ * S1-S4 skills, 0-100 Qi, 5 Murim Qi Reactions, Squad Artifacts, and all 7 Damage Buckets.
+ */
+export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimReport {
+  const rng = createSeededRng(input.seed ?? 4242);
+  const dt = 0.5;
+  const maxTime = input.maxDurationSec ?? 60;
+
+  const atkTeam = buildPvpTeam('atk', input.attacker);
+  const defTeam = buildPvpTeam('def', input.defender);
+  const timeline: BattleTimelineEvent[] = [];
+
+  const pushEvent = (ev: BattleTimelineEvent) => {
+    if (timeline.length < 56) timeline.push(ev);
+  };
+
+  pushEvent({
+    timeSec: 0,
+    kind: 'wave',
+    actorName: input.defender.name,
+    text: `Duel 4v4 dimulai: ${input.attacker.name} [${input.attacker.formationName}] vs ${input.defender.name} [${input.defender.formationName}]!`,
+  });
+
+  const pickTarget = (enemyTeam: PvpTeamRuntime, attackerRole: PvpHero['roleId']): PvpHero | null => {
+    const alive = enemyTeam.heroes.filter((h) => h.hp > 0);
+    if (alive.length === 0) return null;
+    // Assassins can slip past front-line to strike back-line carries (55% chance)
+    if (attackerRole === 'assassin' && rng() < 0.55) {
+      const back = alive.filter((h) => h.roleId !== 'tank' && h.roleId !== 'fighter');
+      if (back.length > 0) return back[Math.floor(rng() * back.length)];
+    }
+    const front = alive.filter((h) => h.roleId === 'tank' || h.roleId === 'fighter');
+    const pool = front.length > 0 ? front : alive;
+    return pool[Math.floor(rng() * pool.length)];
+  };
+
+  const applyHitToHero = (target: PvpHero, rawDmg: number, targetTeam: PvpTeamRuntime): number => {
+    const exposureMult = 1 + targetTeam.spec.formationDmgTakenPenaltyPct / 100;
+    let dmg = Math.max(1, Math.round(rawDmg * exposureMult));
+    target.damageTaken += dmg;
+    if (target.shield > 0) {
+      const abs = Math.min(target.shield, dmg);
+      target.shield -= abs;
+      dmg -= abs;
+    }
+    target.hp = Math.max(0, target.hp - dmg);
+    return dmg;
+  };
+
+  const processArtifact = (team: PvpTeamRuntime, enemy: PvpTeamRuntime, t: number) => {
+    const artId = team.spec.artifactId;
+    if (!artId || team.spec.artifactLevel <= 0) return;
+    const artDef = ARTIFACT_MAP[artId];
+    const artLv = team.spec.artifactLevel;
+    const alive = team.heroes.filter((h) => h.hp > 0);
+    const aliveEnemies = enemy.heroes.filter((h) => h.hp > 0);
+    if (!artDef || alive.length === 0 || aliveEnemies.length === 0) return;
+
+    if (artId === 'furnace_dragon' && t > 0 && Math.abs(t % 12) < 0.01) {
+      const avgAtk = alive.reduce((s, h) => s + h.stats.atk, 0) / alive.length;
+      const fireDmg = Math.max(1, Math.round(avgAtk * (1.2 + artLv * 0.2)));
+      aliveEnemies.forEach((foe) => {
+        applyHitToHero(foe, Math.round(fireDmg * 0.55), enemy);
+      });
+      alive[0].totalDamage += Math.round(fireDmg * 0.55 * aliveEnemies.length);
+      team.artifactTriggers += 1;
+      if (team === atkTeam) {
+        pushEvent({
+          timeSec: t,
+          kind: 'skill',
+          actorName: artDef.name,
+          damage: Math.round(fireDmg * 0.55 * aliveEnemies.length),
+          text: `[Pusaka] ${artDef.name} Lv.${artLv} menghanguskan seluruh regu lawan!`,
+        });
+      }
+    } else if (artId === 'jade_bell' && t > 0 && Math.abs(t % 14) < 0.01) {
+      alive.forEach((ally) => {
+        ally.qi = Math.min(100, ally.qi + 15);
+        ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * (0.12 + artLv * 0.012)));
+      });
+      team.artifactTriggers += 1;
+      if (team === atkTeam) {
+        pushEvent({
+          timeSec: t,
+          kind: 'skill',
+          actorName: artDef.name,
+          text: `[Pusaka] ${artDef.name} Lv.${artLv} memberi Perisai Tim & +15 Qi!`,
+        });
+      }
+    } else if (artId === 'sky_mirror' && t > 0 && Math.abs((t - 5) % 15) < 0.01) {
+      aliveEnemies.forEach((foe) => {
+        foe.armorBreakUntil = Math.max(foe.armorBreakUntil, t + 8);
+      });
+      team.artifactTriggers += 1;
+    } else if (artId === 'asura_chalice' && t > 0 && Math.abs(t % 15) < 0.01) {
+      let healed = 0;
+      alive.forEach((ally) => {
+        const before = ally.hp;
+        ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * (0.09 + artLv * 0.01)));
+        healed += ally.hp - before;
+      });
+      alive[0].totalHeal += healed;
+      team.artifactTriggers += 1;
+    }
+  };
+
+  const processTeamTurn = (team: PvpTeamRuntime, enemy: PvpTeamRuntime, t: number) => {
+    team.reactionCd = Math.max(0, team.reactionCd - dt);
+    const alive = team.heroes.filter((h) => h.hp > 0);
+    if (alive.length === 0) return;
+
+    // Burn DoT on enemies
+    if (Math.abs((t * 10) % 10) < 0.01) {
+      enemy.heroes.forEach((foe) => {
+        if (foe.hp > 0 && foe.burnUntil >= t && foe.burnTickDmg > 0) {
+          const dot = Math.max(1, Math.round(foe.burnTickDmg));
+          applyHitToHero(foe, dot, enemy);
+          alive[0].totalDamage += dot;
+        }
+      });
+    }
+
+    processArtifact(team, enemy, t);
+
+    for (const hero of alive) {
+      hero.s2Cd = Math.max(0, hero.s2Cd - dt);
+      if (hero.bindUntil >= t) continue; // Stunned/Bound
+      hero.actionTimer -= dt;
+      if (hero.actionTimer > 0) continue;
+      hero.actionTimer = hero.actionInterval;
+
+      const target = pickTarget(enemy, hero.roleId);
+      if (!target) break;
+
+      const kit = SKILL_KIT_MAP[hero.heroId];
+      if (!kit) continue;
+
+      let slotIdx: 0 | 1 | 2 = 0;
+      if (hero.qi >= 100) slotIdx = 2;
+      else if (hero.s2Cd <= 0) slotIdx = 1;
+
+      const skill = kit.skills[slotIdx];
+      const eff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
+
+      if (slotIdx === 2) {
+        hero.qi = 0;
+        hero.ultimatesCast += 1;
+      } else {
+        if (slotIdx === 1) hero.s2Cd = eff.cooldownSec;
+        const qiGain = Math.round(skill.qiGain * (1 + (team.spec.qiGainBonusPct ?? 0) / 100));
+        hero.qi = Math.min(100, hero.qi + qiGain);
+      }
+
+      // Utility skill effects
+      if (skill.effect === 'team_heal') {
+        const healAmt = Math.round(hero.maxHp * (eff.effectValue / 100) * 0.7);
+        alive.forEach((ally) => {
+          const antiCut = ally.antiHealDebuffUntil >= t ? 0.5 : 1.0;
+          const before = ally.hp;
+          ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(healAmt * antiCut));
+          hero.totalHeal += ally.hp - before;
+        });
+      } else if (skill.effect === 'team_shield') {
+        const shieldAmt = Math.round(hero.maxHp * (eff.effectValue / 100) * 0.65);
+        alive.forEach((ally) => {
+          ally.shield = Math.max(ally.shield, shieldAmt);
+        });
+      } else if (skill.effect === 'atk_buff') {
+        team.teamAtkBuffUntil = Math.max(team.teamAtkBuffUntil, t + 6);
+      } else if (skill.effect === 'crit_buff') {
+        team.teamCritBuffUntil = Math.max(team.teamCritBuffUntil, t + 6);
+      } else if (skill.effect === 'armor_break') {
+        target.armorBreakUntil = Math.max(target.armorBreakUntil, t + 7);
+      } else if (skill.effect === 'bind') {
+        target.bindUntil = Math.max(target.bindUntil, t + (skill.effectValue ?? 2));
+        team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4);
+        team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, 20);
+        if (team === atkTeam) {
+          pushEvent({
+            timeSec: t,
+            kind: 'bind',
+            actorName: hero.name,
+            text: `${hero.name} mengunci ${target.name} lawan (Bind + Burst Window +20%)!`,
+            vfxKey: skill.vfxKey,
+            animKey: skill.animKey,
+          });
+        }
+      } else if (skill.effect === 'burst_window') {
+        team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 5);
+        team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, eff.effectValue || 20);
+      }
+
+      // Qi Aura & Qi Reaction (5 Murim Qi Reactions, 2.5s CD)
+      let reactionMult = 1.0;
+      let triggeredReaction: QiReactionId | null = null;
+      if (skill.appliesQi) {
+        const react = team.reactionCd <= 0 ? resolveQiReaction(target.aura, hero.qiElement) : null;
+        if (react) {
+          triggeredReaction = react;
+          target.aura = null;
+          team.reactionCd = QI_REACTION_COOLDOWN_SEC;
+          hero.reactionsTriggered += 1;
+          team.totalReactions += 1;
+          team.reactionBreakdown[react] = (team.reactionBreakdown[react] ?? 0) + 1;
+          reactionMult = QI_REACTIONS[react].damageMult;
+
+          if (react === 'uap_meleleh') {
+            target.shield = 0;
+          } else if (react === 'pecah_zirah') {
+            target.armorBreakUntil = Math.max(target.armorBreakUntil, t + 8);
+          } else if (react === 'guntur_murka') {
+            target.bindUntil = Math.max(target.bindUntil, t + 2);
+            team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4.5);
+            team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, 20);
+          } else if (react === 'api_neraka') {
+            target.burnUntil = Math.max(target.burnUntil, t + 6);
+            target.burnTickDmg = Math.max(target.burnTickDmg, hero.stats.atk * 0.55);
+            target.antiHealDebuffUntil = Math.max(target.antiHealDebuffUntil, t + 6);
+          } else if (react === 'resonansi_giok') {
+            alive.forEach((ally) => {
+              ally.qi = Math.min(100, ally.qi + 20);
+              ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * 0.1));
+            });
+          }
+        } else {
+          target.aura = hero.qiElement;
+        }
+      }
+
+      // 7 Damage Buckets (Hero-vs-Hero)
+      const baseStatVal =
+        skill.scalingStat === 'def'
+          ? hero.stats.def * 1.45 + hero.stats.atk * 0.45
+          : skill.scalingStat === 'hp'
+            ? hero.stats.hp * 0.35 + hero.stats.atk * 0.5
+            : hero.stats.atk;
+
+      const skillBucket = baseStatVal * (eff.multPct / 100);
+      const atkBuffPct = team.teamAtkBuffUntil >= t ? 22 : 0;
+      const execPct = skill.effect === 'execute' && target.hp / Math.max(1, target.maxHp) <= 0.45 ? (eff.effectValue || 30) : 0;
+      const dmgPctBucket = 1 + (atkBuffPct + execPct) / 100;
+
+      const critChance = Math.min(100, Math.max(0, hero.stats.crit));
+      const isCrit = rng() * 100 < critChance;
+      const effCritDmg = hero.stats.critDmg + (team.teamCritBuffUntil >= t ? 35 : 0);
+      const superCritPct = hero.stats.crit > 100 ? (hero.stats.crit - 100) * 0.35 : 0;
+      const critBucket = isCrit ? Math.max(1.2, effCritDmg / 100) * (1 + superCritPct / 100) : 1.0;
+
+      const hitChance = Math.max(30, Math.min(100, hero.stats.acc - target.stats.eva * 0.7));
+      const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
+
+      const targetRed =
+        target.armorBreakUntil >= t
+          ? Math.max(0, Math.round(target.stats.dmgRed * 0.65 - 15))
+          : target.stats.dmgRed;
+      const effRed = Math.max(0, Math.min(72, targetRed - hero.stats.armorPen));
+      const defMit = 100 / (100 + Math.max(0, target.stats.def * (target.armorBreakUntil >= t ? 0.65 : 1)) * 0.2);
+      const defPenBucket = Math.max(0.25, (1 - effRed / 100) * defMit);
+
+      const thunderExtraBurst =
+        team.spec.artifactId === 'thunder_banner' && team.burstWindowUntil >= t
+          ? 18 + Math.max(0, team.spec.artifactLevel - 1) * 2
+          : 0;
+      if (thunderExtraBurst > 0) team.artifactTriggers += 1;
+      const burstPct = (team.burstWindowUntil >= t ? team.burstWindowBonusPct : 0) + thunderExtraBurst;
+      const finalDmgBucket = 1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100;
+
+      // Mild PvP damage dampener (0.58) so fights play out dynamically instead of 1-shotting at 0.5s
+      const finalDamage = Math.max(
+        1,
+        Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * reactionMult * finalDmgBucket * 0.58),
+      );
+
+      // AoE sweep splashes 35% to other alive defenders
+      if (skill.effect === 'aoe_sweep') {
+        const aliveFoes = enemy.heroes.filter((f) => f.hp > 0);
+        aliveFoes.forEach((foe) => {
+          const share = foe === target ? finalDamage : Math.max(1, Math.round(finalDamage * 0.35));
+          applyHitToHero(foe, share, enemy);
+          hero.totalDamage += share;
+        });
+      } else {
+        applyHitToHero(target, finalDamage, enemy);
+        hero.totalDamage += finalDamage;
+      }
+
+      // Lifesteal
+      const antiHealMult = hero.antiHealDebuffUntil >= t ? 0.5 : 1.0;
+      if (hero.stats.lifesteal > 0) {
+        const leach = Math.round(((finalDamage * Math.min(35, hero.stats.lifesteal)) / 300) * antiHealMult);
+        const before = hero.hp;
+        hero.hp = Math.min(hero.maxHp, hero.hp + leach);
+        hero.totalHeal += hero.hp - before;
+      }
+
+      if (team === atkTeam) {
+        if (triggeredReaction) {
+          const rDef = QI_REACTIONS[triggeredReaction];
+          pushEvent({
+            timeSec: t,
+            kind: 'reaction',
+            actorName: hero.name,
+            reactionId: triggeredReaction,
+            damage: finalDamage,
+            text: `[${rDef.name}!] ${hero.name} menghantam ${target.name} (${finalDamage.toLocaleString('id-ID')} DMG)!`,
+            vfxKey: skill.vfxKey,
+            animKey: skill.animKey,
+          });
+        } else if (slotIdx === 2) {
+          pushEvent({
+            timeSec: t,
+            kind: 'ultimate',
+            actorName: hero.name,
+            damage: finalDamage,
+            text: `[ULT] ${hero.name} melancarkan ${skill.name} ke ${target.name} (${finalDamage.toLocaleString('id-ID')} DMG)!`,
+            vfxKey: skill.vfxKey,
+            animKey: skill.animKey,
+          });
+        }
+      }
+    }
+  };
+
+  let endTime = maxTime;
+  for (let t = dt; t <= maxTime + 1e-6; t = Math.round((t + dt) * 10) / 10) {
+    processTeamTurn(atkTeam, defTeam, t);
+    if (!defTeam.heroes.some((h) => h.hp > 0)) {
+      endTime = t;
+      break;
+    }
+    processTeamTurn(defTeam, atkTeam, t);
+    if (!atkTeam.heroes.some((h) => h.hp > 0)) {
+      endTime = t;
+      break;
+    }
+  }
+
+  const atkAlive = atkTeam.heroes.some((h) => h.hp > 0);
+  const defAlive = defTeam.heroes.some((h) => h.hp > 0);
+  const atkHpPct =
+    atkTeam.heroes.reduce((s, h) => s + h.hp, 0) /
+    Math.max(1, atkTeam.heroes.reduce((s, h) => s + h.maxHp, 0));
+  const defHpPct =
+    defTeam.heroes.reduce((s, h) => s + h.hp, 0) /
+    Math.max(1, defTeam.heroes.reduce((s, h) => s + h.maxHp, 0));
+
+  const atkTotalDmg = atkTeam.heroes.reduce((s, h) => s + h.totalDamage, 0);
+  const defTotalDmg = defTeam.heroes.reduce((s, h) => s + h.totalDamage, 0);
+
+  let victory: boolean;
+  if (atkAlive && !defAlive) victory = true;
+  else if (!atkAlive && defAlive) victory = false;
+  else if (Math.abs(atkHpPct - defHpPct) > 0.001) victory = atkHpPct > defHpPct;
+  else victory = atkTotalDmg >= defTotalDmg;
+
+  const heroSummaries: BattleHeroSummary[] = atkTeam.heroes
+    .map((h) => ({
+      heroId: h.heroId,
+      name: h.name,
+      roleId: h.roleId,
+      qiElement: h.qiElement,
+      totalDamage: h.totalDamage,
+      totalHeal: h.totalHeal,
+      damageTaken: h.damageTaken,
+      ultimatesCast: h.ultimatesCast,
+      reactionsTriggered: h.reactionsTriggered,
+      survived: h.hp > 0,
+    }))
+    .sort((a, b) => b.totalDamage - a.totalDamage);
+
+  const mvpHeroId = heroSummaries[0]?.heroId ?? input.attacker.heroIds[0] ?? 'kael';
+  const artDef = input.attacker.artifactId ? ARTIFACT_MAP[input.attacker.artifactId] : null;
+
+  pushEvent({
+    timeSec: endTime,
+    kind: 'result',
+    actorName: input.title,
+    text: victory
+      ? `MENANG ARENA (${endTime.toFixed(1)}d)! Sisa HP Regu ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}% · ${atkTotalDmg.toLocaleString('id-ID')} DMG`
+      : `KALAH ARENA (${endTime.toFixed(1)}d). Sisa HP Regu ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}% · ${atkTotalDmg.toLocaleString('id-ID')} DMG`,
+  });
+
+  return {
+    mode: 'arena',
+    title: input.title,
+    victory,
+    durationSec: Number(endTime.toFixed(1)),
+    totalDamage: atkTotalDmg,
+    mvpHeroId,
+    formationName: input.attacker.formationName,
+    reactionsTriggered: atkTeam.totalReactions,
+    reactionBreakdown: atkTeam.reactionBreakdown,
+    survived: atkAlive,
+    artifactName: artDef?.name,
+    artifactTriggers: artDef ? atkTeam.artifactTriggers : undefined,
     heroSummaries,
     timelineEvents: timeline,
   };

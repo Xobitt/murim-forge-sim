@@ -33,7 +33,7 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
       <div className="obsidian-glass murim-ornate flex max-h-[90dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-amber-500/50 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-amber-500/25 px-4 py-2.5 shrink-0">
@@ -41,14 +41,24 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`rounded-md border px-2 py-0.5 text-[10px] font-black uppercase ${
-                  report.mode === 'boss'
+                  report.mode === 'boss' || report.unlimitedHp
                     ? 'border-orange-400/70 bg-orange-950/70 text-orange-200'
                     : report.victory
                       ? 'border-emerald-400/70 bg-emerald-950/70 text-emerald-200'
                       : 'border-rose-400/70 bg-rose-950/70 text-rose-200'
                 }`}
               >
-                {report.mode === 'boss' ? 'SERANGAN BOSS' : report.victory ? 'VICTORY' : 'DEFEAT'}
+                {report.mode === 'boss'
+                  ? 'SERANGAN BOSS'
+                  : report.mode === 'arena'
+                    ? report.victory
+                      ? 'MENANG ARENA 4v4'
+                      : 'KALAH ARENA 4v4'
+                    : report.unlimitedHp
+                      ? 'RAID ESTAFET'
+                      : report.victory
+                        ? 'VICTORY'
+                        : 'DEFEAT'}
               </span>
               <h3 className="truncate font-display text-sm font-bold text-amber-200">{report.title}</h3>
             </div>

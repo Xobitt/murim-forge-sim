@@ -1,8 +1,14 @@
 import type {
+  ArenaLeaderboardEntry,
+  ArenaLeagueDef,
+  ArenaOpponent,
   AuctionAssetKind,
   AuctionListing,
   BillingProductDef,
   CraftedItem,
+  DailyRaidRoomDef,
+  DailyRaidRoomId,
+  DailyRaidTierDef,
   GameState,
   JadeShopItemDef,
   LeaderboardEntry,
@@ -13,6 +19,8 @@ import type {
   SaveImportPreview,
   SpiritGem,
   VipTierInfo,
+  WeeklyRaidMilestoneDef,
+  WeeklyRaidPhaseDef,
   WorldBossState,
   WorldFeedItem,
 } from '../core/types';
@@ -156,6 +164,19 @@ export interface ITimeService {
   getMsUntilWeeklyReset(nowMs?: number): number;
 }
 
+export interface IArenaService {
+  getOpponents(rating: number, playerSquadCp: number, seed: number): ArenaOpponent[];
+  getLeaderboard(playerRating: number, playerName: string, playerCp: number): ArenaLeaderboardEntry[];
+  resolveRankRewards(rating: number): { league: ArenaLeagueDef; dailyJade: number; dailyCoins: number };
+}
+
+export interface IRaidService {
+  getDailyRooms(): DailyRaidRoomDef[];
+  getDailyTiers(roomId: DailyRaidRoomId): DailyRaidTierDef[];
+  getWeeklyPhases(rosterCp: number): WeeklyRaidPhaseDef[];
+  getWeeklyMilestones(): WeeklyRaidMilestoneDef[];
+}
+
 export interface ServiceRegistry {
   mode: AppMode;
   time: ITimeService;
@@ -165,4 +186,6 @@ export interface ServiceRegistry {
   worldFeed: IWorldFeedService;
   worldBoss: IWorldBossService;
   billing: IBillingService;
+  arena: IArenaService;
+  raid: IRaidService;
 }
