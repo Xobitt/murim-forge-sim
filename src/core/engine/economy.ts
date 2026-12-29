@@ -47,10 +47,12 @@ import {
   getMaxShopQueue,
   getRelicPullGoldCost,
   getTodayKey,
+  getWeekKey,
   isTierUnlocked,
   randInt,
   uid,
 } from './constants';
+import { createDailyQuests, createWeeklyQuests, incrementQuestProgressPure } from './quests';
 import { GEM_KINDS, GEM_META, createGem, getItemPowerScore, getStarStatMultiplier } from './enhance';
 import { createCraftedItem } from './crafting';
 import { createInitialWorldBoss } from './combat';
@@ -1346,23 +1348,19 @@ export function rollRelicChestBatchPure(
 }
 
 export function createDailyMissions(resetKey: string): DailyMission[] {
-  const base: Omit<DailyMission, 'id'>[] = [
-    { kind: 'forge', title: 'Tempa 5 Item di Bengkel', target: 5, progress: 0, claimed: false, rewardGold: 220, rewardStones: 3, rewardPassXp: 65 },
-    { kind: 'sell', title: 'Jual 2 Item di Toko', target: 2, progress: 0, claimed: false, rewardGold: 180, rewardStones: 2, rewardPassXp: 55 },
-    { kind: 'enhance', title: 'Lakukan 2 Penguatan Gear', target: 2, progress: 0, claimed: false, rewardGold: 160, rewardStones: 2, rewardPassXp: 50 },
-    { kind: 'expedition', title: 'Selesaikan 1 Ekspedisi / Abyss', target: 1, progress: 0, claimed: false, rewardGold: 240, rewardStones: 3, rewardPassXp: 75 },
-  ];
-  return base.map((m, idx) => ({ ...m, id: `dm_${m.kind}_${idx}_${resetKey}` }));
+  return createDailyQuests(resetKey);
 }
 
 export function advanceDailyMission(state: GameState, kind: MissionKind, amount = 1): GameState {
-  const today = getTodayKey();
-  const baseMissions =
-    state.dailyMissions.resetKey === today ? state.dailyMissions.missions : createDailyMissions(today);
-  const updated = baseMissions.map((m) =>
-    m.kind === kind && m.progress < m.target ? { ...m, progress: Math.min(m.target, m.progress + amount) } : m,
-  );
-  return { ...state, dailyMissions: { resetKey: today, missions: updated } };
+  const eventMap: Record<MissionKind, 'forge' | 'shop' | 'enhance' | 'dungeon' | 'abyss'> = {
+    forge: 'forge',
+    sell: 'shop',
+    enhance: 'enhance',
+    expedition: 'dungeon',
+    abyss: 'abyss',
+    auction: 'shop',
+  };
+  return incrementQuestProgressPure(state, eventMap[kind], amount);
 }
 
 export function addForgePassXp(state: GameState, xpAmount: number): GameState {
@@ -1470,10 +1468,11 @@ export function createInitialState(): GameState {
   const starterSword = createCraftedItem(BLUEPRINT_MAP['iw_weapon'], 78, 1, 'rare');
   starterSword.locked = false;
   const today = getTodayKey();
+  const weekKey = getWeekKey();
   const now = Date.now();
 
   const baseState: GameState = {
-    version: 12,
+    version: 13,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     savedAt: now,
     workshopName: 'Bengkel Bara Murim',
@@ -1527,8 +1526,20 @@ export function createInitialState(): GameState {
     audio: { bgmVolume: 0.35, sfxVolume: 0.65, muted: false },
     dailyMissions: {
       resetKey: today,
-      missions: createDailyMissions(today),
+      missions: createDailyQuests(today),
     },
+    goldExchange: {
+      dateKey: today,
+      claims: {},
+    },
+    weeklyQuests: {
+      weekKey,
+      quests: createWeeklyQuests(weekKey),
+    },
+    dailyActivityPoints: 0,
+    claimedDailyMilestones: [],
+    weeklyActivityPoints: 0,
+    claimedWeeklyMilestones: [],
     loginStreak: {
       lastClaimDate: null,
       dayIndex: 0,

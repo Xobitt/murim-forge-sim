@@ -6,14 +6,15 @@ import {
   PASS_XP_REWARDS,
   POTION_MAP,
   addForgePassXp,
-  advanceDailyMission,
   applyExpeditionClaimPure,
   applyShopSalePure,
   buildExpedition,
   computeHeroStats,
+  ensureQuestsResetPure,
   generateBlackMarketOffers,
   getShopOfferPrice,
   getTotalRosterCp,
+  incrementQuestProgressPure,
   resolveExpedition,
   runAbyssBattle,
   salvageAutoPure,
@@ -26,7 +27,7 @@ const RARITY_RANK: Record<string, number> = { common: 1, rare: 2, epic: 3, legen
 
 interface LoopOptions {
   deps: ActionDeps;
-  claimAllInternal: (prev: GameState) => { next: GameState; count: number; goldGained: number };
+  claimAllInternal: (prev: GameState) => { next: GameState; count: number; goldGained: number; jadeGained: number };
   autoShop: boolean;
   autoClimbAbyss: boolean;
 }
@@ -43,6 +44,15 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
       setState((prev) => {
         let changed = false;
         let next = prev;
+
+        // Online-ready automatic daily/weekly quest & gold exchange rollover at 00:00 / Monday 00:00
+        const dailyKey = services.time.getDailyKey(now);
+        const weeklyKey = services.time.getWeeklyKey(now);
+        const resetChecked = ensureQuestsResetPure(next, dailyKey, weeklyKey);
+        if (resetChecked !== next) {
+          changed = true;
+          next = resetChecked;
+        }
 
         if (next.expeditions.some((e) => !e.completed && now >= e.startedAt + e.durationMs)) {
           changed = true;
@@ -96,7 +106,8 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           if (res.count > 0) {
             changed = true;
             next = res.next;
-            batchToastMsg = `Auto-Claim: ${res.count} hadiah (+${res.goldGained}g)!`;
+            const jadeNote = res.jadeGained > 0 ? ` · +${res.jadeGained} Giok` : '';
+            batchToastMsg = `Auto-Claim: ${res.count} hadiah (+${res.goldGained.toLocaleString('id-ID')}g${jadeNote})!`;
           }
         }
 
@@ -340,7 +351,10 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
             lastRunLog: res.logs,
           },
         };
-        next = advanceDailyMission(next, 'expedition', 1);
+        const dk = services.time.getDailyKey();
+        const wk = services.time.getWeeklyKey();
+        next = incrementQuestProgressPure(next, 'abyss', 1, dk, wk);
+        next = incrementQuestProgressPure(next, 'arena_or_raid', 1, dk, wk);
         next = addForgePassXp(next, PASS_XP_REWARDS.autoAbyss);
         return next;
       });

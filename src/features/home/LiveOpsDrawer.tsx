@@ -1,22 +1,42 @@
 import React, { useState } from 'react';
-import { Award, CalendarCheck, CheckCheck, CheckCircle2, Flame, ScrollText, Trophy, X } from 'lucide-react';
+import {
+  Award,
+  CalendarCheck,
+  CheckCheck,
+  CheckCircle2,
+  Clock,
+  Flame,
+  Gift,
+  ScrollText,
+  Trophy,
+  X,
+} from 'lucide-react';
 import {
   ACHIEVEMENTS,
+  DAILY_ACTIVITY_MILESTONES,
   FORGE_PASS_MAX_LEVEL,
   LOGIN_REWARDS_7D,
   TITLE_MAP,
+  WEEKLY_ACTIVITY_MILESTONES,
+  formatDurationCompact,
   getAchievementMetric,
   getForgePassReward,
-  getTodayKey,
+  getMilestoneGoldAmount,
+  getReputationLevel,
 } from '../../core/engine';
-import type { GameState } from '../../core/types';
+import { useTick } from '../../core/TickContext';
+import { services } from '../../services';
+import type { GameState, QuestScope } from '../../core/types';
 
 type DrawerTab = 'missions' | 'login' | 'pass' | 'achievements';
 
 interface Props {
   state: GameState;
+  questClaimCounts: { daily: number; weekly: number; total: number };
   onClose: () => void;
-  onClaimMission: (missionId: string) => void;
+  onClaimQuest: (scope: QuestScope, questId: string) => void;
+  onClaimActivityMilestone: (scope: QuestScope, threshold: number) => void;
+  onClaimAllQuests: () => void;
   onClaimLogin: (dayIndex: number) => void;
   onClaimPassLevel: (level: number) => void;
   onClaimAchievement: (achId: string) => void;
@@ -27,8 +47,11 @@ interface Props {
 
 export const LiveOpsDrawer: React.FC<Props> = ({
   state,
+  questClaimCounts,
   onClose,
-  onClaimMission,
+  onClaimQuest,
+  onClaimActivityMilestone,
+  onClaimAllQuests,
   onClaimLogin,
   onClaimPassLevel,
   onClaimAchievement,
@@ -37,7 +60,17 @@ export const LiveOpsDrawer: React.FC<Props> = ({
   onSelectTitle,
 }) => {
   const [tab, setTab] = useState<DrawerTab>('missions');
-  const today = getTodayKey();
+  const [questScope, setQuestScope] = useState<QuestScope>('daily');
+  const { nowTs } = useTick();
+
+  const today = services.time.getDailyKey(nowTs);
+  const resetMs =
+    questScope === 'daily'
+      ? services.time.getMsUntilDailyReset(nowTs)
+      : services.time.getMsUntilWeeklyReset(nowTs);
+  const resetSec = Math.ceil(resetMs / 1000);
+  const repLv = getReputationLevel(state.reputation);
+
   const canClaimLoginToday =
     state.loginStreak.lastClaimDate !== today && state.loginStreak.dayIndex < LOGIN_REWARDS_7D.length;
 
@@ -45,25 +78,32 @@ export const LiveOpsDrawer: React.FC<Props> = ({
   if (state.forgePass.claimedLevels.includes(30)) unlockedTitles.push('grandmaster_pass');
   const uniqueTitles = Array.from(new Set(unlockedTitles));
 
+  const activeQuests = questScope === 'daily' ? state.dailyMissions.missions : (state.weeklyQuests?.quests ?? []);
+  const activePoints = questScope === 'daily' ? (state.dailyActivityPoints ?? 0) : (state.weeklyActivityPoints ?? 0);
+  const activeMilestones = questScope === 'daily' ? DAILY_ACTIVITY_MILESTONES : WEEKLY_ACTIVITY_MILESTONES;
+  const claimedMilestones =
+    questScope === 'daily' ? (state.claimedDailyMilestones ?? []) : (state.claimedWeeklyMilestones ?? []);
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/75">
       <div className="obsidian-glass flex h-full w-full max-w-md flex-col border-l border-amber-500/35 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-amber-500/25 px-4 py-3">
           <div>
-            <h2 className="font-display text-base font-bold text-amber-200">Misi, Event & Forge Pass</h2>
-            <p className="text-[10px] text-zinc-400">Aktivitas harian, streak 7 hari, pass gratis & gelar</p>
+            <h2 className="font-display text-base font-bold text-amber-200">Misi, Event &amp; Forge Pass</h2>
+            <p className="text-[10px] text-zinc-400">Misi Harian &amp; Mingguan, Poin Aktivitas, 7 Hari &amp; Gelar</p>
           </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Tutup Misi"
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl border border-zinc-700 bg-zinc-900/70 text-zinc-300 hover:bg-zinc-800"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Sub-tabs */}
+        {/* Auto-Claim & Claim All Bar */}
         <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 bg-black/50 px-3 py-1.5">
           <button
             type="button"
@@ -78,62 +118,203 @@ export const LiveOpsDrawer: React.FC<Props> = ({
           </button>
           <button
             type="button"
-            onClick={onClaimAllRewards}
+            onClick={tab === 'missions' ? onClaimAllQuests : onClaimAllRewards}
             className="inline-flex min-h-[30px] items-center gap-1 rounded-lg bg-gradient-to-r from-emerald-600 to-amber-500 px-3 text-[10px] font-bold text-black hover:brightness-110"
           >
             <CheckCheck className="h-3.5 w-3.5" />
             Klaim Semua
           </button>
         </div>
+
+        {/* Top 4 Drawer Tabs */}
         <div className="grid grid-cols-4 gap-1 border-b border-zinc-800/80 bg-black/35 p-2">
-          <TabPill active={tab === 'missions'} label="Misi" icon={<ScrollText className="h-3.5 w-3.5" />} onClick={() => setTab('missions')} />
-          <TabPill active={tab === 'login'} label="7 Hari" icon={<CalendarCheck className="h-3.5 w-3.5" />} dot={canClaimLoginToday} onClick={() => setTab('login')} />
+          <TabPill
+            active={tab === 'missions'}
+            label="Misi"
+            icon={<ScrollText className="h-3.5 w-3.5" />}
+            dot={questClaimCounts.total > 0}
+            onClick={() => setTab('missions')}
+          />
+          <TabPill
+            active={tab === 'login'}
+            label="7 Hari"
+            icon={<CalendarCheck className="h-3.5 w-3.5" />}
+            dot={canClaimLoginToday}
+            onClick={() => setTab('login')}
+          />
           <TabPill active={tab === 'pass'} label="Pass" icon={<Flame className="h-3.5 w-3.5" />} onClick={() => setTab('pass')} />
           <TabPill active={tab === 'achievements'} label="Gelar" icon={<Trophy className="h-3.5 w-3.5" />} onClick={() => setTab('achievements')} />
         </div>
 
         {/* Body */}
         <div className="flex-1 space-y-2.5 overflow-y-auto p-3 min-h-0">
-          {tab === 'missions' &&
-            state.dailyMissions.missions.map((m) => {
-              const done = m.progress >= m.target;
-              const pct = Math.min(100, (m.progress / m.target) * 100);
-              return (
-                <div key={m.id} className="rounded-xl border border-zinc-800 bg-black/45 p-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-[#f2ece1]">{m.title}</span>
-                    <span className="text-[11px] font-bold text-amber-300">
-                      {m.progress}/{m.target}
-                    </span>
-                  </div>
-                  <div className="my-2 h-2 overflow-hidden rounded-full bg-zinc-900">
-                    <div
-                      className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-zinc-400">
-                      Hadiah: {m.rewardGold}g · {m.rewardStones} Batu+ · {m.rewardPassXp} XP Pass
-                    </span>
-                    <button
-                      type="button"
-                      disabled={!done || m.claimed}
-                      onClick={() => onClaimMission(m.id)}
-                      className={`min-h-[34px] rounded-lg px-3 text-[11px] font-bold transition-all ${
-                        m.claimed
-                          ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30'
-                          : done
-                            ? 'bg-gradient-to-r from-amber-600 to-orange-500 text-black hover:brightness-110'
-                            : 'bg-zinc-800 text-zinc-500'
-                      }`}
-                    >
-                      {m.claimed ? 'Diklaim' : done ? 'Klaim' : 'Berjalan'}
-                    </button>
-                  </div>
+          {tab === 'missions' && (
+            <>
+              {/* Daily / Weekly Sub-Pills + Countdown */}
+              <div className="flex items-center justify-between gap-2">
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/60 p-1 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => setQuestScope('daily')}
+                    className={`relative min-h-[32px] rounded-lg px-2 text-[11px] font-bold transition-all ${
+                      questScope === 'daily'
+                        ? 'bg-amber-500/25 text-amber-200 border border-amber-400/60'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Misi Harian
+                    {questClaimCounts.daily > 0 && (
+                      <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                        {questClaimCounts.daily}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setQuestScope('weekly')}
+                    className={`relative min-h-[32px] rounded-lg px-2 text-[11px] font-bold transition-all ${
+                      questScope === 'weekly'
+                        ? 'bg-purple-500/25 text-purple-200 border border-purple-400/60'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Misi Mingguan
+                    {questClaimCounts.weekly > 0 && (
+                      <span className="ml-1 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white">
+                        {questClaimCounts.weekly}
+                      </span>
+                    )}
+                  </button>
                 </div>
-              );
-            })}
+              </div>
+
+              {/* Activity Point Progress Bar (20-100 Daily / 25-100 Weekly) */}
+              <div className="rounded-xl border border-amber-500/35 bg-gradient-to-b from-amber-950/30 to-black/65 p-3">
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-display font-bold text-amber-200">
+                    Poin Aktivitas {questScope === 'daily' ? 'Harian' : 'Mingguan'}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[10px] text-emerald-300 font-semibold">
+                    <Clock className="h-3 w-3" />
+                    Reset {formatDurationCompact(resetSec)}
+                  </span>
+                </div>
+
+                <div className="mt-1 flex items-center justify-between text-[10px]">
+                  <span className="font-black text-amber-300">{activePoints} / 100 Poin</span>
+                  <span className="text-zinc-400">
+                    {questScope === 'daily'
+                      ? 'Total: 200 Giok + 4 Tiket Relik'
+                      : 'Total: 800 Giok + 13 Tiket + 2 Segel ★'}
+                  </span>
+                </div>
+
+                <div className="my-2 h-2.5 overflow-hidden rounded-full border border-zinc-800 bg-black/80">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 via-orange-400 to-emerald-400 transition-all"
+                    style={{ width: `${Math.min(100, activePoints)}%` }}
+                  />
+                </div>
+
+                {/* Clickable Milestone Chests */}
+                <div
+                  className={`grid gap-1.5 ${
+                    activeMilestones.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+                  }`}
+                >
+                  {activeMilestones.map((ms) => {
+                    const claimed = claimedMilestones.includes(ms.threshold);
+                    const ready = !claimed && activePoints >= ms.threshold;
+                    const goldAmt = getMilestoneGoldAmount(ms, repLv);
+                    const shortReward = ms.jade
+                      ? `${ms.jade} Giok`
+                      : `${Math.round(goldAmt / 1000)}k g`;
+                    const fullTip = ms.goldScaleMult
+                      ? `${goldAmt.toLocaleString('id-ID')}g + ${ms.stones ?? 0} Batu+`
+                      : ms.label;
+
+                    return (
+                      <button
+                        key={ms.threshold}
+                        type="button"
+                        disabled={!ready}
+                        title={`Peti ${ms.threshold} Poin: ${fullTip}`}
+                        onClick={() => onClaimActivityMilestone(questScope, ms.threshold)}
+                        className={`flex flex-col items-center justify-between gap-0.5 rounded-lg border px-1 py-1.5 text-center transition-all ${
+                          claimed
+                            ? 'border-emerald-500/35 bg-emerald-950/35 text-emerald-300'
+                            : ready
+                              ? 'border-amber-400 bg-amber-500/25 text-amber-100 hover:brightness-110 cursor-pointer'
+                              : 'border-zinc-800 bg-zinc-950/70 text-zinc-400'
+                        }`}
+                      >
+                        <div className="flex items-center gap-0.5 text-[10px] font-black">
+                          {claimed ? (
+                            <CheckCircle2 className="h-3 w-3 text-emerald-400" />
+                          ) : (
+                            <Gift className={`h-3 w-3 ${ready ? 'text-amber-300' : 'text-zinc-500'}`} />
+                          )}
+                          <span>{ms.threshold}</span>
+                        </div>
+                        <span className="text-[9px] font-bold leading-tight truncate max-w-full">
+                          {claimed ? 'Diklaim' : ready ? 'Klaim!' : shortReward}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Quest Cards */}
+              <div className="space-y-2">
+                {activeQuests.map((m) => {
+                  const done = m.progress >= m.target;
+                  const pct = Math.min(100, (m.progress / m.target) * 100);
+                  const pts = m.activityPoints ?? (questScope === 'daily' ? 20 : 25);
+                  return (
+                    <div key={m.id} className="rounded-xl border border-zinc-800 bg-black/45 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="shrink-0 rounded bg-amber-500/20 border border-amber-400/40 px-1.5 py-0.2 text-[9px] font-black text-amber-300">
+                            +{pts} Poin
+                          </span>
+                          <span className="text-xs font-bold text-[#f2ece1] truncate">{m.title}</span>
+                        </div>
+                        <span className="shrink-0 text-[11px] font-bold text-amber-300">
+                          {m.progress}/{m.target}
+                        </span>
+                      </div>
+                      <div className="my-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-900">
+                        <div
+                          className="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] text-zinc-400">
+                          {m.rewardGold.toLocaleString('id-ID')}g · {m.rewardStones} Batu+ · {m.rewardPassXp} XP Pass
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!done || m.claimed}
+                          onClick={() => onClaimQuest(questScope, m.id)}
+                          className={`min-h-[30px] rounded-lg px-3 text-[11px] font-bold transition-all ${
+                            m.claimed
+                              ? 'bg-emerald-950/50 text-emerald-300 border border-emerald-500/30'
+                              : done
+                                ? 'bg-gradient-to-r from-amber-600 to-orange-500 text-black hover:brightness-110'
+                                : 'bg-zinc-800 text-zinc-500'
+                          }`}
+                        >
+                          {m.claimed ? 'Diklaim' : done ? 'Klaim' : 'Berjalan'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
           {tab === 'login' && (
             <div className="grid grid-cols-2 gap-2">

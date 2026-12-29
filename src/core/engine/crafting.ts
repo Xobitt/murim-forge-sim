@@ -28,12 +28,12 @@ import {
   SUBSTAT_POOL_MAP,
   getActiveBuffEffects,
   getActiveTitle,
-  getTodayKey,
   isTierUnlocked,
   toWebpPath,
   uid,
 } from './constants';
 import { getItemMaxEnhance, sanitizeGem } from './enhance';
+import { incrementQuestProgressPure } from './quests';
 
 export function canAffordMaterials(
   materials: Record<MaterialId, number>,
@@ -485,10 +485,6 @@ export function batchForgePure(
     }
   }
 
-  const today = getTodayKey();
-  const missions = state.dailyMissions.missions.map((m) =>
-    m.kind === 'forge' && m.progress < m.target ? { ...m, progress: Math.min(m.target, m.progress + count) } : m,
-  );
   const totalXp = state.forgePass.xp + Math.min(400, count * 6);
   const newPassLevel = Math.min(FORGE_PASS_MAX_LEVEL, 1 + Math.floor(totalXp / 100));
 
@@ -503,16 +499,16 @@ export function batchForgePure(
         }
       : prevCodex;
 
-  const nextState: GameState = {
+  let nextState: GameState = {
     ...state,
     materials: nextMats,
     inventory: [...kept, ...state.inventory],
     mastery: { ...state.mastery, [blueprint.id]: mastery + count },
     codex: nextCodex,
-    dailyMissions: { resetKey: state.dailyMissions.resetKey === today ? today : state.dailyMissions.resetKey, missions },
     forgePass: { ...state.forgePass, xp: totalXp, level: newPassLevel },
     stats: { ...state.stats, totalForged: state.stats.totalForged + count },
   };
+  nextState = incrementQuestProgressPure(nextState, 'forge', count);
 
   return {
     ok: true,

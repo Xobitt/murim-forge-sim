@@ -52,7 +52,7 @@ export const HomeScreen: React.FC = () => {
     {
       id: 'liveOps',
       title: 'Misi & Forge Pass',
-      sub: `Pass Lv.${state.forgePass.level} · Login 7 Hari`,
+      sub: `Harian ${state.dailyActivityPoints ?? 0}/100 · Mingguan ${state.weeklyActivityPoints ?? 0}/100`,
       icon: <ScrollText className="h-5 w-5" />,
       accent: 'text-rose-300 border-rose-500/40 bg-rose-950/35',
       badge: claimableCount > 0 ? claimableCount : undefined,

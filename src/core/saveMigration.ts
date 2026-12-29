@@ -12,7 +12,9 @@ import {
   SAVE_V9_BACKUP_KEY,
   SAVE_V10_BACKUP_KEY,
   SAVE_V11_BACKUP_KEY,
-  createDailyMissions,
+  SAVE_V12_BACKUP_KEY,
+  createDailyQuests,
+  createWeeklyQuests,
   createDefaultArtifactsState,
   createDefaultAutomation,
   createDefaultAwakening,
@@ -29,6 +31,7 @@ import {
   generateCustomer,
   generateSectOrders,
   getTodayKey,
+  getWeekKey,
   getVipTierInfo,
   sanitizeGem,
   sanitizeItem,
@@ -80,10 +83,74 @@ export function migrateSaveData(raw: unknown): GameState {
     : defaults.inventory;
 
   const today = getTodayKey();
-  const dailyMissions =
-    src.dailyMissions && src.dailyMissions.resetKey === today && Array.isArray(src.dailyMissions.missions)
-      ? src.dailyMissions
-      : { resetKey: today, missions: createDailyMissions(today) };
+  const weekKey = getWeekKey();
+  const dailyMissions = (() => {
+    const fresh = createDailyQuests(today);
+    if (!src.dailyMissions || src.dailyMissions.resetKey !== today || !Array.isArray(src.dailyMissions.missions)) {
+      return { resetKey: today, missions: fresh };
+    }
+    // If already v13 8-mission shape with questEvent, preserve cleanly
+    const existing = src.dailyMissions.missions;
+    const isV13Shape = existing.length === fresh.length && existing.every((m) => Boolean(m.questEvent));
+    if (isV13Shape) {
+      return { resetKey: today, missions: existing };
+    }
+    // Legacy v1-v12 4-mission format: carry over progress/claimed into matching v13 daily quests
+    const kindToEvent: Record<string, string> = {
+      forge: 'forge',
+      sell: 'shop',
+      enhance: 'enhance',
+      expedition: 'dungeon',
+    };
+    const merged = fresh.map((q) => {
+      const legacy = existing.find((old) => (old.questEvent ?? kindToEvent[old.kind]) === q.questEvent);
+      if (!legacy) return q;
+      return {
+        ...q,
+        progress: Math.min(q.target, Math.max(0, Math.floor(legacy.progress || 0))),
+        claimed: Boolean(legacy.claimed),
+      };
+    });
+    return { resetKey: today, missions: merged };
+  })();
+
+  const weeklyQuests = (() => {
+    const fresh = createWeeklyQuests(weekKey);
+    if (
+      src.weeklyQuests &&
+      src.weeklyQuests.weekKey === weekKey &&
+      Array.isArray(src.weeklyQuests.quests) &&
+      src.weeklyQuests.quests.length === fresh.length
+    ) {
+      return src.weeklyQuests;
+    }
+    return { weekKey, quests: fresh };
+  })();
+
+  const goldExchange =
+    src.goldExchange && src.goldExchange.dateKey === today && src.goldExchange.claims && typeof src.goldExchange.claims === 'object'
+      ? { dateKey: today, claims: { ...src.goldExchange.claims } }
+      : { dateKey: today, claims: {} };
+
+  const dailyActivityPoints =
+    src.dailyMissions?.resetKey === today && typeof src.dailyActivityPoints === 'number' && Number.isFinite(src.dailyActivityPoints)
+      ? Math.max(0, Math.min(100, Math.floor(src.dailyActivityPoints)))
+      : dailyMissions.missions.filter((m) => m.claimed).reduce((sum, m) => sum + (m.activityPoints ?? 20), 0);
+
+  const claimedDailyMilestones =
+    src.dailyMissions?.resetKey === today && Array.isArray(src.claimedDailyMilestones)
+      ? src.claimedDailyMilestones.filter((n): n is number => typeof n === 'number')
+      : [];
+
+  const weeklyActivityPoints =
+    src.weeklyQuests?.weekKey === weekKey && typeof src.weeklyActivityPoints === 'number' && Number.isFinite(src.weeklyActivityPoints)
+      ? Math.max(0, Math.min(100, Math.floor(src.weeklyActivityPoints)))
+      : 0;
+
+  const claimedWeeklyMilestones =
+    src.weeklyQuests?.weekKey === weekKey && Array.isArray(src.claimedWeeklyMilestones)
+      ? src.claimedWeeklyMilestones.filter((n): n is number => typeof n === 'number')
+      : [];
 
   const heroLoadouts = { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) };
   const autoSrc = src.automation ?? defaults.automation;
@@ -113,8 +180,14 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 12,
+    version: 13,
     schemaVersion: CURRENT_SCHEMA_VERSION,
+    goldExchange,
+    weeklyQuests,
+    dailyActivityPoints: Math.min(100, dailyActivityPoints),
+    claimedDailyMilestones,
+    weeklyActivityPoints: Math.min(100, weeklyActivityPoints),
+    claimedWeeklyMilestones,
     savedAt: typeof src.savedAt === 'number' ? src.savedAt : typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     lastSavedAt: typeof src.lastSavedAt === 'number' ? src.lastSavedAt : Date.now(),
     workshopName: typeof src.workshopName === 'string' && src.workshopName.trim() ? src.workshopName : defaults.workshopName,
@@ -485,7 +558,9 @@ export function loadAndMigrateFromStorage(): {
                           ? SAVE_V9_BACKUP_KEY
                           : oldSchema === 10
                             ? SAVE_V10_BACKUP_KEY
-                            : SAVE_V11_BACKUP_KEY;
+                            : oldSchema === 11
+                              ? SAVE_V11_BACKUP_KEY
+                              : SAVE_V12_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

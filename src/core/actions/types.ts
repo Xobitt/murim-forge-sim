@@ -16,7 +16,8 @@ export type ModalKey =
   | 'settings'
   | 'upgrades'
   | 'topUp'
-  | 'codex';
+  | 'codex'
+  | 'goldExchange';
 
 export interface ActionDeps {
   stateRef: MutableRefObject<GameState>;

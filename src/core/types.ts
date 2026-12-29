@@ -891,9 +891,25 @@ export interface Consumables {
   starSeal: number;
 }
 
+export type QuestEventType =
+  | 'forge'
+  | 'enhance'
+  | 'ascension'
+  | 'dungeon'
+  | 'abyss'
+  | 'world_boss'
+  | 'shop'
+  | 'alchemy'
+  | 'arena_or_raid'
+  | 'daily_100';
+
+export type QuestScope = 'daily' | 'weekly';
+
 export interface DailyMission {
   id: string;
   kind: MissionKind;
+  questEvent?: QuestEventType;
+  activityPoints?: number;
   title: string;
   target: number;
   progress: number;
@@ -901,6 +917,41 @@ export interface DailyMission {
   rewardGold: number;
   rewardStones: number;
   rewardPassXp: number;
+}
+
+export interface ActivityMilestoneDef {
+  threshold: number;
+  label: string;
+  goldScaleMult?: number;
+  stones?: number;
+  jade?: number;
+  tickets?: number;
+  skillBooks?: number;
+  reforge?: number;
+  transferScrolls?: number;
+  starSeal?: number;
+}
+
+export interface GoldExchangeOfferDef {
+  id: string;
+  title: string;
+  subtitle: string;
+  jadeCost: number;
+  goldMult: number;
+  goldAmount: number;
+  dailyLimit: number;
+  bonusLabel?: string;
+  isFree?: boolean;
+}
+
+export interface GoldExchangeState {
+  dateKey: string;
+  claims: Record<string, number>;
+}
+
+export interface WeeklyQuestsState {
+  weekKey: string;
+  quests: DailyMission[];
 }
 
 export interface LoginStreakState {
@@ -1192,6 +1243,12 @@ export interface GameState {
     resetKey: string;
     missions: DailyMission[];
   };
+  goldExchange: GoldExchangeState;
+  weeklyQuests: WeeklyQuestsState;
+  dailyActivityPoints: number;
+  claimedDailyMilestones: number[];
+  weeklyActivityPoints: number;
+  claimedWeeklyMilestones: number[];
   loginStreak: LoginStreakState;
   forgePass: ForgePassState;
   achievements: AchievementsState;

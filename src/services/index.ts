@@ -2,6 +2,7 @@ import { localAuctionService } from './local/auctionService';
 import { localBillingService } from './local/billingService';
 import { localLeaderboardService } from './local/leaderboardService';
 import { localSaveService } from './local/saveService';
+import { localTimeService } from './local/timeService';
 import { localWorldBossService } from './local/worldBossService';
 import { localWorldFeedService } from './local/worldFeedService';
 import type { AppMode, ServiceRegistry } from './types';
@@ -14,6 +15,7 @@ export const APP_MODE: AppMode = 'offline';
 
 export const services: ServiceRegistry = {
   mode: APP_MODE,
+  time: localTimeService,
   save: localSaveService,
   leaderboard: localLeaderboardService,
   auction: localAuctionService,

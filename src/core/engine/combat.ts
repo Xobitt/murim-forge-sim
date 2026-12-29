@@ -46,6 +46,7 @@ import { GEM_KINDS, createGem, getItemEffectiveStats } from './enhance';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
 import { calcSectLegionBonus } from './skills';
 import { runBattleSimulation } from './battleSim';
+import { incrementQuestProgressPure } from './quests';
 
 const HERO_ROLE_BONUSES: Record<
   string,
@@ -1051,19 +1052,12 @@ export function applyExpeditionClaimPure(
     }
   });
 
-  const today = getTodayKey();
-  const baseMissions =
-    state.dailyMissions.resetKey === today ? state.dailyMissions.missions : state.dailyMissions.missions;
-  const missions = baseMissions.map((m) =>
-    m.kind === 'expedition' && m.progress < m.target
-      ? { ...m, progress: Math.min(m.target, m.progress + targets.length) }
-      : m,
-  );
+  const wonCount = targets.filter((t) => t.won).length;
   const xpGain = (opts?.isAutoRaid ? PASS_XP_REWARDS.autoRaid : PASS_XP_REWARDS.expedition) * targets.length;
   const totalXp = state.forgePass.xp + xpGain;
-  const newPassLevel = Math.min(20, 1 + Math.floor(totalXp / 100));
+  const newPassLevel = Math.min(30, 1 + Math.floor(totalXp / 100));
 
-  const nextState: GameState = {
+  let nextState: GameState = {
     ...state,
     gold: state.gold + goldSum,
     skillBooks: (state.skillBooks ?? 0) + booksSum,
@@ -1091,10 +1085,13 @@ export function applyExpeditionClaimPure(
           totalGems: state.raidSession.totalGems + gemCount,
         }
       : state.raidSession,
-    dailyMissions: { ...state.dailyMissions, missions },
     forgePass: { ...state.forgePass, xp: totalXp, level: newPassLevel },
     stats: { ...state.stats, totalExpeditions: state.stats.totalExpeditions + targets.length },
   };
+  nextState = incrementQuestProgressPure(nextState, 'dungeon', targets.length);
+  if (wonCount > 0) {
+    nextState = incrementQuestProgressPure(nextState, 'arena_or_raid', wonCount);
+  }
 
   return { state: nextState, claimedCount: targets.length, goldSum, matCount, shardCount, gemCount };
 }

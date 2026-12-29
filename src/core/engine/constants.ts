@@ -56,7 +56,8 @@ export const SAVE_V8_BACKUP_KEY = 'murim_forge_save_v8_backup';
 export const SAVE_V9_BACKUP_KEY = 'murim_forge_save_v9_backup';
 export const SAVE_V10_BACKUP_KEY = 'murim_forge_save_v10_backup';
 export const SAVE_V11_BACKUP_KEY = 'murim_forge_save_v11_backup';
-export const CURRENT_SCHEMA_VERSION = 12;
+export const SAVE_V12_BACKUP_KEY = 'murim_forge_save_v12_backup';
+export const CURRENT_SCHEMA_VERSION = 13;
 
 export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
   {
@@ -557,9 +558,22 @@ export function getForgePassReward(level: number): {
   return { label: `${80 + level * 15}g + 1 Batu+`, gold: 80 + level * 15, stones: 1 };
 }
 
-export function getTodayKey(): string {
-  const d = new Date();
+export function getTodayKey(nowMs = Date.now()): string {
+  const d = new Date(nowMs);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** ISO-8601 week key (YYYY-Www), resetting Monday 00:00 local time */
+export function getWeekKey(nowMs = Date.now()): string {
+  const d = new Date(nowMs);
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const dayNum = (target.getDay() + 6) % 7;
+  target.setDate(target.getDate() - dayNum + 3);
+  const firstThursday = new Date(target.getFullYear(), 0, 4);
+  const firstDayNum = (firstThursday.getDay() + 6) % 7;
+  firstThursday.setDate(firstThursday.getDate() - firstDayNum + 3);
+  const weekNo = 1 + Math.round((target.getTime() - firstThursday.getTime()) / (7 * 24 * 60 * 60 * 1000));
+  return `${target.getFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
 export function getReputationLevel(rep: number): number {
@@ -803,6 +817,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     description: 'Jimat keramat yang melindungi Equipment atau Batu T5 utama 100% dari kehancuran saat gagal Ascension.',
     uses: ['Ascension Equipment ★0–★5 tanpa risiko hancur', 'Ascension Batu Roh T5 ★0–★5'],
     sources: [
+      { label: 'Aktivitas Mingguan 100 Poin (+2 Segel/minggu)', navTab: 'home' },
       { label: 'Toko Tukar (Lencana Boss) & Black Market', navTab: 'shop' },
       { label: 'Boss Menara Abyss (kelipatan 10) & World Boss', navTab: 'expedition' },
       { label: 'Peti Relik Murim & Toko Giok Abadi', navTab: 'home' },
@@ -817,6 +832,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     description: 'Naskah pewarisan non-destruktif untuk memindahkan level +90 antar equipment slot sama tanpa biaya Gold/Batu+.',
     uses: ['Transfer / Tukar Level Equipment di Penguatan (+90)'],
     sources: [
+      { label: 'Aktivitas Harian 100 Poin (+1/hari)', navTab: 'home' },
       { label: 'Kios Harian (-50%) & Toko Tukar (Koin Abyss)', navTab: 'shop' },
       { label: 'Hadiah Kontrak Sekte di Kasir Toko', navTab: 'shop' },
       { label: 'Dungeon Neraka (18%) & Milestone Lantai Abyss (Lt.25–200)', navTab: 'expedition' },
@@ -831,9 +847,39 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     description: 'Kitab rahasia sekte untuk menaikkan level Jurus S1–S3 Hero (Lv.1 → Lv.10) dan memangkas Cooldown.',
     uses: ['Upgrade Jurus S1–S3 di Tab Hero'],
     sources: [
+      { label: 'Aktivitas Harian (60 Poin) & Mingguan (50 Poin)', navTab: 'home' },
       { label: 'Dungeon T2–T5, Menara Abyss & World Boss', navTab: 'expedition' },
       { label: 'Konversi Over-Shard ★5 di Alkimia', navTab: 'forge', forgeSubTab: 'alchemy' },
       { label: 'Kontrak Sekte, Kios Harian & Toko Tukar', navTab: 'shop' },
+    ],
+  },
+  jade_currency: {
+    id: 'jade_currency',
+    name: 'Giok Abadi',
+    icon: '/assets/icons/mat_jade_crystal.webp',
+    category: 'currency',
+    rarity: 'mythic',
+    description: 'Mata uang premium Murim yang bisa didapat gratis tiap hari/minggu dari Aktivitas Misi, serta lewat Paviliun Top-Up.',
+    uses: [
+      'Tukar Giok → Gold Instan (klik tombol + di samping Gold)',
+      'Belanja Toko Giok Abadi (Segel ★, Kitab Jurus, Tiket Relik, Shard)',
+    ],
+    sources: [
+      { label: 'Aktivitas Harian (hingga 200 Giok/hari) & Mingguan (800 Giok/minggu)', navTab: 'home' },
+      { label: 'Paviliun Top-Up & Kartu Bulanan (1×/hari)', navTab: 'home' },
+    ],
+  },
+  relic_ticket: {
+    id: 'relic_ticket',
+    name: 'Tiket Peti Relik',
+    icon: ITEM_ICONS.relic_chest,
+    category: 'currency',
+    rarity: 'legendary',
+    description: 'Tiket panggilan Peti Relik Murim untuk mendapatkan Batu Roh, Hero Shard, Segel Bintang, dan Kitab Jurus.',
+    uses: ['Panggil 1× / 10× / 100× / 1000× di Peti Relik Murim'],
+    sources: [
+      { label: 'Aktivitas Harian (4 Tiket/hari) & Mingguan (13 Tiket/minggu)', navTab: 'home' },
+      { label: 'Drop Dungeon, Menara Abyss & Toko Giok Abadi', navTab: 'expedition' },
     ],
   },
   abyss_coin: {

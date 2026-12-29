@@ -14,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v11 -> v12)', () => {
+describe('saveMigration (v1–v12 -> v13)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -156,7 +156,7 @@ describe('saveMigration (v1–v11 -> v12)', () => {
       claimedAbyssMilestones: undefined,
     };
     const migratedV11 = migrateSaveData(v11);
-    expect(migratedV11.schemaVersion).toBe(12);
+    expect(migratedV11.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migratedV11.gold).toBe(91234);
     expect(migratedV11.dungeonClears.crypt_iron?.normal).toBe(5);
     expect(migratedV11.dungeonClears.jade_pagoda?.normal).toBe(2);
@@ -166,6 +166,40 @@ describe('saveMigration (v1–v11 -> v12)', () => {
     expect(migratedV11.worldBoss.bestDamage).toBe(180_000);
     expect(migratedV11.worldBoss.claimedMilestones).toEqual([]);
     expect(migratedV11.worldBoss.maxEnragePhase).toBe(0);
+
+    // v12 -> v13 migration: preserves all old data, upgrades legacy 4 daily missions -> 8 v13 quests, initializes weekly & goldExchange
+    const todayKey = base.dailyMissions.resetKey;
+    const v12 = {
+      ...base,
+      schemaVersion: 12,
+      gold: 123_456,
+      jadeCurrency: 250,
+      dailyMissions: {
+        resetKey: todayKey,
+        missions: [
+          { id: 'old_forge', kind: 'forge', title: 'Tempa 5', target: 5, progress: 4, claimed: false, rewardGold: 220, rewardStones: 3, rewardPassXp: 65 },
+          { id: 'old_sell', kind: 'sell', title: 'Jual 2', target: 2, progress: 2, claimed: true, rewardGold: 180, rewardStones: 2, rewardPassXp: 55 },
+        ],
+      },
+      goldExchange: undefined,
+      weeklyQuests: undefined,
+      dailyActivityPoints: undefined,
+      claimedDailyMilestones: undefined,
+      weeklyActivityPoints: undefined,
+      claimedWeeklyMilestones: undefined,
+    };
+    const migratedV12 = migrateSaveData(v12);
+    expect(migratedV12.schemaVersion).toBe(13);
+    expect(migratedV12.gold).toBe(123_456);
+    expect(migratedV12.jadeCurrency).toBe(250);
+    expect(migratedV12.dailyMissions.missions).toHaveLength(8);
+    expect(migratedV12.dailyMissions.missions.find((m) => m.questEvent === 'forge')?.progress).toBe(4);
+    expect(migratedV12.dailyMissions.missions.find((m) => m.questEvent === 'shop')?.claimed).toBe(true);
+    expect(migratedV12.dailyActivityPoints).toBe(20);
+    expect(migratedV12.weeklyQuests.quests).toHaveLength(6);
+    expect(migratedV12.goldExchange.claims).toEqual({});
+    expect(migratedV12.claimedDailyMilestones).toEqual([]);
+    expect(migratedV12.claimedWeeklyMilestones).toEqual([]);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

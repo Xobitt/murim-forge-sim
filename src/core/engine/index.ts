@@ -8,3 +8,4 @@ export * from './battleSim';
 export * from './combat';
 export * from './economy';
 export * from './itemFilters';
+export * from './quests';

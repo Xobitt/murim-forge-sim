@@ -8,9 +8,10 @@ import {
   getAchievementMetric,
   getActiveSmithTitle,
   getCodexGlobalBonus,
+  getQuestClaimableCountsPure,
   getReputationLevel,
-  getTodayKey,
   getTotalRosterCp,
+  hasFreeGoldExchangeAvailable,
 } from './engine';
 import { services } from '../services';
 import { useBillingActions } from './actions/useBillingActions';
@@ -51,6 +52,7 @@ function useGameController() {
     upgrades: false,
     topUp: false,
     codex: false,
+    goldExchange: false,
   });
   const [inspectItemId, setInspectItemId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -76,7 +78,7 @@ function useGameController() {
       return;
     }
     setModals((prev) => {
-      const order: ModalKey[] = ['topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const order: ModalKey[] = ['goldExchange', 'topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
@@ -114,7 +116,7 @@ function useGameController() {
 
   useEffect(() => {
     if (boot.migratedFromV1) {
-      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.4.4 (Schema v12)!', 'jade');
+      pushToast('Save berhasil dimigrasi mulus ke Murim Forge v3.5 (Schema v13)!', 'jade');
     }
   }, [boot.migratedFromV1, pushToast]);
 
@@ -241,9 +243,26 @@ function useGameController() {
     state.automation.autoSalvage,
   ].filter(Boolean).length;
 
+  const questClaimCounts = useMemo(
+    () => getQuestClaimableCountsPure(state, services.time.getDailyKey(), services.time.getWeeklyKey()),
+    [
+      state.dailyMissions,
+      state.dailyActivityPoints,
+      state.claimedDailyMilestones,
+      state.weeklyQuests,
+      state.weeklyActivityPoints,
+      state.claimedWeeklyMilestones,
+    ],
+  );
+
+  const hasFreeGoldExchange = useMemo(
+    () => hasFreeGoldExchangeAvailable(state, services.time.getDailyKey()),
+    [state.goldExchange],
+  );
+
   const claimableCount = useMemo(() => {
-    const today = getTodayKey();
-    let count = state.dailyMissions.missions.filter((m) => m.progress >= m.target && !m.claimed).length;
+    const today = services.time.getDailyKey();
+    let count = questClaimCounts.total;
     if (state.loginStreak.lastClaimDate !== today && state.loginStreak.dayIndex < LOGIN_REWARDS_7D.length) count += 1;
     count += Array.from({ length: state.forgePass.level }, (_, i) => i + 1).filter(
       (lv) => !state.forgePass.claimedLevels.includes(lv),
@@ -252,7 +271,7 @@ function useGameController() {
       (a) => getAchievementMetric(state, a.metric) >= a.target && !state.achievements.claimedIds.includes(a.id),
     ).length;
     return count;
-  }, [state.achievements, state.dailyMissions, state.forgePass, state.loginStreak, state.stats, state.abyssTower.highestFloor, state.reputation]);
+  }, [questClaimCounts.total, state.achievements, state.forgePass, state.loginStreak, state.stats, state.abyssTower.highestFloor, state.reputation]);
 
   const unreadMailCount = state.inbox.filter((m) => !m.claimed).length;
   const completedExpCount = state.expeditions.filter((e) => e.completed).length;
@@ -285,6 +304,8 @@ function useGameController() {
       playerRank,
       activeAutoCount,
       claimableCount,
+      questClaimCounts,
+      hasFreeGoldExchange,
       unreadMailCount,
       completedExpCount,
       codexSummary,
@@ -330,6 +351,8 @@ function useGameController() {
       playerRank,
       activeAutoCount,
       claimableCount,
+      questClaimCounts,
+      hasFreeGoldExchange,
       unreadMailCount,
       completedExpCount,
       codexSummary,

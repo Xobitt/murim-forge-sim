@@ -14,6 +14,7 @@ export const Header: React.FC = () => {
     smithTitle,
     codexSummary,
     activeAutoCount,
+    hasFreeGoldExchange,
     unreadMailCount,
     setModal,
     openAlchemy,
@@ -100,10 +101,24 @@ export const Header: React.FC = () => {
           </div>
         )}
 
-        <div className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-amber-400/55 bg-gradient-to-b from-amber-950/75 to-black/80 px-2 text-[10px] sm:text-[11px] font-black text-amber-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.28)]">
+        <button
+          type="button"
+          onClick={() => setModal('goldExchange', true)}
+          title="Tukar Giok Abadi → Gold (Subsidi Gratis 1×/Hari)"
+          className="relative inline-flex min-h-[30px] items-center gap-1 rounded-full border border-amber-400/55 bg-gradient-to-b from-amber-950/75 to-black/80 pl-2 pr-1 text-[10px] sm:text-[11px] font-black text-amber-300 shadow-[inset_0_1px_0_rgba(254,240,138,0.28)] hover:brightness-110 transition-all"
+        >
           <Coins className="h-3.5 w-3.5 text-amber-400 shrink-0" />
-          {state.gold.toLocaleString('id-ID')}g
-        </div>
+          <span>{state.gold.toLocaleString('id-ID')}g</span>
+          <span className="flex h-4 w-4 items-center justify-center rounded-full bg-amber-400 text-black">
+            <Plus className="h-3 w-3 stroke-[3]" />
+          </span>
+          {hasFreeGoldExchange && (
+            <span
+              className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border border-black bg-emerald-400"
+              aria-label="Subsidi Gold Gratis Tersedia"
+            />
+          )}
+        </button>
 
         <button
           type="button"

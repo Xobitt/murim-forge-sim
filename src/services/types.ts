@@ -148,8 +148,17 @@ export interface IBillingService {
   ): { state: GameState; granted: boolean };
 }
 
+export interface ITimeService {
+  getNowMs(): number;
+  getDailyKey(nowMs?: number): string;
+  getWeeklyKey(nowMs?: number): string;
+  getMsUntilDailyReset(nowMs?: number): number;
+  getMsUntilWeeklyReset(nowMs?: number): number;
+}
+
 export interface ServiceRegistry {
   mode: AppMode;
+  time: ITimeService;
   save: ISaveService;
   leaderboard: ILeaderboardService;
   auction: IAuctionService;

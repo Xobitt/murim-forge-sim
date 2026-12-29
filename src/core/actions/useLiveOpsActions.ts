@@ -8,9 +8,12 @@ import {
   REDEEM_CODES,
   TITLE_MAP,
   WORKSHOP_META,
-  addForgePassXp,
   advanceDayPure,
   canAffordMaterials,
+  claimActivityMilestonePure,
+  claimAllQuestsPure,
+  claimGoldExchangePure,
+  claimQuestRewardPure,
   craftPotionBatchPure,
   createCraftedItem,
   createInitialState,
@@ -18,6 +21,7 @@ import {
   getForgePassReward,
   getTodayKey,
   getUpgradeCost,
+  incrementQuestProgressPure,
   rollRelicChestBatchPure,
   transmuteMaterialPure,
 } from '../engine';
@@ -28,45 +32,43 @@ import type {
   GameState,
   MaterialId,
   PotionId,
+  QuestScope,
   RelicBatchPullSummary,
   WorkshopKey,
 } from '../types';
 import type { ActionDeps } from './types';
 
 export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx, persistNow }: ActionDeps) {
-  const claimAllInternal = useCallback((prev: GameState): { next: GameState; count: number; goldGained: number } => {
-    let count = 0;
-    let goldGained = 0;
-    let next = prev;
-    const nextMats = { ...prev.materials };
-    const nextPotions = { ...prev.potions };
-    let nextStab = prev.consumables.stabilizer ?? 0;
-    let nextReforge = prev.consumables.reforgeCrystal ?? 0;
-    let nextStarSeal = prev.consumables.starSeal ?? 0;
-    let nextJade = prev.jadeCurrency ?? 0;
-    let nextSkillBooks = prev.skillBooks ?? 0;
-    let nextAbyssCoins = prev.abyssCoins ?? 0;
-    let nextBossMedals = prev.bossMedals ?? 0;
-    let nextTickets = prev.relicChest.tickets;
-    let nextTitle = prev.activeTitleId;
+  const claimAllInternal = useCallback((prev: GameState): { next: GameState; count: number; goldGained: number; jadeGained: number } => {
+    const dk = services.time.getDailyKey();
+    const wk = services.time.getWeeklyKey();
+    const questRes = claimAllQuestsPure(prev, dk, wk);
+    let next = questRes.state;
+    let count = questRes.claimedQuests + questRes.claimedMilestones;
+    let goldGained = questRes.goldGained;
+    let jadeGained = questRes.jadeGained;
 
-    const missions = next.dailyMissions.missions.map((m) => {
-      if (m.progress >= m.target && !m.claimed) {
-        count += 1;
-        goldGained += m.rewardGold;
-        nextMats.enhance_stone = (nextMats.enhance_stone ?? 0) + m.rewardStones;
-        next = addForgePassXp(next, m.rewardPassXp);
-        return { ...m, claimed: true };
-      }
-      return m;
-    });
+    const nextMats = { ...next.materials };
+    const nextPotions = { ...next.potions };
+    let nextStab = next.consumables.stabilizer ?? 0;
+    let nextReforge = next.consumables.reforgeCrystal ?? 0;
+    let nextStarSeal = next.consumables.starSeal ?? 0;
+    let nextJade = next.jadeCurrency ?? 0;
+    let nextSkillBooks = next.skillBooks ?? 0;
+    let nextAbyssCoins = next.abyssCoins ?? 0;
+    let nextBossMedals = next.bossMedals ?? 0;
+    let nextTickets = next.relicChest.tickets;
+    let nextTitle = next.activeTitleId;
+
+    let extraGold = 0;
+    let extraJade = 0;
 
     const claimedLevels = [...next.forgePass.claimedLevels];
     for (let lv = 1; lv <= next.forgePass.level; lv++) {
       if (!claimedLevels.includes(lv)) {
         const r = getForgePassReward(lv);
         count += 1;
-        goldGained += r.gold;
+        extraGold += r.gold;
         nextMats.enhance_stone = (nextMats.enhance_stone ?? 0) + r.stones;
         nextStab += r.stabilizer ?? 0;
         nextReforge += r.reforge ?? 0;
@@ -80,7 +82,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     ACHIEVEMENTS.forEach((a) => {
       if (getAchievementMetric(next, a.metric) >= a.target && !claimedAch.includes(a.id)) {
         count += 1;
-        goldGained += a.rewardGold;
+        extraGold += a.rewardGold;
         nextTitle = a.titleId;
         claimedAch.push(a.id);
         if (!unlockedAch.includes(a.id)) unlockedAch.push(a.id);
@@ -90,12 +92,13 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     const inbox = next.inbox.map((m) => {
       if (m.claimed) return m;
       count += 1;
-      goldGained += m.rewardGold ?? 0;
+      extraGold += m.rewardGold ?? 0;
       nextMats.enhance_stone = (nextMats.enhance_stone ?? 0) + (m.rewardStones ?? 0);
       nextTickets += m.rewardTickets ?? 0;
       nextStab += m.rewardStabilizer ?? 0;
       nextReforge += m.rewardReforge ?? 0;
       nextStarSeal += m.rewardStarSeal ?? 0;
+      extraJade += m.rewardJade ?? 0;
       nextJade += m.rewardJade ?? 0;
       nextSkillBooks += m.rewardSkillBooks ?? 0;
       nextAbyssCoins += m.rewardAbyssCoins ?? 0;
@@ -113,14 +116,18 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       return { ...m, claimed: true };
     });
 
-    if (count === 0) return { next: prev, count: 0, goldGained: 0 };
+    if (count === 0) return { next: prev, count: 0, goldGained: 0, jadeGained: 0 };
+
+    goldGained += extraGold;
+    jadeGained += extraJade;
 
     return {
       count,
       goldGained,
+      jadeGained,
       next: {
         ...next,
-        gold: next.gold + goldGained,
+        gold: next.gold + extraGold,
         jadeCurrency: nextJade,
         skillBooks: nextSkillBooks,
         abyssCoins: nextAbyssCoins,
@@ -130,7 +137,6 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         consumables: { stabilizer: nextStab, reforgeCrystal: nextReforge, starSeal: nextStarSeal },
         relicChest: { ...next.relicChest, tickets: nextTickets },
         activeTitleId: nextTitle,
-        dailyMissions: { ...next.dailyMissions, missions },
         forgePass: { ...next.forgePass, claimedLevels },
         achievements: { unlockedIds: unlockedAch, claimedIds: claimedAch },
         inbox,
@@ -184,20 +190,24 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     (Object.entries(def.craftMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
       nextMats[k] = Math.max(0, (nextMats[k] ?? 0) - v);
     });
-    stateRef.current =
+    const dk = services.time.getDailyKey();
+    const wk = services.time.getWeeklyKey();
+    const craftedCur =
       id === 'stabilizer'
         ? { ...cur, materials: nextMats, consumables: { ...cur.consumables, stabilizer: (cur.consumables.stabilizer ?? 0) + 1 } }
         : { ...cur, materials: nextMats, potions: { ...cur.potions, [id]: (cur.potions[id] ?? 0) + 1 } };
+    stateRef.current = incrementQuestProgressPure(craftedCur, 'alchemy', 1, dk, wk);
     setState((prev) => {
       if (!canAffordMaterials(prev.materials, def.craftMaterials)) return prev;
       const nm = { ...prev.materials };
       (Object.entries(def.craftMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
         nm[k] = Math.max(0, (nm[k] ?? 0) - v);
       });
-      if (id === 'stabilizer') {
-        return { ...prev, materials: nm, consumables: { ...prev.consumables, stabilizer: (prev.consumables.stabilizer ?? 0) + 1 } };
-      }
-      return { ...prev, materials: nm, potions: { ...prev.potions, [id]: (prev.potions[id] ?? 0) + 1 } };
+      const updated =
+        id === 'stabilizer'
+          ? { ...prev, materials: nm, consumables: { ...prev.consumables, stabilizer: (prev.consumables.stabilizer ?? 0) + 1 } }
+          : { ...prev, materials: nm, potions: { ...prev.potions, [id]: (prev.potions[id] ?? 0) + 1 } };
+      return incrementQuestProgressPure(updated, 'alchemy', 1, dk, wk);
     });
     playRepeatSfx('quench');
     if (!opts?.silent) pushToast(`Berhasil meracik ${def.name}!`, 'jade');
@@ -211,8 +221,15 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         pushToast(res.error, 'crimson');
         return false;
       }
-      stateRef.current = res.state;
-      setState(res.state);
+      const nextState = incrementQuestProgressPure(
+        res.state,
+        'alchemy',
+        res.crafted,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
+      );
+      stateRef.current = nextState;
+      setState(nextState);
       audioEngine.playGong(res.crafted >= 10 ? 'grand' : 'medium');
       pushToast(`Meracik ${res.crafted}× ${POTION_MAP[id].name}!`, 'jade');
       return true;
@@ -227,8 +244,15 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         pushToast(res.error, 'crimson');
         return false;
       }
-      stateRef.current = res.state;
-      setState(res.state);
+      const nextState = incrementQuestProgressPure(
+        res.state,
+        'alchemy',
+        res.times,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
+      );
+      stateRef.current = nextState;
+      setState(nextState);
       audioEngine.playGong(res.times >= 10 ? 'grand' : 'medium');
       pushToast(`Transmutasi ${res.times}× selesai (+${res.totalOut.toLocaleString('id-ID')} hasil)!`, 'jade');
       return true;
@@ -316,9 +340,11 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       pushToast('Tidak ada hadiah siap klaim saat ini.', 'amber');
       return;
     }
+    stateRef.current = res.next;
     setState(res.next);
     audioEngine.playCoins();
-    pushToast(`Klaim Semua: ${res.count} hadiah (+${res.goldGained}g)!`, 'jade');
+    const jadePart = res.jadeGained > 0 ? ` · +${res.jadeGained} Giok` : '';
+    pushToast(`Klaim Semua: ${res.count} hadiah (+${res.goldGained.toLocaleString('id-ID')}g${jadePart})!`, 'jade');
   }, [claimAllInternal, pushToast, setState, stateRef]);
 
   const handleRedeemCode = useCallback((rawCode: string): { ok: boolean; msg: string } => {
@@ -392,23 +418,97 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     });
   }, [pushToast, setState]);
 
-  const handleClaimMission = useCallback((missionId: string) => {
-    setState((prev) => {
-      const m = prev.dailyMissions.missions.find((x) => x.id === missionId);
-      if (!m || m.claimed || m.progress < m.target) return prev;
-      return addForgePassXp(
-        {
-          ...prev,
-          gold: prev.gold + m.rewardGold,
-          materials: { ...prev.materials, enhance_stone: (prev.materials.enhance_stone ?? 0) + m.rewardStones },
-          dailyMissions: { ...prev.dailyMissions, missions: prev.dailyMissions.missions.map((x) => (x.id === missionId ? { ...x, claimed: true } : x)) },
-        },
-        m.rewardPassXp,
+  const handleClaimGoldExchange = useCallback(
+    (offerId: string): boolean => {
+      const res = claimGoldExchangePure(stateRef.current, offerId, services.time.getDailyKey());
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playCoins();
+      pushToast(
+        `${res.offer.title}: +${res.goldGained.toLocaleString('id-ID')}g${res.jadeSpent > 0 ? ` (-${res.jadeSpent} Giok)` : ' (Gratis!)'}`,
+        'amber',
       );
-    });
-    audioEngine.playCoins();
-    pushToast('Hadiah Misi Harian diklaim!', 'jade');
-  }, [pushToast, setState]);
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleClaimQuest = useCallback(
+    (scope: QuestScope, questId: string): boolean => {
+      const res = claimQuestRewardPure(
+        stateRef.current,
+        scope,
+        questId,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playCoins();
+      pushToast(`Misi diklaim! +${res.quest.rewardGold}g · +${res.pointsGained} Poin Aktivitas`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleClaimActivityMilestone = useCallback(
+    (scope: QuestScope, threshold: number): boolean => {
+      const res = claimActivityMilestonePure(
+        stateRef.current,
+        scope,
+        threshold,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
+      );
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(threshold >= 100 ? 'grand' : 'medium');
+      pushToast(`Peti Aktivitas ${threshold} Poin diklaim: ${res.milestone.label}!`, 'amber');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleClaimAllQuests = useCallback((): boolean => {
+    const res = claimAllQuestsPure(
+      stateRef.current,
+      services.time.getDailyKey(),
+      services.time.getWeeklyKey(),
+    );
+    const total = res.claimedQuests + res.claimedMilestones;
+    if (total === 0) {
+      pushToast('Tidak ada Misi atau Peti Aktivitas siap klaim.', 'amber');
+      return false;
+    }
+    stateRef.current = res.state;
+    setState(res.state);
+    audioEngine.playGong(res.claimedMilestones > 0 ? 'grand' : 'medium');
+    const parts: string[] = [];
+    if (res.goldGained > 0) parts.push(`+${res.goldGained.toLocaleString('id-ID')}g`);
+    if (res.jadeGained > 0) parts.push(`+${res.jadeGained} Giok`);
+    if (res.ticketsGained > 0) parts.push(`+${res.ticketsGained} Tiket`);
+    pushToast(`Klaim ${total} Hadiah Misi (${parts.join(' · ')})!`, 'jade');
+    return true;
+  }, [pushToast, setState, stateRef]);
+
+  const handleClaimMission = useCallback(
+    (missionId: string) => {
+      handleClaimQuest('daily', missionId);
+    },
+    [handleClaimQuest],
+  );
 
   const handleClaimLogin = useCallback((dayIndex: number) => {
     const r = LOGIN_REWARDS_7D[dayIndex];
@@ -532,6 +632,10 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     handleRedeemCode,
     handleBuyUpgrade,
     handleNextDay,
+    handleClaimGoldExchange,
+    handleClaimQuest,
+    handleClaimActivityMilestone,
+    handleClaimAllQuests,
     handleClaimMission,
     handleClaimLogin,
     handleClaimPassLevel,

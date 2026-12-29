@@ -7,7 +7,6 @@ import {
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   addForgePassXp,
-  advanceDailyMission,
   applyExpeditionClaimPure,
   buildExpedition,
   calcWorldBossDamage,
@@ -19,6 +18,7 @@ import {
   claimWorldBossMilestonePure,
   getHeroAwakeningInfo,
   getItemPowerScore,
+  incrementQuestProgressPure,
   runAbyssBattle,
   upgradeHeroSkillPure,
 } from '../engine';
@@ -207,8 +207,15 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       pushToast(res.error, 'crimson');
       return false;
     }
-    stateRef.current = res.state;
-    setState(res.state);
+    const nextState = incrementQuestProgressPure(
+      res.state,
+      'abyss',
+      1,
+      services.time.getDailyKey(),
+      services.time.getWeeklyKey(),
+    );
+    stateRef.current = nextState;
+    setState(nextState);
     audioEngine.playCoins();
     pushToast(
       `Sapu Harian Abyss: +${res.abyssCoins} Koin Abyss · +${res.skillBooks} Kitab · +${res.gold.toLocaleString('id-ID')}g!`,
@@ -285,8 +292,11 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
           lastRunLog: res.logs,
         },
       };
+      const dk = services.time.getDailyKey();
+      const wk = services.time.getWeeklyKey();
+      next = incrementQuestProgressPure(next, 'abyss', 1, dk, wk);
       if (res.won) {
-        next = advanceDailyMission(next, 'expedition', 1);
+        next = incrementQuestProgressPure(next, 'arena_or_raid', 1, dk, wk);
         next = addForgePassXp(next, PASS_XP_REWARDS.abyss);
         pushToast(`Lantai ${floor} ditaklukkan! +${res.rewardGold}g`, 'jade');
       } else {
@@ -320,7 +330,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
         `${res.isNewRecord ? 'REKOR BARU! ' : ''}${dmg.toLocaleString('id-ID')} DMG · Fase Murka ×${maxEnragePhase} · +${medalsGain} Lencana Boss!`,
         res.isNewRecord ? 'jade' : 'amber',
       );
-      return addForgePassXp(
+      const bossNext = addForgePassXp(
         {
           ...prev,
           gold: qi.gold,
@@ -331,6 +341,13 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
           stats: { ...prev.stats, totalBossDamage: prev.stats.totalBossDamage + dmg },
         },
         PASS_XP_REWARDS.worldBoss,
+      );
+      return incrementQuestProgressPure(
+        bossNext,
+        'world_boss',
+        1,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
       );
     });
   }, [pushToast, setState]);

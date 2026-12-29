@@ -25,6 +25,7 @@ import {
   getActiveBuffEffects,
   getActiveTitle,
   getSalvageYield,
+  incrementQuestProgressPure,
   salvageAutoPure,
   transferEnhanceLevelPure,
 } from '../engine';
@@ -162,10 +163,13 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     const roll = Math.random() * 100;
     const res = ascendItemPure(stateRef.current, itemId, sacrificeIds, roll, useStarSeal);
     if (!res.ok) return res;
-    stateRef.current = res.state;
+    const dk = services.time.getDailyKey();
+    const wk = services.time.getWeeklyKey();
+    const progressed = incrementQuestProgressPure(res.state, 'ascension', 1, dk, wk);
+    stateRef.current = progressed;
     setState((prev) => {
       const r = ascendItemPure(prev, itemId, sacrificeIds, roll, useStarSeal);
-      return r.ok ? r.state : prev;
+      return r.ok ? incrementQuestProgressPure(r.state, 'ascension', 1, dk, wk) : prev;
     });
     if (res.success) {
       services.worldFeed.broadcastEvent({
@@ -276,10 +280,13 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     const roll = Math.random() * 100;
     const res = ascendGemPure(stateRef.current, gemId, sacrificeIds, roll, useStarSeal);
     if (!res.ok) return res;
-    stateRef.current = res.state;
+    const dk = services.time.getDailyKey();
+    const wk = services.time.getWeeklyKey();
+    const progressed = incrementQuestProgressPure(res.state, 'ascension', 1, dk, wk);
+    stateRef.current = progressed;
     setState((prev) => {
       const r = ascendGemPure(prev, gemId, sacrificeIds, roll, useStarSeal);
-      return r.ok ? r.state : prev;
+      return r.ok ? incrementQuestProgressPure(r.state, 'ascension', 1, dk, wk) : prev;
     });
     if (res.success && res.nextStars >= 3) {
       services.worldFeed.broadcastEvent({
@@ -320,8 +327,18 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     }): { ok: false; error: string } | { ok: true; summary: BatchAscensionSummary } => {
       const res = batchAscendItemsPure(stateRef.current, opts);
       if (!res.ok) return res;
-      stateRef.current = res.state;
-      setState(res.state);
+      const progressed =
+        res.summary.attempts > 0
+          ? incrementQuestProgressPure(
+              res.state,
+              'ascension',
+              res.summary.attempts,
+              services.time.getDailyKey(),
+              services.time.getWeeklyKey(),
+            )
+          : res.state;
+      stateRef.current = progressed;
+      setState(progressed);
       if (res.summary.successes > 0) {
         audioEngine.playGong('grand');
       } else {
@@ -341,8 +358,18 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     }): { ok: false; error: string } | { ok: true; summary: BatchAscensionSummary } => {
       const res = batchAscendGemsPure(stateRef.current, opts);
       if (!res.ok) return res;
-      stateRef.current = res.state;
-      setState(res.state);
+      const progressed =
+        res.summary.attempts > 0
+          ? incrementQuestProgressPure(
+              res.state,
+              'ascension',
+              res.summary.attempts,
+              services.time.getDailyKey(),
+              services.time.getWeeklyKey(),
+            )
+          : res.state;
+      stateRef.current = progressed;
+      setState(progressed);
       if (res.summary.successes > 0) audioEngine.playGong('grand');
       else audioEngine.playShatter();
       return { ok: true, summary: res.summary };

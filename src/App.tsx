@@ -18,6 +18,9 @@ const HeroScreen = lazy(() =>
 const TopUpModal = lazy(() =>
   import('./features/billing/TopUpModal').then((m) => ({ default: m.TopUpModal })),
 );
+const GoldExchangeModal = lazy(() =>
+  import('./features/home/GoldExchangeModal').then((m) => ({ default: m.GoldExchangeModal })),
+);
 const CodexModal = lazy(() =>
   import('./features/home/CodexModal').then((m) => ({ default: m.CodexModal })),
 );
@@ -177,8 +180,11 @@ export function App() {
         {g.modals.liveOps && (
           <LiveOpsDrawer
             state={g.state}
+            questClaimCounts={g.questClaimCounts}
             onClose={() => g.setModal('liveOps', false)}
-            onClaimMission={g.handleClaimMission}
+            onClaimQuest={g.handleClaimQuest}
+            onClaimActivityMilestone={g.handleClaimActivityMilestone}
+            onClaimAllQuests={g.handleClaimAllQuests}
             onClaimLogin={g.handleClaimLogin}
             onClaimPassLevel={g.handleClaimPassLevel}
             onClaimAchievement={g.handleClaimAchievement}
@@ -214,6 +220,7 @@ export function App() {
         )}
         {g.modals.upgrades && <UpgradeModal />}
         {g.modals.topUp && <TopUpModal />}
+        {g.modals.goldExchange && <GoldExchangeModal />}
       </Suspense>
       {g.inspectItemId && (
         <MaterialInfoModal

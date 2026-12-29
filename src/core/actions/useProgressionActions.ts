@@ -11,9 +11,11 @@ import {
   craftPermanentPillBatchPure,
   craftPermanentPillPure,
   equipSquadArtifactPure,
+  incrementQuestProgressPure,
   upgradeArtifactPure,
   upgradeHeroMeridianPure,
 } from '../engine';
+import { services } from '../../services';
 import type { ArtifactId, PermanentPillId, SquadId } from '../types';
 import type { ActionDeps } from './types';
 
@@ -76,8 +78,15 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
         if (!opts?.silent) pushToast(res.error, 'crimson');
         return false;
       }
-      stateRef.current = res.state;
-      setState(res.state);
+      const nextState = incrementQuestProgressPure(
+        res.state,
+        'alchemy',
+        1,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
+      );
+      stateRef.current = nextState;
+      setState(nextState);
       playRepeatSfx('quench');
       if (!opts?.silent) pushToast(`Berhasil meracik ${res.pill.name}!`, 'jade');
       return true;
@@ -92,8 +101,15 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
         pushToast(res.error, 'crimson');
         return false;
       }
-      stateRef.current = res.state;
-      setState(res.state);
+      const nextState = incrementQuestProgressPure(
+        res.state,
+        'alchemy',
+        res.crafted,
+        services.time.getDailyKey(),
+        services.time.getWeeklyKey(),
+      );
+      stateRef.current = nextState;
+      setState(nextState);
       audioEngine.playGong(res.crafted >= 5 ? 'grand' : 'medium');
       pushToast(`Meracik ${res.crafted}× ${res.pill.name}!`, 'jade');
       return true;
