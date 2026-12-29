@@ -31,6 +31,7 @@ import {
   QI_ELEMENT_META,
   QI_REACTIONS,
   RARITY_META,
+  ROLE_MAP,
   ROLES,
   SET_MAP,
   SKILL_KIT_MAP,
@@ -50,6 +51,7 @@ import {
   filterAndSortEquipment,
   findHeroSquadAssignment,
   getAwakeningStatMultiplier,
+  getEquipmentRecommendationPure,
   getGemStatLabel,
   getHeroAwakeningInfo,
   getHeroRequiredWeaponClass,
@@ -1336,6 +1338,24 @@ export const HeroScreen: React.FC = () => {
                         <div className="mt-1 font-display text-xs font-black text-amber-300">
                           CP {equippedSlotCp.toLocaleString('id-ID')}
                         </div>
+                        {(() => {
+                          const rec = getEquipmentRecommendationPure(equippedSlotItem);
+                          const isGoodFit = rec.roles.some((r) => r.roleId === selectedHero.roleId);
+                          const heroRoleName = ROLE_MAP[selectedHero.roleId]?.name ?? selectedHero.roleId;
+                          return (
+                            <div
+                              className={`mt-1 inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[9.5px] font-bold ${
+                                isGoodFit
+                                  ? 'border-emerald-400/50 bg-emerald-950/45 text-emerald-200'
+                                  : 'border-amber-400/50 bg-amber-950/45 text-amber-200'
+                              }`}
+                            >
+                              {isGoodFit
+                                ? `✓ Sangat Cocok untuk ${selectedHero.name} (${heroRoleName})`
+                                : `★ Lebih cocok untuk ${rec.primaryRoleName} (${rec.roles[0].heroNames.slice(0, 2).join(', ')})`}
+                            </div>
+                          );
+                        })()}
                       </div>
                     </div>
 

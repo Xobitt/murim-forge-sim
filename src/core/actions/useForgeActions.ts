@@ -19,6 +19,7 @@ import {
   canAffordMaterials,
   createCraftedItem,
   enhanceItemPure,
+  executeAutoReforgeUntilTargetPure,
   executeGachaReforgePure,
   fuseAllGems,
   fuseThreeGems,
@@ -34,6 +35,8 @@ import {
 import { services } from '../../services';
 import type {
   AutoFuseGemsSummary,
+  AutoReforgeSummary,
+  AutoReforgeTargetConfig,
   BatchAscensionSummary,
   BatchForgeSummary,
   BatchFuseGemResult,
@@ -448,6 +451,32 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     return { count: res.count };
   }, [setState, stateRef]);
 
+  const handleAutoReforgeUntilTarget = useCallback(
+    (
+      itemId: string,
+      targetConfig: AutoReforgeTargetConfig,
+    ): { ok: false; error: string } | { ok: true; summary: AutoReforgeSummary } => {
+      const res = executeAutoReforgeUntilTargetPure(stateRef.current, itemId, targetConfig);
+      if (!res.ok) return res;
+      stateRef.current = res.state;
+      setState(res.state);
+      return {
+        ok: true,
+        summary: {
+          matched: res.matched,
+          stopReason: res.stopReason,
+          rollsUsed: res.rollsUsed,
+          totalEssence: res.totalEssence,
+          totalEnhanceStones: res.totalEnhanceStones,
+          totalGold: res.totalGold,
+          matchedLineIndices: res.matchedLineIndices,
+          finalSubStats: res.finalSubStats,
+        },
+      };
+    },
+    [setState, stateRef],
+  );
+
   const handleTransferEnhance = useCallback(
     (opts: {
       donorId: string;
@@ -484,6 +513,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleAscendItem,
     handleToggleSubStatLock,
     handleRollReforge,
+    handleAutoReforgeUntilTarget,
     handleApplyReforge,
     handleSocketGem,
     handleUnsocketGem,

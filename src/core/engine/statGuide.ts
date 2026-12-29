@@ -1,4 +1,21 @@
-import type { ForgeSubTab, HeroRoleId, PrimaryAttrKey, TabId, WeaponClass } from '../types';
+import type {
+  CraftedItem,
+  EquipmentRecommendation,
+  ForgeSubTab,
+  GemKind,
+  GemRecommendation,
+  HeroDef,
+  HeroRoleId,
+  PrimaryAttrKey,
+  RoleRecommendationEntry,
+  SlotId,
+  SubStat,
+  TabId,
+  WeaponClass,
+} from '../types';
+import { HEROES, ROLE_MAP, getSubStatKeysForItem } from './constants';
+import { getItemPowerScoreForRole } from './enhance';
+import { WEAPON_CLASS_META, getItemWeaponClass } from './roleStats';
 
 export type StatGuideTab = 'primary' | 'combat' | 'builds';
 
@@ -524,4 +541,141 @@ export function resolveStatGuideTarget(statKey?: string): { tab: StatGuideTab; h
     return { tab: 'combat', highlightKey: statKey };
   }
   return { tab: 'primary', highlightKey: 'vit' };
+}
+
+// ============================================================================
+// v3.5.8 PURE ROLE & HERO RECOMMENDATION ENGINE
+// ============================================================================
+
+const ALL_ROLE_IDS: HeroRoleId[] = ['tank', 'assassin', 'breaker', 'support', 'fighter', 'controller'];
+
+export const ROLE_IDEAL_SUBSTAT_PRIORITY: Record<HeroRoleId, SubStat['key'][]> = {
+  tank: ['vitPct', 'dmgRed', 'defPct', 'hpPct', 'healingReceivedPct', 'hpRegenPct', 'blockPct', 'qiGainPct'],
+  assassin: ['agiPct', 'critDmg', 'crit', 'armorPen', 'atkPct', 'bossDmg', 'eva', 'acc'],
+  breaker: ['intPct', 'skillDmgPct', 'bossDmg', 'critDmg', 'armorPen', 'qiGainPct', 'atkPct', 'crit'],
+  support: ['spiPct', 'healingPowerPct', 'qiGainPct', 'hpPct', 'dmgRed', 'healingReceivedPct', 'vitPct', 'defPct'],
+  fighter: ['strPct', 'atkPct', 'lifesteal', 'armorPen', 'hpPct', 'critDmg', 'hpRegenPct', 'crit'],
+  controller: ['intPct', 'effectAccPct', 'qiGainPct', 'acc', 'skillDmgPct', 'eva', 'hpPct', 'dmgRed'],
+};
+
+const GEM_RECOMMENDED_ROLES: Record<GemKind, HeroRoleId[]> = {
+  jade: ['tank', 'support'],
+  ruby: ['assassin', 'fighter', 'breaker'],
+  sapphire: ['support', 'breaker', 'controller'],
+  onyx: ['assassin', 'controller', 'fighter'],
+};
+
+function getHeroNamesForRole(roleId: HeroRoleId, heroes: HeroDef[]): string[] {
+  return heroes.filter((h) => h.roleId === roleId).map((h) => h.name);
+}
+
+/**
+ * Returns the Role's ideal sub-stat keys strictly filtered to the valid Gacha pool
+ * for the given equipment slot (and weaponClass if weapon).
+ */
+export function getRoleRecommendedSubStatKeys(
+  roleId: HeroRoleId,
+  slot: SlotId,
+  weaponClass?: WeaponClass,
+): SubStat['key'][] {
+  const pool = getSubStatKeysForItem(slot, weaponClass);
+  const poolSet = new Set(pool);
+  const priority = ROLE_IDEAL_SUBSTAT_PRIORITY[roleId] ?? ROLE_IDEAL_SUBSTAT_PRIORITY.fighter;
+  const matched = priority.filter((k) => poolSet.has(k));
+  if (matched.length > 0) return matched.slice(0, 5);
+  return pool.slice(0, 4);
+}
+
+/**
+ * Deterministic Role & Hero recommendation for any Equipment item:
+ * - Weapon: strictly recommends its exclusive WeaponClass Role + all 3 Heroes of that Role.
+ * - Armor/Accessory: scores all 6 Roles via `getItemPowerScoreForRole` (base + sub-stats + gems)
+ *   and returns the top 1–2 best fitting Roles + their Hero names + ideal sub-stats.
+ */
+export function getEquipmentRecommendationPure(
+  item: CraftedItem,
+  heroes: HeroDef[] = HEROES,
+): EquipmentRecommendation {
+  if (item.slot === 'weapon') {
+    const wc = getItemWeaponClass(item) ?? 'dragon_glaive';
+    const meta = WEAPON_CLASS_META[wc] ?? WEAPON_CLASS_META.dragon_glaive;
+    const roleId = meta.roleId;
+    const roleMeta = ROLE_MAP[roleId];
+    const heroNames = getHeroNamesForRole(roleId, heroes);
+    const score = getItemPowerScoreForRole(item, roleId);
+    const roleEntry: RoleRecommendationEntry = {
+      roleId,
+      roleName: roleMeta.name,
+      color: roleMeta.color,
+      score,
+      heroNames,
+    };
+    return {
+      isExclusiveWeapon: true,
+      primaryRoleId: roleId,
+      primaryRoleName: roleMeta.name,
+      primaryRoleColor: roleMeta.color,
+      roles: [roleEntry],
+      heroNames,
+      shortLabel: `${roleMeta.name} • ${heroNames.join(', ')}`,
+      detailLabel: `Khusus ${roleMeta.name} (${heroNames.join(', ')})`,
+      recommendedSubStats: getRoleRecommendedSubStatKeys(roleId, 'weapon', wc),
+    };
+  }
+
+  const scored: RoleRecommendationEntry[] = ALL_ROLE_IDS.map((roleId) => {
+    const roleMeta = ROLE_MAP[roleId];
+    return {
+      roleId,
+      roleName: roleMeta.name,
+      color: roleMeta.color,
+      score: getItemPowerScoreForRole(item, roleId),
+      heroNames: getHeroNamesForRole(roleId, heroes),
+    };
+  }).sort((a, b) => b.score - a.score);
+
+  const primary = scored[0];
+  const secondary = scored[1];
+  const includeSecondary =
+    secondary && primary.score > 0 && secondary.score >= primary.score * 0.9;
+  const roles = includeSecondary ? [primary, secondary] : [primary];
+  const heroNames = roles.flatMap((r) => r.heroNames);
+  const shortHeroes = includeSecondary
+    ? [...primary.heroNames.slice(0, 2), ...secondary.heroNames.slice(0, 2)]
+    : primary.heroNames;
+  const rolesJoined = roles.map((r) => r.roleName).join(' & ');
+
+  return {
+    isExclusiveWeapon: false,
+    primaryRoleId: primary.roleId,
+    primaryRoleName: primary.roleName,
+    primaryRoleColor: primary.color,
+    roles,
+    heroNames,
+    shortLabel: `${rolesJoined} • ${shortHeroes.join(', ')}`,
+    detailLabel: `${rolesJoined} (${heroNames.join(', ')})`,
+    recommendedSubStats: getRoleRecommendedSubStatKeys(primary.roleId, item.slot),
+  };
+}
+
+/**
+ * Deterministic Role & Hero recommendation for each Spirit Gem color.
+ */
+export function getGemRecommendationPure(
+  kind: GemKind,
+  heroes: HeroDef[] = HEROES,
+): GemRecommendation {
+  const roleIds = GEM_RECOMMENDED_ROLES[kind] ?? ['fighter'];
+  const roleNames = roleIds.map((r) => ROLE_MAP[r].name);
+  const heroNames = roleIds.flatMap((r) => getHeroNamesForRole(r, heroes));
+  const previewHeroes = roleIds.flatMap((r) => getHeroNamesForRole(r, heroes).slice(0, 2)).slice(0, 4);
+  const roleText = roleNames.join(' & ');
+  return {
+    kind,
+    roleIds,
+    roleNames,
+    heroNames,
+    shortLabel: `${roleText} (${previewHeroes.join(', ')}${heroNames.length > previewHeroes.length ? ', ...' : ''})`,
+    detailLabel: `${roleText} • ${heroNames.join(', ')}`,
+  };
 }

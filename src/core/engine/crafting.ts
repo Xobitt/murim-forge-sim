@@ -1,4 +1,7 @@
 import type {
+  AutoReforgeStopReason,
+  AutoReforgeSummary,
+  AutoReforgeTargetConfig,
   BatchForgeSummary,
   BlueprintDef,
   BulkPercent,
@@ -37,7 +40,7 @@ import {
   uid,
 } from './constants';
 import { getItemMaxEnhance, getItemPowerScore, getSubStatTierMultiplier, normalizeSubStatValue, sanitizeGem } from './enhance';
-import { getWeaponClassForBlueprint } from './roleStats';
+import { getItemWeaponClass, getWeaponClassForBlueprint } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 
 export function canAffordMaterials(
@@ -314,6 +317,139 @@ export function executeGachaReforgePure(
   };
 
   return { ok: true, state: nextState, rollsUsed, stoppedOnGrade, candidate: bestCandidate };
+}
+
+/**
+ * Pure Atomic Target-Stop Batch Auto-Reforge (v3.5.8):
+ * - Runs up to `maxRolls` (1..500) in a single O(rolls) pure execution + 1 state update (ZERO setInterval / re-render storm).
+ * - Respects locked sub-stat lines, Role-aware weapon/ring pools, and MAX_DUPLICATE_SUBSTATS_PER_ITEM = 2.
+ * - Immediately stops as soon as `minMatchCount` unlocked lines hit any `targetKeys` with grade >= `minGrade`.
+ * - Stops safely on `insufficient_resources` (never negative balances) or `max_rolls_reached`.
+ * - Applies final roll directly to `item.subStats` (clearing `pendingReforge`) so matched lines can be locked immediately.
+ */
+export function executeAutoReforgeUntilTargetPure(
+  state: GameState,
+  itemId: string,
+  targetConfig: AutoReforgeTargetConfig,
+  rng: () => number = Math.random,
+):
+  | { ok: false; error: string }
+  | ({ ok: true; state: GameState } & AutoReforgeSummary) {
+  const item = state.inventory.find((i) => i.id === itemId);
+  if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
+
+  const lineCount = Math.max(getSubStatLineCount(item.rarity), (item.subStats ?? []).length);
+  const lockedIndices: number[] = [];
+  for (let i = 0; i < lineCount; i++) {
+    if (item.subStats?.[i]?.locked) lockedIndices.push(i);
+  }
+  const unlockedCount = lineCount - lockedIndices.length;
+  if (unlockedCount <= 0) {
+    return { ok: false, error: 'Semua baris terkunci! Buka minimal 1 kunci baris untuk Auto-Gacha.' };
+  }
+
+  const wc = getItemWeaponClass(item);
+  const validPoolSet = new Set(getSubStatKeysForItem(item.slot, wc));
+  const targetKeys = Array.from(new Set(targetConfig.targetKeys ?? [])).filter((k) => validPoolSet.has(k));
+  if (targetKeys.length === 0) {
+    return { ok: false, error: 'Pilih minimal 1 stat target yang cocok untuk slot ini!' };
+  }
+
+  const targetSet = new Set(targetKeys);
+  const minRank = SUBSTAT_GRADE_META[targetConfig.minGrade]?.rank ?? 2;
+  const minMatchCount = Math.max(1, Math.min(unlockedCount, Math.floor(targetConfig.minMatchCount || 1)));
+  const maxRolls = Math.max(1, Math.min(500, Math.floor(targetConfig.maxRolls || 100)));
+
+  const cost = getGachaReforgeCost(lockedIndices.length);
+  let gold = state.gold;
+  let stones = state.materials.enhance_stone ?? 0;
+  let essence = state.consumables.reforgeCrystal ?? 0;
+
+  if (essence < cost.essenceCost && (stones < cost.stoneCost || gold < cost.goldCost)) {
+    return {
+      ok: false,
+      error: `Resource tidak cukup! Butuh ${cost.essenceCost} Essence atau ${cost.stoneCost} Batu+ & ${cost.goldCost}g per roll.`,
+    };
+  }
+
+  const lockSet = new Set(lockedIndices);
+  let rollsUsed = 0;
+  let totalEssence = 0;
+  let totalEnhanceStones = 0;
+  let totalGold = 0;
+  let matched = false;
+  let stopReason: AutoReforgeStopReason = 'max_rolls_reached';
+  let matchedLineIndices: number[] = [];
+  let finalSubStats: SubStat[] = item.subStats ?? [];
+
+  for (let r = 0; r < maxRolls; r++) {
+    const canEssence = essence >= cost.essenceCost;
+    const canAlt = !canEssence && stones >= cost.stoneCost && gold >= cost.goldCost;
+    if (!canEssence && !canAlt) {
+      stopReason = 'insufficient_resources';
+      break;
+    }
+
+    if (canEssence) {
+      essence -= cost.essenceCost;
+      totalEssence += cost.essenceCost;
+    } else {
+      stones -= cost.stoneCost;
+      gold -= cost.goldCost;
+      totalEnhanceStones += cost.stoneCost;
+      totalGold += cost.goldCost;
+    }
+
+    rollsUsed += 1;
+    const candidate = rollGachaSubStatsPure(item, lockedIndices, rng);
+    finalSubStats = candidate;
+
+    const hits: number[] = [];
+    for (let idx = 0; idx < candidate.length; idx++) {
+      if (lockSet.has(idx)) continue;
+      const line = candidate[idx];
+      const rank = SUBSTAT_GRADE_META[line.grade ?? 'B']?.rank ?? 1;
+      if (targetSet.has(line.key) && rank >= minRank) {
+        hits.push(idx);
+      }
+    }
+
+    if (hits.length >= minMatchCount) {
+      matched = true;
+      stopReason = 'target_matched';
+      matchedLineIndices = hits;
+      break;
+    }
+  }
+
+  const nextState: GameState = {
+    ...state,
+    gold,
+    materials: { ...state.materials, enhance_stone: stones },
+    consumables: { ...state.consumables, reforgeCrystal: essence },
+    inventory: state.inventory.map((i) =>
+      i.id === itemId
+        ? {
+            ...i,
+            subStats: finalSubStats,
+            pendingReforge: null,
+          }
+        : i,
+    ),
+  };
+
+  return {
+    ok: true,
+    state: nextState,
+    matched,
+    stopReason,
+    rollsUsed,
+    totalEssence,
+    totalEnhanceStones,
+    totalGold,
+    matchedLineIndices,
+    finalSubStats,
+  };
 }
 
 const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp', 'vit', 'str', 'agi', 'int', 'spi']);

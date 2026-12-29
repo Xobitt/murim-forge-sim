@@ -35,6 +35,7 @@ import {
   findMatchingSectOrderItems,
   getActiveBuffEffects,
   getActiveTitle,
+  getEquipmentRecommendationPure,
   getShopOfferPrice,
   getStarStatMultiplier,
   groupEquipmentDisplayEntries,
@@ -598,6 +599,9 @@ export const ShopTab: React.FC<Props> = ({
                           <span className="inline-flex items-center gap-0.5 font-display text-sm font-black text-amber-300">
                             <Coins className="h-3.5 w-3.5" />{offerPrice.toLocaleString('id-ID')}g
                           </span>
+                        </div>
+                        <div className="truncate text-[9px] text-sky-300/95">
+                          Cocok: {getEquipmentRecommendationPure(chosenItem).shortLabel}
                         </div>
                       </div>
                     </div>

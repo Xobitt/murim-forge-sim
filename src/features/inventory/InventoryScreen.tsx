@@ -37,6 +37,8 @@ import {
   filterAndSortEquipment,
   filterAndSortGems,
   formatDurationCompact,
+  getEquipmentRecommendationPure,
+  getGemRecommendationPure,
   getGemStatLabel,
   getItemEffectiveStats,
   getItemMaxEnhance,
@@ -44,6 +46,7 @@ import {
   getSalvageYield,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  SUBSTAT_POOL_MAP,
   type EquipmentFilterState,
   type GemFilterState,
   type MaterialBagCategory,
@@ -341,6 +344,39 @@ export const InventoryTab: React.FC = () => {
                   </button>
                 </div>
 
+                {/* Rekomendasi Role & Hero (v3.5.8) */}
+                {(() => {
+                  const rec = getEquipmentRecommendationPure(selected);
+                  return (
+                    <div className="rounded-xl border border-sky-500/30 bg-sky-950/20 px-2.5 py-2 space-y-1">
+                      <div className="flex items-center justify-between gap-1 text-[10px]">
+                        <span className="font-bold uppercase tracking-wider text-sky-300">
+                          {rec.isExclusiveWeapon ? 'Senjata Eksklusif Role' : 'Rekomendasi Role & Hero'}
+                        </span>
+                        <span className="font-bold" style={{ color: rec.primaryRoleColor }}>
+                          {rec.roles.map((r) => r.roleName).join(' & ')}
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-zinc-200 leading-snug">
+                        Hero cocok: <strong className="text-amber-200">{rec.heroNames.join(', ')}</strong>
+                      </div>
+                      {rec.recommendedSubStats.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                          <span className="text-[8.5px] text-zinc-400">Stat ideal:</span>
+                          {rec.recommendedSubStats.slice(0, 4).map((k) => (
+                            <span
+                              key={k}
+                              className="rounded border border-sky-400/35 bg-black/55 px-1.5 py-0.2 text-[8.5px] font-semibold text-sky-200"
+                            >
+                              ★ {SUBSTAT_POOL_MAP[k]?.label ?? k}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Stats */}
                 <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/50 p-2 text-[11px]">
                   {selectedStats.atk > 0 && <StatRow label="ATK" value={`+${selectedStats.atk}`} />}
@@ -515,6 +551,9 @@ export const InventoryTab: React.FC = () => {
                     <div className="min-w-0">
                       <div className="font-bold text-xs" style={{ color: meta.color }}>{meta.name}</div>
                       <div className="text-[10px] text-zinc-300">{getGemStatLabel(st.kind, st.tier, st.stars)}</div>
+                      <div className="mt-0.5 text-[9px] text-sky-300 leading-tight">
+                        Cocok: {getGemRecommendationPure(st.kind).shortLabel}
+                      </div>
                     </div>
                   </div>
                   <div className="flex gap-1">

@@ -1600,3 +1600,57 @@ export interface HeroComputedStats {
     unlockedBonuses: SetBonusDef[];
   }[];
 }
+
+export type AutoReforgeMinGrade = 'A' | 'S' | 'SS' | 'SSS';
+
+export interface AutoReforgeTargetConfig {
+  targetKeys: SubStat['key'][];
+  minGrade: AutoReforgeMinGrade;
+  minMatchCount: number;
+  maxRolls: number;
+}
+
+export type AutoReforgeStopReason =
+  | 'target_matched'
+  | 'max_rolls_reached'
+  | 'insufficient_resources';
+
+export interface AutoReforgeSummary {
+  matched: boolean;
+  stopReason: AutoReforgeStopReason;
+  rollsUsed: number;
+  totalEssence: number;
+  totalEnhanceStones: number;
+  totalGold: number;
+  matchedLineIndices: number[];
+  finalSubStats: SubStat[];
+}
+
+export interface RoleRecommendationEntry {
+  roleId: HeroRoleId;
+  roleName: string;
+  color: string;
+  score: number;
+  heroNames: string[];
+}
+
+export interface EquipmentRecommendation {
+  isExclusiveWeapon: boolean;
+  primaryRoleId: HeroRoleId;
+  primaryRoleName: string;
+  primaryRoleColor: string;
+  roles: RoleRecommendationEntry[];
+  heroNames: string[];
+  shortLabel: string;
+  detailLabel: string;
+  recommendedSubStats: SubStat['key'][];
+}
+
+export interface GemRecommendation {
+  kind: GemKind;
+  roleIds: HeroRoleId[];
+  roleNames: string[];
+  heroNames: string[];
+  shortLabel: string;
+  detailLabel: string;
+}

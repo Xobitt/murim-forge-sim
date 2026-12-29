@@ -1,28 +1,49 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
+import { BookOpen, Check, ChevronDown, ChevronUp, Crosshair, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import { useGame } from '../../core/GameContext';
 import {
   GEM_META,
+  HERO_MAP,
   RARITY_META,
+  ROLE_MAP,
+  ROLES,
   SLOT_LABELS,
   SUBSTAT_GRADE_META,
+  SUBSTAT_POOL_MAP,
   buildEquipmentCpMap,
   createEquipmentFilter,
   createGemFilter,
   filterAndSortEquipment,
   filterAndSortGems,
+  getEquipmentRecommendationPure,
   getGachaReforgeCost,
   getGemFuseSuccessRate,
+  getGemRecommendationPure,
   getGemStatLabel,
   getItemMaxSockets,
   getItemPowerScore,
+  getItemWeaponClass,
+  getRoleRecommendedSubStatKeys,
+  getSubStatKeysForItem,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
   type EquipmentFilterState,
   type GemFilterState,
 } from '../../core/engine';
-import type { AutoFuseGemsSummary, BatchFuseGemResult, CraftedItem, GameState, GemKind, SubStatGrade } from '../../core/types';
+import type {
+  AutoFuseGemsSummary,
+  AutoReforgeMinGrade,
+  AutoReforgeSummary,
+  AutoReforgeTargetConfig,
+  BatchFuseGemResult,
+  CraftedItem,
+  GameState,
+  GemKind,
+  HeroRoleId,
+  SubStat,
+  SubStatGrade,
+} from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { GemFilterBar } from '../../components/GemFilterBar';
@@ -45,6 +66,10 @@ interface Props {
     itemId: string,
     maxRolls?: 1 | 10,
   ) => { ok: true; rollsUsed: number; stoppedOnGrade: SubStatGrade | null } | { ok: false; error: string };
+  onAutoReforge: (
+    itemId: string,
+    targetConfig: AutoReforgeTargetConfig,
+  ) => { ok: false; error: string } | { ok: true; summary: AutoReforgeSummary };
   onApplyReforge: (itemId: string, accept: boolean) => void;
   onGoAscendGem: (gemId: string) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
@@ -74,6 +99,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
   onAutoFuseAllGems,
   onToggleSubStatLock,
   onRollReforge,
+  onAutoReforge,
   onApplyReforge,
   onGoAscendGem,
   onToast,
@@ -85,6 +111,13 @@ export const SocketReforgeStation: React.FC<Props> = ({
   const [autoFuseTarget, setAutoFuseTarget] = useState<2 | 3 | 4 | 5>(4);
   const [fuseBanner, setFuseBanner] = useState<{ tone: 'jade' | 'amber' | 'crimson'; text: string } | null>(null);
   const [lastRollBanner, setLastRollBanner] = useState<string | null>(null);
+  const [autoPanelOpen, setAutoPanelOpen] = useState<boolean>(true);
+  const [targetRoleId, setTargetRoleId] = useState<HeroRoleId>('tank');
+  const [targetKeys, setTargetKeys] = useState<SubStat['key'][]>([]);
+  const [minGrade, setMinGrade] = useState<AutoReforgeMinGrade>('S');
+  const [minMatchCount, setMinMatchCount] = useState<number>(1);
+  const [maxRolls, setMaxRolls] = useState<number>(100);
+  const [autoResult, setAutoResult] = useState<{ itemId: string; summary: AutoReforgeSummary } | null>(null);
 
   const lastHandledFocusIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -114,6 +147,45 @@ export const SocketReforgeStation: React.FC<Props> = ({
     sortedItems.find((i) => i.id === selectedItemId) ?? displayEntries[0]?.item;
   const maxSockets = selected ? getItemMaxSockets(selected.rarity) : 0;
   const socketed = selected?.gems ?? [];
+
+  const selectedWeaponClass = selected ? getItemWeaponClass(selected) : undefined;
+  const selectedEquipRec = useMemo(
+    () => (selected ? getEquipmentRecommendationPure(selected) : null),
+    [selected],
+  );
+  const equippedHero = selected?.equippedBy ? HERO_MAP[selected.equippedBy] : undefined;
+  const slotPoolKeys = useMemo(
+    () => (selected ? getSubStatKeysForItem(selected.slot, selectedWeaponClass) : []),
+    [selected, selectedWeaponClass],
+  );
+
+  // Reset Auto-Gacha preset role & recommended target keys cleanly whenever switching to a different equipment item
+  const lastAutoItemIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!selected || selected.id === lastAutoItemIdRef.current) return;
+    lastAutoItemIdRef.current = selected.id;
+    const defaultRole: HeroRoleId = equippedHero?.roleId ?? selectedEquipRec?.primaryRoleId ?? 'fighter';
+    setTargetRoleId(defaultRole);
+    setTargetKeys(getRoleRecommendedSubStatKeys(defaultRole, selected.slot, selectedWeaponClass));
+    setAutoResult((prev) => (prev?.itemId === selected.id ? prev : null));
+  }, [equippedHero?.roleId, selected, selectedEquipRec?.primaryRoleId, selectedWeaponClass]);
+
+  const roleRecKeys = useMemo(
+    () => (selected ? getRoleRecommendedSubStatKeys(targetRoleId, selected.slot, selectedWeaponClass) : []),
+    [selected, selectedWeaponClass, targetRoleId],
+  );
+  const roleRecKeySet = useMemo(() => new Set(roleRecKeys), [roleRecKeys]);
+  const activeRoleMeta = ROLE_MAP[targetRoleId] ?? ROLE_MAP.fighter;
+
+  const applyRolePreset = (roleId: HeroRoleId) => {
+    if (!selected) return;
+    setTargetRoleId(roleId);
+    setTargetKeys(getRoleRecommendedSubStatKeys(roleId, selected.slot, selectedWeaponClass));
+  };
+
+  const toggleTargetKey = (k: SubStat['key']) => {
+    setTargetKeys((prev) => (prev.includes(k) ? prev.filter((x) => x !== k) : [...prev, k]));
+  };
 
   const stackedGems = useMemo(() => filterAndSortGems(state.gems, gemFilter), [gemFilter, state.gems]);
 
@@ -228,6 +300,14 @@ export const SocketReforgeStation: React.FC<Props> = ({
                 {' · '}{SLOT_LABELS[selected.slot]} · CP{' '}
                 <strong className="text-amber-300">{getItemPowerScore(selected).toLocaleString('id-ID')}</strong>
               </div>
+              {selectedEquipRec && (
+                <div className="rounded-full border border-sky-500/35 bg-sky-950/30 px-2.5 py-0.5 text-[9.5px] font-semibold text-sky-200 text-center">
+                  {selectedEquipRec.isExclusiveWeapon ? 'Khusus: ' : 'Cocok: '}
+                  <span style={{ color: selectedEquipRec.primaryRoleColor }} className="font-bold">
+                    {selectedEquipRec.shortLabel}
+                  </span>
+                </div>
+              )}
 
               {/* Pedestal with softly rotating rune ring */}
               <div className="relative my-1 flex h-28 w-28 lg:h-32 lg:w-32 items-center justify-center">
@@ -301,9 +381,22 @@ export const SocketReforgeStation: React.FC<Props> = ({
               const lines = selected.subStats ?? [];
               const lockedCount = lines.filter((l) => l.locked).length;
               const maxLocks = Math.max(0, lines.length - 1);
+              const unlockedCount = Math.max(0, lines.length - lockedCount);
               const cost = getGachaReforgeCost(lockedCount);
+              const activeAutoSummary = autoResult?.itemId === selected.id ? autoResult.summary : null;
+              const matchedIndexSet = new Set(activeAutoSummary?.matchedLineIndices ?? []);
+              const effectiveMinMatch = Math.max(1, Math.min(Math.max(1, unlockedCount), minMatchCount));
+
+              const formatCostSpent = (s: AutoReforgeSummary) => {
+                const parts: string[] = [];
+                if (s.totalEssence > 0) parts.push(`${s.totalEssence.toLocaleString('id-ID')} Essence`);
+                if (s.totalEnhanceStones > 0) parts.push(`${s.totalEnhanceStones.toLocaleString('id-ID')} Batu+`);
+                if (s.totalGold > 0) parts.push(`${s.totalGold.toLocaleString('id-ID')}g`);
+                return parts.join(' + ') || '0';
+              };
 
               const runGacha = (count: 1 | 10) => {
+                setAutoResult(null);
                 const res = onRollReforge(selected.id, count);
                 if (!res.ok) {
                   onToast(res.error, 'crimson');
@@ -326,6 +419,33 @@ export const SocketReforgeStation: React.FC<Props> = ({
                       ? `${res.rollsUsed}× roll selesai — hasil terbaik ditampilkan!`
                       : 'Kandidat potensi baru siap dibandingkan!',
                   );
+                }
+              };
+
+              const runAutoTargetGacha = () => {
+                setLastRollBanner(null);
+                const res = onAutoReforge(selected.id, {
+                  targetKeys,
+                  minGrade,
+                  minMatchCount: effectiveMinMatch,
+                  maxRolls,
+                });
+                if (!res.ok) {
+                  onToast(res.error, 'crimson');
+                  return;
+                }
+                setAutoResult({ itemId: selected.id, summary: res.summary });
+                const spent = formatCostSpent(res.summary);
+                if (res.summary.matched) {
+                  audioEngine.playGong('grand');
+                  onToast(`Target cocok di Roll ke-${res.summary.rollsUsed}! Terpakai ${spent}.`, 'jade');
+                } else {
+                  audioEngine.playAnvilClang(1);
+                  const reasonLabel =
+                    res.summary.stopReason === 'insufficient_resources'
+                      ? 'Resource habis'
+                      : `Batas ${res.summary.rollsUsed} roll tercapai`;
+                  onToast(`${reasonLabel} (${spent}) — roll terakhir disimpan.`, 'amber');
                 }
               };
 
@@ -375,6 +495,32 @@ export const SocketReforgeStation: React.FC<Props> = ({
                   {lastRollBanner && selected.pendingReforge && (
                     <div className="rounded-lg border border-amber-400/50 bg-amber-950/40 px-2.5 py-1 text-[10px] font-bold text-amber-200">
                       {lastRollBanner}
+                    </div>
+                  )}
+
+                  {activeAutoSummary && !selected.pendingReforge && (
+                    <div
+                      className={`rounded-lg border px-2.5 py-1.5 text-[10px] font-bold flex items-center justify-between gap-2 ${
+                        activeAutoSummary.matched
+                          ? 'border-emerald-400/75 bg-emerald-950/45 text-emerald-100'
+                          : 'border-amber-400/60 bg-amber-950/40 text-amber-100'
+                      }`}
+                    >
+                      <span>
+                        {activeAutoSummary.matched
+                          ? `Berhasil di Roll ke-${activeAutoSummary.rollsUsed}! Terpakai ${formatCostSpent(activeAutoSummary)} • Silakan kunci baris yang disorot.`
+                          : activeAutoSummary.stopReason === 'insufficient_resources'
+                            ? `Berhenti di Roll ke-${activeAutoSummary.rollsUsed} (resource habis · terpakai ${formatCostSpent(activeAutoSummary)}). Roll terakhir disimpan.`
+                            : `Selesai ${activeAutoSummary.rollsUsed}× roll belum cocok (terpakai ${formatCostSpent(activeAutoSummary)}). Roll terakhir disimpan.`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAutoResult(null)}
+                        className="shrink-0 text-zinc-400 hover:text-white"
+                        title="Tutup banner"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   )}
 
@@ -452,21 +598,42 @@ export const SocketReforgeStation: React.FC<Props> = ({
                           const g = inferSubStatGrade(s, selected.tier);
                           const meta = SUBSTAT_GRADE_META[g];
                           const disableLock = !s.locked && lockedCount >= maxLocks;
+                          const isMatched = matchedIndexSet.has(i);
+                          const isRoleIdeal = roleRecKeySet.has(s.key);
                           return (
                             <div
                               key={i}
                               className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-[10px] transition-colors ${
-                                s.locked
-                                  ? 'border-amber-400/60 bg-amber-950/30'
-                                  : 'border-zinc-800 bg-black/60'
+                                isMatched
+                                  ? 'border-emerald-400 bg-emerald-950/45'
+                                  : s.locked
+                                    ? 'border-amber-400/60 bg-amber-950/30'
+                                    : 'border-zinc-800 bg-black/60'
                               }`}
                             >
-                              <div className="flex items-center gap-1.5 min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                                 <span className={`inline-flex min-w-[26px] justify-center rounded border px-1 py-0.2 text-[8px] font-black ${meta.badgeCls}`}>
                                   {meta.label}
                                 </span>
                                 <span className="truncate font-semibold text-zinc-200">{s.label}</span>
                                 <strong style={{ color: meta.color }}>+{s.value}{s.suffix}</strong>
+                                {isMatched && (
+                                  <span className="rounded border border-emerald-400/80 bg-emerald-500/25 px-1 py-0.2 text-[7.5px] font-black text-emerald-200">
+                                    TARGET ✓
+                                  </span>
+                                )}
+                                {isRoleIdeal && (
+                                  <span
+                                    className="rounded border px-1 py-0.2 text-[7.5px] font-bold"
+                                    style={{
+                                      borderColor: `${activeRoleMeta.color}66`,
+                                      backgroundColor: `${activeRoleMeta.color}1a`,
+                                      color: activeRoleMeta.color,
+                                    }}
+                                  >
+                                    ★ Cocok {activeRoleMeta.name}
+                                  </span>
+                                )}
                               </div>
                               <button
                                 type="button"
@@ -482,7 +649,9 @@ export const SocketReforgeStation: React.FC<Props> = ({
                                 className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-all disabled:opacity-30 ${
                                   s.locked
                                     ? 'border-amber-400 bg-amber-500/25 text-amber-300'
-                                    : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-amber-400/60 hover:text-amber-200'
+                                    : isMatched
+                                      ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200 hover:bg-emerald-500/40'
+                                      : 'border-zinc-700 bg-zinc-900 text-zinc-400 hover:border-amber-400/60 hover:text-amber-200'
                                 }`}
                               >
                                 {s.locked ? <Lock className="h-3 w-3" /> : <Unlock className="h-3 w-3" />}
@@ -493,6 +662,171 @@ export const SocketReforgeStation: React.FC<Props> = ({
                       ) : (
                         <span className="text-[10px] text-zinc-500">Belum ada sub-stat.</span>
                       )}
+
+                      {/* Compact Collapsible Auto-Gacha Beruntun (Target Stop) */}
+                      <div className="mt-1.5 rounded-xl border border-emerald-500/35 bg-black/55 p-2 space-y-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setAutoPanelOpen((v) => !v)}
+                          className="flex w-full items-center justify-between gap-2 text-left"
+                        >
+                          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold text-emerald-200">
+                            <Crosshair className="h-3.5 w-3.5 text-emerald-400" />
+                            Auto-Gacha Beruntun (Target Stop)
+                            <span className="rounded bg-emerald-950/80 px-1.5 py-0.2 text-[8.5px] text-emerald-300 border border-emerald-500/35">
+                              {targetKeys.length} stat · {minGrade}+ · maks {maxRolls}×
+                            </span>
+                          </span>
+                          {autoPanelOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5 text-zinc-400" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
+                          )}
+                        </button>
+
+                        {autoPanelOpen && (
+                          <div className="space-y-1.5 pt-1 border-t border-zinc-800/80">
+                            {/* Role/Hero Quick Preset Bar */}
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {equippedHero && (
+                                <button
+                                  type="button"
+                                  onClick={() => applyRolePreset(equippedHero.roleId)}
+                                  className="inline-flex min-h-[24px] items-center gap-1 rounded-md border border-amber-400/70 bg-amber-500/20 px-2 text-[9px] font-bold text-amber-200 hover:bg-amber-500/30"
+                                >
+                                  <Sparkles className="h-2.5 w-2.5" />
+                                  Preset {equippedHero.name} ({ROLE_MAP[equippedHero.roleId].name})
+                                </button>
+                              )}
+                              <select
+                                aria-label="Pilih Role Preset Auto-Gacha"
+                                value={targetRoleId}
+                                onChange={(e) => setTargetRoleId(e.target.value as HeroRoleId)}
+                                className="min-h-[24px] rounded-md border border-zinc-700 bg-zinc-950 px-1.5 text-[9px] font-semibold text-zinc-200 outline-none"
+                              >
+                                {ROLES.map((r) => (
+                                  <option key={r.id} value={r.id}>
+                                    Role: {r.name}
+                                  </option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => applyRolePreset(targetRoleId)}
+                                className="inline-flex min-h-[24px] items-center rounded-md border border-sky-400/60 bg-sky-950/50 px-2 text-[9px] font-bold text-sky-200 hover:bg-sky-900/60"
+                              >
+                                Isi Rekomendasi
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setTargetKeys([])}
+                                className="ml-auto text-[8.5px] text-zinc-400 hover:text-zinc-200"
+                              >
+                                Bersihkan
+                              </button>
+                            </div>
+
+                            {/* Multi-select Target Stat Pills */}
+                            <div className="flex flex-wrap gap-1">
+                              {slotPoolKeys.map((k) => {
+                                const active = targetKeys.includes(k);
+                                const isStar = roleRecKeySet.has(k);
+                                const lbl = SUBSTAT_POOL_MAP[k]?.label ?? k;
+                                return (
+                                  <button
+                                    key={k}
+                                    type="button"
+                                    onClick={() => toggleTargetKey(k)}
+                                    className={`inline-flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[9px] font-bold transition-colors ${
+                                      active
+                                        ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                                        : 'border-zinc-800 bg-black/60 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                                    }`}
+                                  >
+                                    {isStar && <span className="text-amber-300">★</span>}
+                                    <span>{lbl}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {/* 1-Row Stop Controls: Grade Min + Cocok Min + Maks Roll */}
+                            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3 text-[9px]">
+                              <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-black/60 px-1.5 py-1">
+                                <span className="text-zinc-400 shrink-0">Grade:</span>
+                                <div className="flex flex-1 gap-0.5">
+                                  {(['A', 'S', 'SS', 'SSS'] as const).map((gr) => (
+                                    <button
+                                      key={gr}
+                                      type="button"
+                                      onClick={() => setMinGrade(gr)}
+                                      className={`flex-1 rounded py-0.5 text-[8.5px] font-black ${
+                                        minGrade === gr
+                                          ? 'bg-amber-500/30 text-amber-200 border border-amber-400/70'
+                                          : 'text-zinc-400 hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      {gr}{gr !== 'SSS' ? '+' : ''}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-black/60 px-1.5 py-1">
+                                <span className="text-zinc-400 shrink-0">Cocok:</span>
+                                <div className="flex flex-1 gap-0.5">
+                                  {([1, 2] as const).map((cnt) => (
+                                    <button
+                                      key={cnt}
+                                      type="button"
+                                      disabled={cnt > unlockedCount}
+                                      onClick={() => setMinMatchCount(cnt)}
+                                      className={`flex-1 rounded py-0.5 text-[8.5px] font-bold disabled:opacity-30 ${
+                                        effectiveMinMatch === cnt
+                                          ? 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/70'
+                                          : 'text-zinc-400 hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      {cnt} Baris
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-black/60 px-1.5 py-1">
+                                <span className="text-zinc-400 shrink-0">Maks:</span>
+                                <div className="flex flex-1 gap-0.5">
+                                  {([50, 100, 250, 500] as const).map((lim) => (
+                                    <button
+                                      key={lim}
+                                      type="button"
+                                      onClick={() => setMaxRolls(lim)}
+                                      className={`flex-1 rounded py-0.5 text-[8.5px] font-bold ${
+                                        maxRolls === lim
+                                          ? 'bg-sky-500/30 text-sky-200 border border-sky-400/70'
+                                          : 'text-zinc-400 hover:text-zinc-200'
+                                      }`}
+                                    >
+                                      {lim}×
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              disabled={targetKeys.length === 0 || unlockedCount <= 0}
+                              onClick={runAutoTargetGacha}
+                              className="btn-murim-jade inline-flex min-h-[32px] w-full items-center justify-center gap-1.5 rounded-lg text-[10px] font-bold disabled:opacity-35"
+                            >
+                              <Crosshair className="h-3.5 w-3.5" />
+                              Gacha Beruntun (Stop saat Dapat)
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
                       <div className="pt-0.5 text-[8px] text-zinc-500 flex items-center justify-between">
                         <span>Peluang: B 42% · A 30% · S 17% · SS 8.5% · SSS 2.5%</span>
                         <span>10× auto-stop di SS/SSS</span>
@@ -594,6 +928,9 @@ export const SocketReforgeStation: React.FC<Props> = ({
                 </div>
                 <div className="truncate text-[9px] text-zinc-300">
                   {getGemStatLabel(activeGem.kind, activeGem.tier, activeGem.stars)}
+                </div>
+                <div className="truncate text-[8.5px] text-sky-300 font-semibold">
+                  Cocok: {getGemRecommendationPure(activeGem.kind).shortLabel}
                 </div>
               </div>
             </div>
