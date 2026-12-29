@@ -21,9 +21,9 @@ const ALTAR_SPECS = [
 ];
 
 const LANTERN_SPECS = [
-  { left: '12%', top: '12%', size: 120, dur: '10s', delay: '0s', bg: 'rgba(251, 191, 36, 0.22)' },
-  { left: '76%', top: '16%', size: 140, dur: '12s', delay: '2s', bg: 'rgba(249, 115, 22, 0.18)' },
-  { left: '42%', bottom: '8%', size: 160, dur: '11s', delay: '1s', bg: 'rgba(253, 224, 71, 0.12)' },
+  { left: '12%', top: '12%', size: 150, dur: '10s', delay: '0s', bg: 'radial-gradient(circle, rgba(251, 191, 36, 0.28) 0%, rgba(251, 191, 36, 0.08) 45%, transparent 72%)' },
+  { left: '76%', top: '16%', size: 170, dur: '12s', delay: '2s', bg: 'radial-gradient(circle, rgba(249, 115, 22, 0.24) 0%, rgba(249, 115, 22, 0.06) 45%, transparent 72%)' },
+  { left: '42%', bottom: '8%', size: 190, dur: '11s', delay: '1s', bg: 'radial-gradient(circle, rgba(253, 224, 71, 0.18) 0%, rgba(253, 224, 71, 0.04) 45%, transparent 72%)' },
 ];
 
 /** Lightweight pure-CSS ambient particles (pointer-events: none, Android WebView friendly) */
@@ -64,7 +64,6 @@ export const AmbientParticles: React.FC<{ variant: 'embers' | 'lantern' | 'altar
             width: s.size,
             height: s.size,
             backgroundColor: s.bg,
-            boxShadow: `0 0 8px ${s.bg}`,
             ['--dur' as string]: s.dur,
             ['--delay' as string]: s.delay,
           }}

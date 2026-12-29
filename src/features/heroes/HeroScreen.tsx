@@ -36,6 +36,7 @@ import {
   SUBSTAT_GRADE_META,
   calcSectLegionBonus,
   canUnlockSquad,
+  computeAllHeroStats,
   computeHeroStats,
   evaluateSquadFormation,
   getAwakeningStatMultiplier,
@@ -88,9 +89,26 @@ export const HeroScreen: React.FC = () => {
     [state.expeditions],
   );
 
+  const allHeroStats = useMemo(
+    () => computeAllHeroStats(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.inventory,
+      state.heroLoadouts,
+      state.heroAwakening,
+      state.heroMeridians,
+      state.heroPillsConsumed,
+      state.artifacts,
+      state.codex,
+      state.clearedDungeons,
+      state.abyssTower.highestFloor,
+      state.activeTitleId,
+    ],
+  );
+
   const selectedHero =
     squadHeroes.find((h) => h.id === selectedHeroId) ?? squadHeroes[0] ?? HEROES[0];
-  const heroStats = computeHeroStats(state, selectedHero.id);
+  const heroStats = allHeroStats[selectedHero.id] ?? computeHeroStats(state, selectedHero.id);
   const heroAwk = getHeroAwakeningInfo(state, selectedHero.id);
   const heroSkillKit = SKILL_KIT_MAP[selectedHero.id];
   const heroSkillLevels = getHeroSkillLevels(state, selectedHero.id);
@@ -197,7 +215,7 @@ export const HeroScreen: React.FC = () => {
             <FormationBadge formation={squadFormation} showDetail />
             <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5 min-h-0">
               {squadHeroes.map((hero) => {
-                const st = computeHeroStats(state, hero.id);
+                const st = allHeroStats[hero.id] ?? computeHeroStats(state, hero.id);
                 const awk = getHeroAwakeningInfo(state, hero.id);
                 const readyAwk = awk.stars < 5 && awk.shards >= awk.costNext;
                 const isBusy = busyHeroIds.has(hero.id);

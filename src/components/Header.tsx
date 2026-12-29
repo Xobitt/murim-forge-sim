@@ -31,7 +31,7 @@ export const Header: React.FC = () => {
     .filter((b) => b.rem > 0);
 
   return (
-    <header className="compact-header z-30 flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-amber-500/30 bg-gradient-to-r from-[#0e0b13]/95 via-[#1a1321]/95 to-[#0e0b13]/95 px-2.5 shadow-[0_6px_22px_rgba(0,0,0,0.72)] backdrop-blur-md">
+    <header className="compact-header z-30 flex h-[48px] shrink-0 items-center justify-between gap-2 border-b border-amber-500/30 bg-gradient-to-r from-[#0e0b13] via-[#1a1321] to-[#0e0b13] px-2.5 shadow-[0_6px_18px_rgba(0,0,0,0.72)]">
       {/* Left: Emblem, Name, Rank & Rep */}
       <div className="flex min-w-0 items-center gap-2">
         <div className="rpg-slot flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/60 text-amber-300">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -38,7 +38,7 @@ import {
   ROLE_MAP,
   SQUAD_UNLOCK_CONFIG,
   canUnlockSquad,
-  computeHeroStats,
+  computeAllHeroStats,
   evaluateRoleMatchup,
   evaluateSquadFormation,
   getAbyssDailySweepPreview,
@@ -147,8 +147,26 @@ export const ExpeditionTab: React.FC<Props> = ({
   const busyHeroIds = new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds));
   const completedExpsCount = state.expeditions.filter((e) => e.completed).length;
 
+  // Precompute all 12 Hero stats ONCE per hero-state change (zero recompute on 1s useTick()!)
+  const allHeroStats = useMemo(
+    () => computeAllHeroStats(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.inventory,
+      state.heroLoadouts,
+      state.heroAwakening,
+      state.heroMeridians,
+      state.heroPillsConsumed,
+      state.artifacts,
+      state.codex,
+      state.clearedDungeons,
+      state.abyssTower.highestFloor,
+      state.activeTitleId,
+    ],
+  );
+
   // Always compute TRUE full squad CP (even while deployed!) so CP never falsely shows 0
-  const squadFullCp = selectedParty.reduce((sum, id) => sum + computeHeroStats(state, id).cp, 0);
+  const squadFullCp = selectedParty.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
   const squadEffectiveCp = Math.round(squadFullCp * activeFormation.cpMult);
   const availableParty = selectedParty.filter((id) => !busyHeroIds.has(id));
   const isSquadBusy = Boolean(activeSquad?.unlocked) && availableParty.length === 0;
@@ -270,7 +288,7 @@ export const ExpeditionTab: React.FC<Props> = ({
             const remSec = activeExp ? Math.max(0, Math.ceil((activeExp.startedAt + activeExp.durationMs - now) / 1000)) : 0;
             const sqParty = sq?.heroIds ?? heroes.map((h) => h.id);
             const sqForm = evaluateSquadFormation(sqParty);
-            const sqCp = sqParty.reduce((sum, id) => sum + computeHeroStats(state, id).cp, 0);
+            const sqCp = sqParty.reduce((sum, id) => sum + (allHeroStats[id]?.cp ?? 0), 0);
             const sqArt = getSquadArtifact(state, sid);
             const sqReactions = getSquadPossibleReactions(sqParty);
             const isSelected = activeSquadId === sid;
@@ -338,7 +356,7 @@ export const ExpeditionTab: React.FC<Props> = ({
                           if (activeSquadId !== sid) setActiveSquadId(sid);
                           else toggleHero(h.id);
                         }}
-                        title={`${h.name} (${role?.name} · ${role?.position === 'front' ? 'Depan' : 'Belakang'}) · CP ${computeHeroStats(state, h.id).cp.toLocaleString('id-ID')}`}
+                        title={`${h.name} (${role?.name} · ${role?.position === 'front' ? 'Depan' : 'Belakang'}) · CP ${(allHeroStats[h.id]?.cp ?? 0).toLocaleString('id-ID')}`}
                         className={`relative h-10 w-10 overflow-hidden rounded-full border-2 bg-black transition-transform hover:scale-105 ${
                           busy
                             ? 'border-sky-400'

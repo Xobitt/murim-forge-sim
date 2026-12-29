@@ -2,6 +2,7 @@ import type {
   AbyssMilestoneDef,
   ActiveExpedition,
   BattleSimReport,
+  CraftedItem,
   DungeonDef,
   DungeonDifficulty,
   EnemyCaste,
@@ -505,17 +506,37 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
   };
 }
 
-export function computeHeroStats(state: GameState, heroId: string): HeroComputedStats {
+export interface HeroStatsSharedContext {
+  itemById: Map<string, CraftedItem>;
+  codexBonus: ReturnType<typeof getCodexGlobalBonus>;
+  legionBonus: ReturnType<typeof calcSectLegionBonus>;
+  titleCpPct: number;
+}
+
+export function createHeroStatsSharedContext(state: GameState): HeroStatsSharedContext {
+  return {
+    itemById: new Map(state.inventory.map((it) => [it.id, it])),
+    codexBonus: getCodexGlobalBonus(state),
+    legionBonus: calcSectLegionBonus(state),
+    titleCpPct: getActiveTitle(state)?.cpPct ?? 0,
+  };
+}
+
+export function computeHeroStats(
+  state: GameState,
+  heroId: string,
+  shared?: HeroStatsSharedContext,
+): HeroComputedStats {
   const hero = HERO_MAP[heroId];
   const awk = getHeroAwakeningInfo(state, heroId);
   const roleBonus = HERO_ROLE_BONUSES[hero.role] ?? {};
   const loadout = state.heroLoadouts[heroId] ?? {};
-  const itemById = new Map(state.inventory.map((it) => [it.id, it]));
+  const itemById = shared ? shared.itemById : new Map(state.inventory.map((it) => [it.id, it]));
 
-  const codexBonus = getCodexGlobalBonus(state);
+  const codexBonus = shared ? shared.codexBonus : getCodexGlobalBonus(state);
   const meridianInfo = getHeroMeridianInfo(state, heroId);
   const pillBonus = getHeroPillBonus(state, heroId);
-  const legionBonus = calcSectLegionBonus(state);
+  const legionBonus = shared ? shared.legionBonus : calcSectLegionBonus(state);
   const squadArt = getSquadArtifact(state, (hero.squadId ?? 1) as SquadId);
   const artStats = squadArt?.stats;
 
@@ -644,7 +665,7 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   const lifesteal = Math.round(rawLifesteal + setLifesteal);
   const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + legionBonus.finalDmgPct;
 
-  const titleCpPct = getActiveTitle(state)?.cpPct ?? 0;
+  const titleCpPct = shared ? shared.titleCpPct : (getActiveTitle(state)?.cpPct ?? 0);
   // Recalibrated balanced CP weights (Crit DMG, Pen, Acc, DmgRed, Eva, Final DMG contribute fairly alongside ATK/DEF/HP)
   const rawCp =
     atk * 3.1 +
@@ -692,8 +713,18 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   };
 }
 
+export function computeAllHeroStats(state: GameState): Record<string, HeroComputedStats> {
+  const shared = createHeroStatsSharedContext(state);
+  const out: Record<string, HeroComputedStats> = {};
+  for (const h of HEROES) {
+    out[h.id] = computeHeroStats(state, h.id, shared);
+  }
+  return out;
+}
+
 export function getTotalRosterCp(state: GameState): number {
-  return HEROES.reduce((sum, h) => sum + computeHeroStats(state, h.id).cp, 0);
+  const shared = createHeroStatsSharedContext(state);
+  return HEROES.reduce((sum, h) => sum + computeHeroStats(state, h.id, shared).cp, 0);
 }
 
 /** Checks if a given difficulty (Normal -> Hard -> Nightmare -> Hell) is unlocked on a dungeon */

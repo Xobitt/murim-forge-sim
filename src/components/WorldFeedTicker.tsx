@@ -17,7 +17,7 @@ export const WorldFeedTicker: React.FC<Props> = ({ visible, onToggle }) => {
         <button
           type="button"
           onClick={onToggle}
-          className="pointer-events-auto mt-1 inline-flex items-center gap-1 rounded-full border border-zinc-700/70 bg-black/70 px-2 py-0.5 text-[9px] font-semibold text-zinc-300 backdrop-blur hover:border-amber-400/50 hover:text-amber-200"
+          className="pointer-events-auto mt-1 inline-flex items-center gap-1 rounded-full border border-zinc-700/70 bg-black/88 px-2 py-0.5 text-[9px] font-semibold text-zinc-300 hover:border-amber-400/50 hover:text-amber-200"
         >
           <Radio className="h-2.5 w-2.5 text-emerald-400" />
           <span>Kabar Dunia</span>
@@ -30,7 +30,7 @@ export const WorldFeedTicker: React.FC<Props> = ({ visible, onToggle }) => {
   const doubled = worldFeed.length > 0 ? [...worldFeed, ...worldFeed] : [];
 
   return (
-    <div className="compact-ticker flex h-5 shrink-0 items-center gap-2 overflow-hidden border-b border-amber-500/15 bg-black/55 px-2 text-[10px] backdrop-blur-sm">
+    <div className="compact-ticker flex h-5 shrink-0 items-center gap-2 overflow-hidden border-b border-amber-500/15 bg-[#0c0a10]/95 px-2 text-[10px]">
       <div className="inline-flex shrink-0 items-center gap-1 text-[8px] font-bold uppercase tracking-wider text-emerald-300">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
         Live

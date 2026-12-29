@@ -206,7 +206,8 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           };
         }
 
-        const tickedBoss = services.worldBoss.tickBoss(next.worldBoss, now, getTotalRosterCp(next));
+        const bossScaleCp = now >= next.worldBoss.endsAt ? getTotalRosterCp(next) : 0;
+        const tickedBoss = services.worldBoss.tickBoss(next.worldBoss, now, bossScaleCp);
         if (tickedBoss !== next.worldBoss) {
           changed = true;
           next = { ...next, worldBoss: tickedBoss };

@@ -93,7 +93,7 @@ export const ForgeHubScreen: React.FC = () => {
           <EnhanceStation
             state={g.state}
             selectedItemId={g.forgeSelectedItemId}
-            onSelectItemId={(id) => g.setForgeSelectedItemId(id)}
+            onSelectItemId={g.setForgeSelectedItemId}
             onEnhance={g.handleEnhance}
             onTransferEnhance={g.handleTransferEnhance}
             onGoAscension={(id) => g.openWorkshopForItem('ascension', id)}
@@ -116,7 +116,7 @@ export const ForgeHubScreen: React.FC = () => {
           <SocketReforgeStation
             state={g.state}
             selectedItemId={g.forgeSelectedItemId}
-            onSelectItemId={(id) => g.setForgeSelectedItemId(id)}
+            onSelectItemId={g.setForgeSelectedItemId}
             onSocketGem={g.handleSocketGem}
             onUnsocketGem={g.handleUnsocketGem}
             onFuseGems={g.handleFuseGems}

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, Coins, Flame, Gem, Plus, ShieldCheck, Sparkles, Star, X } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
@@ -75,12 +75,18 @@ export const EnhanceStation: React.FC<Props> = ({
     if (it?.equippedBy) setOwnerFilter('all');
   }, [ownerFilter, selectedItemId, state.inventory]);
 
+  const cpMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
+    return m;
+  }, [state.inventory]);
+
   const enhanceSortedItems = useMemo(
     () =>
       state.inventory
         .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
-        .sort((a, b) => (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) || getItemPowerScore(b) - getItemPowerScore(a)),
-    [ownerFilter, state.inventory],
+        .sort((a, b) => (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) || (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0)),
+    [cpMap, ownerFilter, state.inventory],
   );
 
   const donorItem: CraftedItem | undefined = useMemo(
@@ -101,13 +107,13 @@ export const EnhanceStation: React.FC<Props> = ({
     if (activeTransferSlot === 'donor') {
       return base
         .filter((it) => (it.enhanceLevel ?? 0) >= 1)
-        .sort((a, b) => (b.enhanceLevel ?? 0) - (a.enhanceLevel ?? 0) || getItemPowerScore(b) - getItemPowerScore(a));
+        .sort((a, b) => (b.enhanceLevel ?? 0) - (a.enhanceLevel ?? 0) || (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0));
     }
     if (!donorItem) return [];
     return base
       .filter((it) => it.slot === donorItem.slot && it.id !== donorItem.id)
-      .sort((a, b) => (b.tier ?? 1) - (a.tier ?? 1) || getItemPowerScore(b) - getItemPowerScore(a));
-  }, [activeTransferSlot, donorItem, enhanceSortedItems, ownerFilter, state.inventory, stationMode]);
+      .sort((a, b) => (b.tier ?? 1) - (a.tier ?? 1) || (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0));
+  }, [activeTransferSlot, cpMap, donorItem, enhanceSortedItems, ownerFilter, state.inventory, stationMode]);
 
   const selected: CraftedItem | undefined =
     enhanceSortedItems.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
@@ -171,22 +177,28 @@ export const EnhanceStation: React.FC<Props> = ({
     setLastTransferNote(null);
   };
 
-  const handleSidebarPick = (it: CraftedItem) => {
-    if (stationMode === 'enhance') {
-      onSelectItemId(it.id);
+  const pickContextRef = useRef({ stationMode, activeTransferSlot, targetItem, inventory: state.inventory, onSelectItemId });
+  pickContextRef.current = { stationMode, activeTransferSlot, targetItem, inventory: state.inventory, onSelectItemId };
+
+  const handleSidebarPickById = useCallback((id: string) => {
+    const ctx = pickContextRef.current;
+    if (ctx.stationMode === 'enhance') {
+      ctx.onSelectItemId(id);
       setFloatPop(null);
       return;
     }
-    if (activeTransferSlot === 'donor') {
+    const it = ctx.inventory.find((x) => x.id === id);
+    if (!it) return;
+    if (ctx.activeTransferSlot === 'donor') {
       setDonorItemId(it.id);
-      if (targetItem && (targetItem.slot !== it.slot || targetItem.id === it.id)) {
+      if (ctx.targetItem && (ctx.targetItem.slot !== it.slot || ctx.targetItem.id === it.id)) {
         setTargetItemId(null);
       }
       setActiveTransferSlot('target');
     } else {
       setTargetItemId(it.id);
     }
-  };
+  }, []);
 
   const handleSwapPedestals = () => {
     if (!donorItem || !targetItem) return;
@@ -293,7 +305,8 @@ export const EnhanceStation: React.FC<Props> = ({
                   key={it.id}
                   item={it}
                   selected={isSelected}
-                  onClick={() => handleSidebarPick(it)}
+                  onSelect={handleSidebarPickById}
+                  powerScore={cpMap.get(it.id)}
                 />
               );
             })}

@@ -202,7 +202,7 @@ export function App() {
             state={g.state}
             lastSavedAt={g.lastSavedAt}
             onManualSave={() => {
-              g.persistNow();
+              g.persistNow(undefined, true);
               g.pushToast('Progres berhasil disimpan!', 'jade');
             }}
             onImportState={g.handleImportState}

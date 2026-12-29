@@ -370,10 +370,10 @@ export const ShopTab: React.FC<Props> = ({
                       setSelectedCustomerId(c.id);
                       setSelectedItemId(null);
                     }}
-                    className={`flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 transition-all backdrop-blur-md ${
+                    className={`flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 transition-all ${
                       active
-                        ? 'border-amber-400 bg-amber-950/80 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-                        : 'border-zinc-700/80 bg-black/65 hover:border-amber-500/50'
+                        ? 'border-amber-400 bg-amber-950/92 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
+                        : 'border-zinc-700/80 bg-black/85 hover:border-amber-500/50'
                     }`}
                   >
                     <img
@@ -387,7 +387,7 @@ export const ShopTab: React.FC<Props> = ({
               })}
               {event && (
                 <span
-                  className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold backdrop-blur-md"
+                  className="ml-auto shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px] font-bold"
                   style={{ color: event.color, borderColor: `${event.color}77`, backgroundColor: 'rgba(10,9,13,0.78)' }}
                 >
                   <Sparkles className="h-2.5 w-2.5" /> {event.badge}
@@ -603,7 +603,7 @@ export const ShopTab: React.FC<Props> = ({
           </div>
 
           {/* Right: Safe Display Rack (+0 only by default) + Jual Cepat Massal */}
-          <aside className="relative z-10 flex flex-col gap-1.5 border-t border-amber-500/25 bg-black/75 p-2 backdrop-blur-md md:border-l md:border-t-0 min-h-0 overflow-hidden">
+          <aside className="relative z-10 flex flex-col gap-1.5 border-t border-amber-500/25 bg-[#0c0a10]/94 p-2 md:border-l md:border-t-0 min-h-0 overflow-hidden">
             <div className="flex items-center justify-between px-0.5 shrink-0">
               <h3 className="font-display text-[11px] font-bold text-amber-200">
                 Rak Pajang ({sellableItems.length})
@@ -661,16 +661,9 @@ export const ShopTab: React.FC<Props> = ({
                       key={item.id}
                       item={item}
                       selected={chosenItem?.id === item.id}
-                      onClick={() => setSelectedItemId(item.id)}
-                      badgeBottom={
-                        <span
-                          className={`rounded px-1 text-[8px] font-bold ${
-                            match ? 'bg-emerald-950/95 text-emerald-300 border border-emerald-500/50' : 'bg-black/90 text-amber-300'
-                          }`}
-                        >
-                          {price}g{match ? '★' : ''}
-                        </span>
-                      }
+                      onSelect={setSelectedItemId}
+                      badgeText={`${price}g${match ? '★' : ''}`}
+                      badgeTone={match ? 'emerald' : 'amber'}
                     />
                   );
                 })}

@@ -1,6 +1,27 @@
 import { useEffect, useRef } from 'react';
 import type { TabId } from './types';
 
+export const LOW_POWER_STORAGE_KEY = 'murim_forge_low_power_v1';
+
+export function getLowPowerMode(): boolean {
+  try {
+    return localStorage.getItem(LOW_POWER_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setLowPowerMode(enabled: boolean): void {
+  try {
+    localStorage.setItem(LOW_POWER_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // Ignore restricted storage contexts
+  }
+  if (typeof document !== 'undefined') {
+    document.documentElement.classList.toggle('low-power-mode', enabled);
+  }
+}
+
 interface CapacitorAppPlugin {
   addListener?: (
     event: string,
@@ -38,6 +59,7 @@ export function useAndroidLifecycle({
   ref.current = { onPersist, hasOpenModal, closeTopModal, activeTab, onReturnHome };
 
   useEffect(() => {
+    setLowPowerMode(getLowPowerMode());
     const saveNow = () => ref.current.onPersist();
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') saveNow();

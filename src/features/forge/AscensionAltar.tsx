@@ -130,6 +130,24 @@ export const AscensionAltar: React.FC<Props> = ({
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
+  // O(N) precomputed CP & eligible fodder count map (eliminates O(N^2 log N) scan inside .map()!)
+  const cpMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
+    return m;
+  }, [state.inventory]);
+
+  const fodderCountMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of state.inventory) {
+      if (it.locked || it.equippedBy) continue;
+      const st = Math.max(0, Math.min(5, Math.floor(it.stars ?? 0)));
+      const key = `${it.blueprintId}|${it.rarity}|${st}`;
+      m.set(key, (m.get(key) ?? 0) + 1);
+    }
+    return m;
+  }, [state.inventory]);
+
   const equipList = useMemo(
     () =>
       state.inventory
@@ -139,9 +157,9 @@ export const AscensionAltar: React.FC<Props> = ({
           (a, b) =>
             (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
             (b.stars ?? 0) - (a.stars ?? 0) ||
-            getItemPowerScore(b) - getItemPowerScore(a),
+            (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0),
         ),
-    [ownerFilter, starFilter, state.inventory],
+    [cpMap, ownerFilter, starFilter, state.inventory],
   );
   const mainItem: CraftedItem | undefined = equipList.find((i) => i.id === selectedItemId) ?? equipList[0];
   const itemInfo = mainItem ? getItemAscensionInfo(mainItem) : null;
@@ -420,20 +438,19 @@ export const AscensionAltar: React.FC<Props> = ({
           <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
             {mode === 'equipment'
               ? equipList.map((it) => {
-                  const avail = getEligibleAscensionSacrifices(state.inventory, it).length;
+                  const st = Math.max(0, Math.min(5, Math.floor(it.stars ?? 0)));
+                  const key = `${it.blueprintId}|${it.rarity}|${st}`;
+                  const selfFree = !it.locked && !it.equippedBy ? 1 : 0;
+                  const avail = Math.max(0, (fodderCountMap.get(key) ?? 0) - selfFree);
                   return (
                     <ItemSlotTile
                       key={it.id}
                       item={it}
                       selected={mainItem?.id === it.id}
-                      onClick={() => setSelectedItemId(it.id)}
-                      badgeBottom={
-                        avail > 0 ? (
-                          <span className="rounded bg-emerald-950/95 px-1 text-[7px] font-bold text-emerald-300 border border-emerald-500/50">
-                            Tmb:{avail}
-                          </span>
-                        ) : undefined
-                      }
+                      onSelect={setSelectedItemId}
+                      powerScore={cpMap.get(it.id)}
+                      badgeText={avail > 0 ? `Tmb:${avail}` : undefined}
+                      badgeTone="emerald"
                     />
                   );
                 })

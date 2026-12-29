@@ -78,7 +78,6 @@ export const ForgeCanvas: React.FC<Props> = ({
   const [selectedSet, setSelectedSet] = useState<SetId>(initialSetId);
   const [selectedBpId, setSelectedBpId] = useState<string>(initialBpId);
   const [phase, setPhase] = useState<ForgePhase>('idle');
-  const [heatValue, setHeatValue] = useState(0);
   const [hammerHits, setHammerHits] = useState(0);
   const [revealedItem, setRevealedItem] = useState<CraftedItem | null>(null);
   const [batchSummary, setBatchSummary] = useState<BatchForgeSummary | null>(null);
@@ -90,9 +89,13 @@ export const ForgeCanvas: React.FC<Props> = ({
     },
     [onPatchAutomation, selectedBpId, state.automation.autoForge],
   );
-  const [autoProgress, setAutoProgress] = useState(0);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const heatLabelRef = useRef<HTMLSpanElement | null>(null);
+  const autoBarRef = useRef<HTMLDivElement | null>(null);
+  const canvasSizeRef = useRef<{ w: number; h: number }>({ w: 800, h: 360 });
+  const wakeCanvasRef = useRef<() => void>(() => {});
+  const lastHeatIntRef = useRef<number>(-1);
   const bgImgRef = useRef<HTMLImageElement | null>(null);
   const quenchStartYRef = useRef<number | null>(null);
 
@@ -155,41 +158,50 @@ export const ForgeCanvas: React.FC<Props> = ({
     img.src = '/assets/bg/bg_forge.webp';
     img.onload = () => {
       bgImgRef.current = img;
+      wakeCanvasRef.current();
     };
   }, []);
 
   useEffect(() => {
     let raf = 0;
-    let last = performance.now();
+    let lastDraw = 0;
+    let lastStep = performance.now();
+    const MIN_FRAME_MS = 1000 / 60; // Cap at 60 FPS even on 144Hz/180Hz displays
 
-    const loop = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000);
-      last = now;
+    const syncSize = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const lowPower = document.documentElement.classList.contains('low-power-mode');
+      const dpr = lowPower ? 1 : Math.min(1.25, window.devicePixelRatio || 1);
+      const targetW = Math.round(rect.width * dpr);
+      const targetH = Math.round(rect.height * dpr);
+      canvasSizeRef.current = { w: rect.width, h: rect.height };
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    };
+
+    const drawFrame = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastStep) / 1000));
+      lastStep = now;
 
       const canvas = canvasRef.current;
-      if (!canvas) {
-        raf = requestAnimationFrame(loop);
-        return;
-      }
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const targetW = Math.round(rect.width * dpr);
-        const targetH = Math.round(rect.height * dpr);
-        if (canvas.width !== targetW || canvas.height !== targetH) {
-          canvas.width = targetW;
-          canvas.height = targetH;
-        }
-      }
+      if (!canvas) return false;
+      const { w, h } = canvasSizeRef.current;
+      if (canvas.width === 0 || canvas.height === 0) syncSize();
       const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        raf = requestAnimationFrame(loop);
-        return;
-      }
-      const w = rect.width || 800;
-      const h = rect.height || 360;
+      if (!ctx) return false;
+      const dprX = canvas.width / Math.max(1, w);
+      const dprY = canvas.height / Math.max(1, h);
+
       ctx.save();
-      ctx.scale(dpr, dpr);
+      ctx.scale(dprX, dprY);
+
+      const isActiveForge =
+        phaseRef.current === 'heat' || phaseRef.current === 'hammer' || phaseRef.current === 'quench';
 
       if (phaseRef.current === 'heat') {
         if (heatingHeldRef.current) {
@@ -198,7 +210,7 @@ export const ForgeCanvas: React.FC<Props> = ({
             audioEngine.playBellows();
             lastBellowsSfxRef.current = now;
           }
-          if (Math.random() < 0.65) {
+          if (Math.random() < 0.55) {
             particlesRef.current.push({
               x: w * 0.18 + (Math.random() - 0.5) * 80,
               y: h * 0.52 + (Math.random() - 0.5) * 40,
@@ -214,7 +226,14 @@ export const ForgeCanvas: React.FC<Props> = ({
         } else {
           heatRef.current = Math.max(0, heatRef.current - dt * 16);
         }
-        setHeatValue(Math.round(heatRef.current));
+        // Direct ref text update — ZERO React re-renders during heat hold!
+        const roundedHeat = Math.round(heatRef.current);
+        if (roundedHeat !== lastHeatIntRef.current) {
+          lastHeatIntRef.current = roundedHeat;
+          if (heatLabelRef.current) {
+            heatLabelRef.current.textContent = String(roundedHeat);
+          }
+        }
       }
 
       if (phaseRef.current === 'hammer') {
@@ -255,14 +274,15 @@ export const ForgeCanvas: React.FC<Props> = ({
       ctx.fillStyle = fGrad;
       ctx.fillRect(0, 0, w, h);
 
-      if (particlesRef.current.length < 180 && Math.random() < 0.25) {
+      // Only spawn ambient embers while actively forging so idle canvas sleeps at 0 FPS!
+      if (isActiveForge && particlesRef.current.length < 90 && Math.random() < 0.22) {
         particlesRef.current.push({
           x: Math.random() * w * 0.9,
           y: h * (0.62 + Math.random() * 0.38),
           vx: (Math.random() - 0.35) * 24,
           vy: -18 - Math.random() * 34,
           life: 0,
-          maxLife: 2.2 + Math.random() * 2.0,
+          maxLife: 1.6 + Math.random() * 1.4,
           size: 1.5 + Math.random() * 2,
           color: Math.random() < 0.65 ? '#f59e0b' : '#ef4444',
           kind: 'ember',
@@ -272,7 +292,7 @@ export const ForgeCanvas: React.FC<Props> = ({
       const cx = w * 0.5;
       const cy = h * 0.5 + anvilBounceRef.current * 1.1;
 
-      if (phaseRef.current !== 'idle' && phaseRef.current !== 'reveal') {
+      if (isActiveForge) {
         const barW = Math.min(380, w * 0.64);
         const barH = Math.min(40, Math.max(28, h * 0.1));
         const bx = cx - barW / 2;
@@ -291,9 +311,12 @@ export const ForgeCanvas: React.FC<Props> = ({
         ctx.roundRect(bx - 6, by + 10, barW + 12, barH + 4, 14);
         ctx.fill();
 
-        ctx.save();
-        ctx.shadowBlur = 24 + t * 32;
-        ctx.shadowColor = t > 0.72 ? 'rgba(255, 224, 140, 0.85)' : 'rgba(234, 88, 12, 0.75)';
+        // Lightweight translucent glow halo instead of expensive 56px ctx.shadowBlur Gaussian pass
+        ctx.fillStyle = t > 0.72 ? 'rgba(255, 224, 140, 0.24)' : 'rgba(234, 88, 12, 0.22)';
+        ctx.beginPath();
+        ctx.roundRect(bx - 10, by - 8, barW + 24, barH + 16, 18);
+        ctx.fill();
+
         ctx.fillStyle = metalColor;
         ctx.beginPath();
         ctx.moveTo(bx, by + barH * 0.2);
@@ -303,7 +326,6 @@ export const ForgeCanvas: React.FC<Props> = ({
         ctx.lineTo(bx, by + barH * 0.8);
         ctx.closePath();
         ctx.fill();
-        ctx.restore();
 
         ctx.strokeStyle = 'rgba(255, 245, 220, 0.45)';
         ctx.lineWidth = 2;
@@ -429,12 +451,64 @@ export const ForgeCanvas: React.FC<Props> = ({
       textsRef.current = nextTexts;
 
       ctx.restore();
-      raf = requestAnimationFrame(loop);
+
+      // Keep RAF running ONLY while actively forging or transient particles/effects remain
+      return (
+        isActiveForge ||
+        particlesRef.current.length > 0 ||
+        textsRef.current.length > 0 ||
+        shakeRef.current > 0.1 ||
+        anvilBounceRef.current > 0.1
+      );
     };
 
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    const loop = (now: number) => {
+      raf = 0;
+      if (document.hidden) return;
+      if (lastDraw > 0 && now - lastDraw < MIN_FRAME_MS - 1.2) {
+        raf = requestAnimationFrame(loop);
+        return;
+      }
+      lastDraw = now;
+      const keepRunning = drawFrame(now);
+      if (keepRunning) {
+        raf = requestAnimationFrame(loop);
+      }
+    };
+
+    const wake = () => {
+      if (document.hidden) return;
+      syncSize();
+      lastStep = performance.now();
+      lastDraw = 0;
+      if (!raf) raf = requestAnimationFrame(loop);
+    };
+    wakeCanvasRef.current = wake;
+
+    const canvas = canvasRef.current;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => wake()) : null;
+    if (canvas && ro) ro.observe(canvas);
+
+    const onVis = () => {
+      if (!document.hidden) wake();
+      else if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+
+    wake();
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      ro?.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
+
+  useEffect(() => {
+    wakeCanvasRef.current();
+  }, [phase]);
 
   const spawnSparks = (xNorm: number, count: number, color: string) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -505,7 +579,8 @@ export const ForgeCanvas: React.FC<Props> = ({
     vibrate(15);
     setRevealedItem(null);
     heatRef.current = 12;
-    setHeatValue(12);
+    lastHeatIntRef.current = 12;
+    if (heatLabelRef.current) heatLabelRef.current.textContent = '12';
     heatingHeldRef.current = false;
     hammerHitsRef.current = 0;
     hammerQualitySumRef.current = 0;
@@ -517,6 +592,7 @@ export const ForgeCanvas: React.FC<Props> = ({
     ];
     setPhase('heat');
     phaseRef.current = 'heat';
+    wakeCanvasRef.current();
   }, [tierStatus.reason, tierStatus.unlocked]);
 
   const lockHeat = useCallback(() => {
@@ -679,21 +755,21 @@ export const ForgeCanvas: React.FC<Props> = ({
 
   useEffect(() => {
     if (!autoForge) {
-      setAutoProgress(0);
+      if (autoBarRef.current) autoBarRef.current.style.width = '0%';
       return;
     }
     if (!isMastered) {
       setAutoForgeRef.current(false);
-      setAutoProgress(0);
+      if (autoBarRef.current) autoBarRef.current.style.width = '0%';
       return;
     }
     if (!canAffordMaterials(materialsRef.current, bpRef.current.materials)) {
       setAutoForgeRef.current(false);
-      setAutoProgress(0);
+      if (autoBarRef.current) autoBarRef.current.style.width = '0%';
       onToastRef.current('Auto-Forge berhenti: material habis.', 'amber');
       return;
     }
-    const tickMs = 100;
+    const tickMs = 150;
     let elapsed = 0;
     const timer = window.setInterval(() => {
       // Never collide with an active manual forge session
@@ -704,7 +780,10 @@ export const ForgeCanvas: React.FC<Props> = ({
       const baseMs = Math.max(1600, 3800 - (upgradesRef.current.apprentice - 1) * 480);
       const intervalMs = Math.max(1100, Math.round(baseMs * (1 - vipBonus / 100)));
       elapsed += tickMs;
-      setAutoProgress(Math.min(100, (elapsed / intervalMs) * 100));
+      // Direct DOM progress width — ZERO React re-renders during Auto-Forge countdown!
+      if (autoBarRef.current) {
+        autoBarRef.current.style.width = `${Math.min(100, (elapsed / intervalMs) * 100)}%`;
+      }
       if (elapsed >= intervalMs) {
         elapsed = 0;
         const bp = bpRef.current;
@@ -924,8 +1003,9 @@ export const ForgeCanvas: React.FC<Props> = ({
           {autoForge && (
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/50">
               <div
-                className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-all duration-100"
-                style={{ width: `${autoProgress}%` }}
+                ref={autoBarRef}
+                className="h-full bg-gradient-to-r from-emerald-500 to-amber-400 transition-[width] duration-150"
+                style={{ width: '0%' }}
               />
             </div>
           )}
@@ -945,7 +1025,7 @@ export const ForgeCanvas: React.FC<Props> = ({
         />
 
         {/* Top floating blueprint badge with milik/butuh & Beli/Cari Bahan */}
-        <div className="absolute left-2.5 top-2.5 flex flex-col gap-1.5 rounded-xl border border-amber-400/30 bg-black/75 px-2.5 py-1.5 backdrop-blur-md max-w-[92%] sm:max-w-[65%]">
+        <div className="absolute left-2.5 top-2.5 flex flex-col gap-1.5 rounded-xl border border-amber-400/30 bg-[#0d0b12]/90 px-2.5 py-1.5 max-w-[92%] sm:max-w-[65%]">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 lg:h-10 lg:w-10 shrink-0">
               <ItemIcon icon={selectedBp.icon} tint={selectedBp.tint} alt={selectedBp.name} className="h-full w-full" />
@@ -995,7 +1075,7 @@ export const ForgeCanvas: React.FC<Props> = ({
         </div>
 
         {/* Phase indicator */}
-        <div className="pointer-events-none absolute right-2.5 top-2.5 hidden items-center gap-1 rounded-xl border border-zinc-700/70 bg-black/65 px-2.5 py-1 text-[10px] backdrop-blur-md sm:flex">
+        <div className="pointer-events-none absolute right-2.5 top-2.5 hidden items-center gap-1 rounded-xl border border-zinc-700/70 bg-[#0d0b12]/88 px-2.5 py-1 text-[10px] sm:flex">
           <span className={phase === 'heat' ? 'font-bold text-amber-300' : 'text-zinc-500'}>1. Heat</span>
           <span className="text-zinc-600">→</span>
           <span className={phase === 'hammer' ? 'font-bold text-orange-300' : 'text-zinc-500'}>
@@ -1007,7 +1087,7 @@ export const ForgeCanvas: React.FC<Props> = ({
 
         {/* Reveal Overlay */}
         {phase === 'reveal' && revealedItem && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/55 backdrop-blur-[3px] p-3">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/70 p-3">
             <div
               className={`obsidian-glass w-full max-w-xs lg:max-w-sm rounded-2xl border-2 p-4 text-center shadow-2xl ${RARITY_META[revealedItem.rarity].border}`}
               style={{ boxShadow: `0 0 42px ${RARITY_META[revealedItem.rarity].color}40` }}
@@ -1137,7 +1217,9 @@ export const ForgeCanvas: React.FC<Props> = ({
               className="inline-flex min-h-[46px] select-none items-center justify-center gap-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-red-700 via-orange-600 to-amber-500 px-5 font-display text-xs lg:text-sm font-bold text-white shadow-[0_0_25px_rgba(245,158,11,0.5)] active:scale-95"
             >
               <Flame className="h-4 w-4 shrink-0" />
-              Tahan ({heatValue}%) → Zona Emas {goldenMin}–{goldenMax}%
+              <span>
+                Tahan (<span ref={heatLabelRef}>{Math.round(heatRef.current)}</span>%) → Zona Emas {goldenMin}–{goldenMax}%
+              </span>
             </button>
           )}
 

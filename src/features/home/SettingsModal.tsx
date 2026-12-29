@@ -10,7 +10,9 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
+import { getLowPowerMode, setLowPowerMode } from '../../core/platformHooks';
 import { services } from '../../services';
 import type { GameState, SaveImportPreview } from '../../core/types';
 
@@ -90,6 +92,7 @@ export const SettingsModal: React.FC<Props> = ({
     reader.readAsText(file);
   };
 
+  const [lowPower, setLowPower] = useState<boolean>(() => getLowPowerMode());
   const timeStr = new Date(lastSavedAt).toLocaleTimeString('id-ID', {
     hour: '2-digit',
     minute: '2-digit',
@@ -156,6 +159,37 @@ export const SettingsModal: React.FC<Props> = ({
               />
               <span className="w-8 text-right">{Math.round(state.audio.sfxVolume * 100)}%</span>
             </label>
+          </div>
+
+          {/* Power-Saver / Reduced Effects Mode (localStorage only, schemaVersion untouched) */}
+          <div className="rounded-xl border border-emerald-500/30 bg-black/45 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-200">
+                  <Zap className="h-3.5 w-3.5 text-emerald-400" />
+                  Mode Hemat Daya / Kurangi Efek
+                </div>
+                <p className="mt-0.5 text-[10px] text-zinc-400">
+                  Matikan partikel latar, rotasi rune, dan animasi pita dunia untuk suhu GPU lebih dingin &amp; baterai lebih awet.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !lowPower;
+                  setLowPower(next);
+                  setLowPowerMode(next);
+                  onToast(next ? 'Mode Hemat Daya aktif.' : 'Mode Visual Standar aktif.', 'jade');
+                }}
+                className={`inline-flex min-h-[34px] shrink-0 items-center rounded-lg border px-3 text-xs font-bold transition-colors ${
+                  lowPower
+                    ? 'border-emerald-400 bg-emerald-600 text-black'
+                    : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
+                }`}
+              >
+                {lowPower ? 'Aktif' : 'Nonaktif'}
+              </button>
+            </div>
           </div>
 
           {/* Save & Export buttons */}

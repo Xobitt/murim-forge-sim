@@ -35,7 +35,7 @@ export const BottomNav: React.FC = () => {
   ];
 
   return (
-    <nav className="compact-nav z-30 grid shrink-0 grid-cols-6 gap-1 border-t border-amber-500/30 bg-gradient-to-b from-[#17131e] to-[#0c0a10] px-1.5 py-1.5 backdrop-blur-md">
+    <nav className="compact-nav z-30 grid shrink-0 grid-cols-6 gap-1 border-t border-amber-500/30 bg-gradient-to-b from-[#17131e] to-[#0c0a10] px-1.5 py-1.5">
       {tabs.map((t) => {
         const active = activeTab === t.id;
         return (

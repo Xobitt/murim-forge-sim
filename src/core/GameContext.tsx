@@ -31,6 +31,7 @@ function useGameController() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const lastSavedAtRef = useRef<number>(boot.state.savedAt || Date.now());
   const [lastSavedAt, setLastSavedAt] = useState<number>(boot.state.savedAt || Date.now());
   const [offlineReward, setOfflineReward] = useState<OfflineReward | null>(boot.offlineReward);
   const [activeTab, setActiveTab] = useState<TabId>('home');
@@ -63,6 +64,9 @@ function useGameController() {
   }, []);
 
   const setModal = useCallback((key: ModalKey, open: boolean) => {
+    if (key === 'settings' && open) {
+      setLastSavedAt(lastSavedAtRef.current);
+    }
     setModals((prev) => ({ ...prev, [key]: open }));
   }, []);
 
@@ -98,13 +102,14 @@ function useGameController() {
     else audioEngine.playGong('medium');
   }, []);
 
-  const persistNow = useCallback((target?: GameState) => {
+  const persistNow = useCallback((target?: GameState, syncDisplay = false) => {
     if (debounceSaveRef.current !== null) {
       window.clearTimeout(debounceSaveRef.current);
       debounceSaveRef.current = null;
     }
     const ts = services.save.save(target ?? stateRef.current);
-    setLastSavedAt(ts);
+    lastSavedAtRef.current = ts;
+    if (syncDisplay) setLastSavedAt(ts);
   }, []);
 
   useEffect(() => {
@@ -143,7 +148,7 @@ function useGameController() {
     debounceSaveRef.current = window.setTimeout(() => {
       debounceSaveRef.current = null;
       const ts = services.save.save(stateRef.current);
-      setLastSavedAt(ts);
+      lastSavedAtRef.current = ts;
     }, 1500);
     return () => {
       if (debounceSaveRef.current !== null) {
@@ -204,10 +209,27 @@ function useGameController() {
 
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
   const repLv = getReputationLevel(state.reputation);
-  const totalRosterCp = useMemo(() => getTotalRosterCp(state), [state]);
+  // Narrow dependencies so gold/auction/expedition/toast ticks never recompute all 12 Heroes, Codex, or Top 50!
+  const totalRosterCp = useMemo(
+    () => getTotalRosterCp(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.inventory,
+      state.heroLoadouts,
+      state.heroAwakening,
+      state.heroMeridians,
+      state.heroPillsConsumed,
+      state.artifacts,
+      state.codex,
+      state.clearedDungeons,
+      state.abyssTower.highestFloor,
+      state.activeTitleId,
+    ],
+  );
   const playerRank = useMemo(
     () => services.leaderboard.submitPlayerScore(state, totalRosterCp).rank,
-    [state, totalRosterCp],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.workshopName, state.reputation, state.day, totalRosterCp],
   );
   const activeAutoCount = [
     state.automation.autoClaim,
@@ -230,65 +252,109 @@ function useGameController() {
       (a) => getAchievementMetric(state, a.metric) >= a.target && !state.achievements.claimedIds.includes(a.id),
     ).length;
     return count;
-  }, [state]);
+  }, [state.achievements, state.dailyMissions, state.forgePass, state.loginStreak, state.stats, state.abyssTower.highestFloor, state.reputation]);
 
   const unreadMailCount = state.inbox.filter((m) => !m.claimed).length;
   const completedExpCount = state.expeditions.filter((e) => e.completed).length;
-  const codexSummary = useMemo(() => getCodexGlobalBonus(state), [state]);
-  const smithTitle = useMemo(() => getActiveSmithTitle(state), [state]);
+  const codexSummary = useMemo(
+    () => getCodexGlobalBonus(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.codex, state.inventory, state.heroAwakening, state.clearedDungeons, state.abyssTower.highestFloor],
+  );
+  const smithTitle = useMemo(
+    () => getActiveSmithTitle(state),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.codex, state.inventory, state.heroAwakening, state.clearedDungeons, state.abyssTower.highestFloor],
+  );
   const vipInfo = useMemo(() => services.billing.getVipInfo(state.vipPoints), [state.vipPoints]);
   const hasAvailableDailyTopUp = useMemo(
     () => services.billing.getCatalog().some((p) => services.billing.canPurchaseToday(state, p.id)),
-    [state],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [state.dailyTopUpClaims, state.topUpHistory],
   );
 
   const { claimAllInternal: _unusedClaim, ...publicLiveOps } = liveOpsActions;
   void _unusedClaim;
 
-  return {
-    state,
-    event,
-    repLv,
-    totalRosterCp,
-    playerRank,
-    activeAutoCount,
-    claimableCount,
-    unreadMailCount,
-    completedExpCount,
-    codexSummary,
-    smithTitle,
-    vipInfo,
-    hasAvailableDailyTopUp,
-    lastSavedAt,
-    offlineReward,
-    activeTab,
-    setActiveTab,
-    forgeSubTab,
-    setForgeSubTab,
-    forgeSelectedItemId,
-    setForgeSelectedItemId,
-    forgeSelectedGemId,
-    setForgeSelectedGemId,
-    openWorkshopForItem,
-    openWorkshopForGem,
-    openAlchemy,
-    inspectItemId,
-    openItemInfo,
-    closeItemInfo,
-    modals,
-    setModal,
-    closeTopModal,
-    toasts,
-    pushToast,
-    persistNow,
-    handleClaimOfflineReward,
-    ...billingActions,
-    ...forgeActions,
-    ...shopAuctionActions,
-    ...expeditionActions,
-    ...publicLiveOps,
-    ...progressionActions,
-  };
+  return useMemo(
+    () => ({
+      state,
+      event,
+      repLv,
+      totalRosterCp,
+      playerRank,
+      activeAutoCount,
+      claimableCount,
+      unreadMailCount,
+      completedExpCount,
+      codexSummary,
+      smithTitle,
+      vipInfo,
+      hasAvailableDailyTopUp,
+      lastSavedAt,
+      offlineReward,
+      activeTab,
+      setActiveTab,
+      forgeSubTab,
+      setForgeSubTab,
+      forgeSelectedItemId,
+      setForgeSelectedItemId,
+      forgeSelectedGemId,
+      setForgeSelectedGemId,
+      openWorkshopForItem,
+      openWorkshopForGem,
+      openAlchemy,
+      inspectItemId,
+      openItemInfo,
+      closeItemInfo,
+      modals,
+      setModal,
+      closeTopModal,
+      toasts,
+      pushToast,
+      persistNow,
+      handleClaimOfflineReward,
+      ...billingActions,
+      ...forgeActions,
+      ...shopAuctionActions,
+      ...expeditionActions,
+      ...publicLiveOps,
+      ...progressionActions,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state,
+      event,
+      repLv,
+      totalRosterCp,
+      playerRank,
+      activeAutoCount,
+      claimableCount,
+      unreadMailCount,
+      completedExpCount,
+      codexSummary,
+      smithTitle,
+      vipInfo,
+      hasAvailableDailyTopUp,
+      lastSavedAt,
+      offlineReward,
+      activeTab,
+      forgeSubTab,
+      forgeSelectedItemId,
+      forgeSelectedGemId,
+      inspectItemId,
+      modals,
+      toasts,
+      persistNow,
+      handleClaimOfflineReward,
+      billingActions,
+      forgeActions,
+      shopAuctionActions,
+      expeditionActions,
+      liveOpsActions,
+      progressionActions,
+    ],
+  );
 }
 
 type GameContextValue = ReturnType<typeof useGameController>;

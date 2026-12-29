@@ -8,7 +8,14 @@ interface Props {
   item: CraftedItem;
   selected?: boolean;
   onClick?: () => void;
-  /** Optional tiny bottom pill (e.g. price in Shop Rak or fodder count in Ascension) */
+  /** Stable ID callback (preserves React.memo across large 200+ item grids) */
+  onSelect?: (id: string) => void;
+  /** Precomputed CP score to avoid recalculating inside every tile */
+  powerScore?: number;
+  /** Primitive bottom pill label (preserves React.memo without fresh JSX nodes) */
+  badgeText?: string;
+  badgeTone?: 'amber' | 'emerald';
+  /** Optional custom bottom pill */
   badgeBottom?: React.ReactNode;
   dimmed?: boolean;
 }
@@ -25,11 +32,11 @@ function getSlotGlow(item: CraftedItem): string {
  * Icon-first recessed square RPG item slot:
  * - Top-left: 20px circular Hero portrait (cyan ring) when equipped + tiny lock
  * - Top-right: dark +Lv pill
- * - Center: crisp item icon
+ * - Center: crisp item icon (no per-tile CSS drop-shadow filter pass)
  * - Bottom: gold/rose stars + tiny colored socket dots
  */
 export const ItemSlotTile: React.FC<Props> = React.memo(
-  ({ item, selected, onClick, badgeBottom, dimmed }) => {
+  ({ item, selected, onClick, onSelect, powerScore, badgeText, badgeTone = 'amber', badgeBottom, dimmed }) => {
     const rMeta = RARITY_META[item.rarity];
     const hero = item.equippedBy ? HERO_MAP[item.equippedBy] : null;
     const stars = Math.min(5, item.stars ?? 0);
@@ -37,17 +44,23 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
     const gems = item.gems ?? [];
     const glow = getEnhanceGlowClass(item.enhanceLevel);
     const slotGlow = getSlotGlow(item);
-    const tooltip = `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''} · CP ${getItemPowerScore(item).toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
+    const cp = powerScore ?? getItemPowerScore(item);
+    const tooltip = `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
+
+    const handlePress = () => {
+      if (onSelect) onSelect(item.id);
+      else onClick?.();
+    };
 
     return (
-      <div className="w-full shrink-0">
+      <div className="rpg-grid-item w-full shrink-0">
         <button
           type="button"
           title={tooltip}
-          onClick={onClick}
-          className={`rpg-slot group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition-all duration-150 ${rMeta.border} ${slotGlow} ${glow} ${
+          onClick={handlePress}
+          className={`rpg-slot group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition-[border-color,filter] duration-120 ${rMeta.border} ${slotGlow} ${glow} ${
             selected
-              ? 'ring-2 ring-amber-400 scale-[1.04] z-10'
+              ? 'ring-2 ring-amber-400 border-amber-300 z-10'
               : 'hover:border-amber-400/80 hover:brightness-110'
           } ${dimmed ? 'opacity-50' : ''}`}
         >
@@ -57,7 +70,7 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
             <img
               src={hero.portrait}
               alt={hero.name}
-              className="h-5 w-5 rounded-full border border-cyan-400 bg-black object-cover shadow-[0_0_6px_rgba(34,211,238,0.65)]"
+              className="h-5 w-5 rounded-full border border-cyan-400 bg-black object-cover"
             />
           )}
           {item.locked && (
@@ -82,15 +95,15 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
           </span>
         )}
 
-        {/* Center Item Icon */}
+        {/* Center Item Icon (zero per-tile CSS drop-shadow filter pass) */}
         <ItemIcon
           icon={item.icon}
           tint={item.tint}
           alt={item.name}
-          className="h-[72%] w-[72%] drop-shadow-[0_4px_8px_rgba(0,0,0,0.75)] transition-transform group-hover:scale-105"
+          className="h-[72%] w-[72%]"
         />
 
-        {/* Bottom: Stars + Socket Dots + Optional custom badge */}
+        {/* Bottom: Stars + Socket Dots + Optional primitive or custom badge */}
         <div className="pointer-events-none absolute inset-x-0.5 bottom-0.5 z-10 flex flex-col items-center gap-0.5">
           {(stars > 0 || maxSockets > 0) && (
             <div className="flex items-center justify-center gap-1 rounded-md bg-black/80 px-1 py-0.2">
@@ -120,6 +133,17 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
                 </span>
               )}
             </div>
+          )}
+          {badgeText && (
+            <span
+              className={`rounded px-1 text-[7px] font-bold ${
+                badgeTone === 'emerald'
+                  ? 'bg-emerald-950/95 text-emerald-300 border border-emerald-500/50'
+                  : 'bg-black/88 text-amber-300'
+              }`}
+            >
+              {badgeText}
+            </span>
           )}
           {badgeBottom}
         </div>

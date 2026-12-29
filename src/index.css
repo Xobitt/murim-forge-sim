@@ -80,43 +80,36 @@
     drop-shadow(0 0 8px rgba(251, 191, 36, 0.72));
 }
 
-/* Enhancement milestone glow frames (+5, +10, +15..+90) */
-@keyframes pulse-amber {
-  0%, 100% { box-shadow: 0 0 10px rgba(245, 158, 11, 0.35), inset 0 0 8px rgba(245, 158, 11, 0.12); }
-  50% { box-shadow: 0 0 18px rgba(245, 158, 11, 0.65), inset 0 0 14px rgba(245, 158, 11, 0.25); }
-}
-@keyframes pulse-jade {
-  0%, 100% { box-shadow: 0 0 12px rgba(16, 185, 129, 0.45), inset 0 0 10px rgba(16, 185, 129, 0.16); }
-  50% { box-shadow: 0 0 22px rgba(52, 211, 153, 0.8), inset 0 0 16px rgba(52, 211, 153, 0.3); }
-}
-@keyframes pulse-mythic {
-  0%, 100% { box-shadow: 0 0 14px rgba(220, 38, 38, 0.55), 0 0 28px rgba(245, 158, 11, 0.3), inset 0 0 12px rgba(239, 68, 68, 0.25); }
-  50% { box-shadow: 0 0 26px rgba(248, 113, 113, 0.9), 0 0 40px rgba(251, 191, 36, 0.55), inset 0 0 20px rgba(251, 191, 36, 0.32); }
-}
-
+/* Enhancement milestone static glow frames (+5, +10, +15..+90) — zero box-shadow @keyframes repaint */
 .enhance-glow-5 {
-  border-color: rgba(245, 158, 11, 0.85) !important;
-  animation: pulse-amber 2.8s ease-in-out infinite;
+  border-color: rgba(245, 158, 11, 0.9) !important;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.42), inset 0 0 8px rgba(245, 158, 11, 0.16);
 }
 .enhance-glow-10 {
   border-color: rgba(52, 211, 153, 0.95) !important;
-  animation: pulse-jade 2.4s ease-in-out infinite;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.55), inset 0 0 10px rgba(52, 211, 153, 0.22);
 }
 .enhance-glow-15 {
   border-color: rgba(251, 191, 36, 1) !important;
-  animation: pulse-mythic 1.8s ease-in-out infinite;
+  box-shadow: 0 0 14px rgba(220, 38, 38, 0.62), 0 0 22px -4px rgba(251, 191, 36, 0.45), inset 0 0 12px rgba(251, 191, 36, 0.24);
 }
 
-/* Lacquered Obsidian Murim Panel with subtle SVG grain texture */
+/* Lacquered Obsidian Murim Panel — pure GPU-friendly layered gradient (no feTurbulence / backdrop-filter blur) */
 .obsidian-glass {
   background:
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 120 120' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E"),
-    linear-gradient(168deg, rgba(32, 26, 38, 0.94) 0%, rgba(16, 13, 21, 0.96) 55%, rgba(10, 9, 14, 0.98) 100%);
+    radial-gradient(ellipse 90% 40% at 50% 0%, rgba(245, 196, 118, 0.06), transparent 70%),
+    linear-gradient(168deg, rgba(32, 26, 38, 0.96) 0%, rgba(16, 13, 21, 0.97) 55%, rgba(10, 9, 14, 0.99) 100%);
   box-shadow:
     inset 0 1px 0 rgba(245, 196, 118, 0.16),
     inset 0 -1px 0 rgba(0, 0, 0, 0.7),
-    0 12px 30px -12px rgba(0, 0, 0, 0.88);
-  backdrop-filter: blur(8px);
+    0 10px 24px -12px rgba(0, 0, 0, 0.85);
+}
+
+/* Grid containment & offscreen culling for large 200+ item bags */
+.rpg-grid-item {
+  content-visibility: auto;
+  contain-intrinsic-size: 74px 74px;
+  contain: layout style paint;
 }
 
 /* Recessed RPG Icon Slot (looks carved into lacquer panel) */
@@ -203,13 +196,12 @@
 }
 
 @keyframes ambient-sway-anim {
-  0%, 100% { transform: translateY(0) translateX(0) scale(1); opacity: 0.22; }
-  50% { transform: translateY(-28px) translateX(16px) scale(1.22); opacity: 0.52; }
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.32; }
+  50% { transform: translate3d(14px, -22px, 0) scale(1.16); opacity: 0.6; }
 }
 .ambient-mist {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(18px);
   animation: ambient-sway-anim var(--dur, 9s) ease-in-out var(--delay, 0s) infinite;
 }
 
@@ -347,12 +339,22 @@
   animation: shatter-shake-anim 420ms ease-out;
 }
 
-@keyframes altar-glow-anim {
-  0%, 100% { box-shadow: 0 0 22px rgba(245, 179, 66, 0.25), inset 0 0 24px rgba(245, 158, 11, 0.14); }
-  50% { box-shadow: 0 0 38px rgba(251, 191, 36, 0.48), inset 0 0 34px rgba(251, 191, 36, 0.24); }
-}
+/* Static golden altar aura (eliminates 810 Paints / 3s box-shadow repaint storm) */
 .altar-glow {
-  animation: altar-glow-anim 3.2s ease-in-out infinite;
+  box-shadow: 0 0 26px rgba(245, 179, 66, 0.34), inset 0 0 26px rgba(245, 158, 11, 0.18);
+}
+
+/* Mode Hemat Daya / Kurangi Efek (localStorage-backed, schemaVersion unchanged) */
+html.low-power-mode .ambient-ember,
+html.low-power-mode .ambient-mist {
+  display: none !important;
+}
+html.low-power-mode .rune-spin,
+html.low-power-mode .rune-spin-reverse,
+html.low-power-mode .ticker-track,
+html.low-power-mode .animate-pulse,
+html.low-power-mode .animate-ping {
+  animation: none !important;
 }
 
 /* World feed ticker marquee */

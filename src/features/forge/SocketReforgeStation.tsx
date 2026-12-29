@@ -81,6 +81,12 @@ export const SocketReforgeStation: React.FC<Props> = ({
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
+  const cpMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
+    return m;
+  }, [state.inventory]);
+
   const sortedItems = useMemo(
     () =>
       state.inventory
@@ -89,9 +95,9 @@ export const SocketReforgeStation: React.FC<Props> = ({
           (a, b) =>
             (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
             getItemMaxSockets(b.rarity) - getItemMaxSockets(a.rarity) ||
-            getItemPowerScore(b) - getItemPowerScore(a),
+            (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0),
         ),
-    [ownerFilter, state.inventory],
+    [cpMap, ownerFilter, state.inventory],
   );
   const selected: CraftedItem | undefined = sortedItems.find((i) => i.id === selectedItemId) ?? sortedItems[0];
   const maxSockets = selected ? getItemMaxSockets(selected.rarity) : 0;
@@ -174,7 +180,8 @@ export const SocketReforgeStation: React.FC<Props> = ({
                 key={it.id}
                 item={it}
                 selected={selected?.id === it.id}
-                onClick={() => onSelectItemId(it.id)}
+                onSelect={onSelectItemId}
+                powerScore={cpMap.get(it.id)}
               />
             ))}
           </div>

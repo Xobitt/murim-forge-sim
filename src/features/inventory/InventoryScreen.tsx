@@ -62,17 +62,24 @@ export const InventoryTab: React.FC = () => {
 
   const event = EVENT_MAP[state.eventId];
 
+  const cpMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
+    return m;
+  }, [state.inventory]);
+
   const filtered = useMemo(() => {
     const list = state.inventory
       .filter((it) => (rarityFilter === 'all' ? true : it.rarity === rarityFilter))
       .filter((it) => (setFilter === 'all' ? true : it.setId === setFilter));
     return list.sort((a, b) => {
-      if (sortBy === 'rarity') return RARITY_SCORE[b.rarity] - RARITY_SCORE[a.rarity] || getItemPowerScore(b) - getItemPowerScore(a);
-      if (sortBy === 'stars') return (b.stars ?? 0) - (a.stars ?? 0) || getItemPowerScore(b) - getItemPowerScore(a);
-      if (sortBy === 'set') return a.setId.localeCompare(b.setId) || getItemPowerScore(b) - getItemPowerScore(a);
-      return getItemPowerScore(b) - getItemPowerScore(a);
+      const cpDiff = (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0);
+      if (sortBy === 'rarity') return RARITY_SCORE[b.rarity] - RARITY_SCORE[a.rarity] || cpDiff;
+      if (sortBy === 'stars') return (b.stars ?? 0) - (a.stars ?? 0) || cpDiff;
+      if (sortBy === 'set') return a.setId.localeCompare(b.setId) || cpDiff;
+      return cpDiff;
     });
-  }, [rarityFilter, setFilter, sortBy, state.inventory]);
+  }, [cpMap, rarityFilter, setFilter, sortBy, state.inventory]);
 
   const selected = filtered.find((i) => i.id === selectedId) ?? state.inventory.find((i) => i.id === selectedId) ?? filtered[0];
   const selectedStats = selected ? getItemEffectiveStats(selected) : null;
@@ -198,19 +205,20 @@ export const InventoryTab: React.FC = () => {
             {filtered.length > 0 ? (
               <div className="flex-1 overflow-y-auto pr-1 min-h-0">
                 <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-                  {filtered.map((item) => (
-                    <ItemSlotTile
-                      key={item.id}
-                      item={item}
-                      selected={selected?.id === item.id}
-                      onClick={() => setSelectedId(item.id)}
-                      badgeBottom={
-                        <span className="rounded bg-black/85 px-1 text-[7px] font-bold text-amber-300">
-                          CP {getItemPowerScore(item).toLocaleString('id-ID')}
-                        </span>
-                      }
-                    />
-                  ))}
+                  {filtered.map((item) => {
+                    const cp = cpMap.get(item.id) ?? 0;
+                    return (
+                      <ItemSlotTile
+                        key={item.id}
+                        item={item}
+                        selected={selected?.id === item.id}
+                        onSelect={setSelectedId}
+                        powerScore={cp}
+                        badgeText={`CP ${cp.toLocaleString('id-ID')}`}
+                        badgeTone="amber"
+                      />
+                    );
+                  })}
                 </div>
               </div>
             ) : (
