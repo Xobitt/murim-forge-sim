@@ -16,7 +16,7 @@ import { computeHeroStats, evaluateSquadFormation } from './combat';
 import { getSquadArtifact } from './progression';
 import { computeRoleNormalizedCp, getRoleCombatProfile } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
-import { calcSectLegionBonus, getHeroSkillLevels } from './skills';
+import { getHeroSkillLevels } from './skills';
 
 export const ARENA_DAILY_FREE_TICKETS = 5;
 export const ARENA_EXTRA_TICKET_JADE_COST = 20;
@@ -464,7 +464,11 @@ export function fightArenaOpponentPure(
   const atkSquad =
     synced.squads.find((s) => s.id === synced.arena.attackSquadId && s.unlocked) ?? synced.squads[0];
   const atkHeroIds = atkSquad.heroIds.length > 0 ? atkSquad.heroIds : ['kael', 'vex', 'lyra', 'aurelia'];
-  const atkForm = evaluateSquadFormation(atkHeroIds);
+  const atkFrontIds =
+    atkSquad.slots && atkSquad.slots.length >= 2
+      ? atkSquad.slots.slice(0, 2).filter((id): id is string => Boolean(id))
+      : undefined;
+  const atkForm = evaluateSquadFormation(atkHeroIds, atkFrontIds);
   const defForm = evaluateSquadFormation(opponent.heroIds);
 
   const atkStatsMap: Record<string, HeroComputedStats> = {};
@@ -477,13 +481,13 @@ export function fightArenaOpponentPure(
   });
 
   const atkArtifact = getSquadArtifact(synced, atkSquad.id);
-  const legion = calcSectLegionBonus(synced);
 
   const report = runPvpBattleSimulation({
     title: `Arena 4v4: ${synced.workshopName} vs ${opponent.sectName}`,
     attacker: {
       name: synced.workshopName,
       heroIds: atkHeroIds,
+      frontHeroIds: atkFrontIds,
       heroStatsMap: atkStatsMap,
       heroStars: atkStars,
       skillLevels: atkSkillLevels,
@@ -496,7 +500,6 @@ export function fightArenaOpponentPure(
       formationDmgTakenPenaltyPct: atkForm.dmgTakenPenaltyPct,
       artifactId: atkArtifact?.def.id ?? null,
       artifactLevel: atkArtifact?.level ?? 0,
-      qiGainBonusPct: legion.qiGainPct,
     },
     defender: {
       name: opponent.sectName,

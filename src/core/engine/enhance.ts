@@ -43,8 +43,8 @@ export const GEM_META: Record<
     bg: 'rgba(56,189,248,0.18)',
     statLabel: (t) => getGemStatLabel('sapphire', t, 0),
     stats: (t) => {
-      const s: Stats = { intPct: t * 2, spiPct: t * 2, skillDmgPct: Math.round(t * 2.5), healingPowerPct: Math.round(t * 2.5) };
-      if (t >= 3) s.qiGainPct = t >= 5 ? 8 : t === 4 ? 5 : 3;
+      const s: Stats = { intPct: t * 2, spiPct: t * 2, skillDmgPct: Math.round(t * 1.4), healingPowerPct: Math.round(t * 2.5) };
+      if (t >= 3) s.qiGainPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
       return s;
     },
   },
@@ -474,31 +474,31 @@ export function normalizeSubStatValue(sub: SubStat, tier: number): number {
 }
 
 export function getDampedRateEnhanceMultiplier(level: number): number {
-  return 1 + Math.min(90, Math.max(0, level)) * 0.005;
+  return 1 + Math.min(90, Math.max(0, level)) * 0.0025;
 }
 
 export function getDampedRateStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.04;
+  return 1 + s * 0.025;
 }
 
 export function getCritDmgEnhanceMultiplier(level: number): number {
   const lv = Math.min(90, Math.max(0, level));
-  return 1 + lv * 0.006;
+  return 1 + lv * 0.0025;
 }
 
 export function getCritDmgStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.06;
+  return 1 + s * 0.03;
 }
 
 export function getBossDmgEnhanceMultiplier(level: number): number {
-  return 1 + Math.min(90, Math.max(0, level)) * 0.006;
+  return 1 + Math.min(90, Math.max(0, level)) * 0.004;
 }
 
 export function getBossDmgStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.05;
+  return 1 + s * 0.035;
 }
 
 export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {

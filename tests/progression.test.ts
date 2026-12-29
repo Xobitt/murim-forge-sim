@@ -88,12 +88,12 @@ describe('v3.4.2 Part 2: Codex, Meridian Cultivation, Permanent Pills & Squad Ar
 
     const mer5 = getHeroMeridianInfo(state, 'kael');
     expect(mer5.breakthroughs).toBe(1);
-    expect(mer5.bonus.critDmg).toBe(14);
+    expect(mer5.bonus.critDmg).toBe(8);
     expect(mer5.bonus.finalDmgPct).toBe(3);
 
     const stats5 = computeHeroStats(state, 'kael');
     expect(stats5.atk).toBeGreaterThan(startStats.atk);
-    expect(stats5.critDmg).toBe(startStats.critDmg + 14);
+    expect(stats5.critDmg).toBe(startStats.critDmg + 8);
     expect(stats5.finalDmgPct).toBe(startStats.finalDmgPct + 3);
 
     // Max out to node 30 and confirm node 31 is rejected
@@ -138,7 +138,7 @@ describe('v3.4.2 Part 2: Codex, Meridian Cultivation, Permanent Pills & Squad Ar
 
     const after = computeHeroStats(drink.state, 'vex');
     expect(after.atk).toBeGreaterThan(before.atk);
-    expect(after.critDmg).toBe(before.critDmg + 30 * 4);
+    expect(after.critDmg).toBe(before.critDmg + 30 * 2);
   });
 
   it('Squad Artifacts unlock, upgrade Lv.1..10, boost Squad stats, and trigger active effects in battleSim', () => {

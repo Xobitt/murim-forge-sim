@@ -54,11 +54,11 @@ export const DAILY_RAID_ROOMS: DailyRaidRoomDef[] = [
 ];
 
 const TIER_BASE_CP: Record<1 | 2 | 3 | 4 | 5, { cp: number; hp: number; atk: number }> = {
-  1: { cp: 1000, hp: 3200, atk: 88 },
-  2: { cp: 3200, hp: 12000, atk: 250 },
-  3: { cp: 12000, hp: 52000, atk: 820 },
-  4: { cp: 180000, hp: 1_800_000, atk: 16_000 },
-  5: { cp: 1_500_000, hp: 18_000_000, atk: 145_000 },
+  1: { cp: 1000, hp: 140_000, atk: 120 },
+  2: { cp: 3200, hp: 1_100_000, atk: 380 },
+  3: { cp: 12000, hp: 22_000_000, atk: 1_800 },
+  4: { cp: 180000, hp: 520_000_000, atk: 36_000 },
+  5: { cp: 1_500_000, hp: 10_500_000_000, atk: 580_000 },
 };
 
 export function getDailyRaidTiers(roomId: DailyRaidRoomId): DailyRaidTierDef[] {
@@ -125,32 +125,32 @@ export const WEEKLY_RAID_MILESTONES: WeeklyRaidMilestoneDef[] = [
   },
   {
     id: 'wr_m2',
-    scoreThreshold: 1_500_000,
-    label: '1,5M Skor · 70 Giok + 3 Reforge + 25 Lencana',
+    scoreThreshold: 3_000_000,
+    label: '3M Skor · 70 Giok + 3 Reforge + 25 Lencana',
     jade: 70,
     reforge: 3,
     bossMedals: 25,
   },
   {
     id: 'wr_m3',
-    scoreThreshold: 10_000_000,
-    label: '10M Skor · 90 Giok + 1 Segel ★ + 5 Kitab',
+    scoreThreshold: 30_000_000,
+    label: '30M Skor · 90 Giok + 1 Segel ★ + 5 Kitab',
     jade: 90,
     starSeal: 1,
     skillBooks: 5,
   },
   {
     id: 'wr_m4',
-    scoreThreshold: 50_000_000,
-    label: '50M Skor · 100 Giok + 5 Reforge + 40 Lencana',
+    scoreThreshold: 250_000_000,
+    label: '250M Skor · 100 Giok + 5 Reforge + 40 Lencana',
     jade: 100,
     reforge: 5,
     bossMedals: 40,
   },
   {
     id: 'wr_m5',
-    scoreThreshold: 200_000_000,
-    label: '200M Skor · 110 Giok + 2 Segel ★ + 8 Kitab + 60 Lencana',
+    scoreThreshold: 1_500_000_000,
+    label: '1,5B Skor · 110 Giok + 2 Segel ★ + 8 Kitab + 60 Lencana',
     jade: 110,
     starSeal: 2,
     skillBooks: 8,
@@ -160,8 +160,8 @@ export const WEEKLY_RAID_MILESTONES: WeeklyRaidMilestoneDef[] = [
 
 export function getWeeklyRaidPhases(rosterCp: number): WeeklyRaidPhaseDef[] {
   const refCp = Math.max(3000, rosterCp || 3000);
-  const barUnit = Math.max(40_000, Math.round(refCp * 12));
-  const atkUnit = Math.max(180, Math.round(refCp * 0.035));
+  const barUnit = Math.max(60_000, Math.round(refCp * 70));
+  const atkUnit = Math.max(180, Math.round(refCp * 0.032));
 
   return [
     {

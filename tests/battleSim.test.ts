@@ -327,8 +327,8 @@ describe('v3.4 Part 2: 48 Hero Skills, 5 Qi Reactions, Sect Legion & battleSim',
         lyra: [10, 10, 10] as [number, number, number],
       },
       artifacts: {
-        unlocked: { furnace_dragon: 10 },
-        squadEquipped: { squad_1: 'furnace_dragon', squad_2: null, squad_3: null },
+        levels: { furnace_dragon: 10, jade_bell: 1, sky_mirror: 0, thunder_banner: 0, asura_chalice: 0 },
+        equippedBySquad: { 1: 'furnace_dragon', 2: null, 3: null },
       },
     };
     const abyssBase15 = runAbyssBattle(base, 15, squad, false);
@@ -337,11 +337,11 @@ describe('v3.4 Part 2: 48 Hero Skills, 5 Qi Reactions, Sect Legion & battleSim',
     expect(abyssBoosted15.battleReport.durationSec).toBeLessThan(abyssBase15.battleReport.durationSec);
     expect(abyssBoosted15.won).toBe(abyssBoosted15.battleReport.victory);
 
-    // On a tough floor (Lt.35) where base squad fails, boosted Skill Lv.10 + Pusaka + Qi Pill deals far more damage
-    const abyssBase35 = runAbyssBattle(base, 35, squad, false);
-    const abyssBoosted35 = runAbyssBattle(boosted, 35, squad, true);
-    expect(abyssBase35.won).toBe(false);
-    expect(abyssBoosted35.battleReport.totalDamage).toBeGreaterThan(abyssBase35.battleReport.totalDamage);
-    expect(abyssBoosted35.won).toBe(abyssBoosted35.battleReport.victory);
+    // On a tough floor (Lt.45) where base squad fails, boosted Skill Lv.10 + Pusaka + Qi Pill deals far more damage
+    const abyssBase45 = runAbyssBattle(base, 45, squad, false);
+    const abyssBoosted45 = runAbyssBattle(boosted, 45, squad, true);
+    expect(abyssBase45.won).toBe(false);
+    expect(abyssBoosted45.battleReport.totalDamage).toBeGreaterThan(abyssBase45.battleReport.totalDamage);
+    expect(abyssBoosted45.won).toBe(abyssBoosted45.battleReport.victory);
   });
 });

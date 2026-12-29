@@ -25,9 +25,11 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const getTankTotal = (h: BattleSimReport['heroSummaries'][number]) =>
+    (h.damageTaken ?? 0) + (h.damageMitigated ?? 0) + (h.shieldProvided ?? 0);
   const maxHeroDmg = Math.max(1, ...report.heroSummaries.map((h) => h.totalDamage));
   const maxHeroHeal = Math.max(1, ...report.heroSummaries.map((h) => h.totalHeal ?? 0));
-  const maxHeroTaken = Math.max(1, ...report.heroSummaries.map((h) => h.damageTaken ?? 0));
+  const maxHeroTaken = Math.max(1, ...report.heroSummaries.map((h) => getTankTotal(h)));
   const reactionEntries = (Object.entries(report.reactionBreakdown) as [QiReactionId, number][]).filter(
     ([, cnt]) => cnt > 0,
   );
@@ -109,7 +111,8 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
                   const qiMeta = QI_ELEMENT_META[hs.qiElement];
                   const dmgPct = Math.max(4, Math.round((hs.totalDamage / maxHeroDmg) * 100));
                   const healVal = hs.totalHeal ?? 0;
-                  const takenVal = hs.damageTaken ?? 0;
+                  const takenVal = getTankTotal(hs);
+                  const tankTip = `Diterima (tanpa overkill): ${(hs.damageTaken ?? 0).toLocaleString('id-ID')} · Mitigasi/Blokir: ${(hs.damageMitigated ?? 0).toLocaleString('id-ID')} · Perisai Tim: ${(hs.shieldProvided ?? 0).toLocaleString('id-ID')}`;
                   const healPct = healVal > 0 ? Math.max(4, Math.round((healVal / maxHeroHeal) * 100)) : 0;
                   const takenPct = takenVal > 0 ? Math.max(4, Math.round((takenVal / maxHeroTaken) * 100)) : 0;
                   const isMvp = hs.heroId === report.mvpHeroId;
@@ -188,7 +191,7 @@ export const BattleReportModal: React.FC<Props> = ({ report, onClose }) => {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5" title={tankTip}>
                           <span className="inline-flex w-12 shrink-0 items-center gap-0.5 font-bold text-sky-300">
                             <Shield className="h-2.5 w-2.5" /> Tank
                           </span>

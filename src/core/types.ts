@@ -527,6 +527,8 @@ export interface BattleHeroSummary {
   totalDamage: number;
   totalHeal: number;
   damageTaken: number;
+  damageMitigated?: number;
+  shieldProvided?: number;
   ultimatesCast: number;
   reactionsTriggered: number;
   survived: boolean;
@@ -678,6 +680,7 @@ export interface SetBonusDef {
   rareDropPct?: number;
   cpMultPct?: number;
   allStatPct?: number;
+  finalDmgPct?: number;
 }
 
 export interface SetDef {

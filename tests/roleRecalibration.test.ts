@@ -312,7 +312,7 @@ describe('v3.5.6: 5-Attribute VIT System, Raw-vs-Counter Combat Caps, Recalibrat
         formationDmgTakenPenaltyPct: 0,
         matchupMult: 1,
         enemyResistances: { critRes: 0, antiHeal: 20, dmgRed: 0, eva: 0, armorPen: 0, acc: 0 },
-        waves: [{ label: 'Boss', enemyName: 'Puncher', hp: 50_000_000, atk: 55_000, isBoss: true }],
+        waves: [{ label: 'Boss', enemyName: 'Puncher', hp: 50_000_000, atk: 78_000, isBoss: true }],
         unlimitedHp: true,
         barHp: 50_000_000,
         seed: 9991,

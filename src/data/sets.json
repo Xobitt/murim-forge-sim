@@ -52,7 +52,7 @@
     "bonuses": [
       { "pieces": 2, "label": "ATK +20%, Skill DMG +14%", "atkPct": 20, "skillDmgPct": 14 },
       { "pieces": 4, "label": "Boss DMG +22%, CRIT +10%, Isi Qi +12%", "bossDmgPct": 22, "critPct": 10, "qiGainPct": 12 },
-      { "pieces": 6, "label": "CP Regu +18%, Boss DMG +28%, Penetrasi +14%", "cpMultPct": 18, "bossDmgPct": 28, "armorPenPct": 14 }
+      { "pieces": 6, "label": "Final DMG +8%, Boss DMG +28%, Penetrasi +14%", "cpMultPct": 18, "finalDmgPct": 8, "bossDmgPct": 28, "armorPenPct": 14 }
     ]
   },
   {
@@ -80,7 +80,7 @@
     "bonuses": [
       { "pieces": 2, "label": "All Stat Induk +18%", "allStatPct": 18 },
       { "pieces": 4, "label": "ATK / DEF / HP +28%", "atkPct": 28, "defPct": 28, "hpPct": 28 },
-      { "pieces": 6, "label": "CP Total +24%, Rare Drop +50%", "cpMultPct": 24, "rareDropPct": 50 }
+      { "pieces": 6, "label": "Final DMG +12%, All Stat +10%, Rare Drop +50%", "cpMultPct": 24, "finalDmgPct": 12, "allStatPct": 10, "rareDropPct": 50 }
     ]
   }
 ]

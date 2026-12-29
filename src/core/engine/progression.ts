@@ -59,8 +59,8 @@ export const PERMANENT_PILLS: PermanentPillDef[] = [
     shortName: 'Pedang Bara',
     icon: ITEM_ICONS.dragon_elixir,
     color: '#fb7185',
-    desc: 'Menambah +18 ATK & +4% CRIT DMG secara permanen pada Hero terpilih (maks 30/Hero).',
-    statPerPill: { atk: 18, critDmg: 4 },
+    desc: 'Menambah +24 ATK & +2% CRIT DMG secara permanen pada Hero terpilih (maks 30/Hero).',
+    statPerPill: { atk: 24, critDmg: 2 },
     craftMaterials: { iron_ore: 6, demon_core: 1 },
     abyssCoinCost: 6,
     goldCost: 350,
@@ -392,7 +392,7 @@ export function getHeroMeridianInfo(state: GameState, heroId: string): {
     hp += 95 + r * 70;
     def += 7 + r * 5;
   }
-  const critDmg = breakthroughs * 14; // up to +84% Crit DMG at Kaisar Abadi
+  const critDmg = breakthroughs * 8; // up to +48% Crit DMG at Kaisar Abadi
   const finalDmgPct = breakthroughs * 3; // up to +18% Final DMG at Kaisar Abadi
 
   return {

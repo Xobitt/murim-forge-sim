@@ -158,13 +158,13 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     weaponClass: 'twin_daggers',
     primaryAttr: 'agi',
     primaryStatsLabel: 'AGI + CRIT + Crit DMG + Hindaran',
-    dmgCoef: 1.3,
+    dmgCoef: 1.38,
     hpMult: 0.65,
     defMult: 0.6,
     aggroWeight: 1,
     reactionBonusMult: 1.05,
     executeThreshold: 0.35,
-    executeBonusPct: 35,
+    executeBonusPct: 40,
     overhealShieldCapPct: 0,
     teamDmgBuffPct: 0,
     baseCrit: 12,
@@ -188,7 +188,7 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     weaponClass: 'spirit_staff',
     primaryAttr: 'int',
     primaryStatsLabel: 'INT + Skill DMG% + Isi Qi%',
-    dmgCoef: 1.25,
+    dmgCoef: 1.06,
     hpMult: 0.6,
     defMult: 0.55,
     aggroWeight: 1,
@@ -248,7 +248,7 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     weaponClass: 'dragon_glaive',
     primaryAttr: 'str',
     primaryStatsLabel: 'STR + ATK + HP + Lifesteal%',
-    dmgCoef: 0.95,
+    dmgCoef: 1.42,
     hpMult: 1.15,
     defMult: 1.1,
     aggroWeight: 4,
@@ -278,7 +278,7 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     weaponClass: 'seal_flute',
     primaryAttr: 'int',
     primaryStatsLabel: 'INT + Akurasi Efek% + SPD',
-    dmgCoef: 0.75,
+    dmgCoef: 1.02,
     hpMult: 0.85,
     defMult: 0.8,
     aggroWeight: 1,
@@ -596,9 +596,9 @@ export function computeRoleNormalizedCp(
     case 'tank':
       core =
         s.atk * 1.0 +
-        s.def * 0.72 +
-        s.hp * 0.125 +
-        s.vit * 0.52 +
+        s.def * 0.78 +
+        s.hp * 0.132 +
+        s.vit * 0.56 +
         dmgRedScore * 24 +
         blockScore * 22 +
         healRecvScore * 28 +
