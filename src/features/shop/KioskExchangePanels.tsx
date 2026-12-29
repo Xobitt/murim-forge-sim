@@ -42,7 +42,10 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
   const today = getTodayKey();
   const claims = state.dailyKioskDate === today ? (state.dailyKioskClaims ?? {}) : {};
 
-  const unlockedMaterials = MATERIALS.filter((m) => isTierUnlocked(state, MAT_UNLOCK_TIER[m.id]).unlocked);
+  // Strictly honor `buyable !== false`: T3–T5 rare materials are NOT infinitely buyable for Gold!
+  const unlockedMaterials = MATERIALS.filter(
+    (m) => m.buyable !== false && isTierUnlocked(state, MAT_UNLOCK_TIER[m.id]).unlocked,
+  );
 
   return (
     <div className="obsidian-glass murim-ornate flex flex-1 flex-col gap-3 overflow-y-auto rounded-2xl border border-amber-500/35 p-3 min-h-0">
@@ -110,13 +113,15 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
         </div>
       </div>
 
-      {/* Section 2: Permanent Materials (T1–T5 Unlocked) with 1x / 10x / 50x */}
+      {/* Section 2: Permanent Materials (Buyable Basic Supply Only) with 1x / 10x / 50x */}
       <div className="space-y-2 border-t border-zinc-800 pt-2.5">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-display text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-1.5">
-            <Package className="h-4 w-4 text-emerald-400" /> Pasokan Tetap Bahan Baku (T1–T5 Terbuka)
+            <Package className="h-4 w-4 text-emerald-400" /> Pasokan Tetap Bahan Dasar
           </h3>
-          <span className="text-[9px] text-zinc-400">Beli cepat 1× / 10× / 50×</span>
+          <span className="text-[9px] text-zinc-400">
+            Bahan langka T3–T5 tersedia via Promo Harian, Toko Tukar, Lelang, Alkimia &amp; Dungeon
+          </span>
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">

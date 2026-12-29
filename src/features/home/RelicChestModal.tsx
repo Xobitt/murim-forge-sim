@@ -224,8 +224,8 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
               )}
             </div>
           ) : (
-            <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-purple-500/40 bg-purple-950/15 p-5 text-center">
-              <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-purple-500/40 bg-purple-950/15 p-3 text-center">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
                 {[
                   { src: ITEM_ICONS.star_seal, alt: 'Segel Bintang', seal: true },
                   { src: '/assets/icons/gems/gem_ruby.webp', alt: 'Ruby' },
@@ -234,18 +234,18 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
                   { src: ITEM_ICONS.stabilizer, alt: 'Stabilizer' },
                   { src: '/assets/portraits/char_swordsman.webp', alt: 'Hero Shard', portrait: true },
                 ].map((p) => (
-                  <div key={p.alt} className="rpg-slot flex h-12 w-12 items-center justify-center rounded-xl border border-purple-400/40 p-1">
+                  <div key={p.alt} className="rpg-slot flex h-10 w-10 items-center justify-center rounded-xl border border-purple-400/40 p-1">
                     <img
                       src={p.src}
                       alt={p.alt}
-                      className={`h-9 w-9 ${p.portrait ? 'rounded-full object-cover object-top' : 'object-contain'} ${
+                      className={`h-7 w-7 ${p.portrait ? 'rounded-full object-cover object-top' : 'object-contain'} ${
                         p.seal ? 'icon-star-seal-tint' : ''
                       }`}
                     />
                   </div>
                 ))}
               </div>
-              <p className="max-w-md text-xs text-zinc-300">
+              <p className="max-w-md text-[11px] leading-snug text-zinc-300">
                 Berisi <strong>Segel Pelindung Bintang</strong>, <strong>Hero Shard</strong>, <strong>Batu Roh (T1–T3)</strong>,{' '}
                 <strong>Kitab Jurus</strong>, <strong>Stabilizer</strong>, <strong>Reforge Essence</strong>, &amp;{' '}
                 <strong>Ramuan Alkimia</strong>. Dijamin <strong>Legendary/Mythic</strong> tiap 10 tarikan!

@@ -182,6 +182,16 @@ export function ascendItemPure(
     const nextInventory = state.inventory
       .filter((it) => !sacIdSet.has(it.id))
       .map((it) => (it.id === itemId ? { ...it, stars: info.nextStars } : it));
+    const prevCodex = state.codex ?? { discoveredBlueprints: {}, claimedEntryIds: [] };
+    const prevStage = prevCodex.discoveredBlueprints?.[mainItem.blueprintId] ?? 0;
+    const nextStage: 1 | 2 = mainItem.rarity === 'mythic' || info.nextStars >= 3 ? 2 : prevStage >= 2 ? 2 : 1;
+    const nextCodex =
+      nextStage > prevStage
+        ? {
+            ...prevCodex,
+            discoveredBlueprints: { ...(prevCodex.discoveredBlueprints ?? {}), [mainItem.blueprintId]: nextStage },
+          }
+        : prevCodex;
     return {
       ok: true,
       success: true,
@@ -196,6 +206,7 @@ export function ascendItemPure(
         materials: nextMaterials,
         consumables: nextConsumables,
         inventory: nextInventory,
+        codex: nextCodex,
       },
     };
   }

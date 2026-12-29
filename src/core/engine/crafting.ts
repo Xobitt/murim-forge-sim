@@ -366,26 +366,20 @@ export function createCraftedItem(
   };
 }
 
-export function reforgeItemSubStats(item: CraftedItem): CraftedItem {
-  return { ...item, subStats: rollSubStats(item.tier, item.rarity, item.slot), pendingReforge: null };
-}
-
-export function rollReforgeCandidate(item: CraftedItem): SubStat[] {
-  const lockedIdx = (item.subStats ?? [])
-    .map((s, idx) => (s.locked ? idx : -1))
-    .filter((idx) => idx >= 0);
-  return rollGachaSubStatsPure(item, lockedIdx);
-}
-
 export function adjustForgeQuality(qualityScore: number, forgeQualityBonus: number): number {
   return Math.min(100, qualityScore + forgeQualityBonus * 0.4);
 }
 
-/** Pure auto-salvage for unlocked/unequipped Common & Rare items (avoids React 18 batching bug) */
+/** Pure auto-salvage for unlocked/unequipped +0 ★0 Common & Rare items (protects enhanced/ascended gear) */
 export function salvageAutoPure(state: GameState): { state: GameState; count: number } {
   const ev = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
   const toSalvage = state.inventory.filter(
-    (i) => !i.locked && !i.equippedBy && (i.rarity === 'common' || i.rarity === 'rare'),
+    (i) =>
+      !i.locked &&
+      !i.equippedBy &&
+      (i.enhanceLevel ?? 0) === 0 &&
+      (i.stars ?? 0) === 0 &&
+      (i.rarity === 'common' || i.rarity === 'rare'),
   );
   if (toSalvage.length === 0) return { state, count: 0 };
   const ids = new Set(toSalvage.map((i) => i.id));
@@ -498,11 +492,23 @@ export function batchForgePure(
   const totalXp = state.forgePass.xp + Math.min(400, count * 6);
   const newPassLevel = Math.min(FORGE_PASS_MAX_LEVEL, 1 + Math.floor(totalXp / 100));
 
+  const prevCodex = state.codex ?? { discoveredBlueprints: {}, claimedEntryIds: [] };
+  const prevStage = prevCodex.discoveredBlueprints?.[blueprint.id] ?? 0;
+  const newStage: 1 | 2 = byRarity.mythic > 0 ? 2 : prevStage >= 2 ? 2 : 1;
+  const nextCodex =
+    newStage > prevStage
+      ? {
+          ...prevCodex,
+          discoveredBlueprints: { ...(prevCodex.discoveredBlueprints ?? {}), [blueprint.id]: newStage },
+        }
+      : prevCodex;
+
   const nextState: GameState = {
     ...state,
     materials: nextMats,
     inventory: [...kept, ...state.inventory],
     mastery: { ...state.mastery, [blueprint.id]: mastery + count },
+    codex: nextCodex,
     dailyMissions: { resetKey: state.dailyMissions.resetKey === today ? today : state.dailyMissions.resetKey, missions },
     forgePass: { ...state.forgePass, xp: totalXp, level: newPassLevel },
     stats: { ...state.stats, totalForged: state.stats.totalForged + count },

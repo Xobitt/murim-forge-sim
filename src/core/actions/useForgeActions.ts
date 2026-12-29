@@ -98,10 +98,21 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
       luckBonus,
     );
     setState((prev) => {
+      const prevCodex = prev.codex ?? { discoveredBlueprints: {}, claimedEntryIds: [] };
+      const prevStage = prevCodex.discoveredBlueprints?.[blueprint.id] ?? 0;
+      const nextStage: 1 | 2 = item.rarity === 'mythic' ? 2 : prevStage >= 2 ? 2 : 1;
+      const nextCodex =
+        nextStage > prevStage
+          ? {
+              ...prevCodex,
+              discoveredBlueprints: { ...(prevCodex.discoveredBlueprints ?? {}), [blueprint.id]: nextStage },
+            }
+          : prevCodex;
       let next: GameState = {
         ...prev,
         inventory: [item, ...prev.inventory],
         mastery: { ...prev.mastery, [blueprint.id]: (prev.mastery[blueprint.id] ?? 0) + 1 },
+        codex: nextCodex,
         stats: { ...prev.stats, totalForged: prev.stats.totalForged + 1 },
       };
       next = advanceDailyMission(next, 'forge', 1);

@@ -82,10 +82,10 @@
     "rarity": "epic",
     "buyable": true,
     "category": "forge",
-    "uses": ["Tempa Equipment T2–T5", "Racik Batu Stabilizer & Elixir"],
+    "uses": ["Tempa Equipment T2–T5"],
     "sources": [
       { "label": "Kios Harian & Black Market", "navTab": "shop" },
-      { "label": "Drop Dungeon T2–T5", "navTab": "expedition" }
+      { "label": "Drop Dungeon T1–T5", "navTab": "expedition" }
     ]
   },
   {

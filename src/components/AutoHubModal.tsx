@@ -1,16 +1,17 @@
 import React from 'react';
-import { Bot, CheckCheck, FlaskConical, Hammer, Store, Swords, TowerControl, Trash2, X } from 'lucide-react';
-import { DUNGEONS } from '../core/engine';
-import type { AutomationSettings, AutoShopStrategy, BuffPotionId, GameState } from '../core/types';
+import { Bot, CheckCheck, FlaskConical, Hammer, Lock, Store, Swords, TowerControl, Trash2, X } from 'lucide-react';
+import { DUNGEON_DIFFICULTIES, DUNGEONS, getDungeonDifficultyUnlock } from '../core/engine';
+import type { AutomationSettings, AutoShopStrategy, BuffPotionId, DungeonDifficulty, GameState, SquadId, SquadState } from '../core/types';
 
 interface Props {
   state: GameState;
   onPatchAutomation: (patch: Partial<AutomationSettings>) => void;
+  onPatchSquad: (squadId: SquadId, patch: Partial<SquadState>) => void;
   onToggleElixirAuto: (id: BuffPotionId) => void;
   onClose: () => void;
 }
 
-export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onToggleElixirAuto, onClose }) => {
+export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatchSquad, onToggleElixirAuto, onClose }) => {
   const auto = state.automation;
   const activeCount = [
     auto.autoClaim,
@@ -93,37 +94,92 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onTogg
             </div>
           </div>
 
-          {/* Auto-Raid */}
-          <div className="rounded-xl border border-zinc-800 bg-black/50 p-3 space-y-2">
-            <ToggleRow
-              icon={<Swords className="h-4 w-4 text-sky-300" />}
-              title="Auto-Raid Dungeon"
-              checked={auto.autoRaid}
-              onToggle={() => onPatchAutomation({ autoRaid: !auto.autoRaid })}
-            />
-            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-              <select
-                value={auto.autoRaidDungeonId}
-                onChange={(e) => onPatchAutomation({ autoRaidDungeonId: e.target.value })}
-                className="min-h-[32px] rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-zinc-200 outline-none"
-              >
-                {DUNGEONS.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+          {/* Auto-Raid (All 3 Squads + 4 Dungeon Difficulties) */}
+          <div className="sm:col-span-2 rounded-xl border border-sky-500/35 bg-black/50 p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-200">
+                <Swords className="h-4 w-4 text-sky-300" />
+                Auto-Raid Multi-Regu (3 Regu · 4 Kesulitan)
+              </div>
               <button
                 type="button"
                 onClick={() => onPatchAutomation({ raidSpeed: auto.raidSpeed === 1 ? 2 : 1 })}
-                className={`min-h-[32px] rounded-lg border font-bold ${
+                className={`min-h-[28px] rounded-lg border px-2.5 text-[10px] font-bold ${
                   auto.raidSpeed === 2
                     ? 'border-amber-400 bg-amber-500/25 text-amber-200'
                     : 'border-zinc-700 bg-zinc-900 text-zinc-300'
                 }`}
               >
-                Kecepatan: {auto.raidSpeed}×
+                Kecepatan Raid: {auto.raidSpeed}×
               </button>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+              {state.squads.map((sq) => {
+                const diff: DungeonDifficulty = sq.autoRaidDifficulty ?? 'normal';
+                return (
+                  <div
+                    key={sq.id}
+                    className={`rounded-xl border p-2 space-y-1.5 text-[10px] ${
+                      sq.unlocked ? 'border-zinc-800 bg-black/60' : 'border-zinc-800/60 bg-black/35 opacity-60'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-bold text-[#f2ece1] inline-flex items-center gap-1">
+                        {!sq.unlocked && <Lock className="h-3 w-3 text-rose-400" />}
+                        Regu {sq.id}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!sq.unlocked}
+                        onClick={() => onPatchSquad(sq.id, { autoRaid: !sq.autoRaid })}
+                        className={`min-h-[24px] min-w-[44px] rounded-full border text-[9px] font-bold disabled:opacity-40 ${
+                          sq.autoRaid
+                            ? 'border-emerald-400 bg-emerald-500 text-black'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        {sq.autoRaid ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                    <select
+                      disabled={!sq.unlocked}
+                      value={sq.autoRaidDungeonId}
+                      onChange={(e) => {
+                        const newDid = e.target.value;
+                        const stillUnlocked = getDungeonDifficultyUnlock(state, newDid, diff).unlocked;
+                        onPatchSquad(sq.id, {
+                          autoRaidDungeonId: newDid,
+                          autoRaidDifficulty: stillUnlocked ? diff : 'normal',
+                        });
+                      }}
+                      className="min-h-[28px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-zinc-200 outline-none disabled:opacity-50"
+                    >
+                      {DUNGEONS.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          T{d.tier} · {d.name}
+                        </option>
+                      ))}
+                    </select>
+                    <select
+                      disabled={!sq.unlocked}
+                      value={diff}
+                      onChange={(e) =>
+                        onPatchSquad(sq.id, { autoRaidDifficulty: e.target.value as DungeonDifficulty })
+                      }
+                      className="min-h-[28px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-amber-200 outline-none disabled:opacity-50"
+                    >
+                      {DUNGEON_DIFFICULTIES.map((df) => {
+                        const ul = getDungeonDifficultyUnlock(state, sq.autoRaidDungeonId, df.id);
+                        return (
+                          <option key={df.id} value={df.id} disabled={!ul.unlocked}>
+                            {df.label}{!ul.unlocked ? ` (Terkunci ${ul.prevClears}/${ul.reqClears})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

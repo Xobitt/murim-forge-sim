@@ -21,6 +21,9 @@ export default defineConfig({
           if (id.includes('/src/data/')) {
             return 'game-data';
           }
+          if (id.includes('/src/core/engine/') || id.includes('\\src\\core\\engine\\')) {
+            return 'game-engine';
+          }
           return undefined;
         },
       },

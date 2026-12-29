@@ -790,7 +790,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     sources: [
       { label: 'Daur Ulang Alkimia (5× Stabilizer → 1× Essence)', navTab: 'forge', forgeSubTab: 'alchemy' },
       { label: 'Kios Harian (-40%) & Toko Tukar (Koin Abyss)', navTab: 'shop' },
-      { label: 'Boss Menara Abyss (Lt.5/10) & Peti Relik', navTab: 'expedition' },
+      { label: 'Dungeon Neraka (45%), Boss Abyss (Lt.5/10) & Peti Relik', navTab: 'expedition' },
     ],
   },
   star_seal: {
@@ -819,6 +819,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     sources: [
       { label: 'Kios Harian (-50%) & Toko Tukar (Koin Abyss)', navTab: 'shop' },
       { label: 'Hadiah Kontrak Sekte di Kasir Toko', navTab: 'shop' },
+      { label: 'Dungeon Neraka (18%) & Milestone Lantai Abyss (Lt.25–200)', navTab: 'expedition' },
     ],
   },
   skill_book: {
@@ -844,7 +845,8 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     description: 'Mata uang kehormatan penakluk Menara Abyss & penyelesai Kontrak Sekte.',
     uses: ['Toko Tukar (Hero Shard, Kitab Jurus, Gulungan, 50× Batu+)', 'Kultivasi Meridian & Upgrade Pusaka Regu'],
     sources: [
-      { label: 'Menara Abyss (setiap lantai menang)', navTab: 'expedition' },
+      { label: 'Menara Abyss (Lantai, Sapu Harian 1×/Hari & Milestone Lt.25–200)', navTab: 'expedition' },
+      { label: 'Dungeon Kesulitan Sulit / Mimpi Buruk / Neraka', navTab: 'expedition' },
       { label: 'Kontrak Sekte di Kasir Toko', navTab: 'shop' },
     ],
   },
@@ -856,7 +858,9 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     rarity: 'mythic',
     description: 'Lencana perburuan Tian Mo yang hanya diperoleh dari pertempuran World Boss.',
     uses: ['Toko Tukar (Segel Bintang, Batu T3–T4, Sisik T4, Esensi T5)', 'Buka & Upgrade Pusaka Regu Endgame'],
-    sources: [{ label: 'Serang & Klaim Peringkat World Boss', navTab: 'expedition' }],
+    sources: [
+      { label: 'Serang World Boss, 6 Milestone Damage & Peringkat Siklus', navTab: 'expedition' },
+    ],
   },
   blade_pill: {
     id: 'blade_pill',
@@ -894,8 +898,8 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     icon: ITEM_ICONS.qi_pill,
     category: 'hero',
     rarity: 'rare',
-    description: 'Ramuan tempur yang memberi +20% CP efektif & +25% peluang menang selama Raid / Abyss.',
-    uses: ['Otomatis dipakai saat Raid Dungeon & Menara Abyss'],
+    description: 'Ramuan tempur yang memberi +20% CP efektif & +25% peluang menang selama Raid, Abyss, & World Boss.',
+    uses: ['Otomatis dipakai saat Raid Dungeon, Menara Abyss, & World Boss 60d'],
     sources: [
       { label: 'Racik di Stasiun Alkimia', navTab: 'forge', forgeSubTab: 'alchemy' },
       { label: 'Kios Harian (Pasokan Ramuan)', navTab: 'shop' },

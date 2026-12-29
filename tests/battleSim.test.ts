@@ -4,6 +4,7 @@ import {
   MAX_SKILL_LEVEL,
   QI_REACTIONS,
   SKILL_KIT_MAP,
+  buildExpedition,
   calcSectLegionBonus,
   computeHeroStats,
   createInitialState,
@@ -11,7 +12,9 @@ import {
   getEnemyResistances,
   getSkillEffectiveValues,
   getSkillUpgradeCost,
+  resolveExpedition,
   resolveQiReaction,
+  runAbyssBattle,
   runBattleSimulation,
   upgradeHeroSkillPure,
 } from '../src/core/engine';
@@ -290,5 +293,55 @@ describe('v3.4 Part 2: 48 Hero Skills, 5 Qi Reactions, Sect Legion & battleSim',
     expect(atk3.boss.maxEnragePhase).toBe(10);
     expect(atk3.boss.attacksLeft).toBe(0);
     expect(atk3.boss.currentHp).toBeGreaterThan(0);
+  });
+
+  it('v3.4.5 [A2]: battleSim.ts is the real victory source of truth for Dungeon & Abyss (Skill Lv.10 + Pusaka + Qi Pill)', () => {
+    const base = createInitialState();
+    const squad = ['kael', 'vex', 'aurelia', 'lyra'];
+
+    // Dungeon victory & battleReport.victory are ALWAYS 100% synchronized
+    // Dungeon victory & battleReport.victory are ALWAYS 100% synchronized
+    const expStarter = resolveExpedition(base, buildExpedition(base, 'crypt_iron', squad));
+    expect(expStarter.battleReport).toBeDefined();
+    expect(expStarter.won).toBe(expStarter.battleReport!.victory);
+    expect(expStarter.won).toBe(true);
+
+    // Naked starter squad (CP ~8.8k < 12k) cannot luck-win T4 Dragon Sanctum anymore
+    const expWeak = resolveExpedition(base, buildExpedition(base, 'dragon_sanctum', squad));
+    expect(expWeak.battleReport).toBeDefined();
+    expect(expWeak.won).toBe(expWeak.battleReport!.victory);
+    expect(expWeak.won).toBe(false);
+
+    // Abyss victory & battleReport.victory are ALWAYS 100% synchronized
+    const abyssLow = runAbyssBattle(base, 1, squad, false);
+    expect(abyssLow.won).toBe(abyssLow.battleReport.victory);
+
+    // Boosting Skill Levels Lv.10 + Squad Artifact Lv.10 + Qi Pill clears faster & pushes higher Abyss floors in real battleSim
+    const boosted = {
+      ...base,
+      heroSkillLevels: {
+        ...base.heroSkillLevels,
+        kael: [10, 10, 10] as [number, number, number],
+        vex: [10, 10, 10] as [number, number, number],
+        aurelia: [10, 10, 10] as [number, number, number],
+        lyra: [10, 10, 10] as [number, number, number],
+      },
+      artifacts: {
+        unlocked: { furnace_dragon: 10 },
+        squadEquipped: { squad_1: 'furnace_dragon', squad_2: null, squad_3: null },
+      },
+    };
+    const abyssBase15 = runAbyssBattle(base, 15, squad, false);
+    const abyssBoosted15 = runAbyssBattle(boosted, 15, squad, true);
+    expect(abyssBoosted15.won).toBe(true);
+    expect(abyssBoosted15.battleReport.durationSec).toBeLessThan(abyssBase15.battleReport.durationSec);
+    expect(abyssBoosted15.won).toBe(abyssBoosted15.battleReport.victory);
+
+    // On a tough floor (Lt.35) where base squad fails, boosted Skill Lv.10 + Pusaka + Qi Pill deals far more damage
+    const abyssBase35 = runAbyssBattle(base, 35, squad, false);
+    const abyssBoosted35 = runAbyssBattle(boosted, 35, squad, true);
+    expect(abyssBase35.won).toBe(false);
+    expect(abyssBoosted35.battleReport.totalDamage).toBeGreaterThan(abyssBase35.battleReport.totalDamage);
+    expect(abyssBoosted35.won).toBe(abyssBoosted35.battleReport.victory);
   });
 });

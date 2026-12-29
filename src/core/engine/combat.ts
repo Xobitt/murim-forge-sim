@@ -30,6 +30,7 @@ import {
   HEROES,
   HERO_MAP,
   MARKET_EVENTS,
+  PASS_XP_REWARDS,
   ROLE_MAP,
   SETS,
   SLOT_ORDER,
@@ -42,6 +43,7 @@ import {
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats } from './enhance';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
+import { calcSectLegionBonus } from './skills';
 import { runBattleSimulation } from './battleSim';
 
 const HERO_ROLE_BONUSES: Record<
@@ -513,27 +515,29 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   const codexBonus = getCodexGlobalBonus(state);
   const meridianInfo = getHeroMeridianInfo(state, heroId);
   const pillBonus = getHeroPillBonus(state, heroId);
+  const legionBonus = calcSectLegionBonus(state);
   const squadArt = getSquadArtifact(state, (hero.squadId ?? 1) as SquadId);
   const artStats = squadArt?.stats;
 
-  // Raw (Base + Class Identity + Gear + Spirit Gems + Meridian + Permanent Pills) before Parallel Awakening & Set Bonus
+  // Raw (Base + Class Identity + Gear + Spirit Gems + Meridian + Permanent Pills + Sect Legion) before Parallel Awakening & Set Bonus
   let rawAtk = hero.baseStats.atk + meridianInfo.bonus.atk + pillBonus.atk;
   let rawDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
   let rawHp = hero.baseStats.hp + meridianInfo.bonus.hp + pillBonus.hp;
-  let rawCrit = hero.baseStats.crit + (artStats?.crit ?? 0);
+  let rawCrit = hero.baseStats.crit + legionBonus.critPct + (artStats?.crit ?? 0);
   let rawSpd = hero.baseStats.spd + (artStats?.spd ?? 0);
   let rawCritDmgBonus =
     (roleBonus.critDmg ?? 0) +
     codexBonus.critDmgPct +
     meridianInfo.bonus.critDmg +
     pillBonus.critDmg +
+    legionBonus.critDmgPct +
     (artStats?.critDmg ?? 0);
-  let rawArmorPen = (roleBonus.armorPen ?? 0) + codexBonus.armorPenPct + (artStats?.armorPen ?? 0);
-  let rawDmgRed = (roleBonus.dmgRed ?? 0) + pillBonus.dmgRed + (artStats?.dmgRed ?? 0);
-  let rawAccBonus = (roleBonus.acc ?? 0) + (artStats?.acc ?? 0);
+  let rawArmorPen = (roleBonus.armorPen ?? 0) + codexBonus.armorPenPct + legionBonus.armorPenPct + (artStats?.armorPen ?? 0);
+  let rawDmgRed = (roleBonus.dmgRed ?? 0) + pillBonus.dmgRed + legionBonus.dmgRedPct + (artStats?.dmgRed ?? 0);
+  let rawAccBonus = (roleBonus.acc ?? 0) + legionBonus.accPct + (artStats?.acc ?? 0);
   let rawEva = 5 + (roleBonus.eva ?? 0);
   let rawBossDmg = awk.bossDmgPct + (roleBonus.bossDmg ?? 0) + (artStats?.bossDmg ?? 0);
-  let rawLifesteal = pillBonus.lifesteal + (artStats?.lifesteal ?? 0);
+  let rawLifesteal = pillBonus.lifesteal + legionBonus.lifestealPct + (artStats?.lifesteal ?? 0);
 
   const setCounts: Record<SetId, number> = {
     ironwolf: 0,
@@ -572,9 +576,9 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
-  let atkPct = gearAtkPct + codexBonus.atkPct + (artStats?.atkPct ?? 0);
+  let atkPct = gearAtkPct + codexBonus.atkPct + legionBonus.atkPct + (artStats?.atkPct ?? 0);
   let defPct = gearDefPct + codexBonus.defPct;
-  let hpPct = gearHpPct + codexBonus.hpPct + (artStats?.hpPct ?? 0);
+  let hpPct = gearHpPct + codexBonus.hpPct + legionBonus.hpPct + (artStats?.hpPct ?? 0);
   let spdPct = 0;
   let setCrit = 0;
   let setCritDmg = 0;
@@ -638,7 +642,7 @@ export function computeHeroStats(state: GameState, heroId: string): HeroComputed
   const eva = Math.round(rawEva);
   const bossDmg = Math.round(rawBossDmg + setBossDmg);
   const lifesteal = Math.round(rawLifesteal + setLifesteal);
-  const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct;
+  const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + legionBonus.finalDmgPct;
 
   const titleCpPct = getActiveTitle(state)?.cpPct ?? 0;
   // Recalibrated balanced CP weights (Crit DMG, Pen, Acc, DmgRed, Eva, Final DMG contribute fairly alongside ATK/DEF/HP)
@@ -810,10 +814,7 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     rareDropPct += computeHeroStats(state, hid).rareDropPct;
   });
 
-  let won = Math.random() * 100 <= exp.winChance;
-  if (!won && exp.usedQiPill && exp.winChance >= 60) won = true;
-
-  // Deterministic battle timeline report for Dungeon encounter (lightweight <1ms)
+  // Real deterministic battleSim.ts determines Dungeon Victory (Skills, Qi Reactions, Pusaka & Qi Pill!)
   const heroStatsMap: Record<string, HeroComputedStats> = {};
   exp.heroIds.forEach((hid) => {
     heroStatsMap[hid] = computeHeroStats(state, hid);
@@ -822,7 +823,7 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
   const matchup = evaluateRoleMatchup(exp.heroIds, waveEnemyIds);
   const bossDef = ENEMY_MAP[dungeon.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
-  const waveBaseHp = Math.max(1200, dStats.recommendedCp * 4.2);
+  const waveBaseHp = Math.max(1000, Math.round(dStats.recommendedCp * 3.8));
   const battleReport = runBattleSimulation({
     mode: 'dungeon',
     title: `${dungeon.name} [${diffDef.label}]`,
@@ -839,14 +840,14 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     matchupMult: matchup.matchupMult,
     enemyResistances: dStats.resistances,
     waves: [
-      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dStats.recommendedCp * 0.08) },
-      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dStats.recommendedCp * 0.11) },
-      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.15), atk: Math.round(dStats.recommendedCp * 0.14), shield: Math.round(waveBaseHp * 0.15), isBoss: true },
+      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dStats.recommendedCp * 0.09) },
+      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dStats.recommendedCp * 0.12) },
+      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.15), atk: Math.round(dStats.recommendedCp * 0.16), shield: Math.round(waveBaseHp * 0.12), isBoss: true },
     ],
     useQiPill: exp.usedQiPill,
     seed: (exp.startedAt ^ (dungeon.tier * 9973)) >>> 0,
   });
-  battleReport.victory = won;
+  const won = battleReport.victory;
 
   const rewardMult = (won ? 1 : 0.4) * buffs.lootMult;
   const rewardGold = Math.round(randInt(dStats.goldMin, dStats.goldMax) * rewardMult);
@@ -950,6 +951,123 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   };
 }
 
+/**
+ * Unified pure Expedition Claim helper (eliminates 3-way duplication across
+ * handleClaimExpedition, handleClaimAllExpeditions, and Auto-Raid loop).
+ */
+export function applyExpeditionClaimPure(
+  state: GameState,
+  expeditionIds: string[],
+  opts?: { isAutoRaid?: boolean; autoRaidDungeonId?: string },
+): {
+  state: GameState;
+  claimedCount: number;
+  goldSum: number;
+  matCount: number;
+  shardCount: number;
+  gemCount: number;
+} {
+  const idSet = new Set(expeditionIds);
+  const targets = state.expeditions.filter((e) => e.completed && idSet.has(e.id));
+  if (targets.length === 0) {
+    return { state, claimedCount: 0, goldSum: 0, matCount: 0, shardCount: 0, gemCount: 0 };
+  }
+
+  const nextMats = { ...state.materials };
+  const nextAwk = { ...state.heroAwakening };
+  const nextCleared = { ...state.clearedDungeons };
+  const nextDungeonClears = { ...(state.dungeonClears ?? {}) };
+  let nextGems = [...state.gems];
+  let goldSum = 0;
+  let matCount = 0;
+  let shardCount = 0;
+  let gemCount = 0;
+  let booksSum = 0;
+  let coinsSum = 0;
+  let scrollsSum = 0;
+  let reforgeSum = 0;
+  let ticketsSum = 0;
+  let lastReport = state.lastBattleReport;
+
+  targets.forEach((exp) => {
+    goldSum += exp.rewardGold ?? 0;
+    booksSum += exp.rewardSkillBooks ?? 0;
+    coinsSum += exp.rewardAbyssCoins ?? 0;
+    scrollsSum += exp.rewardTransferScrolls ?? 0;
+    reforgeSum += exp.rewardReforge ?? 0;
+    ticketsSum += exp.rewardTickets ?? 0;
+    if (exp.battleReport) lastReport = exp.battleReport;
+
+    (Object.entries(exp.rewardMaterials ?? {}) as [MaterialId, number][]).forEach(([k, v]) => {
+      nextMats[k] = (nextMats[k] ?? 0) + v;
+      matCount += v;
+    });
+    (exp.rewardShards ?? []).forEach((sh) => {
+      const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
+      nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
+      shardCount += sh.amount;
+    });
+    if (exp.rewardGems?.length) {
+      nextGems = [...exp.rewardGems, ...nextGems];
+      gemCount += exp.rewardGems.length;
+    }
+    if (exp.won) {
+      nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
+      const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
+      const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
+      curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
+      nextDungeonClears[exp.dungeonId] = curDiffMap;
+    }
+  });
+
+  const today = getTodayKey();
+  const baseMissions =
+    state.dailyMissions.resetKey === today ? state.dailyMissions.missions : state.dailyMissions.missions;
+  const missions = baseMissions.map((m) =>
+    m.kind === 'expedition' && m.progress < m.target
+      ? { ...m, progress: Math.min(m.target, m.progress + targets.length) }
+      : m,
+  );
+  const xpGain = (opts?.isAutoRaid ? PASS_XP_REWARDS.autoRaid : PASS_XP_REWARDS.expedition) * targets.length;
+  const totalXp = state.forgePass.xp + xpGain;
+  const newPassLevel = Math.min(20, 1 + Math.floor(totalXp / 100));
+
+  const nextState: GameState = {
+    ...state,
+    gold: state.gold + goldSum,
+    skillBooks: (state.skillBooks ?? 0) + booksSum,
+    abyssCoins: (state.abyssCoins ?? 0) + coinsSum,
+    transferScrolls: (state.transferScrolls ?? 0) + scrollsSum,
+    consumables: {
+      ...state.consumables,
+      reforgeCrystal: (state.consumables.reforgeCrystal ?? 0) + reforgeSum,
+    },
+    lastBattleReport: lastReport,
+    materials: nextMats,
+    heroAwakening: nextAwk,
+    gems: nextGems,
+    relicChest: { ...state.relicChest, tickets: state.relicChest.tickets + ticketsSum },
+    clearedDungeons: nextCleared,
+    dungeonClears: nextDungeonClears,
+    expeditions: state.expeditions.filter((e) => !(e.completed && idSet.has(e.id))),
+    raidSession: opts?.isAutoRaid
+      ? {
+          dungeonId: opts.autoRaidDungeonId ?? state.raidSession.dungeonId,
+          runs: state.raidSession.runs + targets.length,
+          totalGold: state.raidSession.totalGold + goldSum,
+          totalMats: state.raidSession.totalMats + matCount,
+          totalShards: state.raidSession.totalShards + shardCount,
+          totalGems: state.raidSession.totalGems + gemCount,
+        }
+      : state.raidSession,
+    dailyMissions: { ...state.dailyMissions, missions },
+    forgePass: { ...state.forgePass, xp: totalXp, level: newPassLevel },
+    stats: { ...state.stats, totalExpeditions: state.stats.totalExpeditions + targets.length },
+  };
+
+  return { state: nextState, claimedCount: targets.length, goldSum, matCount, shardCount, gemCount };
+}
+
 export function getAbyssFloorInfo(floor: number): {
   floor: number;
   isBoss: boolean;
@@ -1042,16 +1160,9 @@ export function runAbyssBattle(
       (useQiPill ? 1.2 : 1) *
       (info.isBoss ? 1 + Math.min(0.8, teamBossDmg / 100) : 1),
   );
-  const ratio = effectiveTeamCp / Math.max(1, info.enemyCp);
-  const baseChance = ratio >= 1.1 ? 99 : ratio >= 0.9 ? 78 : ratio >= 0.7 ? 45 : 15;
-  const winChance = Math.min(99, baseChance + (useQiPill ? 25 : 0));
-  let won = Math.random() * 100 <= winChance;
-  if (!won && useQiPill && winChance >= 65) won = true;
-  const isFirstClear = won && floor > state.abyssTower.highestFloor;
-
-  // Deterministic 0.5s battle timeline simulation for Abyss Floor encounter
-  const escortWaveHp = Math.max(800, Math.round(info.enemyCp * 1.6));
-  const leadWaveHp = Math.max(1600, Math.round(info.enemyCp * (info.isBoss ? 4.2 : 2.8)));
+  // Real deterministic 0.5s battle timeline simulation determines Abyss Floor Victory!
+  const escortWaveHp = Math.max(700, Math.round(info.enemyCp * 2.6));
+  const leadWaveHp = Math.max(1300, Math.round(info.enemyCp * (info.isBoss ? 7.8 : 5.4)));
   const battleReport = runBattleSimulation({
     mode: 'abyss',
     title: `Menara Abyss Lt.${floor} — ${encounter.leadEnemy.name}`,
@@ -1072,21 +1183,23 @@ export function runAbyssBattle(
         label: 'Pengawal Lantai',
         enemyName: encounter.escorts.map((e) => `${e.enemy.name} ×${e.count}`).join(' & '),
         hp: escortWaveHp,
-        atk: Math.round(info.enemyCp * 0.08),
+        atk: Math.round(info.enemyCp * 0.1),
       },
       {
         label: `${encounter.casteLabel} Lt.${floor}`,
         enemyName: encounter.leadEnemy.name,
         hp: leadWaveHp,
-        atk: Math.round(info.enemyCp * (info.isBoss ? 0.14 : 0.1)),
-        shield: info.isBoss ? Math.round(leadWaveHp * 0.18) : 0,
+        atk: Math.round(info.enemyCp * (info.isBoss ? 0.16 : 0.13)),
+        shield: info.isBoss ? Math.round(leadWaveHp * 0.15) : 0,
         isBoss: info.isBoss,
       },
     ],
     useQiPill,
+    abyssBonusPct: abyssPassivePct,
     seed: ((floor * 2654435761) ^ Math.round(teamCp)) >>> 0,
   });
-  battleReport.victory = won;
+  const won = battleReport.victory;
+  const isFirstClear = won && floor > state.abyssTower.highestFloor;
 
   const rewardShards: { heroId: string; amount: number }[] = [];
   if (won && (info.isBoss || isFirstClear)) {
@@ -1373,6 +1486,12 @@ export function calcWorldBossDamage(
   const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);
   const barHp = Math.max(10_000, state.worldBoss.barHp ?? Math.round(state.worldBoss.maxHp / 10));
 
+  // Apply Hero Awakening World Boss team passive INSIDE battleSim so heroSummaries sum === totalDamage!
+  let passiveBossMult = 0;
+  heroIds.forEach((hid) => {
+    passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
+  });
+
   const battleReport = runBattleSimulation({
     mode: 'boss',
     title: `${state.worldBoss.name} (Siklus #${state.worldBoss.cycleId} · Unlimited 60d)`,
@@ -1401,19 +1520,14 @@ export function calcWorldBossDamage(
     useQiPill,
     unlimitedHp: true,
     barHp,
+    teamBossDmgBonusPct: passiveBossMult,
     rng,
     maxDurationSec: 60,
   });
 
-  // Blend deterministic 60s timeline damage with Hero Awakening World Boss passives
-  let passiveBossMult = 0;
-  heroIds.forEach((hid) => {
-    passiveBossMult += getHeroAwakeningInfo(state, hid).bossDmgPct;
-  });
-  const totalDamage = Math.max(1, Math.round(battleReport.totalDamage * (1 + passiveBossMult / 100)));
+  const totalDamage = Math.max(1, battleReport.totalDamage);
   const barsBroken = Math.max(battleReport.barsBroken ?? 0, Math.floor(totalDamage / barHp));
   const maxEnragePhase = Math.max(battleReport.maxEnragePhase ?? 0, barsBroken);
-  battleReport.totalDamage = totalDamage;
   battleReport.barsBroken = barsBroken;
   battleReport.maxEnragePhase = maxEnragePhase;
   return {

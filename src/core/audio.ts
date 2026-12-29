@@ -1,9 +1,6 @@
 import type { AudioSettings, RarityId } from './types';
 
-export const BGM_SOURCES = [
-  '/assets/audio/bgm_forge.mp3',
-  '/assets/audio/bgm_forge.wav',
-];
+export const BGM_SOURCES = ['/assets/audio/bgm_forge.mp3'];
 
 class MurimAudioEngine {
   private ctx: AudioContext | null = null;

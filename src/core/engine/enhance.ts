@@ -581,12 +581,21 @@ export function getEnhanceTransferPreview(
 
   let gemsMoved = 0;
   let gemsReturnedToBag = 0;
-  if (opts?.moveGems && (donor.gems?.length ?? 0) > 0) {
+  if (opts?.moveGems) {
     const donorGems = donor.gems ?? [];
     const targetGems = target.gems ?? [];
-    const targetFreeSlots = Math.max(0, getItemMaxSockets(target.rarity) - targetGems.length);
-    gemsMoved = Math.min(donorGems.length, targetFreeSlots);
-    gemsReturnedToBag = Math.max(0, donorGems.length - gemsMoved);
+    if (mode === 'swap') {
+      const targetSlots = getItemMaxSockets(target.rarity);
+      const donorSlots = getItemMaxSockets(donor.rarity);
+      const toTarget = Math.min(donorGems.length, targetSlots);
+      const toDonor = Math.min(targetGems.length, donorSlots);
+      gemsMoved = toTarget + toDonor;
+      gemsReturnedToBag = Math.max(0, donorGems.length - toTarget) + Math.max(0, targetGems.length - toDonor);
+    } else if (donorGems.length > 0) {
+      const targetFreeSlots = Math.max(0, getItemMaxSockets(target.rarity) - targetGems.length);
+      gemsMoved = Math.min(donorGems.length, targetFreeSlots);
+      gemsReturnedToBag = Math.max(0, donorGems.length - gemsMoved);
+    }
   }
 
   return {
@@ -641,14 +650,29 @@ export function transferEnhanceLevelPure(
   let nextGemsBag = state.gems;
   let nextDonorGems = donor.gems ?? [];
   let nextTargetGems = target.gems ?? [];
-  if (opts.moveGems && nextDonorGems.length > 0) {
-    const freeSlots = Math.max(0, getItemMaxSockets(target.rarity) - nextTargetGems.length);
-    const toTarget = nextDonorGems.slice(0, freeSlots);
-    const toBag = nextDonorGems.slice(freeSlots);
-    nextTargetGems = [...nextTargetGems, ...toTarget];
-    nextDonorGems = [];
-    if (toBag.length > 0) {
-      nextGemsBag = [...toBag, ...nextGemsBag];
+  if (opts.moveGems) {
+    if (preview.mode === 'swap') {
+      const targetMax = getItemMaxSockets(target.rarity);
+      const donorMax = getItemMaxSockets(donor.rarity);
+      const fromDonorToTarget = nextDonorGems.slice(0, targetMax);
+      const donorOverflow = nextDonorGems.slice(targetMax);
+      const fromTargetToDonor = nextTargetGems.slice(0, donorMax);
+      const targetOverflow = nextTargetGems.slice(donorMax);
+      nextTargetGems = fromDonorToTarget;
+      nextDonorGems = fromTargetToDonor;
+      const allOverflow = [...donorOverflow, ...targetOverflow];
+      if (allOverflow.length > 0) {
+        nextGemsBag = [...allOverflow, ...nextGemsBag];
+      }
+    } else if (nextDonorGems.length > 0) {
+      const freeSlots = Math.max(0, getItemMaxSockets(target.rarity) - nextTargetGems.length);
+      const toTarget = nextDonorGems.slice(0, freeSlots);
+      const toBag = nextDonorGems.slice(freeSlots);
+      nextTargetGems = [...nextTargetGems, ...toTarget];
+      nextDonorGems = [];
+      if (toBag.length > 0) {
+        nextGemsBag = [...toBag, ...nextGemsBag];
+      }
     }
   }
 

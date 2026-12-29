@@ -10,6 +10,7 @@ import {
   buyDailyKioskOfferPure,
   buyExchangeShopItemPure,
   fulfillSectOrderPure,
+  getActiveBuffEffects,
   refreshSectOrdersPure,
   rollBlackMarketChestItem,
 } from '../engine';
@@ -194,10 +195,16 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
           auction: { ...prev.auction, listings: prev.auction.listings.filter((l) => l.id !== listingId) },
         };
       }
+      const buff = getActiveBuffEffects(prev);
+      const gross = Math.round(target.currentBid * buff.shopPriceMult);
       const taxRate = services.billing.getVipInfo(prev.vipPoints).auctionTaxRate;
-      const tax = Math.round(target.currentBid * taxRate);
-      const net = Math.max(0, target.currentBid - tax);
-      pushToast(`Laku! +${net.toLocaleString('id-ID')}g (pajak ${Math.round(taxRate * 100)}%: ${tax.toLocaleString('id-ID')}g)`, 'amber');
+      const tax = Math.round(gross * taxRate);
+      const net = Math.max(0, gross - tax);
+      const buffNote = buff.merchantActive ? ' · +30% Saudagar!' : '';
+      pushToast(
+        `Laku! +${net.toLocaleString('id-ID')}g (pajak ${Math.round(taxRate * 100)}%: ${tax.toLocaleString('id-ID')}g${buffNote})`,
+        'amber',
+      );
       return {
         ...prev,
         gold: prev.gold + net,

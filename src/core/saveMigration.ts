@@ -87,6 +87,9 @@ export function migrateSaveData(raw: unknown): GameState {
 
   const heroLoadouts = { ...defaults.heroLoadouts, ...(src.heroLoadouts ?? {}) };
   const autoSrc = src.automation ?? defaults.automation;
+  const validDiff = (v: unknown): DungeonDifficulty =>
+    v === 'hard' || v === 'nightmare' || v === 'hell' ? v : 'normal';
+
   const squads =
     Array.isArray(src.squads) && src.squads.length === 3
       ? src.squads.map((sq, idx) => {
@@ -94,6 +97,7 @@ export function migrateSaveData(raw: unknown): GameState {
           return {
             ...fallback,
             ...sq,
+            autoRaidDifficulty: validDiff(sq.autoRaidDifficulty),
             heroIds: Array.isArray(sq.heroIds) && sq.heroIds.length > 0 ? sq.heroIds : fallback.heroIds,
           };
         })
@@ -316,10 +320,7 @@ export function migrateSaveData(raw: unknown): GameState {
       typeof src.transferScrolls === 'number' && Number.isFinite(src.transferScrolls) && src.transferScrolls >= 0
         ? Math.floor(src.transferScrolls)
         : 2,
-    sectOrders:
-      Array.isArray(src.sectOrders) && src.sectOrders.length > 0
-        ? src.sectOrders
-        : generateSectOrders(defaults, 3),
+    sectOrders: Array.isArray(src.sectOrders) && src.sectOrders.length > 0 ? src.sectOrders : [],
     dailyKioskClaims:
       src.dailyKioskDate === today && src.dailyKioskClaims && typeof src.dailyKioskClaims === 'object'
         ? { ...src.dailyKioskClaims }
@@ -420,6 +421,11 @@ export function migrateSaveData(raw: unknown): GameState {
       }
     }
     migrated.customers = out;
+  }
+
+  // Generate Sect Orders scaled to the player's ACTUAL migrated progression (not fresh defaults)
+  if (migrated.sectOrders.length === 0) {
+    migrated.sectOrders = generateSectOrders(migrated, 3);
   }
 
   // Retroactive Codex scan: immediately discovers all blueprints in legacy inventory & mastery

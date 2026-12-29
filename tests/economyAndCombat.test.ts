@@ -8,6 +8,7 @@ import {
   HEROES,
   ROLES,
   ROLE_MAP,
+  ascendItemPure,
   autoFuseAllGemsPure,
   batchForgePure,
   batchFuseGemPure,
@@ -15,6 +16,7 @@ import {
   bulkSellFreeItemsPure,
   buyDailyKioskOfferPure,
   buyExchangeShopItemPure,
+  calcWorldBossDamage,
   claimAbyssDailySweepPure,
   claimAbyssMilestonePure,
   claimAllWorldBossMilestonesPure,
@@ -41,6 +43,7 @@ import {
   resolveExpedition,
   rollGachaSubStatsPure,
   rollRelicChestBatchPure,
+  salvageAutoPure,
   sanitizeItem,
   transferEnhanceLevelPure,
   transmuteMaterialPure,
@@ -149,11 +152,42 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const rep12 = { ...createInitialState(), reputation: 1500 };
     expect(generateMarketListings(rep12, 10).some((m) => m.materialBundle?.materialId === 'celestial_essence')).toBe(true);
 
+    // Equip Squad 1 with endgame T5 gear so real battleSim genuinely defeats T4/T5 dungeons
+    const psIds = ['ps_weapon', 'ps_helm', 'ps_armor', 'ps_boots', 'ps_ring', 'ps_amulet'] as const;
+    const squadIds = ['kael', 'vex', 'aurelia', 'lyra'];
+    const gearItems = squadIds.flatMap((hid) =>
+      psIds.map((bpId) => {
+        const it = createCraftedItem(BLUEPRINT_MAP[bpId], 98, 4, 'mythic');
+        it.stars = 3;
+        it.enhanceLevel = 60;
+        it.equippedBy = hid;
+        return it;
+      }),
+    );
+    const heroLoadouts = { ...rep12.heroLoadouts };
+    for (const hid of squadIds) {
+      heroLoadouts[hid] = Object.fromEntries(gearItems.filter((g) => g.equippedBy === hid).map((g) => [g.slot, g.id]));
+    }
+    const strongRep12 = {
+      ...rep12,
+      inventory: gearItems,
+      heroLoadouts,
+      heroAwakening: {
+        ...rep12.heroAwakening,
+        kael: { stars: 5, shards: 0 },
+        vex: { stars: 5, shards: 0 },
+        aurelia: { stars: 5, shards: 0 },
+        lyra: { stars: 5, shards: 0 },
+      },
+    };
+
     const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.1);
     try {
-      const e4 = resolveExpedition(rep12, buildExpedition(rep12, 'dragon_sanctum', ['kael']));
+      const e4 = resolveExpedition(strongRep12, buildExpedition(strongRep12, 'dragon_sanctum', squadIds));
+      expect(e4.won).toBe(true);
       expect([2, 3]).toContain(e4.rewardGems?.[0]?.tier);
-      const e5 = resolveExpedition(rep12, buildExpedition(rep12, 'sovereign_void', ['kael']));
+      const e5 = resolveExpedition(strongRep12, buildExpedition(strongRep12, 'sovereign_void', squadIds));
+      expect(e5.won).toBe(true);
       expect([3, 4]).toContain(e5.rewardGems?.[0]?.tier);
     } finally {
       rnd.mockRestore();
@@ -249,9 +283,9 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const st5 = computeHeroStats(s5, 'vex');
     // Void Phantom 6pc +45% CritDMG connected directly into critDmg (>= 150 + 45)
     expect(st1.critDmg).toBeGreaterThanOrEqual(195);
-    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & adds +200% CritDMG cleanly
+    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & adds +200% Awakening CritDMG + +35% Assassin Sect Legion CritDMG
     expect(st5.atk).toBeGreaterThan(st1.atk * 2.1);
-    expect(st5.critDmg).toBe(st1.critDmg + 200);
+    expect(st5.critDmg).toBe(st1.critDmg + 200 + 35);
     expect(st5.cp).toBeGreaterThan(st1.cp * 1.45);
   });
 
@@ -720,10 +754,38 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'nightmare').unlocked).toBe(true);
     expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'hell').unlocked).toBe(true);
 
-    // Hell resolution grants T4–T5 Spirit Gems, Abyss Coins, Reforge & Transfer Scroll when RNG hits
+    // Hell resolution grants T4–T5 Spirit Gems, Abyss Coins, Reforge & Transfer Scroll when squad genuinely defeats Hell in battleSim
+    const psIds = ['ps_weapon', 'ps_helm', 'ps_armor', 'ps_boots', 'ps_ring', 'ps_amulet'] as const;
+    const hellSquad = ['kael', 'vex', 'aurelia', 'lyra'];
+    const hellGear = hellSquad.flatMap((hid) =>
+      psIds.map((bpId) => {
+        const it = createCraftedItem(BLUEPRINT_MAP[bpId], 98, 4, 'mythic');
+        it.stars = 3;
+        it.enhanceLevel = 60;
+        it.equippedBy = hid;
+        return it;
+      }),
+    );
+    const hellLoadouts = { ...state.heroLoadouts };
+    for (const hid of hellSquad) {
+      hellLoadouts[hid] = Object.fromEntries(hellGear.filter((g) => g.equippedBy === hid).map((g) => [g.slot, g.id]));
+    }
+    const hellState = {
+      ...state,
+      inventory: hellGear,
+      heroLoadouts: hellLoadouts,
+      heroAwakening: {
+        ...state.heroAwakening,
+        kael: { stars: 5, shards: 0 },
+        vex: { stars: 5, shards: 0 },
+        aurelia: { stars: 5, shards: 0 },
+        lyra: { stars: 5, shards: 0 },
+      },
+    };
     const rnd = vi.spyOn(Math, 'random').mockReturnValue(0.1);
     try {
-      const expHell = resolveExpedition(state, buildExpedition(state, 'crypt_iron', ['kael', 'vex'], false, 1, 'hell'));
+      const expHell = resolveExpedition(hellState, buildExpedition(hellState, 'crypt_iron', hellSquad, false, 1, 'hell'));
+      expect(expHell.won).toBe(true);
       expect(expHell.difficulty).toBe('hell');
       expect([4, 5]).toContain(expHell.rewardGems?.[0]?.tier);
       expect(expHell.rewardAbyssCoins ?? 0).toBeGreaterThan(0);
@@ -765,5 +827,108 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(claimWb.bossMedals).toBe(bossMs[0].bossMedals + bossMs[1].bossMedals + bossMs[2].bossMedals);
     expect(claimWb.starSeal).toBe(bossMs[2].starSeal);
     expect(claimAllWorldBossMilestonesPure(claimWb.state).claimedCount).toBe(0);
+  });
+
+  it('v3.4.5 [A1][A3][A4][B8]: salvageAutoPure protects +1/★1 gear, Sect Legion boosts Hero CP, Codex tracks Stage 2 live, and Swap moves Gems both ways', () => {
+    const base = createInitialState();
+
+    // [A1] salvageAutoPure MUST protect unlocked, unequipped items with enhanceLevel > 0 or stars > 0
+    const junkCommon = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 70, 0, 'common');
+    const enhancedRare = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 80, 0, 'rare');
+    enhancedRare.enhanceLevel = 1;
+    const starredCommon = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 80, 0, 'common');
+    starredCommon.stars = 1;
+    const salv = salvageAutoPure({
+      ...base,
+      inventory: [junkCommon, enhancedRare, starredCommon],
+      automation: { ...base.automation, autoSalvage: true, autoSalvageMaxRarity: 'rare' },
+    });
+    expect(salv.count).toBe(1);
+    expect(salv.state.inventory.map((i) => i.id)).toEqual([enhancedRare.id, starredCommon.id]);
+
+    // [A3] Sect Legion bonuses from backup Heroes (tie_shan, yue_ying, long_di) directly boost Kael's computeHeroStats().cp
+    const kaelBefore = computeHeroStats(base, 'kael');
+    const legionState = {
+      ...base,
+      heroAwakening: {
+        ...base.heroAwakening,
+        tie_shan: { stars: 5, shards: 0 }, // tank ★5
+        yue_ying: { stars: 5, shards: 0 }, // assassin ★5
+        long_di: { stars: 5, shards: 0 }, // fighter ★5
+      },
+    };
+    const kaelAfter = computeHeroStats(legionState, 'kael');
+    expect(kaelAfter.cp).toBeGreaterThan(kaelBefore.cp);
+    expect(kaelAfter.critDmg).toBeGreaterThan(kaelBefore.critDmg);
+
+    // [A4] Codex Stage 2 updates live on Mythic batchForgePure & ★3 ascendItemPure (persists even if item is removed)
+    const bp = BLUEPRINT_MAP.iw_weapon;
+    const target2 = createCraftedItem(bp, 95, 4, 'legendary');
+    target2.stars = 2;
+    const fodder2 = createCraftedItem(bp, 90, 4, 'legendary');
+    fodder2.stars = 2;
+    const ascState = {
+      ...base,
+      gold: 500_000,
+      materials: { ...base.materials, enhance_stone: 500 },
+      inventory: [target2, fodder2],
+    };
+    const rndWin = vi.spyOn(Math, 'random').mockReturnValue(0.01);
+    try {
+      const ascRes = ascendItemPure(ascState, target2.id, [fodder2.id], false);
+      expect(ascRes.ok).toBe(true);
+      if (ascRes.ok) {
+        expect(ascRes.success).toBe(true);
+        expect(ascRes.state.codex.discoveredBlueprints[bp.id]).toBe(2);
+      }
+    } finally {
+      rndWin.mockRestore();
+    }
+
+    // [B8] Bidirectional Spirit Gem swap in transferEnhanceLevelPure (mode: 'swap', moveGems: true)
+    const donor = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 95, 4, 'mythic'); // 4 sockets
+    donor.enhanceLevel = 30;
+    donor.stars = 2;
+    donor.gems = [createGem('ruby', 4), createGem('jade', 4), createGem('onyx', 3)];
+    const target = createCraftedItem(BLUEPRINT_MAP.iw_weapon, 85, 0, 'epic'); // 1 socket
+    target.enhanceLevel = 10;
+    target.stars = 1;
+    target.gems = [createGem('sapphire', 2)];
+    const swapState = {
+      ...base,
+      transferScrolls: 2,
+      inventory: [donor, target],
+      gems: [],
+    };
+    const swapRes = transferEnhanceLevelPure(swapState, {
+      donorId: donor.id,
+      targetId: target.id,
+      mode: 'swap',
+      moveGems: true,
+      useScroll: true,
+    });
+    expect(swapRes.ok).toBe(true);
+    if (swapRes.ok) {
+      const newDonor = swapRes.state.inventory.find((i) => i.id === donor.id)!;
+      const newTarget = swapRes.state.inventory.find((i) => i.id === target.id)!;
+      // Donor receives Target's sapphire; Target receives 1 gem (max socket cap for rare = 1); remaining 2 return to gems bag!
+      expect(newDonor.gems.map((g) => g.kind)).toEqual(['sapphire']);
+      expect(newTarget.gems.map((g) => g.kind)).toEqual(['ruby']);
+      expect(swapRes.state.gems).toHaveLength(2);
+    }
+
+    // [B7] World Boss heroSummaries.totalDamage sum === battleReport.totalDamage === calcWorldBossDamage.damage
+    const wbState = {
+      ...base,
+      heroAwakening: {
+        ...base.heroAwakening,
+        aurelia: { stars: 5, shards: 0 },
+        xue_ling: { stars: 5, shards: 0 },
+      },
+    };
+    const wbRes = calcWorldBossDamage(wbState, ['kael', 'vex', 'aurelia', 'xue_ling'], Math.random, false);
+    const sumHeroDmg = wbRes.battleReport.heroSummaries.reduce((s, h) => s + h.totalDamage, 0);
+    expect(sumHeroDmg).toBe(wbRes.battleReport.totalDamage);
+    expect(wbRes.damage).toBe(wbRes.battleReport.totalDamage);
   });
 });

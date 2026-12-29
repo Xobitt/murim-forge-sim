@@ -61,6 +61,8 @@ export interface BattleSimInput {
   useQiPill?: boolean;
   unlimitedHp?: boolean;
   barHp?: number;
+  teamBossDmgBonusPct?: number;
+  abyssBonusPct?: number;
   seed?: number;
   rng?: () => number;
   maxDurationSec?: number;
@@ -109,8 +111,13 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const squadArtifact = getSquadArtifact(input.state, inferredSquadId);
   const dt = 0.5;
   const maxTime = input.maxDurationSec ?? 60;
-  const qiPillMult = input.useQiPill ? 1.2 : 1.0;
+  const qiPillMult = input.useQiPill ? 1.25 : 1.0;
+  const abyssMult = input.mode === 'abyss' && input.abyssBonusPct ? 1 + input.abyssBonusPct / 100 : 1.0;
+  const teamBossMult = input.mode === 'boss' && input.teamBossDmgBonusPct ? 1 + input.teamBossDmgBonusPct / 100 : 1.0;
 
+  // Note: Sect Legion stats (atkPct, hpPct, crit, critDmg, dmgRed, armorPen, acc, lifesteal, finalDmgPct)
+  // are ALREADY included in `input.heroStatsMap[id]` via `computeHeroStats()` (0 double-counting!).
+  // Only `legion.qiGainPct` (not stored on HeroComputedStats) is applied directly inside the simulation loop.
   const squad: SimHero[] = input.heroIds
     .filter((id) => Boolean(HERO_MAP[id]) && Boolean(input.heroStatsMap[id]))
     .map((id) => {
@@ -118,14 +125,14 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       const baseSt = input.heroStatsMap[id];
       const stats: HeroComputedStats = {
         ...baseSt,
-        atk: Math.round(baseSt.atk * (1 + (input.formationAtkPct + legion.atkPct) / 100) * qiPillMult),
-        hp: Math.round(baseSt.hp * (1 + (input.formationHpPct + legion.hpPct) / 100) * qiPillMult),
-        crit: baseSt.crit + legion.critPct,
-        critDmg: baseSt.critDmg + input.formationCritDmgPct + legion.critDmgPct,
-        dmgRed: baseSt.dmgRed + input.formationDmgRedPct + legion.dmgRedPct,
-        armorPen: baseSt.armorPen + legion.armorPenPct,
-        acc: baseSt.acc + legion.accPct,
-        lifesteal: baseSt.lifesteal + legion.lifestealPct,
+        atk: Math.round(baseSt.atk * (1 + input.formationAtkPct / 100) * qiPillMult * abyssMult),
+        hp: Math.round(baseSt.hp * (1 + input.formationHpPct / 100) * qiPillMult * abyssMult),
+        crit: baseSt.crit,
+        critDmg: baseSt.critDmg + input.formationCritDmgPct,
+        dmgRed: baseSt.dmgRed + input.formationDmgRedPct + (input.useQiPill ? 12 : 0),
+        armorPen: baseSt.armorPen,
+        acc: baseSt.acc,
+        lifesteal: baseSt.lifesteal,
       };
       const maxHp = Math.max(200, stats.hp * 2);
       // Faster SPD acts more frequently (between 1.0s and 2.0s)
@@ -195,7 +202,11 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     if (timeline.length < 56) timeline.push(ev);
   };
 
+  let victory = false;
+  let endTime = maxTime;
+
   const applyEnemyDamage = (dmg: number, atTime: number, enemyName: string) => {
+    if (!isUnlimited && victory) return;
     let rem = dmg;
     if (enemyShield > 0) {
       const abs = Math.min(enemyShield, rem);
@@ -221,11 +232,27 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       if (enemyHp <= 0) enemyHp = barHp;
     } else {
       enemyHp = Math.max(0, enemyHp - rem);
+      if (enemyHp <= 0) {
+        if (input.mode === 'boss' || waveIdx + 1 >= activeWaves.length) {
+          victory = true;
+          endTime = atTime;
+        } else {
+          waveIdx += 1;
+          const nextW = activeWaves[waveIdx];
+          enemyHp = nextW.hp;
+          enemyMaxHp = nextW.hp;
+          enemyShield = nextW.shield ?? 0;
+          enemyAura = null;
+          pushEvent({
+            timeSec: atTime,
+            kind: 'wave',
+            actorName: nextW.enemyName,
+            text: `${nextW.label}: ${nextW.enemyName} memasuki arena!`,
+          });
+        }
+      }
     }
   };
-
-  let victory = false;
-  let endTime = maxTime;
 
   for (let t = dt; t <= maxTime + 1e-6; t = Math.round((t + dt) * 10) / 10) {
     const aliveHeroes = squad.filter((h) => h.hp > 0);
@@ -250,14 +277,15 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       : input.enemyResistances;
 
     // Api Neraka DoT tick every 1.0s
-    if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && (isUnlimited || enemyHp > 0)) {
+    if (burnUntil >= t && Math.abs((t * 10) % 10) < 0.01 && !victory && (isUnlimited || enemyHp > 0)) {
       const dot = Math.max(1, Math.round(burnTickDmg));
       applyEnemyDamage(dot, t, curWave.enemyName);
       aliveHeroes[0].totalDamage += dot;
     }
+    if (victory) break;
 
     // Active Squad Artifact Battle Effects (Pusaka Regu)
-    if (squadArtifact && (isUnlimited || enemyHp > 0)) {
+    if (squadArtifact && !victory && (isUnlimited || enemyHp > 0)) {
       const artId = squadArtifact.def.id;
       const artLv = squadArtifact.level;
       if (artId === 'furnace_dragon' && t > 0 && Math.abs(t % 12) < 0.01) {
@@ -319,7 +347,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       if (hero.actionTimer > 0) continue;
       hero.actionTimer = hero.actionInterval;
 
-      if (!isUnlimited && enemyHp <= 0) break;
+      if (victory) break;
 
       const kit = SKILL_KIT_MAP[hero.heroId];
       if (!kit) continue;
@@ -459,7 +487,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       // Bucket 6: Reaksi Qi
       const reactionBucket = reactionMult;
 
-      // Bucket 7: Final DMG (Burst Window + Thunder Banner Artifact + Bind + Role Matchup + Sect Legion + Codex/Meridian)
+      // Bucket 7: Final DMG (Burst Window + Thunder Banner Artifact + Bind + Role Matchup + Codex/Meridian/Legion + Boss Passive)
       const thunderExtraBurst =
         squadArtifact?.def.id === 'thunder_banner' && burstWindowUntil >= t
           ? 18 + (squadArtifact.level - 1) * 2
@@ -467,7 +495,9 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       if (thunderExtraBurst > 0) artifactTriggers += 1;
       const burstPct = (burstWindowUntil >= t ? burstWindowBonusPct : 0) + thunderExtraBurst;
       const finalDmgBucket =
-        input.matchupMult * (1 + (burstPct + legion.finalDmgPct + (hero.stats.finalDmgPct ?? 0)) / 100);
+        input.matchupMult *
+        teamBossMult *
+        (1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100);
 
       const finalDamage = Math.max(
         1,
@@ -519,32 +549,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         });
       }
 
-      // Check wave clear (NEVER terminates early in Unlimited HP mode!)
-      if (!isUnlimited && enemyHp <= 0) {
-        if (input.mode === 'boss') {
-          victory = true;
-          endTime = t;
-          break;
-        }
-        if (waveIdx + 1 < activeWaves.length) {
-          waveIdx += 1;
-          const nextW = activeWaves[waveIdx];
-          enemyHp = nextW.hp;
-          enemyMaxHp = nextW.hp;
-          enemyShield = nextW.shield ?? 0;
-          enemyAura = null;
-          pushEvent({
-            timeSec: t,
-            kind: 'wave',
-            actorName: nextW.enemyName,
-            text: `${nextW.label}: ${nextW.enemyName} memasuki arena!`,
-          });
-        } else {
-          victory = true;
-          endTime = t;
-          break;
-        }
-      }
+      if (victory) break;
     }
 
     if (victory) break;

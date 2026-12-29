@@ -7,6 +7,7 @@ import {
   POTION_MAP,
   addForgePassXp,
   advanceDailyMission,
+  applyExpeditionClaimPure,
   applyShopSalePure,
   buildExpedition,
   computeHeroStats,
@@ -18,7 +19,7 @@ import {
   salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
-import type { BuffPotionId, DungeonDifficulty, GameState, MaterialId } from '../types';
+import type { BuffPotionId, DungeonDifficulty, GameState } from '../types';
 import type { ActionDeps } from './types';
 
 const RARITY_RANK: Record<string, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
@@ -53,88 +54,17 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
           };
         }
 
-        // Parallel Multi-Squad Auto-Raid Loop
+        // Parallel Multi-Squad Auto-Raid Loop (uses unified pure applyExpeditionClaimPure)
         next.squads.forEach((sq) => {
           if (!sq.unlocked || !sq.autoRaid) return;
           const completed = next.expeditions.filter((e) => e.completed && (e.squadId ?? 1) === sq.id);
           if (completed.length > 0) {
             changed = true;
-            const nextMats = { ...next.materials };
-            const nextCleared = { ...next.clearedDungeons };
-            const nextDungeonClears = { ...(next.dungeonClears ?? {}) };
-            const nextAwk = { ...next.heroAwakening };
-            let nextGems = [...next.gems];
-            let nextTickets = next.relicChest.tickets;
-            let skillBookSum = 0;
-            let abyssCoinsSum = 0;
-            let reforgeSum = 0;
-            let scrollsSum = 0;
-            let lastReport = next.lastBattleReport;
-            let goldSum = 0;
-            let matCount = 0;
-            let shardCount = 0;
-            let gemCount = 0;
-
-            completed.forEach((exp) => {
-              goldSum += exp.rewardGold ?? 0;
-              (Object.entries(exp.rewardMaterials ?? {}) as [MaterialId, number][]).forEach(([k, v]) => {
-                nextMats[k] = (nextMats[k] ?? 0) + v;
-                matCount += v;
-              });
-              if (exp.won) {
-                nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
-                const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
-                const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
-                curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
-                nextDungeonClears[exp.dungeonId] = curDiffMap;
-              }
-              (exp.rewardShards ?? []).forEach((sh) => {
-                const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
-                nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
-                shardCount += sh.amount;
-              });
-              if (exp.rewardGems?.length) {
-                nextGems = [...exp.rewardGems, ...nextGems];
-                gemCount += exp.rewardGems.length;
-              }
-              nextTickets += exp.rewardTickets ?? 0;
-              skillBookSum += exp.rewardSkillBooks ?? 0;
-              abyssCoinsSum += exp.rewardAbyssCoins ?? 0;
-              reforgeSum += exp.rewardReforge ?? 0;
-              scrollsSum += exp.rewardTransferScrolls ?? 0;
-              if (exp.battleReport) lastReport = exp.battleReport;
-            });
-
-            next = {
-              ...next,
-              gold: next.gold + goldSum,
-              skillBooks: (next.skillBooks ?? 0) + skillBookSum,
-              abyssCoins: (next.abyssCoins ?? 0) + abyssCoinsSum,
-              transferScrolls: (next.transferScrolls ?? 0) + scrollsSum,
-              consumables: {
-                ...next.consumables,
-                reforgeCrystal: (next.consumables.reforgeCrystal ?? 0) + reforgeSum,
-              },
-              lastBattleReport: lastReport,
-              materials: nextMats,
-              clearedDungeons: nextCleared,
-              dungeonClears: nextDungeonClears,
-              heroAwakening: nextAwk,
-              gems: nextGems,
-              relicChest: { ...next.relicChest, tickets: nextTickets },
-              expeditions: next.expeditions.filter((e) => !(e.completed && (e.squadId ?? 1) === sq.id)),
-              raidSession: {
-                dungeonId: sq.autoRaidDungeonId,
-                runs: next.raidSession.runs + completed.length,
-                totalGold: next.raidSession.totalGold + goldSum,
-                totalMats: next.raidSession.totalMats + matCount,
-                totalShards: next.raidSession.totalShards + shardCount,
-                totalGems: next.raidSession.totalGems + gemCount,
-              },
-              stats: { ...next.stats, totalExpeditions: next.stats.totalExpeditions + completed.length },
-            };
-            next = advanceDailyMission(next, 'expedition', completed.length);
-            next = addForgePassXp(next, PASS_XP_REWARDS.autoRaid * completed.length);
+            next = applyExpeditionClaimPure(
+              next,
+              completed.map((c) => c.id),
+              { isAutoRaid: true, autoRaidDungeonId: sq.autoRaidDungeonId },
+            ).state;
           }
 
           const hasActiveForSquad = next.expeditions.some((e) => !e.completed && (e.squadId ?? 1) === sq.id);
@@ -308,8 +238,14 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
       setState((prev) => {
         if (!prev.automation.autoShop || prev.customers.length === 0) return prev;
         const maxRank = RARITY_RANK[prev.automation.autoShopMaxRarity] ?? 2;
+        // Safety Guard [A1]: Auto-Shop NEVER sells enhanced (+1..+90) or ascended (★1..★5) gear!
         const sellable = prev.inventory.filter(
-          (i) => !i.locked && !i.equippedBy && (RARITY_RANK[i.rarity] ?? 9) <= maxRank,
+          (i) =>
+            !i.locked &&
+            !i.equippedBy &&
+            (i.enhanceLevel ?? 0) === 0 &&
+            (i.stars ?? 0) === 0 &&
+            (RARITY_RANK[i.rarity] ?? 9) <= maxRank,
         );
         if (sellable.length === 0) return prev;
         const customer = prev.customers[0];

@@ -145,6 +145,7 @@ export function App() {
           <AutoHubModal
             state={g.state}
             onPatchAutomation={g.handlePatchAutomation}
+            onPatchSquad={g.handlePatchSquad}
             onToggleElixirAuto={g.handleToggleElixirAuto}
             onClose={() => g.setModal('autoHub', false)}
           />

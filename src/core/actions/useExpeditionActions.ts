@@ -3,10 +3,12 @@ import { audioEngine } from '../audio';
 import {
   HERO_MAP,
   PASS_XP_REWARDS,
+  POTION_MAP,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   addForgePassXp,
   advanceDailyMission,
+  applyExpeditionClaimPure,
   buildExpedition,
   calcWorldBossDamage,
   canUnlockSquad,
@@ -21,8 +23,28 @@ import {
   upgradeHeroSkillPure,
 } from '../engine';
 import { services } from '../../services';
-import type { DungeonDifficulty, GameState, MaterialId, SlotId, SquadId, SquadState } from '../types';
+import type { DungeonDifficulty, GameState, SlotId, SquadId, SquadState } from '../types';
 import type { ActionDeps } from './types';
+
+function consumeOrRestockQiPill(prev: GameState): {
+  useQi: boolean;
+  gold: number;
+  potions: GameState['potions'];
+} {
+  let useQi = false;
+  let gold = prev.gold;
+  const potions = { ...prev.potions };
+  if (prev.automation.autoPotionQi) {
+    if ((potions.qi_pill ?? 0) > 0) {
+      potions.qi_pill -= 1;
+      useQi = true;
+    } else if (prev.automation.autoRestockPotions && gold >= 1000 + POTION_MAP.qi_pill.buyPrice) {
+      gold -= POTION_MAP.qi_pill.buyPrice;
+      useQi = true;
+    }
+  }
+  return { useQi, gold, potions };
+}
 
 export function useExpeditionActions({ stateRef, setState, pushToast, playRepeatSfx }: ActionDeps) {
   const handlePatchSquad = useCallback((squadId: SquadId, patch: Partial<SquadState>) => {
@@ -151,17 +173,13 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   const handleStartExpedition = useCallback(
     (dungeonId: string, heroIds: string[], squadId: SquadId = 1, difficulty?: DungeonDifficulty) => {
       setState((prev) => {
-        let useQi = false;
-        const nextPotions = { ...prev.potions };
-        if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
-          nextPotions.qi_pill -= 1;
-          useQi = true;
-        }
+        const qi = consumeOrRestockQiPill(prev);
         const diff = difficulty ?? prev.selectedDungeonDifficulty ?? 'normal';
         return {
           ...prev,
-          potions: nextPotions,
-          expeditions: [buildExpedition(prev, dungeonId, heroIds, useQi, squadId, diff), ...prev.expeditions],
+          gold: qi.gold,
+          potions: qi.potions,
+          expeditions: [buildExpedition(prev, dungeonId, heroIds, qi.useQi, squadId, diff), ...prev.expeditions],
         };
       });
     },
@@ -169,125 +187,18 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   );
 
   const handleClaimExpedition = useCallback((expeditionId: string) => {
-    setState((prev) => {
-      const exp = prev.expeditions.find((e) => e.id === expeditionId);
-      if (!exp || !exp.completed) return prev;
-      const nextMats = { ...prev.materials };
-      (Object.entries(exp.rewardMaterials ?? {}) as [MaterialId, number][]).forEach(([k, v]) => {
-        nextMats[k] = (nextMats[k] ?? 0) + v;
-      });
-      const nextAwk = { ...prev.heroAwakening };
-      (exp.rewardShards ?? []).forEach((sh) => {
-        const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
-        nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
-      });
-      const nextCleared = { ...prev.clearedDungeons };
-      const nextDungeonClears = { ...(prev.dungeonClears ?? {}) };
-      if (exp.won) {
-        nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
-        const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
-        const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
-        curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
-        nextDungeonClears[exp.dungeonId] = curDiffMap;
-      }
-      let next: GameState = {
-        ...prev,
-        gold: prev.gold + (exp.rewardGold ?? 0),
-        skillBooks: (prev.skillBooks ?? 0) + (exp.rewardSkillBooks ?? 0),
-        abyssCoins: (prev.abyssCoins ?? 0) + (exp.rewardAbyssCoins ?? 0),
-        transferScrolls: (prev.transferScrolls ?? 0) + (exp.rewardTransferScrolls ?? 0),
-        consumables: {
-          ...prev.consumables,
-          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + (exp.rewardReforge ?? 0),
-        },
-        lastBattleReport: exp.battleReport ?? prev.lastBattleReport,
-        materials: nextMats,
-        heroAwakening: nextAwk,
-        gems: [...(exp.rewardGems ?? []), ...prev.gems],
-        relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + (exp.rewardTickets ?? 0) },
-        clearedDungeons: nextCleared,
-        dungeonClears: nextDungeonClears,
-        expeditions: prev.expeditions.filter((e) => e.id !== expeditionId),
-        stats: { ...prev.stats, totalExpeditions: prev.stats.totalExpeditions + 1 },
-      };
-      next = advanceDailyMission(next, 'expedition', 1);
-      next = addForgePassXp(next, PASS_XP_REWARDS.expedition);
-      return next;
-    });
+    setState((prev) => applyExpeditionClaimPure(prev, [expeditionId]).state);
     pushToast('Hadiah ekspedisi diklaim!', 'amber');
   }, [pushToast, setState]);
 
   const handleClaimAllExpeditions = useCallback(() => {
     const doneNow = stateRef.current.expeditions.filter((e) => e.completed);
-    const doneCount = doneNow.length;
-    if (doneCount <= 0) return;
+    if (doneNow.length <= 0) return;
     const totalGold = doneNow.reduce((sum, exp) => sum + (exp.rewardGold ?? 0), 0);
-    setState((prev) => {
-      const done = prev.expeditions.filter((e) => e.completed);
-      if (done.length === 0) return prev;
-      const nextMats = { ...prev.materials };
-      const nextAwk = { ...prev.heroAwakening };
-      const nextCleared = { ...prev.clearedDungeons };
-      const nextDungeonClears = { ...(prev.dungeonClears ?? {}) };
-      let nextGems = [...prev.gems];
-      let goldSum = 0;
-      let booksSum = 0;
-      let coinsSum = 0;
-      let scrollsSum = 0;
-      let reforgeSum = 0;
-      let ticketsSum = 0;
-      let lastReport = prev.lastBattleReport;
-
-      done.forEach((exp) => {
-        goldSum += exp.rewardGold ?? 0;
-        booksSum += exp.rewardSkillBooks ?? 0;
-        coinsSum += exp.rewardAbyssCoins ?? 0;
-        scrollsSum += exp.rewardTransferScrolls ?? 0;
-        reforgeSum += exp.rewardReforge ?? 0;
-        ticketsSum += exp.rewardTickets ?? 0;
-        if (exp.battleReport) lastReport = exp.battleReport;
-        (Object.entries(exp.rewardMaterials ?? {}) as [MaterialId, number][]).forEach(([k, v]) => {
-          nextMats[k] = (nextMats[k] ?? 0) + v;
-        });
-        (exp.rewardShards ?? []).forEach((sh) => {
-          const cur = nextAwk[sh.heroId] ?? { stars: 1, shards: 0 };
-          nextAwk[sh.heroId] = { ...cur, shards: cur.shards + sh.amount };
-        });
-        if (exp.rewardGems?.length) nextGems = [...exp.rewardGems, ...nextGems];
-        if (exp.won) {
-          nextCleared[exp.dungeonId] = (nextCleared[exp.dungeonId] ?? 0) + 1;
-          const diff: DungeonDifficulty = exp.difficulty ?? 'normal';
-          const curDiffMap = { ...(nextDungeonClears[exp.dungeonId] ?? {}) };
-          curDiffMap[diff] = (curDiffMap[diff] ?? 0) + 1;
-          nextDungeonClears[exp.dungeonId] = curDiffMap;
-        }
-      });
-      let next: GameState = {
-        ...prev,
-        gold: prev.gold + goldSum,
-        skillBooks: (prev.skillBooks ?? 0) + booksSum,
-        abyssCoins: (prev.abyssCoins ?? 0) + coinsSum,
-        transferScrolls: (prev.transferScrolls ?? 0) + scrollsSum,
-        consumables: {
-          ...prev.consumables,
-          reforgeCrystal: (prev.consumables.reforgeCrystal ?? 0) + reforgeSum,
-        },
-        lastBattleReport: lastReport,
-        materials: nextMats,
-        heroAwakening: nextAwk,
-        gems: nextGems,
-        relicChest: { ...prev.relicChest, tickets: prev.relicChest.tickets + ticketsSum },
-        clearedDungeons: nextCleared,
-        dungeonClears: nextDungeonClears,
-        expeditions: prev.expeditions.filter((e) => !e.completed),
-        stats: { ...prev.stats, totalExpeditions: prev.stats.totalExpeditions + done.length },
-      };
-      next = advanceDailyMission(next, 'expedition', done.length);
-      next = addForgePassXp(next, PASS_XP_REWARDS.expedition * done.length);
-      return next;
-    });
+    const ids = doneNow.map((e) => e.id);
+    setState((prev) => applyExpeditionClaimPure(prev, ids).state);
     audioEngine.playCoins();
-    pushToast(`Klaim Semua: ${doneCount} ekspedisi (+${totalGold.toLocaleString('id-ID')}g + Loot)!`, 'jade');
+    pushToast(`Klaim Semua: ${doneNow.length} ekspedisi (+${totalGold.toLocaleString('id-ID')}g + Loot)!`, 'jade');
   }, [pushToast, setState, stateRef]);
 
   const handleClaimAbyssDailySweep = useCallback((): boolean => {
@@ -343,13 +254,8 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
 
   const handleChallengeAbyss = useCallback((floor: number, heroIds: string[]) => {
     setState((prev) => {
-      let useQi = false;
-      const nextPotions = { ...prev.potions };
-      if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
-        nextPotions.qi_pill -= 1;
-        useQi = true;
-      }
-      const res = runAbyssBattle(prev, floor, heroIds, useQi);
+      const qi = consumeOrRestockQiPill(prev);
+      const res = runAbyssBattle(prev, floor, heroIds, qi.useQi);
       const nextMats = { ...prev.materials };
       if (res.rewardStones > 0) nextMats.enhance_stone = (nextMats.enhance_stone ?? 0) + res.rewardStones;
       if (res.rareMat && res.rareQty) nextMats[res.rareMat] = (nextMats[res.rareMat] ?? 0) + res.rareQty;
@@ -360,11 +266,11 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       });
       let next: GameState = {
         ...prev,
-        gold: prev.gold + res.rewardGold,
+        gold: qi.gold + res.rewardGold,
         skillBooks: (prev.skillBooks ?? 0) + res.rewardSkillBooks,
         abyssCoins: (prev.abyssCoins ?? 0) + res.rewardAbyssCoins,
         lastBattleReport: res.battleReport,
-        potions: nextPotions,
+        potions: qi.potions,
         materials: nextMats,
         heroAwakening: nextAwk,
         consumables: {
@@ -393,17 +299,12 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   const handleAttackBoss = useCallback((heroIds: string[]) => {
     setState((prev) => {
       if (prev.worldBoss.attacksLeft <= 0) return prev;
-      let useQi = false;
-      const nextPotions = { ...prev.potions };
-      if (prev.automation.autoPotionQi && (nextPotions.qi_pill ?? 0) > 0) {
-        nextPotions.qi_pill -= 1;
-        useQi = true;
-      }
+      const qi = consumeOrRestockQiPill(prev);
       const { damage: dmg, barsBroken, maxEnragePhase, battleReport } = calcWorldBossDamage(
         prev,
         heroIds,
         Math.random,
-        useQi,
+        qi.useQi,
       );
       const res = services.worldBoss.submitDamage(prev.worldBoss, prev.workshopName, dmg, {
         barsBroken,
@@ -422,7 +323,8 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       return addForgePassXp(
         {
           ...prev,
-          potions: nextPotions,
+          gold: qi.gold,
+          potions: qi.potions,
           bossMedals: (prev.bossMedals ?? 0) + medalsGain,
           lastBattleReport: battleReport,
           worldBoss: res.boss,

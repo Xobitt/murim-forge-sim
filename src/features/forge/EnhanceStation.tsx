@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, ArrowRight, Coins, Flame, Gem, Plus, ShieldCheck, Sparkles, Star, X } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
@@ -11,6 +11,7 @@ import {
   getEnhanceTransferPreview,
   getItemEffectiveStats,
   getItemMaxEnhance,
+  getItemMaxSockets,
   getItemPowerScore,
 } from '../../core/engine';
 import type { CraftedItem, GameState, TransferEnhancePreview } from '../../core/types';
@@ -67,6 +68,13 @@ export const EnhanceStation: React.FC<Props> = ({
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
+  // [B9] Auto-reset ownerFilter when jumping directly to an equipped item (e.g. Hero Gear Inspector)
+  useEffect(() => {
+    if (!selectedItemId || ownerFilter !== 'free') return;
+    const it = state.inventory.find((i) => i.id === selectedItemId);
+    if (it?.equippedBy) setOwnerFilter('all');
+  }, [ownerFilter, selectedItemId, state.inventory]);
+
   const enhanceSortedItems = useMemo(
     () =>
       state.inventory
@@ -119,24 +127,41 @@ export const EnhanceStation: React.FC<Props> = ({
     [activeTransferMode, donorItem, effectiveScroll, moveGems, targetItem],
   );
 
-  // Estimated CP before -> after for both pedestals once filled
+  // Estimated CP before -> after for both pedestals once filled (including moved/swapped Spirit Gems)
   const donorCpBefore = donorItem ? getItemPowerScore(donorItem) : 0;
-  const donorCpAfter =
-    donorItem && transferPreview?.valid
-      ? getItemPowerScore({
-          ...donorItem,
-          enhanceLevel: transferPreview.donorNewLevel,
-          gems: moveGems ? [] : donorItem.gems,
-        })
-      : donorCpBefore;
   const targetCpBefore = targetItem ? getItemPowerScore(targetItem) : 0;
-  const targetCpAfter =
-    targetItem && transferPreview?.valid
-      ? getItemPowerScore({
-          ...targetItem,
-          enhanceLevel: transferPreview.targetNewLevel,
-        })
-      : targetCpBefore;
+  const { donorCpAfter, targetCpAfter } = useMemo(() => {
+    if (!donorItem || !targetItem || !transferPreview?.valid) {
+      return { donorCpAfter: donorCpBefore, targetCpAfter: targetCpBefore };
+    }
+    let donorNewGems = donorItem.gems ?? [];
+    let targetNewGems = targetItem.gems ?? [];
+    if (moveGems) {
+      const donorCap = getItemMaxSockets(donorItem.rarity);
+      const targetCap = getItemMaxSockets(targetItem.rarity);
+      if (activeTransferMode === 'swap') {
+        donorNewGems = (targetItem.gems ?? []).slice(0, donorCap);
+        targetNewGems = (donorItem.gems ?? []).slice(0, targetCap);
+      } else {
+        const freeSlots = Math.max(0, targetCap - targetNewGems.length);
+        const moved = donorNewGems.slice(0, freeSlots);
+        donorNewGems = [];
+        targetNewGems = [...targetNewGems, ...moved];
+      }
+    }
+    return {
+      donorCpAfter: getItemPowerScore({
+        ...donorItem,
+        enhanceLevel: transferPreview.donorNewLevel,
+        gems: donorNewGems,
+      }),
+      targetCpAfter: getItemPowerScore({
+        ...targetItem,
+        enhanceLevel: transferPreview.targetNewLevel,
+        gems: targetNewGems,
+      }),
+    };
+  }, [activeTransferMode, donorCpBefore, donorItem, moveGems, targetCpBefore, targetItem, transferPreview]);
 
   const enterTransferMode = () => {
     setStationMode('transfer');
