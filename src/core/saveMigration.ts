@@ -32,6 +32,8 @@ import {
   createDefaultAwakening,
   createDefaultCodexState,
   createDefaultGachaState,
+  createDefaultSectState,
+  createDefaultSeasonalEventState,
   createDefaultHeroMeridians,
   createDefaultHeroPillsConsumed,
   createDefaultHeroSkillLevels,
@@ -394,6 +396,45 @@ export function migrateSaveData(raw: unknown): GameState {
       ? Math.floor(src.relicKeys)
       : 0;
 
+  const sectDefault = createDefaultSectState(today, weekKey);
+  const sect = (() => {
+    if (!src.sect || typeof src.sect !== 'object') return sectDefault;
+    return {
+      ...sectDefault,
+      ...src.sect,
+      tech: {
+        ...sectDefault.tech,
+        ...(src.sect.tech ?? {}),
+      },
+      members: Array.isArray(src.sect.members) ? src.sect.members : [],
+      boss: src.sect.boss && typeof src.sect.boss === 'object' ? { ...sectDefault.boss, ...src.sect.boss } : sectDefault.boss,
+      weeklyShopClaims:
+        src.sect.weeklyShopKey === weekKey && src.sect.weeklyShopClaims && typeof src.sect.weeklyShopClaims === 'object'
+          ? { ...src.sect.weeklyShopClaims }
+          : {},
+    };
+  })();
+
+  const seasonalDefault = createDefaultSeasonalEventState(today);
+  const seasonalEvent = (() => {
+    if (!src.seasonalEvent || typeof src.seasonalEvent !== 'object') return seasonalDefault;
+    if (src.seasonalEvent.cycleKey !== seasonalDefault.cycleKey) return seasonalDefault;
+    return {
+      ...seasonalDefault,
+      ...src.seasonalEvent,
+      missionProgress:
+        src.seasonalEvent.missionProgress && typeof src.seasonalEvent.missionProgress === 'object'
+          ? { ...src.seasonalEvent.missionProgress }
+          : {},
+      claimedMissionIds: Array.isArray(src.seasonalEvent.claimedMissionIds) ? [...src.seasonalEvent.claimedMissionIds] : [],
+      clearedStageIds: Array.isArray(src.seasonalEvent.clearedStageIds) ? [...src.seasonalEvent.clearedStageIds] : [],
+      shopClaims:
+        src.seasonalEvent.shopClaims && typeof src.seasonalEvent.shopClaims === 'object'
+          ? { ...src.seasonalEvent.shopClaims }
+          : {},
+    };
+  })();
+
   const migrated: GameState = {
     ...defaults,
     ...src,
@@ -439,6 +480,8 @@ export function migrateSaveData(raw: unknown): GameState {
         : 0,
     starterV36Claimed: true,
     gacha,
+    sect,
+    seasonalEvent,
     vipPoints:
       typeof src.vipPoints === 'number' && Number.isFinite(src.vipPoints) && src.vipPoints >= 0
         ? Math.floor(src.vipPoints)

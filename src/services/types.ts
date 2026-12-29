@@ -15,8 +15,10 @@ import type {
   MarketAuctionListing,
   MaterialId,
   OfflineReward,
+  PresetSectDef,
   RarityId,
   SaveImportPreview,
+  SectMemberEntry,
   SpiritGem,
   VipTierInfo,
   WeeklyRaidMilestoneDef,
@@ -177,6 +179,12 @@ export interface IRaidService {
   getWeeklyMilestones(): WeeklyRaidMilestoneDef[];
 }
 
+export interface ISectService {
+  getPresetSects(): PresetSectDef[];
+  getMembers(state: GameState, playerCp: number, dailyKey?: string): SectMemberEntry[];
+  syncDailyState(state: GameState, playerCp: number, dailyKey?: string, weeklyKey?: string): GameState;
+}
+
 export interface ServiceRegistry {
   mode: AppMode;
   time: ITimeService;
@@ -188,4 +196,5 @@ export interface ServiceRegistry {
   billing: IBillingService;
   arena: IArenaService;
   raid: IRaidService;
+  sect: ISectService;
 }

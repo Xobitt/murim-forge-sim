@@ -60,6 +60,12 @@ const StatGuideModal = lazy(() =>
 const GachaPavilionModal = lazy(() =>
   import('./features/gacha/GachaPavilionModal').then((m) => ({ default: m.GachaPavilionModal })),
 );
+const SectHallModal = lazy(() =>
+  import('./features/sect/SectHallModal').then((m) => ({ default: m.SectHallModal })),
+);
+const SeasonalEventModal = lazy(() =>
+  import('./features/events/SeasonalEventModal').then((m) => ({ default: m.SeasonalEventModal })),
+);
 
 const MurimFallback: React.FC = () => (
   <div className="flex h-full w-full items-center justify-center">
@@ -230,6 +236,8 @@ export function App() {
         {g.modals.topUp && <TopUpModal />}
         {g.modals.goldExchange && <GoldExchangeModal />}
         {g.modals.gacha && <GachaPavilionModal onClose={() => g.setModal('gacha', false)} />}
+        {g.modals.sect && <SectHallModal onClose={() => g.setModal('sect', false)} />}
+        {g.modals.seasonalEvent && <SeasonalEventModal onClose={() => g.setModal('seasonalEvent', false)} />}
         {g.statGuideFocus && (
           <StatGuideModal
             statKey={g.statGuideFocus.statKey}

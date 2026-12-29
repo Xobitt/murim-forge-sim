@@ -1,3 +1,4 @@
+import seasonalEventsData from '../../data/seasonalEvents.json';
 import type {
   ActivityMilestoneDef,
   DailyMission,
@@ -6,6 +7,7 @@ import type {
   GoldExchangeScaleMeta,
   QuestEventType,
   QuestScope,
+  SeasonalEventThemeDef,
 } from '../types';
 import { FORGE_PASS_MAX_LEVEL, getReputationLevel, getTodayKey, getWeekKey } from './constants';
 
@@ -455,11 +457,81 @@ export function incrementQuestProgressPure(
     return m;
   });
 
-  if (!dailyChanged && !weeklyChanged && synced === state) return state;
+  if (!dailyChanged && !weeklyChanged && synced === state) {
+    // Still advance active Seasonal Event missions even when no daily/weekly quest matches (e.g. 'gacha', 'sect')
+    const evCfg = seasonalEventsData as { cycleDays: number; themes: SeasonalEventThemeDef[] };
+    const mKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dailyKey);
+    const epochDay = mKey ? Math.floor(Date.UTC(Number(mKey[1]), Number(mKey[2]) - 1, Number(mKey[3])) / 86_400_000) : 20_000;
+    const cNum = Math.floor(epochDay / evCfg.cycleDays);
+    const theme = evCfg.themes[((cNum % evCfg.themes.length) + evCfg.themes.length) % evCfg.themes.length];
+    const cycleKey = `se_c${cNum}_${theme.id}`;
+    const curEv =
+      state.seasonalEvent && state.seasonalEvent.cycleKey === cycleKey
+        ? state.seasonalEvent
+        : {
+            cycleKey,
+            themeId: theme.id,
+            missionProgress: {},
+            claimedMissionIds: [],
+            clearedStageIds: [],
+            dailyStageRunsKey: dailyKey,
+            dailyStageRunsUsed: 0,
+            shopClaims: {},
+            lastReport: null,
+          };
+    let evChanged = false;
+    const nextEvProg = { ...(curEv.missionProgress ?? {}) };
+    for (const ms of theme.missions) {
+      if (ms.eventType === event) {
+        const prev = nextEvProg[ms.id] ?? 0;
+        if (prev < ms.target) {
+          nextEvProg[ms.id] = Math.min(ms.target, prev + delta);
+          evChanged = true;
+        }
+      }
+    }
+    if (!evChanged) return state;
+    return { ...state, seasonalEvent: { ...curEv, missionProgress: nextEvProg } };
+  }
+
+  // Also advance matching Seasonal Event missions alongside Daily & Weekly quests!
+  const evCfg = seasonalEventsData as { cycleDays: number; themes: SeasonalEventThemeDef[] };
+  const mKey = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dailyKey);
+  const epochDay = mKey ? Math.floor(Date.UTC(Number(mKey[1]), Number(mKey[2]) - 1, Number(mKey[3])) / 86_400_000) : 20_000;
+  const cNum = Math.floor(epochDay / evCfg.cycleDays);
+  const theme = evCfg.themes[((cNum % evCfg.themes.length) + evCfg.themes.length) % evCfg.themes.length];
+  const cycleKey = `se_c${cNum}_${theme.id}`;
+  const curEv =
+    synced.seasonalEvent && synced.seasonalEvent.cycleKey === cycleKey
+      ? synced.seasonalEvent
+      : {
+          cycleKey,
+          themeId: theme.id,
+          missionProgress: {},
+          claimedMissionIds: [],
+          clearedStageIds: [],
+          dailyStageRunsKey: dailyKey,
+          dailyStageRunsUsed: 0,
+          shopClaims: {},
+          lastReport: null,
+        };
+  let evChanged = false;
+  const nextEvProg = { ...(curEv.missionProgress ?? {}) };
+  for (const ms of theme.missions) {
+    if (ms.eventType === event) {
+      const prev = nextEvProg[ms.id] ?? 0;
+      if (prev < ms.target) {
+        nextEvProg[ms.id] = Math.min(ms.target, prev + delta);
+        evChanged = true;
+      }
+    }
+  }
+
   return {
     ...synced,
     dailyMissions: dailyChanged ? { ...synced.dailyMissions, missions: nextDaily } : synced.dailyMissions,
     weeklyQuests: weeklyChanged ? { ...synced.weeklyQuests, quests: nextWeekly } : synced.weeklyQuests,
+    seasonalEvent: evChanged ? { ...curEv, missionProgress: nextEvProg } : synced.seasonalEvent,
   };
 }
 

@@ -41,6 +41,7 @@ import {
   getActiveBuffEffects,
   getActiveTitle,
   getAwakeningStatMultiplier,
+  getSectTechBonusesPure,
   getTodayKey,
   randInt,
   uid,
@@ -824,9 +825,10 @@ export function computeHeroStats(
   rawQiGain += gfStats.qiGainPct ?? 0;
   rawHpRegen += gfStats.hpRegenPct ?? 0;
 
-  let atkPct = gearAtkPct + codexBonus.atkPct + (synStats?.atkPct ?? 0) + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
-  let defPct = gearDefPct + codexBonus.defPct + (synStats?.defPct ?? 0) + (squadAura?.defPct ?? 0);
-  let hpPct = gearHpPct + codexBonus.hpPct + (synStats?.hpPct ?? 0) + (artStats?.hpPct ?? 0) + (squadAura?.hpPct ?? 0);
+  const sectTech = getSectTechBonusesPure(state);
+  let atkPct = gearAtkPct + codexBonus.atkPct + sectTech.atkPct + (synStats?.atkPct ?? 0) + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
+  let defPct = gearDefPct + codexBonus.defPct + sectTech.defPct + (synStats?.defPct ?? 0) + (squadAura?.defPct ?? 0);
+  let hpPct = gearHpPct + codexBonus.hpPct + sectTech.hpPct + (synStats?.hpPct ?? 0) + (artStats?.hpPct ?? 0) + (squadAura?.hpPct ?? 0);
 
   // v3.5.12c Adaptive Modular Passive Slot: Kitab Seni Dalam (Nei Gong T1-T5)
   const equippedArt = getHeroEquippedInnerArt(state, heroId);

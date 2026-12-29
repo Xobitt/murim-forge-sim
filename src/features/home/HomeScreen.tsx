@@ -5,6 +5,7 @@ import {
   ArrowUpCircle,
   Award,
   BookOpen,
+  Calendar,
   Gem,
   Mail,
   ScrollText,
@@ -13,10 +14,18 @@ import {
   Swords,
   TowerControl,
   Trophy,
+  Users,
 } from 'lucide-react';
 import { useGame } from '../../core/GameContext';
 import { useTick } from '../../core/TickContext';
-import { ITEM_ICONS, POTION_MAP, formatDurationCompact, getActiveTitle } from '../../core/engine';
+import {
+  ITEM_ICONS,
+  POTION_MAP,
+  formatDurationCompact,
+  getActiveSeasonalEventCycle,
+  getActiveTitle,
+} from '../../core/engine';
+import { services } from '../../services';
 import type { BuffPotionId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 
@@ -49,6 +58,7 @@ export const HomeScreen: React.FC = () => {
   ).toFixed(1);
   const totalGachaTickets =
     (state.heroSeals ?? 0) + (state.innerArtScrolls ?? 0) + (state.relicKeys ?? 0);
+  const activeSeasonal = getActiveSeasonalEventCycle(services.time.getDailyKey());
 
   const menuCards = [
     {
@@ -236,42 +246,70 @@ export const HomeScreen: React.FC = () => {
               )}
             </button>
           </div>
-          {/* Featured v3.6 Paviliun Gacha Banner Card */}
-          <button
-            type="button"
-            onClick={() => setModal('gacha', true)}
-            className="obsidian-glass group relative flex items-center justify-between gap-3 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-950/55 via-[#181122]/85 to-purple-950/45 px-3.5 py-2.5 text-left transition-colors hover:border-amber-300 shrink-0"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-amber-400/70 bg-amber-500/20 text-amber-300">
-                <Sparkles className="h-5 w-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-display text-xs sm:text-sm font-bold text-amber-200 group-hover:text-amber-100">
-                    Paviliun Gacha Murim
-                  </span>
-                  <span className="rounded bg-amber-500/25 border border-amber-400/50 px-1.5 py-0.2 text-[8.5px] font-black text-amber-200">
-                    3 BANNER · WISHLIST &amp; PITY
-                  </span>
-                </div>
-                <div className="mt-0.5 text-[10px] text-zinc-300 truncate">
-                  Segel: <strong className="text-amber-300">{state.heroSeals ?? 0}</strong> · Gulungan:{' '}
-                  <strong className="text-purple-300">{state.innerArtScrolls ?? 0}</strong> · Kunci:{' '}
-                  <strong className="text-sky-300">{state.relicKeys ?? 0}</strong> · Star Dust:{' '}
-                  <strong className="text-emerald-300">{state.starDust ?? 0}</strong>
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {totalGachaTickets > 0 && (
-                <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-black text-white">
-                  {totalGachaTickets} Tiket
+          {/* Featured v3.6 3-Card Strip: Paviliun Gacha | Sekte Murim | Event Musiman */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setModal('gacha', true)}
+              className="obsidian-glass group relative flex flex-col justify-between gap-1.5 rounded-2xl border border-amber-400/60 bg-gradient-to-br from-amber-950/55 via-[#181122]/85 to-purple-950/45 p-2.5 text-left transition-colors hover:border-amber-300"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-amber-200 group-hover:text-amber-100">
+                  <Sparkles className="h-4 w-4 text-amber-300 shrink-0" />
+                  Paviliun Gacha
                 </span>
-              )}
-              <ArrowRight className="h-4 w-4 text-amber-300" />
-            </div>
-          </button>
+                {totalGachaTickets > 0 && (
+                  <span className="rounded-full bg-rose-500 px-1.5 py-0.2 text-[9px] font-black text-white">
+                    {totalGachaTickets}
+                  </span>
+                )}
+              </div>
+              <div className="text-[9.5px] text-zinc-300 leading-tight">
+                3 Banner · Wishlist &amp; Pity · Dust:{' '}
+                <strong className="text-amber-300">{state.starDust ?? 0}</strong>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setModal('sect', true)}
+              className="obsidian-glass group relative flex flex-col justify-between gap-1.5 rounded-2xl border border-emerald-400/55 bg-gradient-to-br from-emerald-950/55 via-[#11191a]/85 to-teal-950/40 p-2.5 text-left transition-colors hover:border-emerald-300"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-emerald-200 group-hover:text-emerald-100 truncate">
+                  <Users className="h-4 w-4 text-emerald-300 shrink-0" />
+                  <span className="truncate">{state.sect?.joined ? state.sect.name : 'Sekte Murim'}</span>
+                </span>
+                <span className="rounded bg-black/65 border border-emerald-500/40 px-1.5 py-0.2 text-[8.5px] font-bold text-emerald-200 shrink-0">
+                  {state.sect?.joined ? `Lv.${state.sect.level}` : 'BARU'}
+                </span>
+              </div>
+              <div className="text-[9.5px] text-zinc-300 leading-tight truncate">
+                {state.sect?.joined
+                  ? `Boss 6 Slot · Koin: ${state.sectCoins ?? 0}`
+                  : 'Dirikan / Gabung · Boss & Toko F2P'}
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setModal('seasonalEvent', true)}
+              className="obsidian-glass group relative flex flex-col justify-between gap-1.5 rounded-2xl border border-rose-400/55 bg-gradient-to-br from-rose-950/55 via-[#1c1018]/85 to-amber-950/40 p-2.5 text-left transition-colors hover:border-rose-300"
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="inline-flex items-center gap-1.5 font-display text-xs font-bold text-rose-200 group-hover:text-rose-100 truncate">
+                  <Calendar className="h-4 w-4 text-rose-300 shrink-0" />
+                  <span className="truncate">Event Musiman</span>
+                </span>
+                <span className="rounded bg-black/65 border border-rose-400/45 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-200 shrink-0">
+                  {activeSeasonal.daysRemaining}h
+                </span>
+              </div>
+              <div className="text-[9.5px] text-zinc-300 leading-tight truncate">
+                {activeSeasonal.theme.name} · Koin: <strong className="text-rose-300">{state.eventCoins ?? 0}</strong>
+              </div>
+            </button>
+          </div>
           <div className="grid flex-1 grid-cols-2 gap-2 sm:grid-cols-4 content-start">
             {menuCards.map((c) => (
               <button

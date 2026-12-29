@@ -73,6 +73,8 @@ import {
 } from './progression';
 import { createStarterInnerArts } from './innerArts';
 import { V36_STARTER_PACK, createDefaultGachaState } from './gacha';
+import { createDefaultSectState } from './sect';
+import { createDefaultSeasonalEventState } from './seasonalEvents';
 
 export function getShopOfferPrice(item: CraftedItem, customer: Customer, state: GameState): number {
   const event = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
@@ -1959,6 +1961,8 @@ export function createInitialState(): GameState {
     eventCoins: 0,
     starterV36Claimed: true,
     gacha: createDefaultGachaState(),
+    sect: createDefaultSectState(today, weekKey),
+    seasonalEvent: createDefaultSeasonalEventState(today),
     artifacts: createDefaultArtifactsState(),
     lastBattleReport: null,
     relicChest: { tickets: 3, pity: 0, totalPulls: 0 },

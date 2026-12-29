@@ -67,6 +67,32 @@ export const SAVE_V16_BACKUP_KEY = 'murim_forge_save_v16_backup';
 export const SAVE_V17_BACKUP_KEY = 'murim_forge_save_v17_backup';
 export const CURRENT_SCHEMA_VERSION = 18;
 
+/** Hard Anti-Inflation Caps for v3.6b Sect Technology (safe for v3.5.12 6-Hero Endgame calibration!) */
+export const SECT_TECH_CAPS = {
+  atk: 8,   // max +8% Universal ATK
+  def: 8,   // max +8% Universal DEF
+  hp: 10,   // max +10% HP
+  loot: 15, // max +15% Gold / Loot bonus
+} as const;
+
+export function getSectTechBonusesPure(state: Pick<GameState, 'sect'>): {
+  atkPct: number;
+  defPct: number;
+  hpPct: number;
+  lootPct: number;
+} {
+  const sect = state.sect;
+  if (!sect || !sect.joined || !sect.tech) {
+    return { atkPct: 0, defPct: 0, hpPct: 0, lootPct: 0 };
+  }
+  return {
+    atkPct: Math.min(SECT_TECH_CAPS.atk, Math.max(0, Math.floor(sect.tech.atk ?? 0))),
+    defPct: Math.min(SECT_TECH_CAPS.def, Math.max(0, Math.floor(sect.tech.def ?? 0))),
+    hpPct: Math.min(SECT_TECH_CAPS.hp, Math.max(0, Math.floor(sect.tech.hp ?? 0))),
+    lootPct: Math.min(SECT_TECH_CAPS.loot, Math.round(Math.max(0, Math.floor(sect.tech.loot ?? 0)) * 1.5 * 10) / 10),
+  };
+}
+
 /** 3 Great Murim Factions (v3.5.12a) — 6 Heroes per Faction (1 of each Role), 2/4/6 Synergy Tiers */
 export const FACTIONS: FactionDef[] = [
   {
@@ -880,13 +906,14 @@ export function getActiveBuffEffects(state: GameState, now = Date.now()): {
   const dragonActive = (state.activeBuffs?.dragon_elixir ?? 0) > now;
   const luckActive = (state.activeBuffs?.luck_elixir ?? 0) > now;
   const merchantActive = (state.activeBuffs?.merchant_elixir ?? 0) > now;
+  const sectLootMult = 1 + getSectTechBonusesPure(state).lootPct / 100;
   return {
     dragonActive,
     luckActive,
     merchantActive,
     forgeQualityBonus: dragonActive ? 20 : 0,
     forgeRarityBonus: dragonActive ? 15 : 0,
-    lootMult: luckActive ? 1.4 : 1.0,
+    lootMult: (luckActive ? 1.4 : 1.0) * sectLootMult,
     shopPriceMult: merchantActive ? 1.3 : 1.0,
   };
 }

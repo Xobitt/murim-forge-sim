@@ -2003,6 +2003,8 @@ export interface GameState {
   eventCoins: number;
   starterV36Claimed?: boolean;
   gacha: GachaState;
+  sect: SectState;
+  seasonalEvent: SeasonalEventState;
   artifacts: ArtifactsState;
   lastBattleReport?: BattleSimReport | null;
   relicChest: RelicChestState;
@@ -2248,4 +2250,196 @@ export interface StarDustShopItemDef {
   qty: number;
   badge?: string;
   choiceType?: 'hero' | 'inner_art' | 'gem';
+}
+
+// ============================================================================
+// v3.6b SISTEM SEKTE / KLAN MURIM (OFFLINE-FIRST, SIAP ONLINE v4.0)
+// ============================================================================
+
+export type SectEmblemId = 'dragon' | 'lotus' | 'eclipse' | 'sword' | 'phoenix' | 'shield';
+export type SectTechKey = 'atk' | 'def' | 'hp' | 'loot';
+
+export interface SectEmblemDef {
+  id: SectEmblemId;
+  name: string;
+  color: string;
+  icon: string;
+}
+
+export interface PresetSectDef {
+  id: string;
+  name: string;
+  emblem: SectEmblemId;
+  factionId: HeroFactionId;
+  level: number;
+  motto: string;
+  memberCount: number;
+}
+
+export interface SectTechDef {
+  key: SectTechKey;
+  name: string;
+  desc: string;
+  maxLevel: number;
+  perLevelPct: number;
+  maxBonusPct: number;
+  baseCostCoins: number;
+  stepCostCoins: number;
+  color: string;
+}
+
+export interface SectMemberEntry {
+  id: string;
+  name: string;
+  roleTitle: 'Ketua Sekte' | 'Tetua' | 'Murid Inti' | 'Pendekar';
+  isPlayer?: boolean;
+  cp: number;
+  dailyActivity: number;
+  dailyBossDamage: number;
+  avatarHeroId: string;
+}
+
+export interface SectBossMilestoneDef {
+  id: string;
+  pctThreshold: number;
+  label: string;
+  sectCoins: number;
+  jade: number;
+  heroSeals?: number;
+  innerArtScrolls?: number;
+  relicKeys?: number;
+  innerArtDust?: number;
+}
+
+export interface SectShopItemDef {
+  id: string;
+  label: string;
+  desc: string;
+  icon: string;
+  costSectCoins: number;
+  weeklyLimit: number;
+  kind:
+    | 'hero_seal'
+    | 'inner_art_scroll'
+    | 'relic_key'
+    | 'hero_shard_10'
+    | 'inner_art_t4'
+    | 'gem_t4'
+    | 'star_seal';
+  qty: number;
+  badge?: string;
+  choiceType?: 'hero' | 'inner_art' | 'gem';
+}
+
+export interface SectBossState {
+  dateKey: string;
+  bossName: string;
+  bossEnemyId: string;
+  maxHp: number;
+  playerDamage: number;
+  npcDamage: number;
+  attemptsUsed: number;
+  maxAttempts: number;
+  claimedMilestones: string[];
+  lastReport?: BattleSimReport | null;
+}
+
+export interface SectState {
+  joined: boolean;
+  sectId: string | null;
+  name: string;
+  emblem: SectEmblemId;
+  factionId: HeroFactionId;
+  level: number;
+  xp: number;
+  dailyDonateKey: string;
+  dailyDonateGoldCount: number;
+  dailyDonateEssenceCount: number;
+  tech: Record<SectTechKey, number>;
+  members: SectMemberEntry[];
+  boss: SectBossState;
+  weeklyShopKey: string;
+  weeklyShopClaims: Record<string, number>;
+}
+
+// ============================================================================
+// v3.6b EVENT MUSIMAN ROTASI (DATA-DRIVEN)
+// ============================================================================
+
+export type SeasonalEventThemeId = 'lantern_dragon' | 'jade_tournament' | 'crimson_eclipse';
+
+export interface SeasonalEventMissionDef {
+  id: string;
+  title: string;
+  eventType: QuestEventType;
+  target: number;
+  rewardEventCoins: number;
+  rewardJade: number;
+}
+
+export interface SeasonalEventStageDef {
+  id: string;
+  stageNum: number;
+  title: string;
+  subtitle: string;
+  tacticalHint: string;
+  recommendedCp: number;
+  bossEnemyId: string;
+  attackType: EnemyAttackType;
+  pDefBias: number;
+  mDefBias: number;
+  shieldPct: number;
+  minionWaveCount: number;
+  minionBehaviors: EnemyCombatBehavior[];
+  bossBehavior: EnemyCombatBehavior;
+  hpMult: number;
+  atkMult: number;
+  firstClearEventCoins: number;
+  firstClearJade: number;
+  repeatEventCoins: number;
+}
+
+export interface SeasonalEventShopItemDef {
+  id: string;
+  label: string;
+  desc: string;
+  icon: string;
+  costEventCoins: number;
+  stockLimit: number;
+  kind:
+    | 'hero_seal'
+    | 'inner_art_scroll'
+    | 'relic_key'
+    | 'inner_art_t4'
+    | 'inner_art_t5'
+    | 'gem_t5'
+    | 'reforge_5'
+    | 'inner_art_dust_80';
+  qty: number;
+  badge?: string;
+  choiceType?: 'inner_art' | 'gem';
+}
+
+export interface SeasonalEventThemeDef {
+  id: SeasonalEventThemeId;
+  name: string;
+  subtitle: string;
+  mechanicFocus: string;
+  accentColor: string;
+  bannerIcon: string;
+  missions: SeasonalEventMissionDef[];
+  stages: SeasonalEventStageDef[];
+  shop: SeasonalEventShopItemDef[];
+}
+
+export interface SeasonalEventState {
+  cycleKey: string;
+  themeId: SeasonalEventThemeId;
+  missionProgress: Record<string, number>;
+  claimedMissionIds: string[];
+  clearedStageIds: string[];
+  dailyStageRunsKey: string;
+  dailyStageRunsUsed: number;
+  shopClaims: Record<string, number>;
+  lastReport?: BattleSimReport | null;
 }

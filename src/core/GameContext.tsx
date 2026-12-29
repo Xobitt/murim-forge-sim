@@ -21,6 +21,7 @@ import { useForgeActions } from './actions/useForgeActions';
 import { useGachaActions } from './actions/useGachaActions';
 import { useLiveOpsActions } from './actions/useLiveOpsActions';
 import { useProgressionActions } from './actions/useProgressionActions';
+import { useSectEventActions } from './actions/useSectEventActions';
 import { useShopAuctionActions } from './actions/useShopAuctionActions';
 import { useSimulationLoops } from './actions/useSimulationLoops';
 import type { ActionDeps, ModalKey, ToastItem } from './actions/types';
@@ -56,6 +57,8 @@ function useGameController() {
     codex: false,
     goldExchange: false,
     gacha: false,
+    sect: false,
+    seasonalEvent: false,
   });
   const [inspectItemId, setInspectItemId] = useState<string | null>(null);
   const [statGuideFocus, setStatGuideFocus] = useState<{ statKey?: string; heroId?: string } | null>(null);
@@ -90,7 +93,7 @@ function useGameController() {
       return;
     }
     setModals((prev) => {
-      const order: ModalKey[] = ['gacha', 'goldExchange', 'topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const order: ModalKey[] = ['seasonalEvent', 'sect', 'gacha', 'goldExchange', 'topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
@@ -190,6 +193,7 @@ function useGameController() {
   const expeditionActions = useExpeditionActions(deps);
   const liveOpsActions = useLiveOpsActions(deps);
   const progressionActions = useProgressionActions(deps);
+  const sectEventActions = useSectEventActions(deps);
 
   useSimulationLoops({
     deps,
@@ -238,6 +242,7 @@ function useGameController() {
       state.heroPillsConsumed,
       state.innerArts,
       state.artifacts,
+      state.sect,
       state.codex,
       state.clearedDungeons,
       state.abyssTower.highestFloor,
@@ -362,6 +367,7 @@ function useGameController() {
       ...expeditionActions,
       ...publicLiveOps,
       ...progressionActions,
+      ...sectEventActions,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -400,6 +406,7 @@ function useGameController() {
       expeditionActions,
       liveOpsActions,
       progressionActions,
+      sectEventActions,
     ],
   );
 }

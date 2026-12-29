@@ -16,4 +16,6 @@ export * from './quests';
 export * from './arena';
 export * from './raids';
 export * from './gacha';
+export * from './sect';
+export * from './seasonalEvents';
 export * from './statGuide';

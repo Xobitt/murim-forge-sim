@@ -169,6 +169,7 @@ export const HeroScreen: React.FC = () => {
       state.heroPillsConsumed,
       state.innerArts,
       state.artifacts,
+      state.sect,
       state.codex,
       state.clearedDungeons,
       state.abyssTower.highestFloor,

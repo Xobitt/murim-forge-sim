@@ -4,6 +4,7 @@ import { localBillingService } from './local/billingService';
 import { localLeaderboardService } from './local/leaderboardService';
 import { localRaidService } from './local/raidService';
 import { localSaveService } from './local/saveService';
+import { localSectService } from './local/sectService';
 import { localTimeService } from './local/timeService';
 import { localWorldBossService } from './local/worldBossService';
 import { localWorldFeedService } from './local/worldFeedService';
@@ -26,4 +27,5 @@ export const services: ServiceRegistry = {
   billing: localBillingService,
   arena: localArenaService,
   raid: localRaidService,
+  sect: localSectService,
 };

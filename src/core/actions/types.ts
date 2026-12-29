@@ -18,7 +18,9 @@ export type ModalKey =
   | 'topUp'
   | 'codex'
   | 'goldExchange'
-  | 'gacha';
+  | 'gacha'
+  | 'sect'
+  | 'seasonalEvent';
 
 export interface ActionDeps {
   stateRef: MutableRefObject<GameState>;
