@@ -61,6 +61,7 @@ import {
   getItemPowerScore,
   getRoleCombatProfile,
   getSkillEffectiveValues,
+  getSkillScaleLabel,
   getSkillUpgradeCost,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
@@ -1208,7 +1209,7 @@ export const HeroScreen: React.FC = () => {
                         <div className="flex flex-wrap items-center gap-1.5 text-[9px]">
                           {eff.multPct > 0 && (
                             <span className="rounded border border-rose-500/35 bg-rose-950/40 px-1.5 py-0.5 font-bold text-rose-200">
-                              Skala: {eff.multPct}% {sk.scalingStat.toUpperCase()}
+                              Skala: {eff.multPct}% {getSkillScaleLabel(selectedHero.id, sk)}
                             </span>
                           )}
                           {sk.qiGain > 0 && (
@@ -1546,7 +1547,7 @@ export const HeroScreen: React.FC = () => {
                     <div className="text-[9px] font-bold uppercase tracking-wider text-amber-300/90 pt-0.5">
                       Pintasan Upgrade Bengkel
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                       <button
                         type="button"
                         onClick={() => {
@@ -1576,12 +1577,24 @@ export const HeroScreen: React.FC = () => {
                         onClick={() => {
                           const id = equippedSlotItem.id;
                           setEquipSlot(null);
+                          g.openWorkshopForItem('reforge', id);
+                        }}
+                        className="btn-murim-obsidian inline-flex min-h-[36px] flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/60 px-1.5 py-1 text-[9px] font-bold text-amber-200"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>Reforge Potensi</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = equippedSlotItem.id;
+                          setEquipSlot(null);
                           g.openWorkshopForItem('socket', id);
                         }}
                         className="btn-murim-jade inline-flex min-h-[36px] flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 py-1 text-[9px] font-bold"
                       >
                         <Gem className="h-3 w-3" />
-                        <span>Socket &amp; Reforge</span>
+                        <span>Socket &amp; Relik</span>
                       </button>
                     </div>
                   </div>

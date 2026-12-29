@@ -320,12 +320,78 @@ export function executeGachaReforgePure(
 }
 
 /**
- * Pure Atomic Target-Stop Batch Auto-Reforge (v3.5.8):
- * - Runs up to `maxRolls` (1..500) in a single O(rolls) pure execution + 1 state update (ZERO setInterval / re-render storm).
- * - Respects locked sub-stat lines, Role-aware weapon/ring pools, and MAX_DUPLICATE_SUBSTATS_PER_ITEM = 2.
- * - Immediately stops as soon as `minMatchCount` unlocked lines hit any `targetKeys` with grade >= `minGrade`.
- * - Stops safely on `insufficient_resources` (never negative balances) or `max_rolls_reached`.
- * - Applies final roll directly to `item.subStats` (clearing `pendingReforge`) so matched lines can be locked immediately.
+ * Pure Anti-Loop Validator for Auto-Reforge (v3.5.11):
+ * - Checks mathematically whether `targetKeys` can fill the required open slots
+ *   under the strict `MAX_DUPLICATE_SUBSTATS_PER_ITEM = 2` rule (accounting for already-locked lines).
+ * - Rejects impossible configurations upfront (e.g. 1 stat selected for 4 open slots) with a clear message.
+ */
+export function validateAutoReforgeTargetPure(
+  item: CraftedItem,
+  targetConfig: Pick<AutoReforgeTargetConfig, 'targetKeys' | 'minMatchCount' | 'autoLockMatched'>,
+):
+  | { valid: false; error: string }
+  | {
+      valid: true;
+      validTargetKeys: SubStat['key'][];
+      lineCount: number;
+      lockedIndices: number[];
+      unlockedCount: number;
+      maxFillable: number;
+    } {
+  const lineCount = Math.max(getSubStatLineCount(item.rarity), (item.subStats ?? []).length);
+  const lockedIndices: number[] = [];
+  const lockedKeyCounts = new Map<SubStat['key'], number>();
+  for (let i = 0; i < lineCount; i++) {
+    const line = item.subStats?.[i];
+    if (line?.locked) {
+      lockedIndices.push(i);
+      lockedKeyCounts.set(line.key, (lockedKeyCounts.get(line.key) ?? 0) + 1);
+    }
+  }
+  const unlockedCount = lineCount - lockedIndices.length;
+  if (unlockedCount <= 0) {
+    return {
+      valid: false,
+      error: `Semua ${lineCount}/${lineCount} baris sudah terkunci! Buka minimal 1 kunci baris untuk roll ulang.`,
+    };
+  }
+
+  const wc = getItemWeaponClass(item);
+  const validPoolSet = new Set(getSubStatKeysForItem(item.slot, wc));
+  const validTargetKeys = Array.from(new Set(targetConfig.targetKeys ?? [])).filter((k) => validPoolSet.has(k));
+  if (validTargetKeys.length === 0) {
+    return { valid: false, error: 'Pilih minimal 1 stat incaran yang cocok untuk slot ini!' };
+  }
+
+  let maxFillable = 0;
+  for (const k of validTargetKeys) {
+    const alreadyLocked = lockedKeyCounts.get(k) ?? 0;
+    maxFillable += Math.max(0, MAX_DUPLICATE_SUBSTATS_PER_ITEM - alreadyLocked);
+  }
+
+  const requiredSlots = targetConfig.autoLockMatched
+    ? unlockedCount
+    : Math.max(1, Math.min(unlockedCount, Math.floor(targetConfig.minMatchCount || 1)));
+
+  if (maxFillable < requiredSlots) {
+    const minKeysNeeded = Math.ceil(requiredSlots / MAX_DUPLICATE_SUBSTATS_PER_ITEM);
+    return {
+      valid: false,
+      error: `Maks ${MAX_DUPLICATE_SUBSTATS_PER_ITEM}× stat sama per item — pilih minimal ${minKeysNeeded} jenis stat incaran (yang belum penuh 2×) untuk mengisi ${requiredSlots} slot terbuka!`,
+    };
+  }
+
+  return { valid: true, validTargetKeys, lineCount, lockedIndices, unlockedCount, maxFillable };
+}
+
+/**
+ * Pure Atomic / Chunkable Target-Stop Batch Auto-Reforge (v3.5.8 -> v3.5.11):
+ * - Validates impossible target sets upfront via `validateAutoReforgeTargetPure`.
+ * - Supports staged Auto-Lock (`autoLockMatched: true`): every unlocked line hitting `targetKeys`
+ *   at `>= minGrade` is automatically locked (`locked: true`), rolling continues on remaining open slots
+ *   with dynamically updated lock costs (`1× -> 2× -> 3.5× -> 5×`) until ALL slots are filled (`all_slots_completed`)
+ *   or resources run out (`insufficient_resources`) or chunk `maxRolls` finishes.
+ * - Can be called once for finite batches OR repeatedly in 150–300 roll chunks for lag-free Unlimited (∞) UI rolling!
  */
 export function executeAutoReforgeUntilTargetPure(
   state: GameState,
@@ -338,41 +404,34 @@ export function executeAutoReforgeUntilTargetPure(
   const item = state.inventory.find((i) => i.id === itemId);
   if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
 
-  const lineCount = Math.max(getSubStatLineCount(item.rarity), (item.subStats ?? []).length);
-  const lockedIndices: number[] = [];
-  for (let i = 0; i < lineCount; i++) {
-    if (item.subStats?.[i]?.locked) lockedIndices.push(i);
-  }
-  const unlockedCount = lineCount - lockedIndices.length;
-  if (unlockedCount <= 0) {
-    return { ok: false, error: 'Semua baris terkunci! Buka minimal 1 kunci baris untuk Auto-Gacha.' };
-  }
+  const validation = validateAutoReforgeTargetPure(item, targetConfig);
+  if (!validation.valid) return { ok: false, error: validation.error };
 
-  const wc = getItemWeaponClass(item);
-  const validPoolSet = new Set(getSubStatKeysForItem(item.slot, wc));
-  const targetKeys = Array.from(new Set(targetConfig.targetKeys ?? [])).filter((k) => validPoolSet.has(k));
-  if (targetKeys.length === 0) {
-    return { ok: false, error: 'Pilih minimal 1 stat target yang cocok untuk slot ini!' };
-  }
-
-  const targetSet = new Set(targetKeys);
+  const { validTargetKeys, lineCount, unlockedCount } = validation;
+  const targetSet = new Set(validTargetKeys);
   const minRank = SUBSTAT_GRADE_META[targetConfig.minGrade]?.rank ?? 2;
   const minMatchCount = Math.max(1, Math.min(unlockedCount, Math.floor(targetConfig.minMatchCount || 1)));
-  const maxRolls = Math.max(1, Math.min(500, Math.floor(targetConfig.maxRolls || 100)));
+  const maxRolls = Math.max(1, Math.min(2000, Math.floor(targetConfig.maxRolls || 100)));
+  const autoLock = Boolean(targetConfig.autoLockMatched);
 
-  const cost = getGachaReforgeCost(lockedIndices.length);
+  let currentLockedIndices = [...validation.lockedIndices];
+  let workingItem: CraftedItem = {
+    ...item,
+    subStats: (item.subStats ?? []).map((s) => ({ ...s })),
+  };
+
   let gold = state.gold;
   let stones = state.materials.enhance_stone ?? 0;
   let essence = state.consumables.reforgeCrystal ?? 0;
 
-  if (essence < cost.essenceCost && (stones < cost.stoneCost || gold < cost.goldCost)) {
+  const initialCost = getGachaReforgeCost(currentLockedIndices.length);
+  if (essence < initialCost.essenceCost && (stones < initialCost.stoneCost || gold < initialCost.goldCost)) {
     return {
       ok: false,
-      error: `Resource tidak cukup! Butuh ${cost.essenceCost} Essence atau ${cost.stoneCost} Batu+ & ${cost.goldCost}g per roll.`,
+      error: `Resource tidak cukup! Butuh ${initialCost.essenceCost} Essence atau ${initialCost.stoneCost} Batu+ & ${initialCost.goldCost}g per roll.`,
     };
   }
 
-  const lockSet = new Set(lockedIndices);
   let rollsUsed = 0;
   let totalEssence = 0;
   let totalEnhanceStones = 0;
@@ -380,9 +439,17 @@ export function executeAutoReforgeUntilTargetPure(
   let matched = false;
   let stopReason: AutoReforgeStopReason = 'max_rolls_reached';
   let matchedLineIndices: number[] = [];
-  let finalSubStats: SubStat[] = item.subStats ?? [];
+  const newlyLockedSet = new Set<number>();
+  let finalSubStats: SubStat[] = workingItem.subStats;
 
   for (let r = 0; r < maxRolls; r++) {
+    if (currentLockedIndices.length >= lineCount) {
+      matched = true;
+      stopReason = 'all_slots_completed';
+      break;
+    }
+
+    const cost = getGachaReforgeCost(currentLockedIndices.length);
     const canEssence = essence >= cost.essenceCost;
     const canAlt = !canEssence && stones >= cost.stoneCost && gold >= cost.goldCost;
     if (!canEssence && !canAlt) {
@@ -401,8 +468,8 @@ export function executeAutoReforgeUntilTargetPure(
     }
 
     rollsUsed += 1;
-    const candidate = rollGachaSubStatsPure(item, lockedIndices, rng);
-    finalSubStats = candidate;
+    const lockSet = new Set(currentLockedIndices);
+    const candidate = rollGachaSubStatsPure(workingItem, currentLockedIndices, rng);
 
     const hits: number[] = [];
     for (let idx = 0; idx < candidate.length; idx++) {
@@ -414,12 +481,38 @@ export function executeAutoReforgeUntilTargetPure(
       }
     }
 
-    if (hits.length >= minMatchCount) {
-      matched = true;
-      stopReason = 'target_matched';
-      matchedLineIndices = hits;
-      break;
+    if (autoLock) {
+      if (hits.length > 0) {
+        for (const idx of hits) {
+          candidate[idx] = { ...candidate[idx], locked: true };
+          lockSet.add(idx);
+          newlyLockedSet.add(idx);
+        }
+        currentLockedIndices = Array.from(lockSet).sort((a, b) => a - b);
+      }
+      workingItem = { ...workingItem, subStats: candidate };
+      finalSubStats = candidate;
+
+      if (currentLockedIndices.length >= lineCount) {
+        matched = true;
+        stopReason = 'all_slots_completed';
+        matchedLineIndices = Array.from(newlyLockedSet).sort((a, b) => a - b);
+        break;
+      }
+    } else {
+      finalSubStats = candidate;
+      if (hits.length >= minMatchCount) {
+        matched = true;
+        stopReason = 'target_matched';
+        matchedLineIndices = hits;
+        break;
+      }
     }
+  }
+
+  const newlyLockedIndices = Array.from(newlyLockedSet).sort((a, b) => a - b);
+  if (autoLock && matchedLineIndices.length === 0 && newlyLockedIndices.length > 0) {
+    matchedLineIndices = newlyLockedIndices;
   }
 
   const nextState: GameState = {
@@ -449,6 +542,9 @@ export function executeAutoReforgeUntilTargetPure(
     totalGold,
     matchedLineIndices,
     finalSubStats,
+    lockedCount: finalSubStats.filter((s) => s.locked).length,
+    lineCount,
+    newlyLockedIndices,
   };
 }
 

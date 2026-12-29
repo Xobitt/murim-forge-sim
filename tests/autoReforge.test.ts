@@ -246,9 +246,9 @@ describe('v3.5.8 Atomic Target-Stop Batch Auto-Reforge', () => {
       st,
       'item_kael_wpn',
       {
-        targetKeys: ['hpRegenPct'],
+        targetKeys: ['hpRegenPct', 'healingReceivedPct'],
         minGrade: 'SSS',
-        minMatchCount: 3, // practically unmatchable -> forces full 500 iterations
+        minMatchCount: 3, // mathematically possible (max 2x each) yet practically unmatchable in 1 roll -> exercises full 500 rolls
         maxRolls: 500,
       },
       makeDeterministicRng(999),

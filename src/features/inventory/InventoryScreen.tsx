@@ -10,6 +10,7 @@ import {
   Package,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   Star,
   Trash2,
   Unlock,
@@ -430,7 +431,7 @@ export const InventoryTab: React.FC = () => {
                   <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300">
                     Bawa ke Bengkel Tempa
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                     <button
                       type="button"
                       onClick={() => g.openWorkshopForItem('enhance', selected.id)}
@@ -446,6 +447,14 @@ export const InventoryTab: React.FC = () => {
                     >
                       <Star className="h-3.5 w-3.5" />
                       Ascension
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => g.openWorkshopForItem('reforge', selected.id)}
+                      className="btn-murim-obsidian inline-flex min-h-[38px] flex-col items-center justify-center rounded-lg border border-amber-400/60 px-1 text-[9px] font-bold text-amber-200"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Reforge
                     </button>
                     <button
                       type="button"
@@ -952,15 +961,15 @@ export const InventoryTab: React.FC = () => {
                             ×{state.consumables.reforgeCrystal ?? 0}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-[10px] text-zinc-300">Acak ulang sub-stat equipment di meja Socket &amp; Reforge.</p>
+                        <p className="mt-0.5 text-[10px] text-zinc-300">Acak ulang sub-stat equipment di Tab Reforge Potensi.</p>
                       </div>
                     </div>
                     <button
                       type="button"
-                      onClick={() => (g.setForgeSubTab('socket'), g.setActiveTab('forge'))}
+                      onClick={() => (g.setForgeSubTab('reforge'), g.setActiveTab('forge'))}
                       className="btn-murim-jade min-h-[32px] w-full rounded-lg text-[10px] font-bold"
                     >
-                      Buka Meja Reforge
+                      Buka Reforge Potensi
                     </button>
                   </div>
 

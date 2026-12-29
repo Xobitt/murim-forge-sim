@@ -833,15 +833,17 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         }
       }
 
-      // Base offensive stat strictly routed by DamageType (Physical -> P.ATK/P.DEF, Magic/Qi -> M.ATK/M.DEF/HP)
+      // Base offensive stat strictly routed by DamageType & explicit skill.scalingStat (P.ATK / M.ATK / P.DEF / M.DEF / P.DEF+M.DEF / SPI)
       const heroPrimaryOffStat = damageType === 'magic' ? hero.stats.mAtk : hero.stats.pAtk;
       const baseStatVal =
         skill.scalingStat === 'def'
           ? (hero.heroId === 'zhen_wu' ? hero.stats.mDef : hero.heroId === 'tie_shan' ? hero.stats.pDef : hero.stats.def) * 1.15 +
             heroPrimaryOffStat * 0.4
-          : skill.scalingStat === 'hp'
-            ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
-            : heroPrimaryOffStat;
+          : skill.scalingStat === 'spi'
+            ? (hero.stats.spi ?? 0) * 1.2 + hero.stats.mAtk * 0.45 + hero.stats.hp * 0.14
+            : skill.scalingStat === 'hp'
+              ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
+              : heroPrimaryOffStat;
 
       const sealSkillBonus = slotIdx >= 1 ? (hero.formationCombat.skillUltDmgPct ?? 0) : 0;
       const skillDmgBonus = slotIdx >= 1 ? 1 + ((hero.stats.skillDmgPct ?? 0) + sealSkillBonus) / 100 : 1.0;
@@ -1463,6 +1465,7 @@ interface PvpTeamRuntime {
   heroes: PvpHero[];
   reactionCd: number;
   teamAtkBuffUntil: number;
+  teamAtkBuffPct: number;
   teamCritBuffUntil: number;
   burstWindowUntil: number;
   burstWindowBonusPct: number;
@@ -1549,6 +1552,7 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
     heroes,
     reactionCd: 0,
     teamAtkBuffUntil: -1,
+    teamAtkBuffPct: 22,
     teamCritBuffUntil: -1,
     burstWindowUntil: -1,
     burstWindowBonusPct: 0,
@@ -1784,6 +1788,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         });
       } else if (skill.effect === 'atk_buff') {
         team.teamAtkBuffUntil = Math.max(team.teamAtkBuffUntil, t + 6);
+        team.teamAtkBuffPct = Math.max(team.teamAtkBuffPct, Math.min(45, eff.effectValue || 22));
       } else if (skill.effect === 'crit_buff') {
         team.teamCritBuffUntil = Math.max(team.teamCritBuffUntil, t + 6);
       } else if (skill.effect === 'burst_window') {
@@ -1807,13 +1812,15 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         skill.scalingStat === 'def'
           ? (hero.heroId === 'zhen_wu' ? hero.stats.mDef : hero.heroId === 'tie_shan' ? hero.stats.pDef : hero.stats.def) * 1.1 +
             heroPrimaryOff * 0.4
-          : skill.scalingStat === 'hp'
-            ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
-            : heroPrimaryOff;
+          : skill.scalingStat === 'spi'
+            ? (hero.stats.spi ?? 0) * 1.15 + hero.stats.mAtk * 0.45 + hero.stats.hp * 0.14
+            : skill.scalingStat === 'hp'
+              ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
+              : heroPrimaryOff;
 
       const skillDmgBonus = slotIdx >= 1 ? 1 + ((hero.stats.skillDmgPct ?? 0) + (hero.formationCombat.skillUltDmgPct ?? 0)) / 100 : 1.0;
       const skillBucket = baseStatVal * (eff.multPct / 100) * roleProfile.dmgCoef * skillDmgBonus;
-      const atkBuffPct = team.teamAtkBuffUntil >= t ? 22 : 0;
+      const atkBuffPct = team.teamAtkBuffUntil >= t ? team.teamAtkBuffPct : 0;
 
       let totalHitDmg = 0;
       let triggeredReaction: QiReactionId | null = null;

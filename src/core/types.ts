@@ -164,7 +164,7 @@ export interface BatchForgeSummary {
 
 export type TabId = 'home' | 'forge' | 'heroes' | 'shop' | 'inventory' | 'expedition';
 
-export type ForgeSubTab = 'craft' | 'enhance' | 'ascension' | 'socket' | 'alchemy';
+export type ForgeSubTab = 'craft' | 'enhance' | 'ascension' | 'reforge' | 'socket' | 'alchemy';
 
 export type InventorySubTab = 'equipment' | 'gems' | 'materials' | 'consumables';
 
@@ -506,7 +506,7 @@ export type QiReactionId =
   | 'resonansi_giok';
 
 export type SkillSlot = 's1' | 's2' | 's3' | 's4';
-export type SkillScalingStat = 'atk' | 'def' | 'hp';
+export type SkillScalingStat = 'atk' | 'def' | 'hp' | 'spi';
 export type SkillEffectKind =
   | 'armor_break'
   | 'team_shield'
@@ -1721,12 +1721,16 @@ export interface AutoReforgeTargetConfig {
   minGrade: AutoReforgeMinGrade;
   minMatchCount: number;
   maxRolls: number;
+  /** When true, each matched unlocked line auto-locks and rolling continues until all slots match (e.g. 4/4)! */
+  autoLockMatched?: boolean;
 }
 
 export type AutoReforgeStopReason =
   | 'target_matched'
+  | 'all_slots_completed'
   | 'max_rolls_reached'
-  | 'insufficient_resources';
+  | 'insufficient_resources'
+  | 'stopped_by_user';
 
 export interface AutoReforgeSummary {
   matched: boolean;
@@ -1737,6 +1741,9 @@ export interface AutoReforgeSummary {
   totalGold: number;
   matchedLineIndices: number[];
   finalSubStats: SubStat[];
+  lockedCount?: number;
+  lineCount?: number;
+  newlyLockedIndices?: number[];
 }
 
 export interface RoleRecommendationEntry {

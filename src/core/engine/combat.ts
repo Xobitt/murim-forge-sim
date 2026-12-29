@@ -536,8 +536,8 @@ export function calcSquadAwakeningAura(state: GameState, heroIds: string[]): Squ
 }
 
 const ROLE_SQUAD_AURA_LABELS: Record<HeroRoleId, string> = {
-  tank: 'Aura Regu ★4: +8% DEF & +4% Reduksi DMG seluruh regu',
-  fighter: 'Aura Regu ★4: +8% ATK & +2% Lifesteal seluruh regu',
+  tank: 'Aura Regu ★4: +8% P.DEF & M.DEF + 4% Reduksi DMG seluruh regu',
+  fighter: 'Aura Regu ★4: +8% P.ATK & M.ATK + 2% Lifesteal seluruh regu',
   assassin: 'Aura Regu ★4: +12% CritDMG & +4% CRIT seluruh regu',
   breaker: 'Aura Regu ★4: +8% Skill DMG & +4% Penetrasi seluruh regu',
   controller: 'Aura Regu ★4: +8% Akurasi Efek & +6% Isi Qi seluruh regu',

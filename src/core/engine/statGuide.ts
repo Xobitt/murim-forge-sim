@@ -82,7 +82,7 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
     gemTip: 'Batu Jade (VIT% + HP% + DEF% + Blokir% + Pemulihan Diterima%)',
     sources: [
       { label: 'Tempa Perisai & Armor', detail: 'Stat induk VIT & DEF dasar pada Perisai & Zirah', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Incar hingga 2× VIT% / DEF% / Pemulihan Diterima pada Perisai, Armor & Cincin', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Incar hingga 2× VIT% / P.DEF% / Pemulihan Diterima pada Perisai, Armor & Cincin', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Socket Batu Jade', detail: 'Batu Jade T1–T5 memberi lonjakan VIT%, HP%, DEF%, Blokir% & HealRecv%', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
@@ -101,7 +101,7 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
     gemTip: 'Batu Ruby (STR% + ATK% + CRIT%)',
     sources: [
       { label: 'Tempa Tombak Naga', detail: 'Senjata eksklusif Pejuang dengan STR & HP tinggi', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (STR%)', detail: 'Roll STR% & ATK% di Stasiun Socket & Gacha Stat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (STR%)', detail: 'Roll STR% & P.ATK% di Tab Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Socket Batu Ruby', detail: 'Batu Ruby mendorong STR%, ATK% & CRIT%', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
@@ -120,7 +120,7 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
     gemTip: 'Batu Onyx (AGI% + SPD + Penetrasi% + Akurasi%)',
     sources: [
       { label: 'Tempa Belati Kembar', detail: 'Senjata eksklusif Pembunuh dengan AGI, CRIT & SPD tinggi', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (AGI%)', detail: 'Incar AGI%, CRIT%, Crit DMG% & Penetrasi%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (AGI%)', detail: 'Incar AGI%, P.ATK%, CRIT%, Crit DMG% & Penetrasi% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Socket Batu Onyx', detail: 'Batu Onyx memacu AGI%, SPD, Penetrasi & Akurasi', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
@@ -140,7 +140,7 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
     gemTip: 'Batu Sapphire (INT% + SPI% + Skill DMG% + Isi Qi%)',
     sources: [
       { label: 'Tempa Tongkat Qi / Suling', detail: 'Senjata eksklusif INT tinggi untuk Penghancur & Pengendali', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (INT%)', detail: 'Incar INT%, Skill DMG%, Akurasi Efek% & Isi Qi%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (INT%)', detail: 'Incar INT%, M.ATK%, Skill DMG%, Akurasi Efek% & Isi Qi% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Socket Batu Sapphire', detail: 'Batu Sapphire mengangkat INT%, Skill DMG% & Isi Qi%', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
@@ -159,7 +159,7 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
     gemTip: 'Batu Sapphire (SPI% + Healing+% + Isi Qi%) + Batu Jade (VIT% + HP%)',
     sources: [
       { label: 'Tempa Kipas Giok', detail: 'Senjata eksklusif Tabib dengan SPI, Healing+ & Isi Qi', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (SPI%)', detail: 'Incar SPI%, Healing+%, Isi Qi% & Reduksi DMG%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (SPI%)', detail: 'Incar SPI%, Healing+%, M.DEF%, Isi Qi% & Reduksi DMG% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Socket Sapphire & Jade', detail: 'Kombinasi Sapphire (Heal/Qi) & Jade (VIT/HP/DEF)', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
@@ -282,7 +282,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     priorityRoles: ['assassin', 'breaker', 'fighter'],
     sources: [
       { label: 'Batu Ruby & Cincin', detail: 'Ruby memberi CRIT% + ATK%; Cincin kaya CRIT', navTab: 'forge', forgeSubTab: 'socket' },
-      { label: 'Gacha Sub-Stat (CRIT%)', detail: 'Incar CRIT% pada Senjata, Cincin & Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (CRIT%)', detail: 'Incar CRIT% pada Senjata, Cincin & Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -297,7 +297,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     priorityRoles: ['assassin', 'breaker', 'fighter'],
     sources: [
       { label: 'Belati Kembar & Set Void 6pc', detail: 'Sumber Crit DMG besar untuk Pembunuh', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat & Pil Pedang', detail: 'Roll Crit DMG% (T5 SSS hingga +28%) & Pil Pedang Dewa', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat & Pil Pedang', detail: 'Roll Crit DMG% (T5 SSS hingga +28%) di Reforge Potensi & Pil Pedang Dewa', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -327,7 +327,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     priorityRoles: ['breaker', 'assassin', 'fighter'],
     sources: [
       { label: 'Set Crimson Asura & Celestial Dragon', detail: 'Bonus Set 2pc/4pc/6pc fokus Boss DMG', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (Boss DMG%)', detail: 'Roll Boss DMG% pada Senjata, Cincin & Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (Boss DMG%)', detail: 'Roll Boss DMG% pada Senjata, Cincin & Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -341,7 +341,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Menumpuk Reduksi hingga 95%–115% pada Pelindung tetap bernilai penuh untuk menahan Boss dengan Penetrasi 30–40%!',
     priorityRoles: ['tank', 'support', 'fighter'],
     sources: [
-      { label: 'Perisai & Zirah + Gacha', detail: 'Perisai T1–T5 & sub-stat Reduksi pada Armor/Helm/Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Perisai & Zirah + Gacha', detail: 'Perisai T1–T5 & sub-stat Reduksi pada Armor/Helm/Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Formasi Benteng Besi & Pil Giok', detail: 'Formasi 2 Depan + Penopang memberi +20% Reduksi DMG', navTab: 'expedition' },
     ],
   },
@@ -372,7 +372,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     priorityRoles: ['assassin', 'controller'],
     sources: [
       { label: 'Belati Kembar & Sepatu', detail: 'AGI tinggi pada Pembunuh mengonversi ke Hindaran%', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat (Hindaran%)', detail: 'Tersedia pada Sepatu & Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (Hindaran%)', detail: 'Tersedia pada Sepatu & Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -402,7 +402,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     priorityRoles: ['tank', 'support', 'fighter'],
     sources: [
       { label: 'Batu Jade T3–T5', detail: 'Jade T3–T5 memberi +3%/+5%/+8% Pemulihan Diterima (skala ★5)', navTab: 'forge', forgeSubTab: 'socket' },
-      { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Roll Pemulihan Diterima (T5 SSS +10–18%) di Perisai, Armor, Helm, Cincin & Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Roll Pemulihan Diterima (T5 SSS +10–18%) di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -416,7 +416,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Sustain pasif sejati bagi Pelindung & Pejuang yang tidak bergantung pada besaran damage — terus pulih meski terkena Stun!',
     priorityRoles: ['tank', 'fighter'],
     sources: [
-      { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Roll Regen HP/d (T5 SSS +1,5–3,0%/d) pada Perisai, Tombak, Armor, Helm, Cincin & Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Roll Regen HP/d (T5 SSS +1,5–3,0%/d) di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -474,7 +474,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Kunci bagi Pengendali untuk mengunci Boss dan membuka Burst Window +20% Final DMG.',
     priorityRoles: ['controller', 'breaker'],
     sources: [
-      { label: 'Suling Segel & Gacha Stat', detail: 'INT Pengendali + roll Akurasi Efek% pada Senjata/Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Suling Segel & Gacha Stat', detail: 'INT Pengendali + roll Akurasi Efek% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Set Void Phantom 6pc', detail: 'Bonus +22% Akurasi Efek', navTab: 'forge', forgeSubTab: 'craft' },
     ],
   },

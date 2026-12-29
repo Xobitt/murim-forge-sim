@@ -463,11 +463,14 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     (
       itemId: string,
       targetConfig: AutoReforgeTargetConfig,
+      options?: { deferReactCommit?: boolean },
     ): { ok: false; error: string } | { ok: true; summary: AutoReforgeSummary } => {
       const res = executeAutoReforgeUntilTargetPure(stateRef.current, itemId, targetConfig);
       if (!res.ok) return res;
       stateRef.current = res.state;
-      setState(res.state);
+      if (!options?.deferReactCommit) {
+        setState(res.state);
+      }
       return {
         ok: true,
         summary: {
@@ -479,11 +482,18 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
           totalGold: res.totalGold,
           matchedLineIndices: res.matchedLineIndices,
           finalSubStats: res.finalSubStats,
+          lockedCount: res.lockedCount,
+          lineCount: res.lineCount,
+          newlyLockedIndices: res.newlyLockedIndices,
         },
       };
     },
     [setState, stateRef],
   );
+
+  const handleCommitReforgeState = useCallback(() => {
+    setState(stateRef.current);
+  }, [setState, stateRef]);
 
   const handleTransferEnhance = useCallback(
     (opts: {
@@ -581,6 +591,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleToggleSubStatLock,
     handleRollReforge,
     handleAutoReforgeUntilTarget,
+    handleCommitReforgeState,
     handleApplyReforge,
     handleSocketGem,
     handleUnsocketGem,

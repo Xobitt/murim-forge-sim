@@ -9,6 +9,7 @@ import type {
   SectLegionBonus,
 } from '../types';
 import { HEROES, HERO_MAP, MAX_HERO_STARS } from './constants';
+import { getRoleCombatProfile } from './roleStats';
 
 export const SKILL_KITS = skillsData as HeroSkillKit[];
 export const SKILL_KIT_MAP = Object.fromEntries(SKILL_KITS.map((k) => [k.heroId, k])) as Record<string, HeroSkillKit>;
@@ -114,6 +115,23 @@ export function getHeroSkillLevels(state: GameState, heroId: string): [number, n
     ];
   }
   return [1, 1, 1];
+}
+
+/**
+ * Returns the exact combat attribute label used by `battleSim.ts` for a Hero skill:
+ * - `P.ATK`, `M.ATK`, `P.DEF`, `M.DEF`, `P.DEF+M.DEF` (Kael All-Rounder), `SPI` (Support), or `HP`.
+ */
+export function getSkillScaleLabel(heroId: string, skill: HeroSkillDef): string {
+  if (skill.scalingStat === 'spi') return 'SPI';
+  if (skill.scalingStat === 'hp') return 'HP';
+  if (skill.scalingStat === 'def') {
+    if (heroId === 'zhen_wu') return 'M.DEF';
+    if (heroId === 'tie_shan') return 'P.DEF';
+    return 'P.DEF+M.DEF';
+  }
+  const roleId = HERO_MAP[heroId]?.roleId ?? 'fighter';
+  const dt = skill.damageType ?? getRoleCombatProfile(roleId).damagePath;
+  return dt === 'magic' ? 'M.ATK' : 'P.ATK';
 }
 
 /** Computes effective Skill% multiplier & Cooldown reduction (-1s at Lv.5, -2s at Lv.10) */
@@ -234,12 +252,12 @@ export function calcSectLegionBonus(state: GameState): SectLegionBonus {
         if (tier === 5) {
           atkPct += 14;
           lifestealPct += 4;
-          bonusLabel = '+14% ATK · +4% Lifesteal';
+          bonusLabel = '+14% P.ATK & M.ATK · +4% Lifesteal';
         } else if (tier === 3) {
           atkPct += 6;
-          bonusLabel = '+6% ATK';
+          bonusLabel = '+6% P.ATK & M.ATK';
         } else {
-          bonusLabel = '★3: +6% ATK';
+          bonusLabel = '★3: +6% P.ATK & M.ATK';
         }
         break;
       case 'assassin':
