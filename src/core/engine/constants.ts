@@ -58,7 +58,8 @@ export const SAVE_V10_BACKUP_KEY = 'murim_forge_save_v10_backup';
 export const SAVE_V11_BACKUP_KEY = 'murim_forge_save_v11_backup';
 export const SAVE_V12_BACKUP_KEY = 'murim_forge_save_v12_backup';
 export const SAVE_V13_BACKUP_KEY = 'murim_forge_save_v13_backup';
-export const CURRENT_SCHEMA_VERSION = 14;
+export const SAVE_V14_BACKUP_KEY = 'murim_forge_save_v14_backup';
+export const CURRENT_SCHEMA_VERSION = 15;
 
 export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
   {
@@ -84,8 +85,8 @@ export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
     shortLabel: 'Sulit',
     color: '#38bdf8',
     badgeCls: 'border-sky-400/60 bg-sky-950/60 text-sky-200',
-    cpMult: 4,
-    counterAddPct: 25,
+    cpMult: 2.8,
+    counterAddPct: 15,
     matMult: 1.5,
     goldMult: 1.6,
     reqPrevClears: 3,
@@ -93,7 +94,7 @@ export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
     minGemTierBoost: 1,
     abyssCoinsBonus: 2,
     bookChanceBonus: 0.2,
-    desc: '4× CP, +25% Counter-Stat · +50% Bahan, Kitab Jurus↑, Batu +1 Tier.',
+    desc: '2,8× CP, +15% Counter-Stat · +50% Bahan, Kitab Jurus↑, Batu +1 Tier.',
   },
   {
     id: 'nightmare',
@@ -101,8 +102,8 @@ export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
     shortLabel: 'M.Buruk',
     color: '#c084fc',
     badgeCls: 'border-purple-400/65 bg-purple-950/65 text-purple-200',
-    cpMult: 15,
-    counterAddPct: 60,
+    cpMult: 7.5,
+    counterAddPct: 35,
     matMult: 2.2,
     goldMult: 2.6,
     reqPrevClears: 3,
@@ -110,7 +111,7 @@ export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
     minGemTierBoost: 2,
     abyssCoinsBonus: 6,
     bookChanceBonus: 0.35,
-    desc: '15× CP, +60% Counter-Stat · +120% Bahan, Batu T3–T4 & Koin Abyss.',
+    desc: '7,5× CP, +35% Counter-Stat · +120% Bahan, Batu T3–T4 & Koin Abyss.',
   },
   {
     id: 'hell',
@@ -118,8 +119,8 @@ export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
     shortLabel: 'Neraka',
     color: '#fb7185',
     badgeCls: 'border-rose-400/70 bg-rose-950/70 text-rose-200',
-    cpMult: 45,
-    counterAddPct: 100,
+    cpMult: 18,
+    counterAddPct: 60,
     matMult: 3.2,
     goldMult: 4.0,
     reqPrevClears: 3,
@@ -127,7 +128,7 @@ export const DUNGEON_DIFFICULTIES: DungeonDifficultyDef[] = [
     minGemTierBoost: 3,
     abyssCoinsBonus: 14,
     bookChanceBonus: 0.5,
-    desc: '45× CP, +100% Counter-Stat · +220% Bahan, Batu T4–T5, Reforge & Gulungan.',
+    desc: '18× CP, +60% Counter-Stat · +220% Bahan, Batu T4–T5, Reforge & Gulungan.',
   },
 ];
 
@@ -398,32 +399,41 @@ export interface SubStatPoolEntry {
 }
 
 export const SUBSTAT_POOL: SubStatPoolEntry[] = [
-  { key: 'atkPct', label: 'ATK', min: 6, max: 10, suffix: '%', tierScale: 'burst' },
-  { key: 'hpPct', label: 'HP', min: 6, max: 10, suffix: '%', tierScale: 'burst' },
-  { key: 'defPct', label: 'DEF', min: 6, max: 10, suffix: '%', tierScale: 'burst' },
-  { key: 'critDmg', label: 'Crit DMG', min: 24, max: 36, suffix: '%', tierScale: 'burst' },
+  { key: 'atkPct', label: 'ATK', min: 5, max: 8, suffix: '%', tierScale: 'burst' },
+  { key: 'hpPct', label: 'HP', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
+  { key: 'defPct', label: 'DEF', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
+  { key: 'strPct', label: 'STR', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
+  { key: 'agiPct', label: 'AGI', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
+  { key: 'intPct', label: 'INT', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
+  { key: 'spiPct', label: 'SPI', min: 5, max: 9, suffix: '%', tierScale: 'burst' },
+  { key: 'critDmg', label: 'Crit DMG', min: 8, max: 14, suffix: '%', tierScale: 'rate' },
   { key: 'crit', label: 'CRIT', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
   { key: 'armorPen', label: 'Penetrasi', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
-  { key: 'bossDmg', label: 'Boss DMG', min: 5, max: 9, suffix: '%', tierScale: 'rate' },
+  { key: 'bossDmg', label: 'Boss DMG', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
   { key: 'acc', label: 'Akurasi', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
-  { key: 'lifesteal', label: 'Lifesteal', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
+  { key: 'lifesteal', label: 'Lifesteal', min: 1, max: 2, suffix: '%', tierScale: 'rate' },
   { key: 'dmgRed', label: 'Reduksi DMG', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
   { key: 'eva', label: 'Hindaran', min: 2, max: 3, suffix: '%', tierScale: 'rate' },
   { key: 'spd', label: 'SPD', min: 4, max: 7, suffix: '', tierScale: 'rate' },
+  { key: 'skillDmgPct', label: 'Skill DMG', min: 4, max: 7, suffix: '%', tierScale: 'rate' },
+  { key: 'healingPowerPct', label: 'Healing Power', min: 5, max: 9, suffix: '%', tierScale: 'rate' },
+  { key: 'effectAccPct', label: 'Akurasi Efek', min: 4, max: 8, suffix: '%', tierScale: 'rate' },
+  { key: 'qiGainPct', label: 'Isi Qi', min: 3, max: 6, suffix: '%', tierScale: 'rate' },
+  { key: 'blockPct', label: 'Blokir', min: 2, max: 4, suffix: '%', tierScale: 'rate' },
 ];
 
 export const SUBSTAT_POOL_MAP = Object.fromEntries(
   SUBSTAT_POOL.map((e) => [e.key, e]),
 ) as Record<SubStat['key'], SubStatPoolEntry>;
 
-/** Slot-smart Sub-Stat Gacha pools */
+/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds */
 export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
-  weapon: ['critDmg', 'atkPct', 'crit', 'armorPen', 'bossDmg', 'acc', 'lifesteal'],
-  helm: ['hpPct', 'defPct', 'dmgRed', 'eva', 'spd', 'critDmg', 'acc'],
-  armor: ['hpPct', 'defPct', 'dmgRed', 'eva', 'spd', 'critDmg', 'acc'],
-  boots: ['hpPct', 'defPct', 'dmgRed', 'eva', 'spd', 'critDmg', 'acc'],
-  ring: ['critDmg', 'crit', 'atkPct', 'bossDmg', 'lifesteal', 'armorPen', 'acc', 'eva'],
-  amulet: ['critDmg', 'crit', 'atkPct', 'bossDmg', 'lifesteal', 'armorPen', 'acc', 'eva'],
+  weapon: ['critDmg', 'atkPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'crit', 'armorPen', 'skillDmgPct', 'healingPowerPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
+  helm: ['hpPct', 'defPct', 'dmgRed', 'blockPct', 'spiPct', 'intPct', 'eva', 'acc'],
+  armor: ['hpPct', 'defPct', 'dmgRed', 'blockPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
+  boots: ['spd', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
+  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'bossDmg', 'lifesteal'],
+  amulet: ['skillDmgPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
 };
 
 /** Centralized gameplay balance constants (kept in engine so actions remain thin glue) */
@@ -720,6 +730,19 @@ export function createWelcomeMail(): InboxMail {
     rewardTickets: 2,
     rewardStones: 4,
     rewardPotions: { qi_pill: 2, luck_elixir: 1 },
+  };
+}
+
+export function createMigrationV15Mail(): InboxMail {
+  return {
+    id: 'mail_migration_v15',
+    title: 'Kompensasi Kalibrasi Agung v3.5.5',
+    sender: 'Dewan Agung Murim',
+    body: 'Seluruh senjata yang terpasang di Hero telah disesuaikan ke 6 Kelas Senjata Role tanpa kehilangan level +, bintang ★, maupun Batu Roh. Gunakan +150 Reforge Essence & +5 Gulungan Pewarisan ini untuk meracik build Role baru!',
+    createdAt: Date.now(),
+    claimed: false,
+    rewardReforge: 150,
+    rewardTransferScrolls: 5,
   };
 }
 

@@ -5,17 +5,17 @@
     "position": "front",
     "color": "#38bdf8",
     "iconKey": "shield",
-    "primaryStats": ["HP", "DEF", "Reduksi DMG"],
-    "description": "Garis depan penahan serangan berat dan perisai hidup bagi baris belakang."
+    "primaryStats": ["DEF", "HP", "Blokir", "Reduksi DMG"],
+    "description": "Garis depan bersenjata Perisai & Pedang Berat. Menarik aggro musuh dan menahan pukulan Boss."
   },
   {
     "id": "fighter",
-    "name": "Pendekar",
+    "name": "Pejuang",
     "position": "front",
     "color": "#f97316",
     "iconKey": "swords",
-    "primaryStats": ["ATK", "HP", "Lifesteal", "Penetrasi"],
-    "description": "Petarung garis depan dengan keseimbangan daya gempur, sustain, dan penetrasi zirah."
+    "primaryStats": ["STR", "HP%", "Lifesteal"],
+    "description": "Garis depan hibrida bersenjata Tombak Naga dengan daya gempur seimbang dan Lifesteal alami."
   },
   {
     "id": "assassin",
@@ -23,8 +23,8 @@
     "position": "back",
     "color": "#c084fc",
     "iconKey": "zap",
-    "primaryStats": ["CRIT", "CRIT DMG", "SPD", "Hindaran"],
-    "description": "Eksekutor kritis berkecepatan tinggi yang melumpuhkan Dukun & target rentan."
+    "primaryStats": ["AGI", "CRIT DMG", "Penetrasi"],
+    "description": "Eksekutor Belati Kembar dengan burst single-target tertinggi dan eksekusi target <35% HP."
   },
   {
     "id": "breaker",
@@ -32,8 +32,8 @@
     "position": "back",
     "color": "#fb7185",
     "iconKey": "flame",
-    "primaryStats": ["ATK", "Boss DMG", "Penetrasi", "Akurasi"],
-    "description": "Pemecah zirah musuh keras, pembersih gelombang kroco, dan spesialis Boss."
+    "primaryStats": ["INT", "Skill DMG%", "Isi Qi%"],
+    "description": "Ahli Tongkat Qi spesialis AoE, Ultimate, dan pengali Reaksi Aliran Qi tertinggi."
   },
   {
     "id": "controller",
@@ -41,16 +41,16 @@
     "position": "back",
     "color": "#2dd4bf",
     "iconKey": "sparkles",
-    "primaryStats": ["Akurasi", "SPD", "Debuff"],
-    "description": "Pengacau barisan lawan yang mematahkan penjaga baja dan menekan akurasi musuh."
+    "primaryStats": ["INT", "Akurasi Efek%", "SPD"],
+    "description": "Pemain Suling Segel penjatuh Stun, Retak Zirah -30% DEF, dan pemutus jurus Boss."
   },
   {
     "id": "support",
-    "name": "Tabib & Penopang",
+    "name": "Tabib",
     "position": "back",
     "color": "#34d399",
     "iconKey": "heart",
-    "primaryStats": ["HP", "DEF", "Heal/Shield", "Isi Qi"],
-    "description": "Menjaga ketahanan regu, menangkis Anti-Heal, dan mengalirkan energi Qi."
+    "primaryStats": ["SPI", "Healing Power%", "Isi Qi%"],
+    "description": "Penjaga nyawa Kipas Giok dengan Heal kuat, Overheal Perisai (35%), Cleanse, dan Buff +25% DMG."
   }
 ]

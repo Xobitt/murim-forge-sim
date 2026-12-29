@@ -14,6 +14,7 @@ import { HEROES, HERO_MAP, getReputationLevel, getTodayKey, getWeekKey } from '.
 import { createSeededRng, runPvpBattleSimulation } from './battleSim';
 import { computeHeroStats, evaluateSquadFormation } from './combat';
 import { getSquadArtifact } from './progression';
+import { applyStatHardCaps, getRoleCombatProfile } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 import { calcSectLegionBonus, getHeroSkillLevels } from './skills';
 
@@ -149,54 +150,84 @@ const ARTIFACT_POOL: ArtifactId[] = [
 
 function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () => number): HeroComputedStats {
   const def = HERO_MAP[heroId] ?? HEROES[0];
-  const baseCp = Math.max(100, def.baseStats.atk * 2.2 + def.baseStats.def * 1.8 + def.baseStats.hp * 0.25);
+  const profile = getRoleCombatProfile(def.roleId);
+  const baseCp = Math.max(100, def.baseStats.atk * 2.6 + def.baseStats.def * 2.2 + def.baseStats.hp * 0.4);
   const scale = Math.max(0.65, targetHeroCp / baseCp);
   const jitter = 0.94 + rng() * 0.12;
   const mult = scale * jitter;
+  const logCp = Math.log10(Math.max(10, targetHeroCp));
 
   const atk = Math.max(25, Math.round(def.baseStats.atk * mult));
-  const defStat = Math.max(15, Math.round(def.baseStats.def * mult));
-  const hp = Math.max(180, Math.round(def.baseStats.hp * mult));
-  const crit = Math.min(85, Math.round(def.baseStats.crit + Math.min(45, Math.log10(Math.max(10, targetHeroCp)) * 9)));
-  const critDmg = Math.round(165 + Math.min(260, Math.sqrt(targetHeroCp) * 1.8));
-  const armorPen = Math.round(Math.min(45, 6 + Math.log10(Math.max(10, targetHeroCp)) * 8));
-  const dmgRed = Math.round(
-    Math.min(45, (def.roleId === 'tank' ? 18 : 6) + Math.log10(Math.max(10, targetHeroCp)) * 5),
+  const defStat = Math.max(15, Math.round(def.baseStats.def * mult * profile.defMult));
+  const hp = Math.max(180, Math.round(def.baseStats.hp * mult * profile.hpMult));
+  const str = Math.round(atk * profile.attrWeights.str * 0.7);
+  const agi = Math.round(atk * profile.attrWeights.agi * 0.7);
+  const intStat = Math.round(atk * profile.attrWeights.int * 0.7);
+  const spi = Math.round(atk * profile.attrWeights.spi * 0.7);
+  const spd = Math.round(def.baseStats.spd + Math.min(55, logCp * 9));
+
+  const capped = applyStatHardCaps(
+    {
+      crit: def.baseStats.crit + profile.baseCrit + Math.min(40, logCp * 8),
+      critDmg: 155 + profile.baseCritDmg + Math.min(180, logCp * 38),
+      armorPen: profile.baseArmorPen + Math.min(35, logCp * 7),
+      dmgRed: profile.baseDmgRed + Math.min(32, logCp * 5),
+      acc: 100 + profile.baseAcc + Math.min(35, logCp * 6),
+      eva: 3 + profile.baseEva + Math.min(20, logCp * 4),
+      lifesteal: profile.baseLifesteal + Math.min(8, logCp * 1.5),
+      bossDmg: 10 + profile.baseBossDmg,
+      skillDmgPct: profile.baseSkillDmg + Math.min(45, logCp * 9),
+      healingPowerPct: profile.baseHealingPower + Math.min(55, logCp * 11),
+      effectAccPct: profile.baseEffectAcc + Math.min(35, logCp * 7),
+      qiGainPct: profile.baseQiGain + Math.min(20, logCp * 4),
+      blockPct: profile.baseBlockPct + (def.roleId === 'tank' ? Math.min(20, logCp * 4) : 0),
+    },
+    def.roleId,
   );
-  const acc = Math.round(105 + Math.min(40, Math.log10(Math.max(10, targetHeroCp)) * 7));
-  const eva = Math.round((def.roleId === 'assassin' ? 18 : 6) + Math.min(22, Math.log10(Math.max(10, targetHeroCp)) * 4));
-  const lifesteal = Math.round(Math.min(25, 4 + Math.log10(Math.max(10, targetHeroCp)) * 3.5));
-  const spd = Math.round(def.baseStats.spd + Math.min(60, Math.log10(Math.max(10, targetHeroCp)) * 10));
 
   const cp = Math.round(
-    atk * 2.2 +
-      defStat * 1.8 +
-      hp * 0.25 +
-      crit * 8 +
-      critDmg * 1.2 +
-      armorPen * 7 +
-      dmgRed * 7 +
-      lifesteal * 8 +
-      spd * 1.5,
+    atk * 2.6 +
+      defStat * 2.2 +
+      hp * 0.4 +
+      capped.crit * 14 +
+      Math.max(0, capped.critDmg - 150) * 7.5 +
+      capped.armorPen * 14 +
+      capped.dmgRed * 20 +
+      capped.blockPct * 14 +
+      capped.eva * 16 +
+      capped.lifesteal * 15 +
+      capped.skillDmgPct * 10 +
+      capped.healingPowerPct * 10 +
+      spd * 4.5,
   );
 
   return {
     atk,
     def: defStat,
     hp,
-    crit,
-    critDmg,
-    armorPen,
-    dmgRed,
-    acc,
-    eva,
+    str,
+    agi,
+    int: intStat,
+    spi,
+    crit: capped.crit,
+    critDmg: capped.critDmg,
+    armorPen: capped.armorPen,
+    dmgRed: capped.dmgRed,
+    acc: capped.acc,
+    eva: capped.eva,
     spd,
-    lifesteal,
-    bossDmg: 15,
+    lifesteal: capped.lifesteal,
+    bossDmg: capped.bossDmg,
+    skillDmgPct: capped.skillDmgPct,
+    healingPowerPct: capped.healingPowerPct,
+    effectAccPct: capped.effectAccPct,
+    qiGainPct: capped.qiGainPct,
+    blockPct: capped.blockPct,
     expeditionSpeedPct: 0,
     rareDropPct: 0,
     finalDmgPct: 0,
     cp,
+    cappedFlags: capped.cappedFlags,
     activeSets: [],
   };
 }

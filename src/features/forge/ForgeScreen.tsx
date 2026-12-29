@@ -11,11 +11,14 @@ import {
   SET_MAP,
   SETS,
   SLOT_LABELS,
+  WEAPON_CLASS_META,
+  WEAPON_CLASS_ORDER,
   canAffordMaterials,
   getMaxBatchCraftCount,
+  getWeaponClassForBlueprint,
   isTierUnlocked,
 } from '../../core/engine';
-import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../../core/types';
+import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, MaterialId, SetId, WeaponClass } from '../../core/types';
 import { ItemIcon } from '../../components/ItemCard';
 import { QuantityActionControl } from '../../components/QuantityActionControl';
 
@@ -79,6 +82,7 @@ export const ForgeCanvas: React.FC<Props> = ({
   const initialSetId = BLUEPRINTS.find((b) => b.id === initialBpId)?.setId ?? 'ironwolf';
   const [selectedSet, setSelectedSet] = useState<SetId>(initialSetId);
   const [selectedBpId, setSelectedBpId] = useState<string>(initialBpId);
+  const [bpFilter, setBpFilter] = useState<'all' | 'armor' | WeaponClass>('all');
   const [phase, setPhase] = useState<ForgePhase>('idle');
   const [hammerHits, setHammerHits] = useState(0);
   const [revealedItem, setRevealedItem] = useState<CraftedItem | null>(null);
@@ -126,7 +130,12 @@ export const ForgeCanvas: React.FC<Props> = ({
   const lastBellowsSfxRef = useRef(0);
 
   const selectedBp = BLUEPRINTS.find((b) => b.id === selectedBpId) ?? BLUEPRINTS[0];
-  const filteredBps = BLUEPRINTS.filter((b) => b.setId === selectedSet);
+  const filteredBps = BLUEPRINTS.filter((b) => {
+    if (b.setId !== selectedSet) return false;
+    if (bpFilter === 'all') return true;
+    if (bpFilter === 'armor') return b.slot !== 'weapon';
+    return b.slot === 'weapon' && getWeaponClassForBlueprint(b) === bpFilter;
+  });
   const tierStatus = isTierUnlocked(state, selectedBp.tier);
   const currentMastery = state.mastery[selectedBp.id] ?? 0;
   const isMastered = currentMastery >= selectedBp.masteryRequired;
@@ -885,12 +894,66 @@ export const ForgeCanvas: React.FC<Props> = ({
           </div>
         )}
 
+        {/* Compact 6-Weapon Class & Gear Sub-Filter */}
+        <div className="mb-1.5 flex flex-wrap gap-1">
+          <button
+            type="button"
+            onClick={() => setBpFilter('all')}
+            className={`rounded-md border px-1.5 py-0.5 text-[8.5px] font-bold transition-colors ${
+              bpFilter === 'all'
+                ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                : 'border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            Semua
+          </button>
+          <button
+            type="button"
+            onClick={() => setBpFilter('armor')}
+            className={`rounded-md border px-1.5 py-0.5 text-[8.5px] font-bold transition-colors ${
+              bpFilter === 'armor'
+                ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                : 'border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            Zirah/Aks
+          </button>
+          {WEAPON_CLASS_ORDER.map((wc) => {
+            const meta = WEAPON_CLASS_META[wc];
+            const active = bpFilter === wc;
+            return (
+              <button
+                key={wc}
+                type="button"
+                title={`${meta.name} (${meta.roleLabel} · ${meta.primaryStatsLabel})`}
+                onClick={() => {
+                  setBpFilter(wc);
+                  const match = BLUEPRINTS.find(
+                    (b) => b.setId === selectedSet && b.slot === 'weapon' && getWeaponClassForBlueprint(b) === wc,
+                  );
+                  if (match) setSelectedBpId(match.id);
+                }}
+                className={`rounded-md border px-1.5 py-0.5 text-[8.5px] font-bold transition-colors ${
+                  active
+                    ? 'border-amber-400 bg-amber-500/25 text-amber-100'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200'
+                }`}
+                style={active ? { borderColor: meta.color, color: meta.color } : undefined}
+              >
+                {meta.shortName}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex-1 space-y-1 overflow-y-auto pr-1 min-h-0">
           {filteredBps.map((bp) => {
             const m = state.mastery[bp.id] ?? 0;
             const mastered = m >= bp.masteryRequired;
             const afford = canAffordMaterials(state.materials, bp.materials);
             const active = bp.id === selectedBp.id;
+            const wc = bp.slot === 'weapon' ? getWeaponClassForBlueprint(bp) : undefined;
+            const wcMeta = wc ? WEAPON_CLASS_META[wc] : null;
             return (
               <button
                 key={bp.id}
@@ -925,6 +988,17 @@ export const ForgeCanvas: React.FC<Props> = ({
                       <span className="shrink-0 text-[9px] text-amber-300/80">{m}/{bp.masteryRequired}</span>
                     )}
                   </div>
+                  {wcMeta && (
+                    <div className="mt-0.5 flex items-center gap-1">
+                      <span
+                        className="rounded border px-1 py-0.2 text-[8px] font-bold"
+                        style={{ borderColor: `${wcMeta.color}66`, color: wcMeta.color, backgroundColor: `${wcMeta.color}18` }}
+                      >
+                        {wcMeta.roleLabel}
+                      </span>
+                      <span className="truncate text-[8px] text-zinc-400">{wcMeta.primaryStatsLabel}</span>
+                    </div>
+                  )}
                   <div className="mt-0.5 flex flex-wrap items-center gap-1">
                     {(Object.entries(bp.materials) as [MaterialId, number][]).map(([mid, qty]) => {
                       const mat = MATERIAL_MAP[mid];
@@ -1040,10 +1114,22 @@ export const ForgeCanvas: React.FC<Props> = ({
             </div>
             <div className="min-w-0">
               <div className="truncate font-display text-xs lg:text-sm font-bold text-amber-200 leading-tight">{selectedBp.name}</div>
-              <div className="flex items-center gap-1.5 text-[10px] text-zinc-300">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-zinc-300">
                 <span style={{ color: SET_MAP[selectedBp.setId].color }}>{SET_MAP[selectedBp.setId].name}</span>
                 <span>·</span>
                 <span>{SLOT_LABELS[selectedBp.slot]}</span>
+                {selectedBp.slot === 'weapon' && (() => {
+                  const wc = getWeaponClassForBlueprint(selectedBp);
+                  const wm = wc ? WEAPON_CLASS_META[wc] : null;
+                  return wm ? (
+                    <span
+                      className="rounded border px-1 py-0.2 text-[8.5px] font-bold"
+                      style={{ borderColor: `${wm.color}66`, color: wm.color, backgroundColor: `${wm.color}18` }}
+                    >
+                      {wm.roleLabel}
+                    </span>
+                  ) : null;
+                })()}
                 <span>·</span>
                 <span className="text-amber-300">{Math.min(currentMastery, 3)}/3</span>
               </div>

@@ -34,9 +34,12 @@ import {
   SLOT_LABELS,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
+  STAT_HARD_CAPS,
   SUBSTAT_GRADE_META,
+  WEAPON_CLASS_META,
   buildEquipmentCpMap,
   calcSectLegionBonus,
+  canHeroEquipItem,
   canUnlockSquad,
   computeAllHeroStats,
   computeHeroStats,
@@ -46,10 +49,12 @@ import {
   getAwakeningStatMultiplier,
   getGemStatLabel,
   getHeroAwakeningInfo,
+  getHeroRequiredWeaponClass,
   getHeroSkillLevels,
   getItemEffectiveStats,
   getItemMaxEnhance,
   getItemPowerScore,
+  getRoleCombatProfile,
   getSkillEffectiveValues,
   getSkillUpgradeCost,
   groupEquipmentDisplayEntries,
@@ -115,6 +120,8 @@ export const HeroScreen: React.FC = () => {
   const selectedHero =
     squadHeroes.find((h) => h.id === selectedHeroId) ?? squadHeroes[0] ?? HEROES[0];
   const heroStats = allHeroStats[selectedHero.id] ?? computeHeroStats(state, selectedHero.id);
+  const heroRoleProfile = getRoleCombatProfile(selectedHero.roleId);
+  const reqWeaponMeta = WEAPON_CLASS_META[getHeroRequiredWeaponClass(selectedHero.id)];
   const heroAwk = getHeroAwakeningInfo(state, selectedHero.id);
   const heroSkillKit = SKILL_KIT_MAP[selectedHero.id];
   const heroSkillLevels = getHeroSkillLevels(state, selectedHero.id);
@@ -156,10 +163,12 @@ export const HeroScreen: React.FC = () => {
 
   const slotCandidateEntries = useMemo(() => {
     if (!equipSlot) return [];
-    const pool = state.inventory.filter((it) => it.slot === equipSlot && !it.equippedBy);
+    const pool = state.inventory.filter(
+      (it) => it.slot === equipSlot && !it.equippedBy && canHeroEquipItem(selectedHero.id, it),
+    );
     const sorted = filterAndSortEquipment(pool, { ...gearFilter, slot: 'all', status: 'all' }, { cpMap });
     return groupEquipmentDisplayEntries(sorted, gearFilter.stackDuplicates, cpMap);
-  }, [cpMap, equipSlot, gearFilter, state.inventory]);
+  }, [cpMap, equipSlot, gearFilter, selectedHero.id, state.inventory]);
 
   const handleQuickEquip = useCallback(
     (itemId: string) => {
@@ -351,6 +360,21 @@ export const HeroScreen: React.FC = () => {
                 <div className="text-[10px] text-zinc-400">
                   {selectedHero.title} · <strong className="text-zinc-200">{selectedHero.role}</strong>
                 </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[9px]">
+                  <span className="rounded border border-zinc-700/80 bg-zinc-900/80 px-1.5 py-0.5 text-zinc-200">
+                    Atribut: <strong className="text-amber-300">{heroRoleProfile.primaryStatsLabel}</strong>
+                  </span>
+                  <span
+                    className="rounded border px-1.5 py-0.5 font-bold"
+                    style={{
+                      borderColor: `${reqWeaponMeta.color}66`,
+                      color: reqWeaponMeta.color,
+                      backgroundColor: `${reqWeaponMeta.color}16`,
+                    }}
+                  >
+                    Senjata Wajib: {reqWeaponMeta.name}
+                  </span>
+                </div>
                 <div className="flex flex-wrap items-baseline gap-2">
                   <span className="font-display text-lg font-black text-amber-300 sm:text-xl">
                     CP {heroStats.cp.toLocaleString('id-ID')}
@@ -510,16 +534,43 @@ export const HeroScreen: React.FC = () => {
           <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.35fr_0.95fr]">
             <div className="rounded-2xl border border-zinc-800 bg-black/50 p-3 space-y-2.5">
               <div>
-                <div className="mb-1.5 flex items-center gap-1 font-display text-[11px] font-bold text-rose-300">
-                  <Swords className="h-3.5 w-3.5" /> Stat Serangan
+                <div className="mb-1.5 flex items-center justify-between gap-1 font-display text-[11px] font-bold text-rose-300">
+                  <span className="inline-flex items-center gap-1">
+                    <Swords className="h-3.5 w-3.5" /> Atribut &amp; Stat Serangan
+                  </span>
+                  <span className="text-[9px] font-semibold text-amber-300/90">
+                    Koef. DMG Role: ×{heroRoleProfile.dmgCoef.toFixed(2)}
+                  </span>
+                </div>
+                <div className="mb-1.5 grid grid-cols-4 gap-1">
+                  <StatPill label="STR" value={heroStats.str.toLocaleString('id-ID')} color="#f97316" tip="Kekuatan fisik (Utama Pejuang): menambah ATK & HP." />
+                  <StatPill label="AGI" value={heroStats.agi.toLocaleString('id-ID')} color="#c084fc" tip="Kelincahan (Utama Pembunuh): menambah ATK, CRIT, SPD & Hindaran." />
+                  <StatPill label="INT" value={heroStats.int.toLocaleString('id-ID')} color="#38bdf8" tip="Spirit Qi (Utama Penghancur/Pengendali): menambah ATK & Skill DMG%." />
+                  <StatPill label="SPI" value={heroStats.spi.toLocaleString('id-ID')} color="#34d399" tip="Kebijaksanaan (Utama Tabib): menambah HP & Healing Power%." />
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   <StatPill label="ATK" value={heroStats.atk.toLocaleString('id-ID')} color="#fb7185" tip="Serangan dasar total Hero." />
-                  <StatPill label="CRIT" value={`${heroStats.crit}%`} color="#fbbf24" tip="Menembus Anti-Crit musuh; kelebihan >100% jadi Super Crit." />
-                  <StatPill label="CRIT DMG" value={`${heroStats.critDmg}%`} color="#f97316" tip="Pengali damage saat serangan kritis aktif (dasar 150%)." />
-                  <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip="Menembus Reduksi DMG / Zirah musuh; sisanya jadi Armor Shatter." />
+                  <StatPill
+                    label="CRIT"
+                    value={`${heroStats.crit}%`}
+                    color="#fbbf24"
+                    capped={heroStats.cappedFlags?.crit}
+                    capText={`Maks ${STAT_HARD_CAPS.crit}%`}
+                    tip={`Hard Cap ${STAT_HARD_CAPS.crit}%. Khusus Pembunuh, kelebihan CRIT >100% dikonversi 0,5× menjadi CRIT DMG.`}
+                  />
+                  <StatPill
+                    label="CRIT DMG"
+                    value={`${heroStats.critDmg}%`}
+                    color="#f97316"
+                    capped={heroStats.cappedFlags?.critDmg}
+                    capText={`Maks ${STAT_HARD_CAPS.critDmgMax}%`}
+                    tip={`Pengali damage kritis (rentang sehat ${STAT_HARD_CAPS.critDmgMin}%–${STAT_HARD_CAPS.critDmgMax}%).`}
+                  />
+                  <StatPill label="Skill DMG" value={`+${heroStats.skillDmgPct}%`} color="#f43f5e" tip="Memperkuat damage Jurus Aktif (S2) & Ultimate (S3)." />
+                  <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip={`Menembus DEF & Reduksi musuh (Maks ${STAT_HARD_CAPS.armorPen}%).`} />
+                  <StatPill label="Akurasi Efek" value={`+${heroStats.effectAccPct}%`} color="#2dd4bf" tip="Meningkatkan durasi & keandalan Stun/Bind/Retak Zirah Pengendali." />
                   <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Menembus Hindaran (Evasion) musuh agar serangan tidak meleset." />
-                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip={`Bonus Boss DMG.\n${heroStats.progressionTips?.artifact ?? ''}`} />
+                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip={`Bonus Boss DMG (Maks ${STAT_HARD_CAPS.bossDmg}%).\n${heroStats.progressionTips?.artifact ?? ''}`} />
                   <StatPill
                     label="Final DMG"
                     value={`+${heroStats.finalDmgPct}%`}
@@ -539,15 +590,46 @@ export const HeroScreen: React.FC = () => {
 
               <div>
                 <div className="mb-1.5 flex items-center gap-1 font-display text-[11px] font-bold text-emerald-300">
-                  <Shield className="h-3.5 w-3.5" /> Pertahanan &amp; Utilitas
+                  <Shield className="h-3.5 w-3.5" /> Pertahanan, Pemulihan &amp; Utilitas
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" tip="Daya tahan nyawa total Hero." />
-                  <StatPill label="DEF" value={heroStats.def.toLocaleString('id-ID')} color="#60a5fa" tip="Pertahanan fisik terhadap serangan musuh." />
-                  <StatPill label="Reduksi" value={`${heroStats.dmgRed}%`} color="#22d3ee" tip="Memotong damage masuk secara persentase." />
-                  <StatPill label="Hindaran" value={`${heroStats.eva}%`} color="#c084fc" tip="Peluang menghindari serangan lawan." />
-                  <StatPill label="Lifesteal" value={`${heroStats.lifesteal}%`} color="#f472b6" tip="Menembus Anti-Heal musuh untuk sustain pertarungan." />
-                  <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan gerak & kontribusi CP regu." />
+                  <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" tip={`Daya tahan nyawa total (Skala Role ×${heroRoleProfile.hpMult.toFixed(2)}).`} />
+                  <StatPill label="DEF" value={heroStats.def.toLocaleString('id-ID')} color="#60a5fa" tip={`Pertahanan fisik kurva RPG (Skala Role ×${heroRoleProfile.defMult.toFixed(2)}).`} />
+                  <StatPill
+                    label="Reduksi"
+                    value={`${heroStats.dmgRed}%`}
+                    color="#22d3ee"
+                    capped={heroStats.cappedFlags?.dmgRed}
+                    capText={`Maks ${STAT_HARD_CAPS.dmgRed}%`}
+                    tip={`Memotong damage masuk (Hard Cap ${STAT_HARD_CAPS.dmgRed}%).`}
+                  />
+                  <StatPill
+                    label="Blokir"
+                    value={`${heroStats.blockPct}%`}
+                    color="#38bdf8"
+                    capped={heroStats.cappedFlags?.blockPct}
+                    capText={`Maks ${STAT_HARD_CAPS.blockPct}%`}
+                    tip={`Peluang memotong damage masuk tambahan -35% (Maks ${STAT_HARD_CAPS.blockPct}%).`}
+                  />
+                  <StatPill
+                    label="Hindaran"
+                    value={`${heroStats.eva}%`}
+                    color="#c084fc"
+                    capped={heroStats.cappedFlags?.eva}
+                    capText={`Maks ${STAT_HARD_CAPS.eva}%`}
+                    tip={`Peluang menghindari serangan lawan (Hard Cap ${STAT_HARD_CAPS.eva}%).`}
+                  />
+                  <StatPill
+                    label="Lifesteal"
+                    value={`${heroStats.lifesteal}%`}
+                    color="#f472b6"
+                    capped={heroStats.cappedFlags?.lifesteal}
+                    capText={`Maks ${STAT_HARD_CAPS.lifesteal}%`}
+                    tip={`Eksklusif Pejuang, Batu Onyx & sub-stat langka (Hard Cap ${STAT_HARD_CAPS.lifesteal}%).`}
+                  />
+                  <StatPill label="Healing+" value={`+${heroStats.healingPowerPct}%`} color="#10b981" tip="Memperkuat Heal Tabib & Perisai Overheal (hingga 35% Max HP)." />
+                  <StatPill label="Isi Qi+" value={`+${heroStats.qiGainPct}%`} color="#38bdf8" tip="Mempercepat pengisian Bar Qi untuk melepaskan Ultimate (S3)." />
+                  <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan giliran serangan di battleSim." />
                   <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} color="#2dd4bf" tip="Meningkatkan peluang drop langka dari Dungeon." />
                 </div>
               </div>
@@ -1129,7 +1211,14 @@ export const HeroScreen: React.FC = () => {
                 {/* Right Column: Replace Equipment Candidates with Compact Filter + CP Delta Badge */}
                 <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-black/45 p-3 min-h-0">
                   <div className="mb-1.5 flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-200 shrink-0">
-                    <span>Ganti {SLOT_LABELS[equipSlot]} ({slotCandidateEntries.length})</span>
+                    <span>
+                      Ganti {SLOT_LABELS[equipSlot]} ({slotCandidateEntries.length})
+                      {equipSlot === 'weapon' && (
+                        <span className="ml-1 text-[9px] font-semibold" style={{ color: reqWeaponMeta.color }}>
+                          · {reqWeaponMeta.name}
+                        </span>
+                      )}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setGearFilter((f) => ({ ...f, stackDuplicates: !f.stackDuplicates }))}
@@ -1301,19 +1390,33 @@ export const HeroScreen: React.FC = () => {
   );
 };
 
-const StatPill: React.FC<{ label: string; value: string; color: string; tip?: string }> = ({
-  label,
-  value,
-  color,
-  tip,
-}) => (
+const StatPill: React.FC<{
+  label: string;
+  value: string;
+  color: string;
+  tip?: string;
+  capped?: boolean;
+  capText?: string;
+}> = ({ label, value, color, tip, capped = false, capText }) => (
   <div
     title={tip}
-    className="rounded-xl border border-zinc-800 bg-black/55 px-2 py-1.5 flex items-center justify-between gap-1 text-[10px] hover:border-amber-500/40 transition-colors cursor-help"
+    className={`rounded-xl border px-2 py-1.5 flex items-center justify-between gap-1 text-[10px] transition-colors cursor-help ${
+      capped
+        ? 'border-amber-400/75 bg-amber-950/35'
+        : 'border-zinc-800 bg-black/55 hover:border-amber-500/40'
+    }`}
   >
     <span className="text-zinc-400 font-semibold truncate">{label}</span>
-    <strong className="shrink-0" style={{ color }}>
-      {value}
-    </strong>
+    <span className="inline-flex shrink-0 items-center gap-1">
+      <strong style={{ color: capped ? '#fbbf24' : color }}>{value}</strong>
+      {capped && (
+        <span
+          title={capText ?? 'Batas Maksimum Tercapai'}
+          className="rounded bg-amber-500/25 px-1 text-[7.5px] font-black uppercase text-amber-300 border border-amber-400/60"
+        >
+          MAX
+        </span>
+      )}
+    </span>
   </div>
 );

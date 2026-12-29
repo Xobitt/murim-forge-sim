@@ -60,6 +60,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     let nextSkillBooks = next.skillBooks ?? 0;
     let nextAbyssCoins = next.abyssCoins ?? 0;
     let nextBossMedals = next.bossMedals ?? 0;
+    let nextTransferScrolls = next.transferScrolls ?? 0;
     let nextTickets = next.relicChest.tickets;
     let nextTitle = next.activeTitleId;
 
@@ -106,6 +107,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       nextSkillBooks += m.rewardSkillBooks ?? 0;
       nextAbyssCoins += m.rewardAbyssCoins ?? 0;
       nextBossMedals += m.rewardBossMedals ?? 0;
+      nextTransferScrolls += m.rewardTransferScrolls ?? 0;
       if (m.rewardMaterials) {
         (Object.entries(m.rewardMaterials) as [MaterialId, number][]).forEach(([k, v]) => {
           nextMats[k] = (nextMats[k] ?? 0) + v;
@@ -135,6 +137,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         skillBooks: nextSkillBooks,
         abyssCoins: nextAbyssCoins,
         bossMedals: nextBossMedals,
+        transferScrolls: nextTransferScrolls,
         materials: nextMats,
         potions: nextPotions,
         consumables: { stabilizer: nextStab, reforgeCrystal: nextReforge, starSeal: nextStarSeal },
@@ -337,6 +340,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
         skillBooks: (prev.skillBooks ?? 0) + (m.rewardSkillBooks ?? 0),
         abyssCoins: (prev.abyssCoins ?? 0) + (m.rewardAbyssCoins ?? 0),
         bossMedals: (prev.bossMedals ?? 0) + (m.rewardBossMedals ?? 0),
+        transferScrolls: (prev.transferScrolls ?? 0) + (m.rewardTransferScrolls ?? 0),
         materials: nextMats,
         potions: nextPotions,
         consumables: {

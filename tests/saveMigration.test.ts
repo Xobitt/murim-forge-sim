@@ -14,7 +14,7 @@ import {
   parseAndValidateImport,
 } from '../src/core/saveMigration';
 
-describe('saveMigration (v1–v13 -> v14)', () => {
+describe('saveMigration (v1–v14 -> v15)', () => {
   it('migrates legacy v1 save without losing gold, reputation, inventory, mastery, or heroes', () => {
     const legacyV1 = {
       version: 1,
@@ -201,7 +201,7 @@ describe('saveMigration (v1–v13 -> v14)', () => {
     expect(migratedV12.claimedDailyMilestones).toEqual([]);
     expect(migratedV12.claimedWeeklyMilestones).toEqual([]);
 
-    // v13 -> v14 migration: initializes arenaCoins, arena, and raids without deleting v13 data
+    // v13 -> v15 migration: initializes arenaCoins, arena, and raids without deleting v13 data
     const v13 = {
       ...base,
       schemaVersion: 13,
@@ -212,7 +212,7 @@ describe('saveMigration (v1–v13 -> v14)', () => {
       raids: undefined,
     };
     const migratedV13 = migrateSaveData(v13);
-    expect(migratedV13.schemaVersion).toBe(14);
+    expect(migratedV13.schemaVersion).toBe(CURRENT_SCHEMA_VERSION);
     expect(migratedV13.gold).toBe(543_210);
     expect(migratedV13.jadeCurrency).toBe(600);
     expect(migratedV13.arenaCoins).toBe(0);
@@ -220,6 +220,51 @@ describe('saveMigration (v1–v13 -> v14)', () => {
     expect(migratedV13.arena.ticketsLeft).toBe(5);
     expect(migratedV13.raids.dailyTicketsUsed.gold_vault).toBe(0);
     expect(migratedV13.raids.weeklyMaxAttempts).toBe(3);
+
+    // v14 -> v15 migration: remaps equipped legacy weapons to their Hero's Role weaponClass
+    // keeping enhanceLevel, stars, rarity, gems, and locked intact + grants 1x compensation mail!
+    const legacyVexWeapon = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 96, 5, 'mythic');
+    legacyVexWeapon.enhanceLevel = 45;
+    legacyVexWeapon.stars = 3;
+    legacyVexWeapon.locked = true;
+    legacyVexWeapon.equippedBy = 'vex'; // Vex is assassin -> must convert to twin_daggers!
+    legacyVexWeapon.gems = [createGem('ruby', 5, 2), createGem('onyx', 4, 0)];
+    delete (legacyVexWeapon as { weaponClass?: string }).weaponClass;
+
+    const legacyFreeWeapon = createCraftedItem(BLUEPRINT_MAP.ca_weapon, 88, 3, 'legendary');
+    legacyFreeWeapon.equippedBy = null;
+    delete (legacyFreeWeapon as { weaponClass?: string }).weaponClass;
+
+    const v14 = {
+      ...base,
+      schemaVersion: 14,
+      gold: 888_000,
+      inventory: [legacyVexWeapon, legacyFreeWeapon],
+      heroLoadouts: { ...base.heroLoadouts, vex: { weapon: legacyVexWeapon.id } },
+    };
+    const migratedV14 = migrateSaveData(v14);
+    expect(migratedV14.schemaVersion).toBe(15);
+    expect(migratedV14.gold).toBe(888_000);
+    expect(migratedV14.inventory).toHaveLength(2);
+
+    const migratedVexWep = migratedV14.inventory.find((i) => i.id === legacyVexWeapon.id)!;
+    expect(migratedVexWep.weaponClass).toBe('twin_daggers');
+    expect(migratedVexWep.blueprintId).toBe('ps_twin_daggers');
+    expect(migratedVexWep.enhanceLevel).toBe(45);
+    expect(migratedVexWep.stars).toBe(3);
+    expect(migratedVexWep.rarity).toBe('mythic');
+    expect(migratedVexWep.locked).toBe(true);
+    expect(migratedVexWep.gems).toHaveLength(2);
+    expect(migratedVexWep.equippedBy).toBe('vex');
+
+    const migratedFreeWep = migratedV14.inventory.find((i) => i.id === legacyFreeWeapon.id)!;
+    expect(migratedFreeWep.weaponClass).toBe('dragon_glaive');
+
+    // One-time v15 compensation mail (+150 Reforge Essence & +5 Gulungan Pewarisan)
+    const compMail = migratedV14.inbox.find((m) => m.id === 'mail_migration_v15');
+    expect(compMail).toBeDefined();
+    expect(compMail?.rewardReforge).toBe(150);
+    expect(compMail?.rewardTransferScrolls).toBe(5);
   });
 
   it('migrates v4/v5/v6 saves and rewrites legacy .png asset paths to .webp everywhere', () => {

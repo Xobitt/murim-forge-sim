@@ -1,5 +1,6 @@
-import type { CraftedItem, Customer, GemKind, RarityId, SlotId, SpiritGem } from '../types';
+import type { CraftedItem, Customer, GemKind, RarityId, SlotId, SpiritGem, WeaponClass } from '../types';
 import { GEM_KINDS, getItemPowerScore } from './enhance';
+import { getItemWeaponClass } from './roleStats';
 
 export type EquipmentStatusFilter = 'all' | 'equipped' | 'free';
 export type EquipmentSortBy = 'cp' | 'enhance' | 'stars' | 'rarity' | 'tier' | 'price';
@@ -7,6 +8,7 @@ export type EquipmentSortBy = 'cp' | 'enhance' | 'stars' | 'rarity' | 'tier' | '
 export interface EquipmentFilterState {
   status: EquipmentStatusFilter;
   slot: 'all' | SlotId;
+  weaponClass?: 'all' | WeaponClass;
   rarity: 'all' | RarityId;
   tier: 'all' | 1 | 2 | 3 | 4 | 5;
   stars: 'all' | 0 | 1 | 2 | 3 | 4 | 5;
@@ -52,6 +54,7 @@ const RARITY_RANK: Record<RarityId, number> = {
 export const DEFAULT_EQUIPMENT_FILTER: EquipmentFilterState = {
   status: 'all',
   slot: 'all',
+  weaponClass: 'all',
   rarity: 'all',
   tier: 'all',
   stars: 'all',
@@ -70,6 +73,7 @@ export function isEquipmentFilterActive(
   return (
     filter.status !== baseline.status ||
     filter.slot !== baseline.slot ||
+    (filter.weaponClass ?? 'all') !== (baseline.weaponClass ?? 'all') ||
     filter.rarity !== baseline.rarity ||
     filter.tier !== baseline.tier ||
     filter.stars !== baseline.stars ||
@@ -124,6 +128,10 @@ export function filterAndSortEquipment(
     if (filter.status === 'equipped' && !it.equippedBy) return false;
     if (filter.status === 'free' && it.equippedBy) return false;
     if (filter.slot !== 'all' && it.slot !== filter.slot) return false;
+    const wcFilter = filter.weaponClass ?? 'all';
+    if (wcFilter !== 'all' && (it.slot !== 'weapon' || getItemWeaponClass(it) !== wcFilter)) {
+      return false;
+    }
     if (filter.rarity !== 'all' && it.rarity !== filter.rarity) return false;
     if (filter.tier !== 'all' && (it.tier ?? 1) !== filter.tier) return false;
     if (filter.stars !== 'all' && Math.max(0, Math.min(5, Math.floor(it.stars ?? 0))) !== filter.stars) {

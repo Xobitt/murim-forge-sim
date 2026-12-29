@@ -6,10 +6,12 @@ import {
   POTION_MAP,
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
+  WEAPON_CLASS_META,
   addForgePassXp,
   applyExpeditionClaimPure,
   buildExpedition,
   calcWorldBossDamage,
+  canHeroEquipItem,
   canUnlockSquad,
   claimAbyssDailySweepPure,
   claimAbyssMilestonePure,
@@ -17,6 +19,7 @@ import {
   claimAllWorldBossMilestonesPure,
   claimWorldBossMilestonePure,
   getHeroAwakeningInfo,
+  getHeroRequiredWeaponClass,
   getItemPowerScore,
   incrementQuestProgressPure,
   runAbyssBattle,
@@ -80,7 +83,24 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
   }, [pushToast, setState, stateRef]);
 
   const handleEquipItem = useCallback((heroId: string, slot: SlotId, itemId: string | null) => {
+    if (itemId) {
+      const candidate = stateRef.current.inventory.find((i) => i.id === itemId);
+      if (candidate && !canHeroEquipItem(heroId, candidate)) {
+        const reqMeta = WEAPON_CLASS_META[getHeroRequiredWeaponClass(heroId)];
+        pushToast(
+          `${HERO_MAP[heroId]?.name ?? 'Hero'} hanya bisa memakai senjata ${reqMeta.name} (${reqMeta.roleLabel})!`,
+          'crimson',
+        );
+        return;
+      }
+    }
     setState((prev) => {
+      if (itemId) {
+        const candidate = prev.inventory.find((i) => i.id === itemId);
+        if (!candidate || candidate.slot !== slot || !canHeroEquipItem(heroId, candidate)) {
+          return prev;
+        }
+      }
       const nextLoadouts = { ...prev.heroLoadouts };
       const currentHero = { ...(nextLoadouts[heroId] ?? {}) };
       const oldItemId = currentHero[slot];
@@ -95,7 +115,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
         ),
       };
     });
-  }, [setState]);
+  }, [pushToast, setState, stateRef]);
 
   const handleAutoEquipHero = useCallback((heroId: string) => {
     setState((prev) => {
@@ -105,7 +125,12 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       prev.inventory.forEach((i) => assigned.set(i.id, i.equippedBy));
       SLOT_ORDER.forEach((slot) => {
         const best = prev.inventory
-          .filter((i) => i.slot === slot && (assigned.get(i.id) === null || assigned.get(i.id) === heroId))
+          .filter(
+            (i) =>
+              i.slot === slot &&
+              canHeroEquipItem(heroId, i) &&
+              (assigned.get(i.id) === null || assigned.get(i.id) === heroId),
+          )
           .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a))[0];
         if (!best) return;
         const prevId = heroLoad[slot];

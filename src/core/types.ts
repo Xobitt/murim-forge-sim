@@ -1,5 +1,65 @@
 export type SlotId = 'weapon' | 'helm' | 'armor' | 'boots' | 'ring' | 'amulet';
 
+export type WeaponClass =
+  | 'shieldblade'
+  | 'twin_daggers'
+  | 'spirit_staff'
+  | 'jade_fan'
+  | 'dragon_glaive'
+  | 'seal_flute';
+
+export type PrimaryAttrKey = 'str' | 'agi' | 'int' | 'spi' | 'def';
+
+export interface WeaponClassMeta {
+  id: WeaponClass;
+  name: string;
+  shortName: string;
+  roleId: HeroRoleId;
+  roleLabel: string;
+  color: string;
+  primaryStatsLabel: string;
+}
+
+export interface RoleCombatProfile {
+  roleId: HeroRoleId;
+  title: string;
+  weaponClass: WeaponClass;
+  primaryAttr: PrimaryAttrKey;
+  primaryStatsLabel: string;
+  dmgCoef: number;
+  hpMult: number;
+  defMult: number;
+  aggroWeight: number;
+  reactionBonusMult: number;
+  executeThreshold: number;
+  executeBonusPct: number;
+  overhealShieldCapPct: number;
+  teamDmgBuffPct: number;
+  baseCrit: number;
+  baseCritDmg: number;
+  baseArmorPen: number;
+  baseDmgRed: number;
+  baseAcc: number;
+  baseEva: number;
+  baseLifesteal: number;
+  baseBossDmg: number;
+  baseSkillDmg: number;
+  baseHealingPower: number;
+  baseEffectAcc: number;
+  baseQiGain: number;
+  baseBlockPct: number;
+  attrWeights: { str: number; agi: number; int: number; spi: number };
+}
+
+export interface StatCapFlags {
+  crit: boolean;
+  critDmg: boolean;
+  dmgRed: boolean;
+  eva: boolean;
+  lifesteal: boolean;
+  blockPct: boolean;
+}
+
 export type SetId =
   | 'ironwolf'
   | 'jadesovereign'
@@ -500,6 +560,7 @@ export interface InboxMail {
   rewardSkillBooks?: number;
   rewardAbyssCoins?: number;
   rewardBossMedals?: number;
+  rewardTransferScrolls?: number;
 }
 
 export type SafeBulkRarity = 'common' | 'rare' | 'epic' | 'legendary';
@@ -596,6 +657,12 @@ export interface SetBonusDef {
   spdPct?: number;
   bossDmgPct?: number;
   lifestealPct?: number;
+  armorPenPct?: number;
+  dmgRedPct?: number;
+  skillDmgPct?: number;
+  healingPowerPct?: number;
+  qiGainPct?: number;
+  effectAccPct?: number;
   expeditionSpeedPct?: number;
   rareDropPct?: number;
   cpMultPct?: number;
@@ -619,9 +686,17 @@ export interface Stats {
   atk?: number;
   def?: number;
   hp?: number;
+  str?: number;
+  agi?: number;
+  int?: number;
+  spi?: number;
   atkPct?: number;
   defPct?: number;
   hpPct?: number;
+  strPct?: number;
+  agiPct?: number;
+  intPct?: number;
+  spiPct?: number;
   crit?: number;
   spd?: number;
   bossDmg?: number;
@@ -631,6 +706,11 @@ export interface Stats {
   dmgRed?: number;
   acc?: number;
   eva?: number;
+  skillDmgPct?: number;
+  healingPowerPct?: number;
+  effectAccPct?: number;
+  qiGainPct?: number;
+  blockPct?: number;
 }
 
 export interface EnemyResistances {
@@ -645,6 +725,7 @@ export interface BlueprintDef {
   name: string;
   setId: SetId;
   slot: SlotId;
+  weaponClass?: WeaponClass;
   tier: number;
   icon: string;
   tint: 'none' | 'jade';
@@ -663,6 +744,10 @@ export interface SubStat {
     | 'atkPct'
     | 'defPct'
     | 'hpPct'
+    | 'strPct'
+    | 'agiPct'
+    | 'intPct'
+    | 'spiPct'
     | 'crit'
     | 'spd'
     | 'bossDmg'
@@ -671,7 +756,12 @@ export interface SubStat {
     | 'armorPen'
     | 'dmgRed'
     | 'acc'
-    | 'eva';
+    | 'eva'
+    | 'skillDmgPct'
+    | 'healingPowerPct'
+    | 'effectAccPct'
+    | 'qiGainPct'
+    | 'blockPct';
   label: string;
   value: number;
   suffix: string;
@@ -685,6 +775,7 @@ export interface CraftedItem {
   name: string;
   setId: SetId;
   slot: SlotId;
+  weaponClass?: WeaponClass;
   tier: number;
   icon: string;
   tint: 'none' | 'jade';
@@ -1446,6 +1537,10 @@ export interface HeroComputedStats {
   atk: number;
   def: number;
   hp: number;
+  str: number;
+  agi: number;
+  int: number;
+  spi: number;
   crit: number;
   critDmg: number;
   armorPen: number;
@@ -1455,10 +1550,16 @@ export interface HeroComputedStats {
   spd: number;
   bossDmg: number;
   lifesteal: number;
+  skillDmgPct: number;
+  healingPowerPct: number;
+  effectAccPct: number;
+  qiGainPct: number;
+  blockPct: number;
   finalDmgPct: number;
   expeditionSpeedPct: number;
   rareDropPct: number;
   cp: number;
+  cappedFlags?: StatCapFlags;
   progressionTips?: {
     codex: string;
     meridian: string;

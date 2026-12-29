@@ -116,6 +116,16 @@ export const InboxModal: React.FC<Props> = ({ state, onClaimMail, onClaimAllMail
                     {m.rewardStones ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardStones} Batu+</span> : null}
                     {m.rewardTickets ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardTickets} Tiket Relik</span> : null}
                     {m.rewardStabilizer ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardStabilizer} Stabilizer</span> : null}
+                    {m.rewardReforge ? (
+                      <span className="rounded border border-cyan-400/50 bg-cyan-950/60 px-1.5 py-0.5 font-bold text-cyan-200">
+                        +{m.rewardReforge} Reforge Essence
+                      </span>
+                    ) : null}
+                    {m.rewardTransferScrolls ? (
+                      <span className="rounded border border-amber-400/50 bg-amber-950/60 px-1.5 py-0.5 font-bold text-amber-200">
+                        +{m.rewardTransferScrolls} Gulungan Pewarisan
+                      </span>
+                    ) : null}
                     {m.rewardStarSeal ? (
                       <span className="rounded border border-amber-400/50 bg-amber-950/60 px-1.5 py-0.5 font-bold text-amber-200">
                         +{m.rewardStarSeal} Segel Bintang

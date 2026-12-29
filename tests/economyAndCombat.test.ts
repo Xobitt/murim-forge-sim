@@ -265,13 +265,14 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       it.equippedBy = 'vex';
       return it;
     });
-    // Socket a T5 Ruby + T5 Jade to verify T3-T5 secondary stats & star scaling
+    // Socket a T5 Ruby + T5 Jade to verify v3.5.5 specialized gems & damped star scaling
     gear[0].gems = [createGem('ruby', 5, 2), createGem('jade', 5, 0)];
     const rubyT5s2 = getGemEffectiveStats('ruby', 5, 2);
-    expect(rubyT5s2.armorPen).toBe(Math.round(14 * 1.7)); // T5 14% * (1 + 2*0.35)
+    expect(rubyT5s2.str).toBe(Math.round(60 * 1.6)); // T5 STR 60 * (1 + 2*0.30)
+    expect(rubyT5s2.crit).toBe(Math.round(8 * 1.24)); // T5 CRIT 8% * (1 + 2*0.12)
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
-    expect(jadeT5.critDmg).toBe(40);
-    expect(jadeT5.acc).toBe(35);
+    expect(jadeT5.def).toBe(50);
+    expect(jadeT5.healingPowerPct).toBe(16);
 
     const loadout = Object.fromEntries(gear.map((g) => [g.slot, g.id]));
     const s1 = {
@@ -287,47 +288,47 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
 
     const st1 = computeHeroStats(s1, 'vex');
     const st5 = computeHeroStats(s5, 'vex');
-    // Void Phantom 6pc +45% CritDMG connected directly into critDmg (>= 150 + 45)
-    expect(st1.critDmg).toBeGreaterThanOrEqual(195);
-    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & adds +200% Awakening CritDMG + +35% Assassin Sect Legion CritDMG
+    // Void Phantom 6pc +38% CritDMG connected directly into critDmg
+    expect(st1.critDmg).toBeGreaterThanOrEqual(220);
+    // ★5 (2.20x) multiplies full Base+Gear+Gem ATK & stays within healthy hard-capped CritDMG <= 450%
     expect(st5.atk).toBeGreaterThan(st1.atk * 2.1);
-    expect(st5.critDmg).toBe(st1.critDmg + 200 + 35);
+    expect(st5.critDmg).toBeGreaterThan(st1.critDmg);
+    expect(st5.critDmg).toBeLessThanOrEqual(450);
     expect(st5.cp).toBeGreaterThan(st1.cp * 1.45);
   });
 
   it('evaluates all 4 RPG counter-stat pairs (Anti-Crit/CritDMG, ArmorPen/DmgRed, Acc/Eva, Lifesteal/Anti-Heal)', () => {
-    // T1-T2 beginner-friendly 0%, T5 Sovereign Void balanced v3.3.2 resistances
+    // T1-T2 beginner-friendly 0%, T5 Sovereign Void recalibrated v3.5.5 resistances
     expect(getEnemyResistances({ kind: 'dungeon', tier: 2 })).toEqual({ critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0 });
     const t5Res = getEnemyResistances({ kind: 'dungeon', tier: 5 });
-    expect(t5Res).toEqual({ critRes: 120, antiHeal: 75, dmgRed: 50, eva: 45 });
+    expect(t5Res).toEqual({ critRes: 45, antiHeal: 22, dmgRed: 35, eva: 22 });
 
     const baseHero = computeHeroStats(createInitialState(), 'kael');
-    const weakSquad = [{ ...baseHero, crit: 40, critDmg: 160, armorPen: 5, dmgRed: 10, acc: 100, eva: 5, lifesteal: 20 }];
+    const weakSquad = [{ ...baseHero, crit: 35, critDmg: 160, armorPen: 5, dmgRed: 10, acc: 100, eva: 5, lifesteal: 10 }];
     const endgameSquad = [
-      { ...baseHero, crit: 260, critDmg: 650, armorPen: 85, dmgRed: 55, acc: 165, eva: 45, lifesteal: 135 },
+      { ...baseHero, crit: 100, critDmg: 420, armorPen: 70, dmgRed: 60, acc: 155, eva: 42, lifesteal: 25 },
     ];
 
     const weakRes = evaluateSquadCounterStats(weakSquad, t5Res);
     const strongRes = evaluateSquadCounterStats(endgameSquad, t5Res);
 
-    // Weak squad gets crushed by T5 Anti-Crit (0% crit), Evasion (55% hit), Zirah (45% dmgRed), Anti-Heal (0% lifesteal)
+    // Weak squad gets heavily resisted by T5 Anti-Crit (0% crit), Evasion (78% hit), Zirah (30% dmgRed), Anti-Heal (0% lifesteal)
     expect(weakRes.netCrit).toBe(0);
-    expect(weakRes.netHit).toBe(55);
-    expect(weakRes.effectiveEnemyDmgRed).toBe(45);
+    expect(weakRes.netHit).toBe(78);
+    expect(weakRes.effectiveEnemyDmgRed).toBe(30);
     expect(weakRes.netLifesteal).toBe(0);
 
-    // Uncapped endgame squad penetrates all 4 counter-stats & triggers Super Crit + Armor Shatter
-    expect(strongRes.netCrit).toBe(140);
-    expect(strongRes.critChance).toBe(100);
-    expect(strongRes.superCritBonusPct).toBe(20);
+    // Recalibrated endgame squad penetrates all 4 counter-stats & triggers Armor Shatter
+    expect(strongRes.netCrit).toBe(55);
+    expect(strongRes.critChance).toBe(55);
     expect(strongRes.effectiveEnemyDmgRed).toBe(0);
     expect(strongRes.armorShatterBonusPct).toBeGreaterThan(0);
     expect(strongRes.netHit).toBe(100);
-    expect(strongRes.netLifesteal).toBe(60);
-    expect(strongRes.combatMult).toBeGreaterThan(weakRes.combatMult * 8);
+    expect(strongRes.netLifesteal).toBe(3);
+    expect(strongRes.combatMult).toBeGreaterThan(weakRes.combatMult * 3);
   });
 
-  it('v3.3.2 3-tier stat scaling keeps T5 +45 ★2 & Awakening ★5 Hero stats healthy (no 3500% CRIT / 5000% Boss DMG)', () => {
+  it('v3.5.5 recalibrated scaling keeps T5 +45 ★2 & Awakening ★5 Hero stats strictly within Hard Caps', () => {
     const base = createInitialState();
     const psIds = ['ps_weapon', 'ps_helm', 'ps_armor', 'ps_boots', 'ps_ring', 'ps_amulet'] as const;
     const gear = psIds.map((id) => {
@@ -348,11 +349,14 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       'long_di',
     );
 
-    expect(st.crit).toBeLessThan(350);
-    expect(st.crit).toBeGreaterThanOrEqual(80);
-    expect(st.critDmg).toBeGreaterThan(300);
-    expect(st.lifesteal).toBeLessThan(200);
-    expect(st.bossDmg).toBeLessThan(600);
+    expect(st.crit).toBeLessThanOrEqual(100);
+    expect(st.crit).toBeGreaterThanOrEqual(45);
+    expect(st.critDmg).toBeGreaterThanOrEqual(200);
+    expect(st.critDmg).toBeLessThanOrEqual(450);
+    expect(st.lifesteal).toBeLessThanOrEqual(25);
+    expect(st.dmgRed).toBeLessThanOrEqual(65);
+    expect(st.eva).toBeLessThanOrEqual(45);
+    expect(st.bossDmg).toBeLessThanOrEqual(150);
     expect(st.spd).toBeLessThan(600);
   });
 
@@ -747,10 +751,10 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     // 1) Difficulty unlocks strictly require 3 clears of previous tier
     expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'normal').unlocked).toBe(true);
     expect(getDungeonDifficultyUnlock(state, 'crypt_iron', 'hard').unlocked).toBe(false);
-    expect(getDungeonEffectiveStats(d1, 'hard').recommendedCp).toBe(d1.recommendedCp * 4);
-    expect(getDungeonEffectiveStats(d1, 'nightmare').recommendedCp).toBe(d1.recommendedCp * 15);
-    expect(getDungeonEffectiveStats(d1, 'hell').recommendedCp).toBe(d1.recommendedCp * 45);
-    expect(getDungeonEffectiveStats(d1, 'hell').resistances.critRes).toBe(100);
+    expect(getDungeonEffectiveStats(d1, 'hard').recommendedCp).toBe(Math.round(d1.recommendedCp * 2.8));
+    expect(getDungeonEffectiveStats(d1, 'nightmare').recommendedCp).toBe(Math.round(d1.recommendedCp * 7.5));
+    expect(getDungeonEffectiveStats(d1, 'hell').recommendedCp).toBe(Math.round(d1.recommendedCp * 18));
+    expect(getDungeonEffectiveStats(d1, 'hell').resistances.critRes).toBe(60);
 
     state = {
       ...state,

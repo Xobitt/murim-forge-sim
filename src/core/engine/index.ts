@@ -1,4 +1,5 @@
 export * from './constants';
+export * from './roleStats';
 export * from './enhance';
 export * from './crafting';
 export * from './ascension';

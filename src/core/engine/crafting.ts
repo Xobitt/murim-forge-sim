@@ -36,6 +36,7 @@ import {
   uid,
 } from './constants';
 import { getItemMaxEnhance, getItemPowerScore, sanitizeGem } from './enhance';
+import { getWeaponClassForBlueprint } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 
 export function canAffordMaterials(
@@ -312,7 +313,7 @@ export function executeGachaReforgePure(
   return { ok: true, state: nextState, rollsUsed, stoppedOnGrade, candidate: bestCandidate };
 }
 
-const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp']);
+const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp', 'str', 'agi', 'int', 'spi']);
 
 function scaleBlueprintBaseStat(key: keyof Stats, rawVal: number, rMetaStatMult: number, qualityScore: number): number {
   const qFactor = 0.92 + (qualityScore / 100) * 0.16;
@@ -320,10 +321,10 @@ function scaleBlueprintBaseStat(key: keyof Stats, rawVal: number, rMetaStatMult:
     return Math.max(1, Math.round(rawVal * rMetaStatMult * qFactor));
   }
   if (key === 'critDmg') {
-    const damped = 1 + (rMetaStatMult - 1) * 0.55;
+    const damped = 1 + (rMetaStatMult - 1) * 0.3;
     return Math.max(1, Math.round(rawVal * damped * qFactor));
   }
-  const rateDamped = 1 + (rMetaStatMult - 1) * 0.35;
+  const rateDamped = 1 + (rMetaStatMult - 1) * 0.25;
   return Math.max(1, Math.round(rawVal * rateDamped * qFactor));
 }
 
@@ -345,6 +346,7 @@ export function createCraftedItem(
 
   const subStats = rollSubStats(blueprint.tier, rarity, blueprint.slot);
   const baseValue = Math.round(blueprint.basePrice * rMeta.priceMult * (0.95 + (qualityScore / 100) * 0.25));
+  const weaponClass = blueprint.slot === 'weapon' ? getWeaponClassForBlueprint(blueprint) : undefined;
 
   return {
     id: uid('itm'),
@@ -352,6 +354,7 @@ export function createCraftedItem(
     name: blueprint.name,
     setId: blueprint.setId,
     slot: blueprint.slot,
+    ...(weaponClass ? { weaponClass } : {}),
     tier: blueprint.tier,
     icon: toWebpPath(blueprint.icon),
     tint: blueprint.tint,
@@ -642,17 +645,21 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   const qualityScore = typeof raw.qualityScore === 'number' ? raw.qualityScore : 70;
   const rMeta = RARITY_META[rarity];
 
-  // Auto-normalize baseStats for v3.3.2: backfill new blueprint stats (critDmg/armorPen/dmgRed/acc/eva)
-  // & smoothly clamp legacy over-inflated Kasta 2/3 rate base stats without touching core ATK/DEF/HP!
-  const rawBase: Stats = raw.baseStats && typeof raw.baseStats === 'object' ? { ...raw.baseStats } : { ...bp.baseStats };
+  // Auto-normalize baseStats for v3.5.5: backfill new role/weapon stats & drop legacy non-glaive lifesteal inflation
+  const rawBase: Stats = {};
   (Object.entries(bp.baseStats) as [keyof Stats, number][]).forEach(([k, bpVal]) => {
     const targetVal = scaleBlueprintBaseStat(k, bpVal, rMeta.statMult, qualityScore);
-    if (typeof rawBase[k] !== 'number') {
+    const prevVal = raw.baseStats && typeof raw.baseStats === 'object' ? raw.baseStats[k] : undefined;
+    if (typeof prevVal !== 'number') {
       rawBase[k] = targetVal;
-    } else if (!CORE_FLAT_BASE.has(k) && rawBase[k]! > Math.round(targetVal * 1.25)) {
+    } else if (!CORE_FLAT_BASE.has(k) && prevVal > Math.round(targetVal * 1.25)) {
       rawBase[k] = targetVal;
+    } else {
+      rawBase[k] = prevVal;
     }
   });
+
+  const weaponClass = slot === 'weapon' ? (raw.weaponClass ?? getWeaponClassForBlueprint(bp)) : undefined;
 
   // Auto-normalize subStats: assign grade B..SSS if missing & top up Mythic/Legendary/Rare lines to v3.3.2 line count
   const normalizedSubs: SubStat[] = Array.isArray(raw.subStats)
@@ -686,6 +693,7 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
     name: typeof raw.name === 'string' ? raw.name : bp.name,
     setId: raw.setId && SET_MAP[raw.setId] ? raw.setId : bp.setId,
     slot,
+    ...(weaponClass ? { weaponClass } : {}),
     tier,
     icon: toWebpPath(typeof raw.icon === 'string' ? raw.icon : bp.icon),
     tint: raw.tint === 'jade' ? 'jade' : bp.tint,

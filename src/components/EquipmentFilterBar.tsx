@@ -2,12 +2,14 @@ import React from 'react';
 import { Layers, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_EQUIPMENT_FILTER,
+  WEAPON_CLASS_META,
+  WEAPON_CLASS_ORDER,
   isEquipmentFilterActive,
   type EquipmentFilterState,
   type EquipmentSortBy,
   type EquipmentStatusFilter,
 } from '../core/engine';
-import type { RarityId, SlotId } from '../core/types';
+import type { RarityId, SlotId, WeaponClass } from '../core/types';
 
 interface Props {
   value: EquipmentFilterState;
@@ -144,7 +146,12 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
                   key={s.id}
                   type="button"
                   title={s.label}
-                  onClick={() => patch({ slot: s.id })}
+                  onClick={() =>
+                    patch({
+                      slot: s.id,
+                      weaponClass: s.id !== 'all' && s.id !== 'weapon' ? 'all' : value.weaponClass,
+                    })
+                  }
                   className={`truncate rounded-md border font-bold transition-colors ${
                     compact
                       ? 'min-h-[21px] flex-1 min-w-[28px] px-1 text-[8px] text-center'
@@ -159,6 +166,31 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
                 </button>
               );
             })}
+          </div>
+        )}
+
+        {/* Row 2b: Weapon Class Sub-Filter (visible when slot is 'weapon' or 'all') */}
+        {!hideSlotFilter && (value.slot === 'weapon' || value.slot === 'all') && (
+          <div className="flex min-w-0 items-center gap-1">
+            <select
+              aria-label="Filter Kelas Senjata"
+              value={value.weaponClass ?? 'all'}
+              onChange={(e) => {
+                const wc = e.target.value as 'all' | WeaponClass;
+                patch({
+                  weaponClass: wc,
+                  slot: wc !== 'all' ? 'weapon' : value.slot,
+                });
+              }}
+              className={selectCls}
+            >
+              <option value="all">Kelas Senjata: Semua (6 Role)</option>
+              {WEAPON_CLASS_ORDER.map((wc) => (
+                <option key={wc} value={wc}>
+                  {WEAPON_CLASS_META[wc].name} ({WEAPON_CLASS_META[wc].roleLabel})
+                </option>
+              ))}
+            </select>
           </div>
         )}
 

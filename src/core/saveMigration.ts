@@ -14,6 +14,8 @@ import {
   SAVE_V11_BACKUP_KEY,
   SAVE_V12_BACKUP_KEY,
   SAVE_V13_BACKUP_KEY,
+  SAVE_V14_BACKUP_KEY,
+  HERO_MAP,
   createDailyQuests,
   createWeeklyQuests,
   createDefaultArenaState,
@@ -29,10 +31,13 @@ import {
   createDefaultSquads,
   createInitialState,
   createInitialWorldBoss,
+  createMigrationV15Mail,
   createWelcomeMail,
+  findWeaponBlueprintForSetAndClass,
   generateBlackMarketOffers,
   generateCustomer,
   generateSectOrders,
+  getHeroRequiredWeaponClass,
   getTodayKey,
   getWeekKey,
   getVipTierInfo,
@@ -81,8 +86,32 @@ export function migrateSaveData(raw: unknown): GameState {
   if (!raw || typeof raw !== 'object') return defaults;
   const src = raw as Partial<GameState>;
 
+  const rawSchemaVersion = typeof src.schemaVersion === 'number' ? src.schemaVersion : 1;
+  const migratingToV15 = rawSchemaVersion < 15;
+
   const inventory = Array.isArray(src.inventory)
-    ? src.inventory.map((it) => sanitizeItem(it))
+    ? src.inventory.map((rawIt) => {
+        const clean = sanitizeItem(rawIt);
+        // v14 -> v15 Migration: auto-convert equipped weapons to match their Hero's Role weaponClass
+        // while preserving 100% of enhanceLevel, stars, rarity, gems, subStats, and locked state!
+        if (migratingToV15 && clean.slot === 'weapon' && clean.equippedBy && HERO_MAP[clean.equippedBy]) {
+          const reqClass = getHeroRequiredWeaponClass(clean.equippedBy);
+          if (clean.weaponClass !== reqClass) {
+            const targetBp = findWeaponBlueprintForSetAndClass(clean.setId, reqClass);
+            if (targetBp) {
+              return sanitizeItem({
+                ...clean,
+                blueprintId: targetBp.id,
+                name: targetBp.name,
+                weaponClass: reqClass,
+                baseStats: undefined,
+              });
+            }
+            return { ...clean, weaponClass: reqClass };
+          }
+        }
+        return clean;
+      })
     : defaults.inventory;
 
   const today = getTodayKey();
@@ -226,7 +255,7 @@ export function migrateSaveData(raw: unknown): GameState {
   const migrated: GameState = {
     ...defaults,
     ...src,
-    version: 14,
+    version: 15,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     arenaCoins:
       typeof src.arenaCoins === 'number' && Number.isFinite(src.arenaCoins) && src.arenaCoins >= 0
@@ -553,6 +582,11 @@ export function migrateSaveData(raw: unknown): GameState {
     migrated.sectOrders = generateSectOrders(migrated, 3);
   }
 
+  // v14 -> v15 One-time automatic migration compensation mail (+150 Reforge Essence + 5 Transfer Scrolls)
+  if (migratingToV15 && !migrated.inbox.some((m) => m.id === 'mail_migration_v15')) {
+    migrated.inbox = [createMigrationV15Mail(), ...migrated.inbox];
+  }
+
   // Retroactive Codex scan: immediately discovers all blueprints in legacy inventory & mastery
   migrated.codex = scanCodexRetroactive(migrated);
 
@@ -614,7 +648,9 @@ export function loadAndMigrateFromStorage(): {
                               ? SAVE_V11_BACKUP_KEY
                               : oldSchema === 12
                                 ? SAVE_V12_BACKUP_KEY
-                                : SAVE_V13_BACKUP_KEY;
+                                : oldSchema === 13
+                                  ? SAVE_V13_BACKUP_KEY
+                                  : SAVE_V14_BACKUP_KEY;
         localStorage.setItem(backupKey, rawStr);
       } catch {
         // Ignore backup quota issues

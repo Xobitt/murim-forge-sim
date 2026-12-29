@@ -1,6 +1,6 @@
 # Murim Forge — Architecture Map
 
-Compact feature-sliced layout (`schemaVersion: 14`, v3.5.3 offline-first & online-ready). Read this first before exploring files.
+Compact feature-sliced layout (`schemaVersion: 15`, v3.5.5 Part 1 Grand Stat Recalibration & 6 Role-Bound Weapon Classes). Read this first before exploring files.
 
 ## Root
 - `index.html` — Viewport (`100dvh`, `viewport-fit=cover`, `user-scalable=no`), `Cinzel` display font, obsidian theme-color.
@@ -13,7 +13,8 @@ Compact feature-sliced layout (`schemaVersion: 14`, v3.5.3 offline-first & onlin
 ## `src/core/` & `src/hooks/` (State, Modular Engine, Thin Actions, Save, Lifecycle & Audio)
 - `src/core/types.ts` — Domain models (`GameState` v14, `ArenaState`/`ArenaOpponent`/`ArenaLeagueDef`, `RaidsState`/`DailyRaidRoomDef`/`WeeklyRaidPhaseDef`, `GoldExchangeState`, `WeeklyQuestsState`, `ActivityMilestoneDef`, `DungeonDifficulty`, `WorldBossMilestoneDef`, `AbyssMilestoneDef`, full 12 RPG `Stats`, `CodexState`, `PermanentPillDef`, `ArtifactDef`, `BattleSimReport`, `SectOrderDef`, billing/VIP).
 - `src/core/engine/` — Pure domain DAG (0 React/DOM/browser deps) re-exported via `index.ts`:
-  - `constants.ts` (maps, save keys v1–v14, `getTodayKey`/`getWeekKey`, `DUNGEON_DIFFICULTIES`, `toWebpPath`, `ITEM_ICONS` incl. `skill_book`/`transfer_scroll`, `ITEM_INFO_CATALOG` incl. `arena_coin`/`jade_currency`/`relic_ticket`, titles, tiers, squads, `VIP_TIERS`/`getVipTierInfo`, `AWAKENING_STAT_MULTIPLIERS`, Pass XP & costs)
+  - `constants.ts` (maps, save keys v1–v15, `getTodayKey`/`getWeekKey`, recalibrated `DUNGEON_DIFFICULTIES`, `toWebpPath`, `ITEM_ICONS`, `ITEM_INFO_CATALOG`, 6-Role `SUBSTAT_POOL`, `createMigrationV15Mail`, titles, tiers, squads, `VIP_TIERS`, `AWAKENING_STAT_MULTIPLIERS`, Pass XP & costs)
+  - `roleStats.ts` (v3.5.5 Part 1 pure Role Stat Engine: 6 Role Combat Profiles w/ `dmgCoef`/`hpMult`/`defMult`/`aggroWeight`, 6 Role-Bound `WeaponClass` metadata, `STAT_HARD_CAPS` + `applyStatHardCaps`, standard RPG `computeDefMitigation`, `canHeroEquipItem`, `findWeaponBlueprintForSetAndClass`)
   - `enhance.ts` (`+90` 3-tier stat scaling: full ATK/HP/DEF, high CritDMG, damped rates/BossDMG; `enhanceItemPure`, non-destructive `transferEnhanceLevelPure` w/ 80% cap-overflow refund & gem move, Spirit Gems w/ T3–T5 secondary stats, **O(1) Binomial `sampleBinomialPure`**, crash-proof `batchFuseGemPure` & cascading `autoFuseAllGemsPure`)
   - `crafting.ts` (forge rolls, `batchForgePure` up to `MAX_BATCH_FORGE = 1000` w/ inline auto-salvage up to `≤ Legendary`, B–SSS Sub-Stat Gacha `rollGachaSubStatsPure` & `executeGachaReforgePure` w/ line locks, flexible `salvageBulkItemsPure` up to `≤ Legendary` + `25/50/75/100%`, `salvageAutoPure`, `sanitizeItem`)
   - `ascension.ts` (strict `same-blueprintId + same-rarity + same-stars` pyramid `★0–★5`, **Star Protection Seal**, 65% Enhance Stone refund, single-pass `batchAscendItemsPure` & O(1) Binomial `batchAscendGemsPure`)
@@ -38,13 +39,13 @@ Compact feature-sliced layout (`schemaVersion: 14`, v3.5.3 offline-first & onlin
   - `useSimulationLoops.ts` (1s main tick + Monthly Pass mail + 5s ended auction auto-replace via `services.auction`, 2.5s Auto-Shop, 2.2s highest-CP free-squad Auto-Climb Abyss)
 - `src/core/GameContext.tsx` — Slim composition shell with 1.5s debounced auto-save exporting `GameProvider` & `useGame()`.
 - `src/core/TickContext.tsx` — Isolated 1s clock (`nowTs`) & `worldFeed` context preventing grid re-renders.
-- `src/core/saveMigration.ts` — `v1–v13 → v14` deep-merge migration + retroactive Codex & `dungeonClears` scan + v13/v14 `arenaCoins`/`arena`/`raids`/`goldExchange`/`weeklyQuests`/`dailyActivityPoints`/`weeklyActivityPoints`, `computeOfflineReward`, `sanitizeGem`, `.png → .webp`, FNV-1a checksum, `MF2:` export/import.
+- `src/core/saveMigration.ts` — `v1–v14 → v15` deep-merge migration (auto-remaps equipped weapons to Hero Role `weaponClass` preserving `+lv`/`★`/`gems` + 1× `+150 Reforge Essence & +5 Gulungan Pewarisan` mail) + retroactive Codex & `dungeonClears` scan, `computeOfflineReward`, `sanitizeGem`, `.png → .webp`, FNV-1a checksum, `MF2:` export/import.
 - `src/core/platformHooks.ts` — `useAndroidLifecycle` (`visibilitychange`, `pagehide`, `beforeunload`, Capacitor `appStateChange` & `backButton`).
 - `src/core/audio.ts` — Hybrid Flow Music BGM + Web Audio metallic SFX & `playShatter`.
 - `src/hooks/useHoldRepeat.ts` — Universal progressive Hold-to-Repeat pointer hook.
 
 ## `src/data/` (Data-Driven JSON Tables, all `.webp`)
-- `blueprints.json` (36 T1–T5), `sets.json` (6 sets), `materials.json` (8 materials), `potions.json`, `roles.json` (6 standard Hero Roles), `heroes.json` (12 heroes / 3 squads w/ `roleId` & `qiElement`), `skills.json` (48 skills S1–S4 w/ `animKey`/`vfxKey`), `codex.json` (5 Gelar Empu + Conquest milestones), `artifacts.json` (5 Squad Artifacts), `enemies.json` (11 enemies across 4 castes & 5 archetypes), `dungeons.json` (5 dungeons w/ structured 3-wave encounters), `events.json`.
+- `blueprints.json` (66 T1–T5 blueprints incl. 6 Role-Bound Weapon Classes across all 6 sets), `sets.json` (6 sets, no universal Lifesteal), `materials.json` (8 materials), `potions.json`, `roles.json` (6 calibrated Hero Roles), `heroes.json` (12 heroes / 3 squads w/ `roleId` & `qiElement`), `skills.json` (48 skills S1–S4 w/ `animKey`/`vfxKey`), `codex.json` (5 Gelar Empu + Conquest milestones), `artifacts.json` (5 Squad Artifacts), `enemies.json` (11 enemies across 4 castes & 5 archetypes), `dungeons.json` (5 recalibrated dungeons w/ structured 3-wave encounters), `events.json`.
 
 ## `src/services/` (Offline-First → Online-Ready Layer)
 - `types.ts` (full `ITimeService`, `IArenaService`, `IRaidService`, `IAuctionService`, `IBillingService`, `ISaveService`, etc.), `index.ts`, `local/` (`timeService`, `arenaService`, `raidService`, `saveService`, `leaderboardService`, `auctionService`, `worldFeedService`, `worldBossService`, `billingService`), `remote/README.md`.
