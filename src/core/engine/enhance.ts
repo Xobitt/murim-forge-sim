@@ -13,6 +13,8 @@ import type {
 } from '../types';
 import { PASS_XP_REWARDS, SUBSTAT_GRADE_META, SUBSTAT_POOL_MAP, uid } from './constants';
 
+import { getItemWeaponClass } from './roleStats';
+
 export const GEM_META: Record<
   GemKind,
   {
@@ -31,8 +33,10 @@ export const GEM_META: Record<
     bg: 'rgba(244,63,94,0.18)',
     statLabel: (t) => getGemStatLabel('ruby', t, 0),
     stats: (t) => {
-      const s: Stats = { strPct: t * 2, atkPct: t * 2 };
-      if (t >= 3) s.crit = t >= 5 ? 8 : t === 4 ? 5 : 3;
+      // v3.5.10 3-slot recalibrated (~0.65x of 2-slot) — Physical Path (STR% + P.ATK% + CritDMG%)
+      const pctMap = [0, 1, 2, 4, 5, 7];
+      const s: Stats = { strPct: pctMap[t] ?? t, pAtkPct: pctMap[t] ?? t };
+      if (t >= 3) s.critDmg = t >= 5 ? 3 : t === 4 ? 2 : 1;
       return s;
     },
   },
@@ -43,8 +47,27 @@ export const GEM_META: Record<
     bg: 'rgba(56,189,248,0.18)',
     statLabel: (t) => getGemStatLabel('sapphire', t, 0),
     stats: (t) => {
-      const s: Stats = { intPct: t * 2, spiPct: t * 2, skillDmgPct: Math.round(t * 1.4), healingPowerPct: Math.round(t * 2.5) };
-      if (t >= 3) s.qiGainPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
+      // Magic/Qi Path (INT% + M.ATK% + Skill DMG%)
+      const pctMap = [0, 1, 2, 4, 5, 7];
+      const skMap = [0, 1, 2, 3, 4, 6];
+      const s: Stats = { intPct: pctMap[t] ?? t, mAtkPct: pctMap[t] ?? t, skillDmgPct: skMap[t] ?? t };
+      return s;
+    },
+  },
+  onyx: {
+    name: 'Onyx',
+    icon: '/assets/icons/gems/gem_onyx.webp',
+    color: '#94a3b8',
+    bg: 'rgba(148,163,184,0.2)',
+    statLabel: (t) => getGemStatLabel('onyx', t, 0),
+    stats: (t) => {
+      // Tempo & Penetration (AGI% + SPD + CRIT% + ArmorPen%)
+      const pctMap = [0, 1, 2, 4, 5, 7];
+      const s: Stats = { agiPct: pctMap[t] ?? t, spd: t * 3 };
+      if (t >= 3) {
+        s.crit = t >= 5 ? 6 : t === 4 ? 4 : 2;
+        s.armorPen = t >= 5 ? 6 : t === 4 ? 4 : 2;
+      }
       return s;
     },
   },
@@ -55,36 +78,55 @@ export const GEM_META: Record<
     bg: 'rgba(16,185,129,0.18)',
     statLabel: (t) => getGemStatLabel('jade', t, 0),
     stats: (t) => {
-      // v3.5.7 Jade calibration: VIT% 6% + HP% 8% + DEF% 8% at T5 (aligns Tank Gem CP gain ~+75% w/ DPS), Block% 3%, HealRecv% 8%!
-      const vitMap = [0, 1, 2, 3, 4, 6];
-      const corePctMap = [0, 2, 3, 5, 6, 8];
-      const s: Stats = { vitPct: vitMap[t] ?? t, hpPct: corePctMap[t] ?? t, defPct: corePctMap[t] ?? t };
+      // Physical Fortress (VIT% + HP% + P.DEF% + Block%)
+      const vitMap = [0, 1, 2, 3, 4, 5];
+      const hpMap = [0, 1, 2, 4, 5, 6];
+      const defMap = [0, 1, 2, 4, 5, 7];
+      const s: Stats = { vitPct: vitMap[t] ?? t, hpPct: hpMap[t] ?? t, pDefPct: defMap[t] ?? t };
       if (t >= 3) {
         s.blockPct = t >= 5 ? 3 : t === 4 ? 2 : 1;
-        s.healingReceivedPct = t >= 5 ? 8 : t === 4 ? 5 : 3;
       }
       return s;
     },
   },
-  onyx: {
-    name: 'Onyx',
-    icon: '/assets/icons/gems/gem_onyx.webp',
+  amethyst: {
+    name: 'Amethyst',
+    icon: '/assets/icons/gems/gem_amethyst.webp',
     color: '#c084fc',
-    bg: 'rgba(192,132,252,0.18)',
-    statLabel: (t) => getGemStatLabel('onyx', t, 0),
+    bg: 'rgba(192,132,252,0.2)',
+    statLabel: (t) => getGemStatLabel('amethyst', t, 0),
     stats: (t) => {
-      const s: Stats = { agiPct: t * 2, spd: t * 4 };
+      // Healer & Anti-Qi Fortress (SPI% + M.DEF% + HealingPower% + HealingReceived%)
+      const pctMap = [0, 1, 2, 4, 5, 7];
+      const healMap = [0, 2, 4, 6, 8, 11];
+      const s: Stats = { spiPct: pctMap[t] ?? t, mDefPct: pctMap[t] ?? t, healingPowerPct: healMap[t] ?? t * 2 };
       if (t >= 3) {
-        s.armorPen = t >= 5 ? 8 : t === 4 ? 5 : 3;
-        s.acc = t >= 5 ? 10 : t === 4 ? 6 : 4;
+        s.healingReceivedPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
       }
-      if (t >= 5) s.lifesteal = 3;
+      return s;
+    },
+  },
+  topaz: {
+    name: 'Topaz',
+    icon: '/assets/icons/gems/gem_topaz.webp',
+    color: '#fbbf24',
+    bg: 'rgba(251,191,36,0.2)',
+    statLabel: (t) => getGemStatLabel('topaz', t, 0),
+    stats: (t) => {
+      // Controller, Qi Battery & Sustain (EffectAcc% + QiGain% + Acc% + HPRegen%/s)
+      const effMap = [0, 2, 4, 6, 8, 11];
+      const qiMap = [0, 1, 2, 3, 5, 7];
+      const s: Stats = { effectAccPct: effMap[t] ?? t * 2, qiGainPct: qiMap[t] ?? t };
+      if (t >= 3) {
+        s.acc = t >= 5 ? 8 : t === 4 ? 5 : 3;
+        s.hpRegenPct = t >= 5 ? 0.6 : t === 4 ? 0.4 : 0.2;
+      }
       return s;
     },
   },
 };
 
-export const GEM_KINDS: GemKind[] = ['ruby', 'sapphire', 'jade', 'onyx'];
+export const GEM_KINDS: GemKind[] = ['ruby', 'sapphire', 'jade', 'onyx', 'amethyst', 'topaz'];
 
 export function createGem(kind: GemKind, tier = 1, stars = 0): SpiritGem {
   return {
@@ -114,25 +156,34 @@ const GEM_PCT_SCALE_KEYS = new Set<keyof Stats>([
   'intPct',
   'spiPct',
   'atkPct',
+  'pAtkPct',
+  'mAtkPct',
   'defPct',
+  'pDefPct',
+  'mDefPct',
   'hpPct',
   'spd',
   'skillDmgPct',
   'healingPowerPct',
+  'effectAccPct',
 ]);
 
 export function getGemStarMultiplier(stars = 0): number {
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  return 1 + s * 0.28;
+  return 1 + s * 0.26;
 }
 
 export function getGemEffectiveStats(kind: GemKind, tier: number, stars = 0): Stats {
   const base = GEM_META[kind]?.stats(tier) ?? {};
   const s = Math.max(0, Math.min(5, Math.floor(stars)));
-  const primaryMult = 1 + s * 0.28; // T5 ★0 = 10% -> T5 ★5 = 24%
-  const rateMult = 1 + s * 0.22;    // Secondary rate stats scale cleanly up to 2.1x at ★5
+  const primaryMult = 1 + s * 0.26; // T5 ★0 = 7% -> T5 ★5 = 16% (18 gems stays in exact healthy band!)
+  const rateMult = 1 + s * 0.2;
   const out: Stats = {};
   (Object.entries(base) as [keyof Stats, number][]).forEach(([k, v]) => {
+    if (k === 'hpRegenPct') {
+      out.hpRegenPct = Math.round(v * (1 + s * 0.18) * 10) / 10;
+      return;
+    }
     const mult = k === 'lifesteal' ? 1 + s * 0.2 : GEM_PCT_SCALE_KEYS.has(k) ? primaryMult : rateMult;
     out[k] = Math.round(v * mult);
   });
@@ -147,15 +198,22 @@ export function getGemStatLabel(kind: GemKind, tier: number, stars = 0): string 
   if (s.agiPct) parts.push(`AGI +${s.agiPct}%`);
   if (s.intPct) parts.push(`INT +${s.intPct}%`);
   if (s.spiPct) parts.push(`SPI +${s.spiPct}%`);
+  if (s.pAtkPct) parts.push(`P.ATK +${s.pAtkPct}%`);
+  if (s.mAtkPct) parts.push(`M.ATK +${s.mAtkPct}%`);
   if (s.atkPct) parts.push(`ATK +${s.atkPct}%`);
+  if (s.pDefPct) parts.push(`P.DEF +${s.pDefPct}%`);
+  if (s.mDefPct) parts.push(`M.DEF +${s.mDefPct}%`);
   if (s.defPct) parts.push(`DEF +${s.defPct}%`);
   if (s.hpPct) parts.push(`HP +${s.hpPct}%`);
   if (s.spd) parts.push(`SPD +${s.spd}`);
   if (s.crit) parts.push(`CRIT +${s.crit}%`);
+  if (s.critDmg) parts.push(`CritDMG +${s.critDmg}%`);
   if (s.blockPct) parts.push(`Blokir +${s.blockPct}%`);
   if (s.healingReceivedPct) parts.push(`HealRecv +${s.healingReceivedPct}%`);
+  if (s.hpRegenPct) parts.push(`Regen +${s.hpRegenPct}%/d`);
   if (s.skillDmgPct) parts.push(`SkillDMG +${s.skillDmgPct}%`);
   if (s.healingPowerPct) parts.push(`Heal +${s.healingPowerPct}%`);
+  if (s.effectAccPct) parts.push(`Ef.Acc +${s.effectAccPct}%`);
   if (s.qiGainPct) parts.push(`Isi Qi +${s.qiGainPct}%`);
   if (s.armorPen) parts.push(`Pen +${s.armorPen}%`);
   if (s.acc) parts.push(`Akurasi +${s.acc}%`);
@@ -168,10 +226,20 @@ export function getGemFuseSuccessRate(tier: number): number {
   return table[tier] ?? 0;
 }
 
-export function getItemMaxSockets(rarity: RarityId): number {
-  if (rarity === 'mythic' || rarity === 'legendary') return 2;
-  if (rarity === 'epic') return 1;
-  return 0;
+/**
+ * v3.5.10 3-Socket Tier Progression (T1–T2: 1 slot, T3: 2 slots, T4–T5: 3 slots):
+ * - Common / Rare: 0 sockets
+ * - Epic: 1 socket (T1–T3), 2 sockets (T4–T5)
+ * - Legendary / Mythic: 1 socket (T1–T2), 2 sockets (T3), 3 sockets (T4–T5 -> Stone Seal Formations!)
+ * Default `tier = 5` keeps legacy 1-arg callers backwards compatible.
+ */
+export function getItemMaxSockets(rarity: RarityId, tier = 5): number {
+  if (rarity === 'common' || rarity === 'rare') return 0;
+  const t = Math.max(1, Math.min(5, Math.floor(tier || 5)));
+  if (rarity === 'epic') return t >= 4 ? 2 : 1;
+  if (t <= 2) return 1;
+  if (t === 3) return 2;
+  return 3;
 }
 
 /** Risk-aware 3->1 Gem Fusion: T1->T2 is 100% safe, T2+ can shatter and lose all 3 gems */
@@ -227,7 +295,7 @@ export function sampleBinomialPure(
 
 /** Fuse All is strictly limited to 100%-safe T1 -> T2 fusions to protect high-tier gems (O(N) single pass) */
 export function fuseAllGems(gems: SpiritGem[]): { gems: SpiritGem[]; fusedCount: number } {
-  const t1Counts: Record<GemKind, number> = { ruby: 0, sapphire: 0, jade: 0, onyx: 0 };
+  const t1Counts: Record<GemKind, number> = { ruby: 0, sapphire: 0, onyx: 0, jade: 0, amethyst: 0, topaz: 0 };
   const kept: SpiritGem[] = [];
 
   for (let i = 0; i < gems.length; i++) {
@@ -445,7 +513,20 @@ export function getTotalEnhanceStonesInvested(item: CraftedItem): number {
  * - Crit DMG & Boss DMG: controlled growth so endgame stays within healthy 150%–450% Crit DMG & <=150% Boss DMG.
  * - Rate & Role Utility Stats: gentle damped scaling so Hard Caps feel rewarding without stat explosion.
  */
-const CORE_FLAT_KEYS = new Set<keyof Stats>(['atk', 'def', 'hp', 'vit', 'str', 'agi', 'int', 'spi']);
+const CORE_FLAT_KEYS = new Set<keyof Stats>([
+  'atk',
+  'pAtk',
+  'mAtk',
+  'def',
+  'pDef',
+  'mDef',
+  'hp',
+  'vit',
+  'str',
+  'agi',
+  'int',
+  'spi',
+]);
 
 export function getSubStatTierMultiplier(tier: number): number {
   return 1 + (Math.max(1, Math.min(5, Math.floor(tier))) - 1) * 0.12;
@@ -514,7 +595,11 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
 
   const out: Required<Stats> = {
     atk: 0,
+    pAtk: 0,
+    mAtk: 0,
     def: 0,
+    pDef: 0,
+    mDef: 0,
     hp: 0,
     vit: 0,
     str: 0,
@@ -522,7 +607,11 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     int: 0,
     spi: 0,
     atkPct: 0,
+    pAtkPct: 0,
+    mAtkPct: 0,
     defPct: 0,
+    pDefPct: 0,
+    mDefPct: 0,
     hpPct: 0,
     vitPct: 0,
     strPct: 0,
@@ -560,6 +649,43 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
     }
   });
 
+  // v3.5.10 Physical vs Magic/Qi Split (Opsi 1): auto-derive P.ATK/M.ATK/P.DEF/M.DEF cleanly for all legacy & new gear!
+  const wc = item.slot === 'weapon' ? getItemWeaponClass(item) : undefined;
+  if (out.pAtk === 0 && out.mAtk === 0 && out.atk > 0) {
+    if (item.slot === 'weapon') {
+      if (wc === 'spirit_staff' || wc === 'jade_fan' || wc === 'seal_flute') {
+        out.mAtk = out.atk;
+      } else {
+        out.pAtk = out.atk;
+      }
+    } else {
+      // Ring (and any generic non-weapon attack gear) is neutral dual-path!
+      out.pAtk = out.atk;
+      out.mAtk = out.atk;
+    }
+  }
+  if (out.pDef === 0 && out.mDef === 0) {
+    if (item.slot === 'weapon' && wc === 'shieldblade') {
+      out.pDef = Math.round(out.def * 1.32);
+      out.mDef = Math.round(out.def * 0.72);
+    } else if (item.slot === 'weapon' && wc === 'jade_fan') {
+      const fanWard = out.def > 0 ? out.def : Math.round(out.hp * 0.13);
+      out.mDef = Math.round(fanWard * 1.32);
+      out.pDef = Math.round(fanWard * 0.68);
+    } else if (out.def > 0) {
+      if (item.slot === 'helm' || item.slot === 'armor') {
+        out.pDef = Math.round(out.def * 1.3);
+        out.mDef = Math.round(out.def * 0.72);
+      } else if (item.slot === 'amulet') {
+        out.mDef = Math.round(out.def * 1.42);
+        out.pDef = Math.round(out.def * 0.62);
+      } else {
+        out.pDef = out.def;
+        out.mDef = out.def;
+      }
+    }
+  }
+
   (item.subStats ?? []).forEach((s) => {
     if (!(s.key in out)) return;
     if (CORE_FLAT_KEYS.has(s.key)) {
@@ -574,7 +700,13 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
   (item.gems ?? []).forEach((g) => {
     const gs = getGemEffectiveStats(g.kind, g.tier, g.stars ?? 0);
     (Object.entries(gs) as [keyof Stats, number][]).forEach(([k, v]) => {
-      if (k in out && typeof v === 'number') out[k] += v;
+      if (k in out && typeof v === 'number') {
+        if (k === 'hpRegenPct') {
+          out.hpRegenPct = Math.round((out.hpRegenPct + v) * 10) / 10;
+        } else {
+          out[k] += v;
+        }
+      }
     });
   });
 
@@ -583,12 +715,14 @@ export function getItemEffectiveStats(item: CraftedItem): Required<Stats> {
 
 export function getItemPowerScore(item: CraftedItem): number {
   const s = getItemEffectiveStats(item);
+  const atkVal = Math.max(s.atk, s.pAtk, s.mAtk);
+  const defVal = Math.max(s.def, Math.round((s.pDef + s.mDef) / 2));
   return Math.round(
-    s.atk * 2.8 +
-      s.def * 2.1 +
+    atkVal * 2.8 +
+      defVal * 2.1 +
       s.hp * 0.36 +
       (s.vit + s.str + s.agi + s.int + s.spi) * 2.3 +
-      (s.atkPct + s.defPct + s.hpPct + s.vitPct + s.strPct + s.agiPct + s.intPct + s.spiPct) * 24 +
+      (s.atkPct + s.pAtkPct + s.mAtkPct + s.defPct + s.pDefPct + s.mDefPct + s.hpPct + s.vitPct + s.strPct + s.agiPct + s.intPct + s.spiPct) * 24 +
       s.crit * 18 +
       s.critDmg * 10 +
       s.armorPen * 18 +
@@ -608,17 +742,19 @@ export function getItemPowerScore(item: CraftedItem): number {
   );
 }
 
-/** Role-aware Item Power Score used by Auto-Equip so Tanks/Supports/Controllers always pick Role-optimal gear! */
+/** Role-aware Item Power Score (v3.5.10 Physical vs Magic/Qi aware!) used by Auto-Equip & Recommendations */
 export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId): number {
   const s = getItemEffectiveStats(item);
+  const avgDef = Math.round((s.pDef + s.mDef) / 2);
   switch (roleId) {
     case 'tank':
       return Math.round(
         s.vit * 4.2 +
-          s.def * 3.4 +
+          s.pDef * 2.1 +
+          s.mDef * 1.6 +
           s.hp * 0.55 +
-          s.atk * 0.8 +
-          (s.vitPct * 48 + s.defPct * 42 + s.hpPct * 40) +
+          s.pAtk * 0.8 +
+          (s.vitPct * 48 + (s.pDefPct + s.defPct) * 42 + s.mDefPct * 38 + s.hpPct * 40) +
           s.dmgRed * 44 +
           s.blockPct * 38 +
           s.healingReceivedPct * 36 +
@@ -630,10 +766,11 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
       return Math.round(
         s.spi * 4.5 +
           s.hp * 0.48 +
-          s.def * 2.4 +
+          s.mDef * 1.8 +
+          s.pDef * 1.0 +
           s.vit * 2.0 +
-          s.atk * 0.9 +
-          (s.spiPct * 50 + s.hpPct * 34 + s.defPct * 26 + s.vitPct * 24) +
+          s.mAtk * 1.0 +
+          (s.spiPct * 50 + s.mDefPct * 32 + s.hpPct * 34 + s.defPct * 24 + s.vitPct * 24) +
           s.healingPowerPct * 48 +
           s.qiGainPct * 40 +
           s.healingReceivedPct * 28 +
@@ -643,10 +780,10 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'assassin':
       return Math.round(
         s.agi * 4.4 +
-          s.atk * 3.8 +
+          s.pAtk * 3.9 +
           s.hp * 0.25 +
-          s.def * 1.1 +
-          (s.agiPct * 48 + s.atkPct * 44) +
+          avgDef * 1.1 +
+          (s.agiPct * 48 + (s.pAtkPct + s.atkPct) * 46) +
           s.crit * 34 +
           s.critDmg * 24 +
           s.armorPen * 32 +
@@ -657,10 +794,10 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'breaker':
       return Math.round(
         s.int * 4.4 +
-          s.atk * 3.7 +
+          s.mAtk * 3.9 +
           s.hp * 0.25 +
-          s.def * 1.1 +
-          (s.intPct * 48 + s.atkPct * 42) +
+          avgDef * 1.1 +
+          (s.intPct * 48 + (s.mAtkPct + s.atkPct) * 46) +
           s.skillDmgPct * 36 +
           s.critDmg * 20 +
           s.crit * 24 +
@@ -671,11 +808,12 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'fighter':
       return Math.round(
         s.str * 4.0 +
-          s.atk * 3.1 +
+          s.pAtk * 3.2 +
           s.hp * 0.42 +
-          s.def * 2.1 +
+          s.pDef * 1.4 +
+          s.mDef * 0.8 +
           s.vit * 1.8 +
-          (s.strPct * 44 + s.atkPct * 38 + s.hpPct * 32 + s.defPct * 24) +
+          (s.strPct * 44 + (s.pAtkPct + s.atkPct) * 40 + s.hpPct * 32 + (s.pDefPct + s.defPct) * 24) +
           s.lifesteal * 45 +
           s.hpRegenPct * 70 +
           s.armorPen * 26 +
@@ -686,10 +824,10 @@ export function getItemPowerScoreForRole(item: CraftedItem, roleId: HeroRoleId):
     case 'controller':
       return Math.round(
         s.int * 4.4 +
-          s.atk * 3.2 +
+          s.mAtk * 3.4 +
           s.hp * 0.35 +
-          s.def * 1.6 +
-          (s.intPct * 48 + s.atkPct * 34 + s.hpPct * 22) +
+          avgDef * 1.6 +
+          (s.intPct * 48 + (s.mAtkPct + s.atkPct) * 38 + s.hpPct * 22) +
           s.effectAccPct * 48 +
           s.acc * 22 +
           s.qiGainPct * 38 +
@@ -868,14 +1006,14 @@ export function getEnhanceTransferPreview(
     const donorGems = donor.gems ?? [];
     const targetGems = target.gems ?? [];
     if (mode === 'swap') {
-      const targetSlots = getItemMaxSockets(target.rarity);
-      const donorSlots = getItemMaxSockets(donor.rarity);
+      const targetSlots = getItemMaxSockets(target.rarity, target.tier);
+      const donorSlots = getItemMaxSockets(donor.rarity, donor.tier);
       const toTarget = Math.min(donorGems.length, targetSlots);
       const toDonor = Math.min(targetGems.length, donorSlots);
       gemsMoved = toTarget + toDonor;
       gemsReturnedToBag = Math.max(0, donorGems.length - toTarget) + Math.max(0, targetGems.length - toDonor);
     } else if (donorGems.length > 0) {
-      const targetFreeSlots = Math.max(0, getItemMaxSockets(target.rarity) - targetGems.length);
+      const targetFreeSlots = Math.max(0, getItemMaxSockets(target.rarity, target.tier) - targetGems.length);
       gemsMoved = Math.min(donorGems.length, targetFreeSlots);
       gemsReturnedToBag = Math.max(0, donorGems.length - gemsMoved);
     }
@@ -935,8 +1073,8 @@ export function transferEnhanceLevelPure(
   let nextTargetGems = target.gems ?? [];
   if (opts.moveGems) {
     if (preview.mode === 'swap') {
-      const targetMax = getItemMaxSockets(target.rarity);
-      const donorMax = getItemMaxSockets(donor.rarity);
+      const targetMax = getItemMaxSockets(target.rarity, target.tier);
+      const donorMax = getItemMaxSockets(donor.rarity, donor.tier);
       const fromDonorToTarget = nextDonorGems.slice(0, targetMax);
       const donorOverflow = nextDonorGems.slice(targetMax);
       const fromTargetToDonor = nextTargetGems.slice(0, donorMax);
@@ -948,7 +1086,7 @@ export function transferEnhanceLevelPure(
         nextGemsBag = [...allOverflow, ...nextGemsBag];
       }
     } else if (nextDonorGems.length > 0) {
-      const freeSlots = Math.max(0, getItemMaxSockets(target.rarity) - nextTargetGems.length);
+      const freeSlots = Math.max(0, getItemMaxSockets(target.rarity, target.tier) - nextTargetGems.length);
       const toTarget = nextDonorGems.slice(0, freeSlots);
       const toBag = nextDonorGems.slice(freeSlots);
       nextTargetGems = [...nextTargetGems, ...toTarget];

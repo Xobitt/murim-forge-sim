@@ -3,12 +3,16 @@ import type {
   BattleHeroSummary,
   BattleSimReport,
   BattleTimelineEvent,
+  DamageType,
+  EnemyAttackType,
   EnemyResistances,
   GameState,
+  GemFormationCombatBonus,
   HeroComputedStats,
   QiElement,
   QiReactionId,
   SquadId,
+  TargetPattern,
 } from '../types';
 import { HERO_MAP } from './constants';
 import { ARTIFACT_MAP, getSquadArtifact } from './progression';
@@ -34,13 +38,33 @@ export function createSeededRng(seed: number): () => number {
   };
 }
 
+export interface BattleWaveUnitSpec {
+  name: string;
+  hp: number;
+  atk: number;
+  pDef?: number;
+  mDef?: number;
+  pDefBias?: number;
+  mDefBias?: number;
+  attackType?: EnemyAttackType;
+  shield?: number;
+  isBoss?: boolean;
+}
+
 export interface BattleWaveSpec {
   label: string;
   enemyName: string;
   hp: number;
   atk: number;
+  pDef?: number;
+  mDef?: number;
+  pDefBias?: number;
+  mDefBias?: number;
+  attackType?: EnemyAttackType;
   shield?: number;
   isBoss?: boolean;
+  /** Optional multi-unit wave roster (each unit tracks independent HP/P.DEF/M.DEF/Shield/debuffs) */
+  units?: BattleWaveUnitSpec[];
 }
 
 export interface BattleSimInput {
@@ -75,10 +99,12 @@ interface SimHero {
   heroId: string;
   name: string;
   roleId: ReturnType<typeof getHeroRole>;
+  damagePath: 'physical' | 'magic';
   qiElement: QiElement;
   stars: number;
   isFrontLine: boolean;
   stats: HeroComputedStats;
+  formationCombat: GemFormationCombatBonus;
   skillLevels: [number, number, number];
   maxHp: number;
   hp: number;
@@ -89,6 +115,7 @@ interface SimHero {
   actionInterval: number;
   spdOverflowCritDmg: number;
   healHoldCount: number;
+  hotRegenUntil: number;
   totalDamage: number;
   totalHeal: number;
   damageTaken: number;
@@ -98,20 +125,68 @@ interface SimHero {
   reactionsTriggered: number;
 }
 
+interface SimEnemyUnit {
+  idx: number;
+  name: string;
+  isBoss: boolean;
+  attackType: EnemyAttackType;
+  maxHp: number;
+  hp: number;
+  shield: number;
+  atk: number;
+  pDef: number;
+  mDef: number;
+  aura: QiElement | null;
+  pDefShredUntil: number;
+  pDefShredPct: number;
+  mDefShredUntil: number;
+  mDefShredPct: number;
+  armorBreakUntil: number;
+  armorBreakPct: number;
+  controllerVulnUntil: number;
+  reactionArmorShredUntil: number;
+  skyMirrorShatterUntil: number;
+  furnaceBurnUntil: number;
+  weakenUntil: number;
+  slowUntil: number;
+  bindUntil: number;
+  silenceUntil: number;
+  burnUntil: number;
+  burnTickDmg: number;
+  burnSourceHeroId: string | null;
+  attackTimer: number;
+  attackCount: number;
+}
+
 function getHeroRole(heroId: string) {
   return HERO_MAP[heroId]?.roleId ?? 'fighter';
 }
 
+function getHeroPAtk(s: HeroComputedStats): number {
+  return s.pAtk ?? s.atk;
+}
+
+function getHeroMAtk(s: HeroComputedStats): number {
+  return s.mAtk ?? s.atk;
+}
+
+function getHeroPDef(s: HeroComputedStats): number {
+  return s.pDef ?? s.def;
+}
+
+function getHeroMDef(s: HeroComputedStats): number {
+  return s.mDef ?? s.def;
+}
+
 /**
- * Pure Deterministic Battle Timeline Engine (0.5s fixed step, max 60s):
- * Damage Buckets:
- *   BaseStat (ATK/DEF/HP)
- *   × Skill%
- *   × (1 + DMG% + Boss%)
- *   × CritMult (vs Anti-Crit + Super Crit)
- *   × DEF/Penetrasi (vs Enemy Zirah & Armor Break)
- *   × Reaksi Qi (5 Genshin-inspired Murim Qi Reactions, 2.5s CD)
- *   × Final DMG (Burst Window + Bind + Formation Matchup + Sect Legion)
+ * Pure Deterministic Multi-Unit Physical vs. Qi Battle Timeline Engine (v3.5.10, 0.5s step, max 60s):
+ * - Physical (P.ATK vs P.DEF) vs Magic/Qi (M.ATK vs M.DEF) + Rare Non-Gacha True DMG
+ * - Real Multi-Unit Enemy Waves with independent HP/P.DEF/M.DEF/Shield/debuffs
+ * - Single / Cleave (100% + 58%×2) / AoE (100% all alive enemies) targeting
+ * - Stone Seal Formation combat procs (3× Ruby True DMG, 3× Sapphire AoE/Qi, 3× Onyx ST/Basic,
+ *   3× Jade Phys Mit, 3× Amethyst Magic Mit & Heal, 3× Topaz CC, + 6 Hybrid tactical seals)
+ * - 18-Hero Archetypes (Mo Yan ST Magic Nuker, Yue Ying AoE Assassin, Long Di True Crusher,
+ *   Tie Shan Anti-Phys vs Zhen Wu Anti-Qi, Qing Yun Dual-Shredder, Hua Ling Qi Battery, Mei Zhu Silence)
  */
 export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const rng = input.rng ?? createSeededRng(input.seed ?? 1337);
@@ -126,25 +201,52 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   const abyssMult = input.mode === 'abyss' && input.abyssBonusPct ? 1 + input.abyssBonusPct / 100 : 1.0;
   const teamBossMult = input.mode === 'boss' && input.teamBossDmgBonusPct ? 1 + input.teamBossDmgBonusPct / 100 : 1.0;
 
-  // Resolve real 4-slot front-line placement (slots 0 & 1) so front vs back positioning has genuine combat impact!
   const explicitFront = input.frontHeroIds
     ? new Set(input.frontHeroIds)
     : matchedSquad?.slots && matchedSquad.slots.length >= 2 && matchedSquad.slots.some((id) => id && input.heroIds.includes(id))
       ? new Set(matchedSquad.slots.slice(0, 2).filter((id): id is string => Boolean(id)))
       : null;
 
-  // Note: ALL Sect Legion stats (including qiGainPct) are ALREADY included inside `input.heroStatsMap[id]`
-  // via `computeHeroStats()` — ZERO double-counting!
   const squad: SimHero[] = input.heroIds
     .filter((id) => Boolean(HERO_MAP[id]) && Boolean(input.heroStatsMap[id]))
     .map((id) => {
       const hero = HERO_MAP[id];
+      const profile = getRoleCombatProfile(hero.roleId);
       const baseSt = input.heroStatsMap[id];
+      const offMult = (1 + input.formationAtkPct / 100) * qiPillMult * abyssMult;
+      // Preserve synthetic caller overrides (e.g. `{ ...heroSt, def: 100 }` or `{ ...heroSt, atk: 5000 }`) cleanly!
+      const rawPAtk = getHeroPAtk(baseSt);
+      const rawMAtk = getHeroMAtk(baseSt);
+      const expectedPrimaryAtk = profile.damagePath === 'magic' ? rawMAtk : rawPAtk;
+      const atkOverrideRatio =
+        expectedPrimaryAtk > 0 && Math.abs(baseSt.atk - expectedPrimaryAtk) > 2
+          ? baseSt.atk / expectedPrimaryAtk
+          : 1;
+      const basePAtk = Math.round(rawPAtk * atkOverrideRatio);
+      const baseMAtk = Math.round(rawMAtk * atkOverrideRatio);
+
+      const rawPDef = getHeroPDef(baseSt);
+      const rawMDef = getHeroMDef(baseSt);
+      const expectedAvgDef = Math.round((rawPDef + rawMDef) / 2);
+      const defOverrideRatio =
+        expectedAvgDef > 0 && Math.abs(baseSt.def - expectedAvgDef) > 2
+          ? baseSt.def / expectedAvgDef
+          : 1;
+      const basePDef = Math.max(1, Math.round(rawPDef * defOverrideRatio));
+      const baseMDef = Math.max(1, Math.round(rawMDef * defOverrideRatio));
+
+      const pAtk = Math.round(basePAtk * offMult);
+      const mAtk = Math.round(baseMAtk * offMult);
       const stats: HeroComputedStats = {
         ...baseSt,
-        atk: Math.round(baseSt.atk * (1 + input.formationAtkPct / 100) * qiPillMult * abyssMult),
+        damagePath: profile.damagePath,
+        pAtk,
+        mAtk,
+        atk: profile.damagePath === 'magic' ? mAtk : pAtk,
+        pDef: basePDef,
+        mDef: baseMDef,
+        def: Math.round((basePDef + baseMDef) / 2),
         hp: Math.round(baseSt.hp * (1 + input.formationHpPct / 100) * qiPillMult * abyssMult),
-        // Preserve full UNCAPPED Raw Stats; Enemy Counter-Stats are subtracted BEFORE COMBAT_EFFECTIVE_CAPS!
         crit: Math.max(0, baseSt.crit),
         critDmg: Math.max(COMBAT_EFFECTIVE_CAPS.critDmgMin, baseSt.critDmg + input.formationCritDmgPct),
         dmgRed: Math.max(0, baseSt.dmgRed + input.formationDmgRedPct + (input.useQiPill ? 8 : 0)),
@@ -154,7 +256,6 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         acc: Math.max(100, baseSt.acc),
       };
       const maxHp = Math.max(200, stats.hp * 2);
-      // Faster SPD acts more frequently (1.0s..2.0s); excess SPD > 477 converts into bonus Crit DMG (max +25%) so Onyx T5★5 stays rewarding!
       const actionInterval = Math.max(1.0, Math.min(2.0, 2.05 - stats.spd * 0.0022));
       const spdOverflowCritDmg = stats.spd > 477 ? Math.min(25, Math.round((stats.spd - 477) * 0.08)) : 0;
       const isFrontLine = explicitFront
@@ -164,20 +265,23 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         heroId: id,
         name: hero.name,
         roleId: hero.roleId,
+        damagePath: profile.damagePath,
         qiElement: hero.qiElement,
         stars: Math.max(1, input.state.heroAwakening?.[id]?.stars ?? 1),
         isFrontLine,
         stats,
+        formationCombat: baseSt.gemFormationCombat ?? {},
         skillLevels: getHeroSkillLevels(input.state, id),
         maxHp,
         hp: maxHp,
         shield: 0,
-        qi: 20, // Slight starting Qi so early rotations feel snappy
+        qi: 20,
         s2Cd: 0.5,
         actionTimer: 0.5,
         actionInterval,
         spdOverflowCritDmg,
         healHoldCount: 0,
+        hotRegenUntil: -1,
         totalDamage: 0,
         totalHeal: 0,
         damageTaken: 0,
@@ -188,6 +292,13 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       };
     });
 
+  const avgSquadPrimaryAtk = Math.max(
+    120,
+    squad.reduce((sum, h) => sum + Math.max(h.stats.pAtk, h.stats.mAtk), 0) / Math.max(1, squad.length),
+  );
+  // Reference enemy DEF baseline so bias 1.0 gives ~38% mitigation, bias 4.0 gives ~70%+, bias 0.2 gives ~10%
+  const defaultDefUnit = Math.max(140, Math.round(avgSquadPrimaryAtk * 0.52));
+
   const timeline: BattleTimelineEvent[] = [];
   const reactionBreakdown: Partial<Record<QiReactionId, number>> = {};
   let totalReactions = 0;
@@ -196,37 +307,19 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   let thunderWindowCountedUntil = -1;
 
   let waveIdx = 0;
-  const activeWaves =
+  const activeWaves: BattleWaveSpec[] =
     input.waves.length > 0
       ? input.waves
       : [{ label: 'Boss', enemyName: input.title, hp: 50000, atk: 120, isBoss: true }];
 
   const isUnlimited = Boolean(input.unlimitedHp);
   const barHp = Math.max(10_000, Math.round(input.barHp ?? activeWaves[0].hp));
-  let enemyHp = isUnlimited ? barHp : activeWaves[0].hp;
-  let enemyMaxHp = isUnlimited ? barHp : activeWaves[0].hp;
   let cumulativeUnlimitedDmg = 0;
   let barsBroken = 0;
   let maxEnragePhase = 0;
-  let enemyShield = activeWaves[0].shield ?? 0;
-  let enemyAura: QiElement | null = null;
   let reactionCd = 0;
-  let armorBreakUntil = -1;
-  let armorBreakPct = 30;
-  let controllerVulnUntil = -1;
-  let reactionArmorShredUntil = -1;
-  let skyMirrorShatterUntil = -1;
-  let furnaceBurnUntil = -1;
-  let enemyWeakenUntil = -1;
-  let enemySlowUntil = -1;
-  let bindUntil = -1;
   let burstWindowUntil = -1;
   let burstWindowBonusPct = 0;
-  let burnUntil = -1;
-  let burnTickDmg = 0;
-  let burnSourceHeroId: string | null = null;
-  let enemyAttackTimer = 2.0;
-  let bossAttackCount = 0;
 
   let tauntHeroId: string | null = null;
   let tauntUntil = -1;
@@ -234,12 +327,94 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   let teamAtkBuffPct = 22;
   let teamCritBuffUntil = -1;
   let teamCritBuffPct = 25;
+  let teamCritChanceBuffUntil = -1;
   let supportDmgBuffUntil = -1;
   let jadeBellAtkUntil = -1;
   let asuraEmpowerUntil = -1;
   let teamDebuffActiveUntil = -1;
 
-  /** Applies Healer healing with Healing Power% + Target Healing Received% - Enemy Anti-Heal, stackable Overheal -> Shield (combined cap 50% MaxHP), & Cleanse */
+  const spawnWaveUnits = (wave: BattleWaveSpec): SimEnemyUnit[] => {
+    if (isUnlimited || !wave.units || wave.units.length === 0) {
+      const pBias = wave.pDefBias ?? 1.0;
+      const mBias = wave.mDefBias ?? 1.0;
+      const hp = isUnlimited ? barHp : Math.max(100, Math.round(wave.hp));
+      return [
+        {
+          idx: 0,
+          name: wave.enemyName,
+          isBoss: Boolean(wave.isBoss),
+          attackType: wave.attackType ?? 'hybrid',
+          maxHp: hp,
+          hp,
+          shield: wave.shield ?? 0,
+          atk: Math.max(1, Math.round(wave.atk)),
+          pDef: wave.pDef !== undefined ? Math.max(0, Math.round(wave.pDef)) : Math.round(defaultDefUnit * pBias),
+          mDef: wave.mDef !== undefined ? Math.max(0, Math.round(wave.mDef)) : Math.round(defaultDefUnit * mBias),
+          aura: null,
+          pDefShredUntil: -1,
+          pDefShredPct: 0,
+          mDefShredUntil: -1,
+          mDefShredPct: 0,
+          armorBreakUntil: -1,
+          armorBreakPct: 30,
+          controllerVulnUntil: -1,
+          reactionArmorShredUntil: -1,
+          skyMirrorShatterUntil: -1,
+          furnaceBurnUntil: -1,
+          weakenUntil: -1,
+          slowUntil: -1,
+          bindUntil: -1,
+          silenceUntil: -1,
+          burnUntil: -1,
+          burnTickDmg: 0,
+          burnSourceHeroId: null,
+          attackTimer: 1.5,
+          attackCount: 0,
+        },
+      ];
+    }
+
+    return wave.units.map((u, idx) => {
+      const pBias = u.pDefBias ?? wave.pDefBias ?? 1.0;
+      const mBias = u.mDefBias ?? wave.mDefBias ?? 1.0;
+      const hp = Math.max(100, Math.round(u.hp));
+      return {
+        idx,
+        name: u.name,
+        isBoss: Boolean(u.isBoss),
+        attackType: u.attackType ?? wave.attackType ?? 'hybrid',
+        maxHp: hp,
+        hp,
+        shield: u.shield ?? 0,
+        atk: Math.max(1, Math.round(u.atk)),
+        pDef: u.pDef !== undefined ? Math.max(0, Math.round(u.pDef)) : Math.round(defaultDefUnit * pBias),
+        mDef: u.mDef !== undefined ? Math.max(0, Math.round(u.mDef)) : Math.round(defaultDefUnit * mBias),
+        aura: null,
+        pDefShredUntil: -1,
+        pDefShredPct: 0,
+        mDefShredUntil: -1,
+        mDefShredPct: 0,
+        armorBreakUntil: -1,
+        armorBreakPct: 30,
+        controllerVulnUntil: -1,
+        reactionArmorShredUntil: -1,
+        skyMirrorShatterUntil: -1,
+        furnaceBurnUntil: -1,
+        weakenUntil: -1,
+        slowUntil: -1,
+        bindUntil: -1,
+        silenceUntil: -1,
+        burnUntil: -1,
+        burnTickDmg: 0,
+        burnSourceHeroId: null,
+        attackTimer: 2.0 + idx * 0.5, // Staggered multi-enemy cadence prevents synchronized instant wipe!
+        attackCount: 0,
+      };
+    });
+  };
+
+  let waveUnits: SimEnemyUnit[] = spawnWaveUnits(activeWaves[0]);
+
   const applySupportHeal = (healer: SimHero, target: SimHero, rawHeal: number, cleanse = false, enemyAntiHeal = 0) => {
     const profile = getRoleCombatProfile(healer.roleId);
     const asuraAntiHealCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
@@ -247,10 +422,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       0,
       Math.round(enemyAntiHeal * (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100)),
     );
+    const sealHealBoost = (healer.formationCombat.healShieldPct ?? 0) / 100;
     const healMult = Math.max(
       0.15,
       1 +
         (healer.stats.healingPowerPct ?? 0) / 100 +
+        sealHealBoost +
         (target.stats.healingReceivedPct ?? 0) / 100 -
         effAntiHeal / 100,
     );
@@ -260,9 +437,8 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     target.hp += directHeal;
     let effectiveRecord = directHeal;
 
-    // Tabib Overheal converts into Shield up to 35% of target's Max HP (stacks smoothly on top of Tank Shield up to 42% combined MaxHP!)
     const overflow = Math.max(0, total - directHeal);
-    if (overflow > 0 && profile.overhealShieldCapPct > 0) {
+    if (cleanse && overflow > 0 && profile.overhealShieldCapPct > 0) {
       const maxAdded = Math.round(target.maxHp * (profile.overhealShieldCapPct / 100));
       const combinedCap = Math.round(target.maxHp * 0.42);
       const addedShield = Math.max(0, Math.min(overflow, maxAdded, combinedCap - target.shield));
@@ -275,6 +451,11 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     if (cleanse) {
       teamDebuffActiveUntil = -1;
     }
+    // Segel Tabib Abadi: extra Qi to healed ally!
+    const qiFromSeal = healer.formationCombat.healAllyQiBonus ?? 0;
+    if (qiFromSeal > 0 && target.hp > 0) {
+      target.qi = Math.min(100, target.qi + qiFromSeal);
+    }
     healer.totalHeal += effectiveRecord;
   };
 
@@ -282,7 +463,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     timeSec: 0,
     kind: 'wave',
     actorName: activeWaves[0].enemyName,
-    text: `${activeWaves[0].label}: ${activeWaves[0].enemyName} menghadang regu [${input.formationName}]!`,
+    text: `${activeWaves[0].label}: ${activeWaves[0].enemyName}${waveUnits.length > 1 ? ` (${waveUnits.length} musuh)` : ''} menghadang regu [${input.formationName}]!`,
   });
 
   const pushEvent = (ev: BattleTimelineEvent) => {
@@ -292,12 +473,31 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
   let victory = false;
   let endTime = maxTime;
 
-  const applyEnemyDamage = (dmg: number, atTime: number, enemyName: string) => {
-    if (!isUnlimited && victory) return;
-    let rem = dmg;
-    if (enemyShield > 0) {
-      const abs = Math.min(enemyShield, rem);
-      enemyShield -= abs;
+  const advanceWaveIfCleared = (atTime: number) => {
+    if (isUnlimited || victory) return;
+    if (waveUnits.some((u) => u.hp > 0)) return;
+    if (input.mode === 'boss' || waveIdx + 1 >= activeWaves.length) {
+      victory = true;
+      endTime = atTime;
+    } else {
+      waveIdx += 1;
+      const nextW = activeWaves[waveIdx];
+      waveUnits = spawnWaveUnits(nextW);
+      pushEvent({
+        timeSec: atTime,
+        kind: 'wave',
+        actorName: nextW.enemyName,
+        text: `${nextW.label}: ${nextW.enemyName}${waveUnits.length > 1 ? ` (${waveUnits.length} musuh)` : ''} memasuki arena!`,
+      });
+    }
+  };
+
+  const applyDamageToUnit = (unit: SimEnemyUnit, dmg: number, atTime: number) => {
+    if (!isUnlimited && (victory || unit.hp <= 0)) return;
+    let rem = Math.max(1, Math.round(dmg));
+    if (unit.shield > 0) {
+      const abs = Math.min(unit.shield, rem);
+      unit.shield -= abs;
       rem -= abs;
     }
     if (isUnlimited) {
@@ -310,35 +510,30 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           pushEvent({
             timeSec: atTime,
             kind: 'wave',
-            actorName: enemyName,
-            text: `Bar Pecah #${barsBroken}! ${enemyName} memasuki Fase Murka ×${maxEnragePhase} (+${maxEnragePhase * 15}% ATK, +${maxEnragePhase * 8}% Counter-Stat)!`,
+            actorName: unit.name,
+            text: `Bar Pecah #${barsBroken}! ${unit.name} memasuki Fase Murka ×${maxEnragePhase} (+${maxEnragePhase * 15}% ATK, +${maxEnragePhase * 8}% Counter-Stat)!`,
           });
         }
       }
-      enemyHp = barHp - (cumulativeUnlimitedDmg % barHp);
-      if (enemyHp <= 0) enemyHp = barHp;
+      unit.hp = barHp - (cumulativeUnlimitedDmg % barHp);
+      if (unit.hp <= 0) unit.hp = barHp;
     } else {
-      enemyHp = Math.max(0, enemyHp - rem);
-      if (enemyHp <= 0) {
-        if (input.mode === 'boss' || waveIdx + 1 >= activeWaves.length) {
-          victory = true;
-          endTime = atTime;
-        } else {
-          waveIdx += 1;
-          const nextW = activeWaves[waveIdx];
-          enemyHp = nextW.hp;
-          enemyMaxHp = nextW.hp;
-          enemyShield = nextW.shield ?? 0;
-          enemyAura = null;
-          pushEvent({
-            timeSec: atTime,
-            kind: 'wave',
-            actorName: nextW.enemyName,
-            text: `${nextW.label}: ${nextW.enemyName} memasuki arena!`,
-          });
-        }
-      }
+      unit.hp = Math.max(0, unit.hp - rem);
     }
+  };
+
+  const pickTargetsForPattern = (pattern: TargetPattern): { unit: SimEnemyUnit; mult: number }[] => {
+    const alive = waveUnits.filter((u) => isUnlimited || u.hp > 0);
+    if (alive.length === 0) return [];
+    const primary = alive.find((u) => u.isBoss) ?? alive[0];
+    if (pattern === 'aoe') {
+      return alive.map((u) => ({ unit: u, mult: 1.0 }));
+    }
+    if (pattern === 'cleave') {
+      const others = alive.filter((u) => u !== primary).slice(0, 2);
+      return [{ unit: primary, mult: 1.0 }, ...others.map((u) => ({ unit: u, mult: 0.58 }))];
+    }
+    return [{ unit: primary, mult: 1.0 }];
   };
 
   for (let t = dt; t <= maxTime + 1e-6; t = Math.round((t + dt) * 10) / 10) {
@@ -349,10 +544,15 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       break;
     }
 
-    const curWave = activeWaves[waveIdx];
+    const aliveUnits = waveUnits.filter((u) => isUnlimited || u.hp > 0);
+    if (aliveUnits.length === 0) {
+      advanceWaveIfCleared(t);
+      if (victory) break;
+      continue;
+    }
+
     reactionCd = Math.max(0, reactionCd - dt);
 
-    // Enrage-scaled Counter-Stats for Unlimited HP World Boss (capped at 30 stacks so stale barHp can never overflow!)
     const cappedEnrage = Math.min(30, maxEnragePhase);
     const enrageCounterMult = isUnlimited ? 1 + cappedEnrage * 0.08 : 1;
     const activeRes: EnemyResistances = isUnlimited
@@ -366,7 +566,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         }
       : input.enemyResistances;
 
-    // Every 1.0s: Passive HP Regen (hpRegenPct, non-lifesteal sustain) & Api Neraka DoT tick (credited to actual burn source!)
+    // Every 1.0s: Passive HP Regen + Hua Ling HoT Regen + Burn DoT per enemy unit!
     if (Math.abs((t * 10) % 10) < 0.01) {
       const asuraCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
       const effAntiHealSec = Math.max(
@@ -374,9 +574,10 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         Math.round(activeRes.antiHeal * (1 - Math.min(85, input.formationAntiHealResistPct + asuraCut) / 100)),
       );
       aliveHeroes.forEach((h) => {
-        const rawRegen = h.stats.hpRegenPct ?? 0;
+        const hotBonus = h.hotRegenUntil >= t ? 2.2 : 0;
+        const rawRegen = (h.stats.hpRegenPct ?? 0) + hotBonus;
         if (rawRegen <= 0 || h.hp >= h.maxHp) return;
-        const effRegen = Math.min(COMBAT_EFFECTIVE_CAPS.hpRegenPct, Math.max(0, rawRegen - effAntiHealSec * 0.04));
+        const effRegen = Math.min(COMBAT_EFFECTIVE_CAPS.hpRegenPct + (hotBonus > 0 ? 2.2 : 0), Math.max(0, rawRegen - effAntiHealSec * 0.04));
         if (effRegen <= 0) return;
         const gain = Math.max(1, Math.round((h.maxHp * effRegen) / 100));
         const before = h.hp;
@@ -384,51 +585,59 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         h.totalHeal += h.hp - before;
       });
 
-      if (burnUntil >= t && !victory && (isUnlimited || enemyHp > 0)) {
-        const dot = Math.max(1, Math.round(burnTickDmg));
-        applyEnemyDamage(dot, t, curWave.enemyName);
-        const burnCredit = squad.find((h) => h.heroId === burnSourceHeroId) ?? aliveHeroes[0];
+      for (const unit of waveUnits) {
+        if ((!isUnlimited && unit.hp <= 0) || unit.burnUntil < t || unit.burnTickDmg <= 0) continue;
+        const dot = Math.max(1, Math.round(unit.burnTickDmg));
+        applyDamageToUnit(unit, dot, t);
+        const burnCredit = squad.find((h) => h.heroId === unit.burnSourceHeroId) ?? aliveHeroes[0];
         if (burnCredit) burnCredit.totalDamage += dot;
       }
+      advanceWaveIfCleared(t);
     }
     if (victory) break;
 
-    // Active Squad Artifact Battle Effects (v3.5.9 Balanced: all 5 artifacts contribute ~8%-18% team impact from Early to Endgame!)
-    if (squadArtifact && !victory && (isUnlimited || enemyHp > 0)) {
+    // Active Squad Artifact Battle Effects (v3.5.10 multi-unit AoE aware!)
+    if (squadArtifact && !victory && waveUnits.some((u) => isUnlimited || u.hp > 0)) {
       const artId = squadArtifact.def.id;
       const artLv = squadArtifact.level;
+      const liveNow = waveUnits.filter((u) => isUnlimited || u.hp > 0);
       if (artId === 'furnace_dragon' && t > 0 && Math.abs(t % 12) < 0.01) {
-        // Scales off Team Total ATK × average squad Crit, BossDMG & FinalDMG buckets (no longer 0.01% flat!)
-        const teamTotalAtk = aliveHeroes.reduce((s, h) => s + h.stats.atk, 0);
+        const teamTotalAtk = aliveHeroes.reduce((s, h) => s + Math.max(h.stats.pAtk, h.stats.mAtk), 0);
         const avgCritMult =
           aliveHeroes.reduce((s, h) => {
             const c = Math.min(100, Math.max(0, h.stats.crit - activeRes.critRes)) / 100;
             return s + (1 + c * Math.max(0.5, (h.stats.critDmg - 100) / 100));
           }, 0) / aliveHeroes.length;
-        const avgBossPct = curWave.isBoss
+        const hasBoss = liveNow.some((u) => u.isBoss);
+        const avgBossPct = hasBoss
           ? aliveHeroes.reduce((s, h) => s + h.stats.bossDmg, 0) / aliveHeroes.length
           : 0;
         const avgFinalMult =
           (aliveHeroes.reduce((s, h) => s + (1 + (h.stats.finalDmgPct ?? 0) / 100), 0) / aliveHeroes.length) *
           input.matchupMult *
           teamBossMult;
-        const fireDmg = Math.max(
+        const perUnitDmg = Math.max(
           1,
           Math.round(teamTotalAtk * (1.85 + artLv * 0.28) * avgCritMult * (1 + avgBossPct / 100) * avgFinalMult),
         );
-        furnaceBurnUntil = Math.max(furnaceBurnUntil, t + 5);
-        applyEnemyDamage(fireDmg, t, curWave.enemyName);
-        const topAtkHero = [...aliveHeroes].sort((a, b) => b.stats.atk - a.stats.atk)[0];
-        if (topAtkHero) topAtkHero.totalDamage += fireDmg;
-        else artifactTotalDamage += fireDmg;
+        let sumFire = 0;
+        liveNow.forEach((u) => {
+          u.furnaceBurnUntil = Math.max(u.furnaceBurnUntil, t + 5);
+          applyDamageToUnit(u, perUnitDmg, t);
+          sumFire += perUnitDmg;
+        });
+        const topAtkHero = [...aliveHeroes].sort((a, b) => Math.max(b.stats.pAtk, b.stats.mAtk) - Math.max(a.stats.pAtk, a.stats.mAtk))[0];
+        if (topAtkHero) topAtkHero.totalDamage += sumFire;
+        else artifactTotalDamage += sumFire;
         artifactTriggers += 1;
         pushEvent({
           timeSec: t,
           kind: 'skill',
           actorName: squadArtifact.def.name,
-          damage: fireDmg,
-          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} menyemburkan api AoE (${fireDmg.toLocaleString('id-ID')} DMG + Bakar +8% DMG 5d)!`,
+          damage: sumFire,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} menyemburkan api AoE (${sumFire.toLocaleString('id-ID')} DMG + Bakar 5d)!`,
         });
+        advanceWaveIfCleared(t);
       } else if (artId === 'jade_bell' && t > 0 && Math.abs(t % 14) < 0.01) {
         jadeBellAtkUntil = Math.max(jadeBellAtkUntil, t + 6);
         aliveHeroes.forEach((ally) => {
@@ -442,17 +651,18 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           timeSec: t,
           kind: 'skill',
           actorName: squadArtifact.def.name,
-          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} membangkitkan Perisai Tim, +15 Qi & +10% ATK (6d)!`,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} membangkitkan Perisai Tim, +15 Qi & +10% P/M.ATK (6d)!`,
         });
       } else if (artId === 'sky_mirror' && t > 0 && Math.abs((t - 5) % 15) < 0.01) {
-        // Unique debuff that STACKS cleanly on top of Hero Armor Break!
-        skyMirrorShatterUntil = Math.max(skyMirrorShatterUntil, t + 8);
+        liveNow.forEach((u) => {
+          u.skyMirrorShatterUntil = Math.max(u.skyMirrorShatterUntil, t + 8);
+        });
         artifactTriggers += 1;
         pushEvent({
           timeSec: t,
           kind: 'bind',
           actorName: squadArtifact.def.name,
-          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} memicu Retak Cermin (-18% Zirah unik & +12% Final DMG, 8d)!`,
+          text: `[Pusaka] ${squadArtifact.def.name} Lv.${artLv} memicu Retak Cermin (-18% Zirah/DEF & +12% Final DMG, 8d)!`,
         });
       } else if (artId === 'asura_chalice' && t > 0 && Math.abs(t % 15) < 0.01) {
         asuraEmpowerUntil = Math.max(asuraEmpowerUntil, t + 6);
@@ -471,6 +681,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         });
       }
     }
+    if (victory) break;
 
     // Heroes act on their SPD cadence
     for (const hero of aliveHeroes) {
@@ -480,11 +691,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       hero.actionTimer = hero.actionInterval;
 
       if (victory) break;
+      const curAliveUnits = waveUnits.filter((u) => isUnlimited || u.hp > 0);
+      if (curAliveUnits.length === 0) break;
 
       const kit = SKILL_KIT_MAP[hero.heroId];
       if (!kit) continue;
 
-      // Priority: S3 Ultimate (100 Qi, with Smart Healer AI hold when team > 88% HP!) > S2 Active (off CD) > S1 Basic
       let slotIdx: 0 | 1 | 2 = 0;
       if (hero.qi >= 100) {
         const isHealUlt = kit.skills[2].effect === 'team_heal';
@@ -502,7 +714,6 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
 
       const skill = kit.skills[slotIdx];
       const baseEff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
-      // ★3 S2 Evolution (-1s CD, +15% mult, +25% effect) & ★5 S3 Ultimate Evolution (+25% mult, +25% effect)
       const eff =
         slotIdx === 1 && hero.stars >= 3
           ? {
@@ -523,49 +734,69 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         hero.ultimatesCast += 1;
       } else {
         if (slotIdx === 1) hero.s2Cd = eff.cooldownSec;
-        // Single-counted Qi Gain (capped at +120% bonus so Ultimates cadence cleanly across 60s!)
         const qiGainBonus = Math.min(120, Math.max(0, hero.stats.qiGainPct ?? 0)) / 100;
         const qiGain = Math.round(skill.qiGain * (1 + qiGainBonus));
         hero.qi = Math.min(100, hero.qi + qiGain);
       }
 
       const roleProfile = getRoleCombatProfile(hero.roleId);
+      const damageType: DamageType = skill.damageType ?? roleProfile.damagePath;
+      const targetPattern: TargetPattern =
+        skill.targetPattern ?? (skill.effect === 'aoe_sweep' ? 'aoe' : 'single');
+      const targets = pickTargetsForPattern(targetPattern);
+      if (targets.length === 0) break;
 
-      // Tank Taunt: Front-line Tank S2 & Zhen Wu S1 pull focused single-target aggro for 4.5s!
+      // Tank Taunt
       if (hero.roleId === 'tank' && hero.isFrontLine && (slotIdx === 1 || (hero.heroId === 'zhen_wu' && slotIdx === 0))) {
         tauntHeroId = hero.heroId;
         tauntUntil = Math.max(tauntUntil, t + 4.5);
       }
 
-      // Apply team utility effects using dynamic `eff.effectValue` (fixing all hardcoded overrides & PvE no-ops!)
+      // Team Utility Effects (Support / Tank / Buffs / Hua Ling Qi Battery & HoT)
       if (skill.effect === 'team_heal') {
         aliveHeroes.forEach((ally) => {
           const healBase = Math.round(
             (ally.maxHp * 0.65 + hero.maxHp * 0.35) * (eff.effectValue / 100) + (hero.stats.spi ?? 0) * 3.0,
           );
           applySupportHeal(hero, ally, healBase, true, activeRes.antiHeal);
+          if (hero.heroId === 'hua_ling' && slotIdx === 2) {
+            ally.hotRegenUntil = Math.max(ally.hotRegenUntil, t + 5);
+          }
         });
+        if (skill.qiBattery && skill.qiBattery > 0) {
+          aliveHeroes.forEach((ally) => {
+            if (ally.heroId !== hero.heroId) {
+              ally.qi = Math.min(100, ally.qi + skill.qiBattery!);
+            }
+          });
+        }
         if (roleProfile.teamDmgBuffPct > 0) {
           supportDmgBuffUntil = Math.max(supportDmgBuffUntil, t + 6);
         }
-        // Bing Xin S3 explicitly buffs Team Crit DMG as described in skills.json!
         if (hero.heroId === 'bing_xin' && slotIdx === 2) {
           teamCritBuffUntil = Math.max(teamCritBuffUntil, t + 6);
-          teamCritBuffPct = Math.max(teamCritBuffPct, 28);
+          teamCritBuffPct = Math.max(teamCritBuffPct, 32);
         }
       } else if (skill.effect === 'team_shield') {
         const vitShieldBonus = hero.roleId === 'tank' ? (hero.stats.vit ?? 0) * 3.5 : 0;
+        const sealShieldBoost = 1 + (hero.formationCombat.healShieldPct ?? 0) / 100;
         const shieldBase = Math.round(
           (hero.maxHp * (eff.effectValue / 100) + vitShieldBonus + (hero.stats.spi ?? 0) * 2.5) *
-            (1 + (hero.stats.healingPowerPct ?? 0) / 100),
+            (1 + (hero.stats.healingPowerPct ?? 0) / 100) *
+            sealShieldBoost,
         );
-        const capPct = hero.roleId === 'support' ? 0.32 : hero.roleId === 'tank' ? 0.3 : 0.2;
+        const capPct = hero.roleId === 'support' ? 0.24 : hero.roleId === 'tank' ? 0.3 : 0.2;
         const combinedCapPct = 0.42;
         aliveHeroes.forEach((ally) => {
-          const ownCap = Math.round(ally.maxHp * capPct);
+          const allyRecvMult =
+            hero.roleId === 'support' ? 1 + (ally.stats.healingReceivedPct ?? 0) * 0.65 / 100 : 1.0;
+          const ownCap = Math.round(ally.maxHp * capPct * (hero.roleId === 'support' ? Math.min(1.35, allyRecvMult) : 1));
           const combinedCap = Math.round(ally.maxHp * combinedCapPct);
           const before = ally.shield;
-          const targetShield = Math.min(combinedCap, Math.max(before, Math.min(ownCap, shieldBase)));
+          const targetShield = Math.min(
+            combinedCap,
+            Math.max(before, Math.min(ownCap, Math.round(shieldBase * allyRecvMult))),
+          );
           ally.shield = targetShield;
           const granted = Math.max(0, ally.shield - before);
           hero.shieldProvided += granted;
@@ -579,62 +810,21 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
       } else if (skill.effect === 'atk_buff') {
         teamAtkBuffUntil = Math.max(teamAtkBuffUntil, t + 6);
         teamAtkBuffPct = Math.max(teamAtkBuffPct, Math.min(45, eff.effectValue || 22));
+        if (hero.heroId === 'bing_xin') {
+          teamCritChanceBuffUntil = Math.max(teamCritChanceBuffUntil, t + 6);
+        }
         if (hero.roleId === 'support' && roleProfile.teamDmgBuffPct > 0) {
           supportDmgBuffUntil = Math.max(supportDmgBuffUntil, t + 6);
         }
       } else if (skill.effect === 'crit_buff') {
         teamCritBuffUntil = Math.max(teamCritBuffUntil, t + 6);
         teamCritBuffPct = Math.max(teamCritBuffPct, Math.min(50, eff.effectValue || 25));
-      } else if (skill.effect === 'armor_break') {
-        const ext = (hero.stats.effectAccPct ?? 0) >= 35 ? 2 : 0;
-        armorBreakUntil = Math.max(armorBreakUntil, t + 7 + ext);
-        armorBreakPct = Math.max(armorBreakPct, Math.min(55, eff.effectValue || 30));
-        if (hero.roleId === 'controller') {
-          controllerVulnUntil = Math.max(controllerVulnUntil, t + 7 + ext);
-        }
-        // Mei Zhu S2 slows enemy attack cadence (+0.5s) as described in skills.json!
-        if (hero.heroId === 'mei_zhu') {
-          enemySlowUntil = Math.max(enemySlowUntil, t + 6);
-        }
-      } else if (skill.effect === 'anti_heal') {
-        // PvE Anti-Heal now genuinely weakens enemy attack & exposes +12% vulnerability!
-        enemyWeakenUntil = Math.max(enemyWeakenUntil, t + 6);
-        if (hero.roleId === 'controller') {
-          controllerVulnUntil = Math.max(controllerVulnUntil, t + 7);
-        }
-      } else if (skill.effect === 'bind') {
-        const effAcc = hero.stats.effectAccPct ?? 0;
-        const bossControlRes = curWave.isBoss ? Math.min(45, Math.round(activeRes.critRes * 0.75)) : 0;
-        const bindChance = Math.max(40, Math.min(100, 62 + effAcc - bossControlRes));
-        if (rng() * 100 <= bindChance) {
-          const scaledBase = Math.max(1.5, Math.min(3.5, (eff.effectValue || skill.effectValue || 2) * 0.85));
-          const bindDur = scaledBase + (effAcc >= 65 ? 1.0 : effAcc >= 30 ? 0.5 : 0);
-          bindUntil = Math.max(bindUntil, t + bindDur);
-          armorBreakUntil = Math.max(armorBreakUntil, t + 7);
-          if (hero.roleId === 'controller') {
-            controllerVulnUntil = Math.max(controllerVulnUntil, t + 7);
-          }
-          enemyAttackTimer = Math.max(enemyAttackTimer, 1.5); // Interrupts Boss attack cadence!
-          burstWindowUntil = Math.max(burstWindowUntil, t + 4.5);
-          burstWindowBonusPct = Math.max(burstWindowBonusPct, 20);
-          pushEvent({
-            timeSec: t,
-            kind: 'bind',
-            actorName: hero.name,
-            text: `${hero.name} mengunci ${curWave.enemyName} (${bindDur.toFixed(1)}d Stun + Retak Zirah + Burst +20%)!`,
-            vfxKey: skill.vfxKey,
-            animKey: skill.animKey,
-          });
-        }
       } else if (skill.effect === 'burst_window') {
         burstWindowUntil = Math.max(burstWindowUntil, t + 5);
         burstWindowBonusPct = Math.max(burstWindowBonusPct, Math.min(40, eff.effectValue || 20));
-        if (hero.roleId === 'controller') {
-          controllerVulnUntil = Math.max(controllerVulnUntil, t + 7);
-        }
       }
 
-      // Support S1 Basic Attack also channels a Qi Mend pulse to the most injured ally (Overheal -> Shield!)
+      // Support S1 Basic Attack channels Qi Mend to most injured ally
       if (hero.roleId === 'support' && slotIdx === 0) {
         const lowest = [...aliveHeroes].sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
         if (lowest) {
@@ -643,210 +833,369 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         }
       }
 
-      // Compute Qi Element application & Qi Reaction (2.5s cooldown)
-      let reactionMult = 1.0;
-      let reactionPulseCoef = 0;
-      let triggeredReaction: QiReactionId | null = null;
-      if (skill.appliesQi) {
-        const react = reactionCd <= 0 ? resolveQiReaction(enemyAura, hero.qiElement) : null;
-        if (react) {
-          triggeredReaction = react;
-          enemyAura = null;
-          reactionCd = QI_REACTION_COOLDOWN_SEC;
-          hero.reactionsTriggered += 1;
-          totalReactions += 1;
-          reactionBreakdown[react] = (reactionBreakdown[react] ?? 0) + 1;
-          const rDef = QI_REACTIONS[react];
-          // Penghancur/Mage gets 1.25x Qi Reaction multiplier!
-          reactionMult = rDef.damageMult * roleProfile.reactionBonusMult;
-
-          if (react === 'uap_meleleh') {
-            enemyShield = 0;
-            reactionPulseCoef = 2.2;
-          } else if (react === 'pecah_zirah') {
-            // Unique reaction armor shred that stacks cleanly with skill armor_break!
-            reactionArmorShredUntil = Math.max(reactionArmorShredUntil, t + 8);
-            reactionPulseCoef = 1.6;
-          } else if (react === 'guntur_murka') {
-            bindUntil = Math.max(bindUntil, t + 2);
-            burstWindowUntil = Math.max(burstWindowUntil, t + 4.5);
-            burstWindowBonusPct = Math.max(burstWindowBonusPct, 20);
-            reactionPulseCoef = 1.8;
-          } else if (react === 'api_neraka') {
-            burnUntil = Math.max(burnUntil, t + 6);
-            enemyWeakenUntil = Math.max(enemyWeakenUntil, t + 6);
-            burnSourceHeroId = hero.heroId;
-            reactionPulseCoef = 1.5;
-          } else if (react === 'resonansi_giok') {
-            reactionPulseCoef = 1.4;
-            aliveHeroes.forEach((ally) => {
-              ally.qi = Math.min(100, ally.qi + 20);
-              const cap = Math.round(ally.maxHp * 0.5);
-              const addSh = Math.round(ally.maxHp * 0.14);
-              const before = ally.shield;
-              ally.shield = Math.min(cap, before + Math.round(addSh * 0.75));
-              hero.shieldProvided += Math.max(0, ally.shield - before);
-            });
-          }
-        } else {
-          enemyAura = hero.qiElement;
-        }
-      }
-
-      // Compute Separated Damage Buckets with strict 6-Role Damage Coefficients
+      // Base offensive stat strictly routed by DamageType (Physical -> P.ATK/P.DEF, Magic/Qi -> M.ATK/M.DEF/HP)
+      const heroPrimaryOffStat = damageType === 'magic' ? hero.stats.mAtk : hero.stats.pAtk;
       const baseStatVal =
         skill.scalingStat === 'def'
-          ? hero.stats.def * 1.1 + hero.stats.atk * 0.4
+          ? (hero.heroId === 'zhen_wu' ? hero.stats.mDef : hero.heroId === 'tie_shan' ? hero.stats.pDef : hero.stats.def) * 1.15 +
+            heroPrimaryOffStat * 0.4
           : skill.scalingStat === 'hp'
-            ? hero.stats.hp * 0.28 + hero.stats.atk * 0.45
-            : hero.stats.atk;
+            ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
+            : heroPrimaryOffStat;
 
-      // Bucket 1: BaseStat × Skill% × Role Damage Coefficient × Skill DMG% (on S2/S3)
-      const skillDmgBonus = slotIdx >= 1 ? 1 + (hero.stats.skillDmgPct ?? 0) / 100 : 1.0;
-      const skillBucket = baseStatVal * (eff.multPct / 100) * roleProfile.dmgCoef * skillDmgBonus;
+      const sealSkillBonus = slotIdx >= 1 ? (hero.formationCombat.skillUltDmgPct ?? 0) : 0;
+      const skillDmgBonus = slotIdx >= 1 ? 1 + ((hero.stats.skillDmgPct ?? 0) + sealSkillBonus) / 100 : 1.0;
+      const basicSingleSealBonus =
+        (targetPattern === 'single' || slotIdx === 0) ? (hero.formationCombat.singleAndBasicPct ?? 0) : 0;
+      const aoeSealBonus = targetPattern === 'aoe' ? (hero.formationCombat.aoeAndReactionPct ?? 0) : 0;
 
-      // Bucket 2: (1 + DMG% + Boss% + Execute + Support +25% DMG Buff + Artifact Buffs)
+      const skillBucketBase = baseStatVal * (eff.multPct / 100) * roleProfile.dmgCoef * skillDmgBonus;
       const atkBuffPct =
         (teamAtkBuffUntil >= t ? teamAtkBuffPct : 0) +
         (supportDmgBuffUntil >= t ? 25 : 0) +
         (jadeBellAtkUntil >= t ? 10 : 0);
-      const bossPct = curWave.isBoss ? hero.stats.bossDmg : 0;
-      const enemyHpRatio = enemyHp / Math.max(1, enemyMaxHp);
-      const roleExecPct =
-        roleProfile.executeThreshold > 0 && enemyHpRatio <= roleProfile.executeThreshold
-          ? roleProfile.executeBonusPct
-          : 0;
-      const skillExecPct =
-        skill.effect === 'execute' && enemyHpRatio <= 0.45 ? (eff.effectValue || 30) : 0;
-      // Lin Ying S3 Execute resets S2 cooldown & refunds +35 Qi on low-HP target!
-      if (hero.heroId === 'lin_ying' && slotIdx === 2 && enemyHpRatio <= 0.35) {
-        hero.qi = Math.min(100, hero.qi + 35);
-        hero.s2Cd = 0;
-      }
-      const aoePct = skill.effect === 'aoe_sweep' && !curWave.isBoss ? (eff.effectValue || 25) : 0;
       const berserkPct = hero.heroId === 'lei_gang' && hero.hp / hero.maxHp < 0.6 ? 25 : 0;
-      const dmgPctBucket = 1 + (atkBuffPct + bossPct + roleExecPct + skillExecPct + aoePct + berserkPct) / 100;
 
-      // Bucket 3: Raw Stat vs Enemy Counter-Stat -> Effective Combat Ceiling
-      // Overstacking CRIT > 100% counters Enemy Anti-Crit; Assassin excess > 100% converts 0.5x to Crit DMG!
-      const netCrit = Math.max(0, hero.stats.crit - activeRes.critRes);
-      const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
-      const isCrit = rng() * 100 < critChance;
-      const assassinOverflowCritDmg =
-        hero.roleId === 'assassin' && netCrit > COMBAT_EFFECTIVE_CAPS.crit
-          ? Math.min(50, Math.round((netCrit - COMBAT_EFFECTIVE_CAPS.crit) * 0.5))
-          : 0;
-      const effCritDmg = Math.max(
-        COMBAT_EFFECTIVE_CAPS.critDmgMin,
-        hero.stats.critDmg +
-          (teamCritBuffUntil >= t ? teamCritBuffPct : 0) +
-          assassinOverflowCritDmg +
-          hero.spdOverflowCritDmg,
-      );
-      const critBucket = isCrit ? effCritDmg / 100 : 1.0;
+      const ccAmpPct = hero.formationCombat.ccDebuffAmpPct ?? 0;
+      const suYanReactAmp = hero.heroId === 'su_yan' ? 1.2 : 1.0;
 
-      // Bucket 4: Accuracy vs Evasion
-      const hitChance = Math.max(30, Math.min(100, hero.stats.acc - activeRes.eva));
-      const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
+      let totalHitDmgThisAction = 0;
+      let triggeredReactionThisAction: QiReactionId | null = null;
+      let boundNameThisAction: string | null = null;
+      let boundDurThisAction = 0;
 
-      // Bucket 5: DEF / Penetrasi (Dynamic Armor Break + Stackable Pecah Zirah + Unique Sky Mirror Shatter!)
-      let brokenEnemyRed = activeRes.dmgRed;
-      if (armorBreakUntil >= t) {
-        brokenEnemyRed = Math.max(0, Math.round(brokenEnemyRed * (1 - armorBreakPct / 100) - 8));
-      }
-      if (reactionArmorShredUntil >= t) {
-        brokenEnemyRed = Math.max(0, brokenEnemyRed - 18);
-      }
-      if (skyMirrorShatterUntil >= t) {
-        brokenEnemyRed = Math.max(0, brokenEnemyRed - 18);
-      }
-      const effArmorPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, hero.stats.armorPen);
-      const effEnemyRed = Math.max(0, brokenEnemyRed - effArmorPen);
-      const shatterPct =
-        effArmorPen > brokenEnemyRed
-          ? Math.min(25, (effArmorPen - brokenEnemyRed) * 0.3)
-          : 0;
-      const defPenBucket = Math.max(0.3, 1 - Math.min(65, effEnemyRed) / 100) * (1 + shatterPct / 100);
+      // Apply skill hit & debuffs across every targeted unit in the wave!
+      for (const { unit, mult: targetPatternMult } of targets) {
+        if (!isUnlimited && unit.hp <= 0) continue;
 
-      // Bucket 6: Reaksi Qi
-      const reactionBucket = reactionMult;
+        // Per-unit debuffs (Dual Shred, Armor Break, Silence, Slow, Bind, Anti-Heal)
+        const shredDur = 7 + ((hero.stats.effectAccPct ?? 0) >= 35 ? 2 : 0) + (ccAmpPct >= 6 ? 1 : 0);
+        if (skill.dualShred) {
+          const shredVal = Math.min(55, eff.effectValue || 38);
+          unit.pDefShredUntil = Math.max(unit.pDefShredUntil, t + shredDur);
+          unit.pDefShredPct = Math.max(unit.pDefShredPct, shredVal);
+          unit.mDefShredUntil = Math.max(unit.mDefShredUntil, t + shredDur);
+          unit.mDefShredPct = Math.max(unit.mDefShredPct, shredVal);
+          unit.armorBreakUntil = Math.max(unit.armorBreakUntil, t + shredDur);
+          unit.armorBreakPct = Math.max(unit.armorBreakPct, shredVal);
+          if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + shredDur);
+        } else if (skill.effect === 'armor_break') {
+          const shredVal = Math.min(55, eff.effectValue || 32);
+          unit.armorBreakUntil = Math.max(unit.armorBreakUntil, t + shredDur);
+          unit.armorBreakPct = Math.max(unit.armorBreakPct, shredVal);
+          if (damageType === 'magic') {
+            unit.mDefShredUntil = Math.max(unit.mDefShredUntil, t + shredDur);
+            unit.mDefShredPct = Math.max(unit.mDefShredPct, shredVal);
+          } else {
+            unit.pDefShredUntil = Math.max(unit.pDefShredUntil, t + shredDur);
+            unit.pDefShredPct = Math.max(unit.pDefShredPct, shredVal);
+          }
+          if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + shredDur);
+          if (hero.heroId === 'mei_zhu') {
+            unit.slowUntil = Math.max(unit.slowUntil, t + 6);
+          }
+        } else if (skill.effect === 'anti_heal') {
+          unit.weakenUntil = Math.max(unit.weakenUntil, t + 6);
+          if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + 7);
+        } else if (skill.effect === 'burst_window' && hero.roleId === 'controller') {
+          unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + 7);
+        } else if (skill.effect === 'bind') {
+          const effAcc = (hero.stats.effectAccPct ?? 0) + ccAmpPct * 2;
+          const bossControlRes = unit.isBoss ? Math.min(45, Math.round(activeRes.critRes * 0.75)) : 0;
+          const bindChance = Math.max(40, Math.min(100, 62 + effAcc - bossControlRes));
+          if (rng() * 100 <= bindChance) {
+            const scaledBase = Math.max(1.5, Math.min(3.5, (eff.effectValue || skill.effectValue || 2) * 0.85));
+            const bindDur = scaledBase + (effAcc >= 65 ? 1.0 : effAcc >= 30 ? 0.5 : 0);
+            unit.bindUntil = Math.max(unit.bindUntil, t + bindDur);
+            unit.armorBreakUntil = Math.max(unit.armorBreakUntil, t + 7);
+            if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + 7);
+            unit.attackTimer = Math.max(unit.attackTimer, 1.5);
+            burstWindowUntil = Math.max(burstWindowUntil, t + 4.5);
+            burstWindowBonusPct = Math.max(burstWindowBonusPct, 20);
+            if (!boundNameThisAction) {
+              boundNameThisAction = unit.name;
+              boundDurThisAction = bindDur;
+            }
+          }
+        }
 
-      // Bucket 7: Final DMG (Calibrated Thunder Banner +10% +1.2%/lv + Unique Artifact & Debuff windows!)
-      const thunderExtraBurst =
-        squadArtifact?.def.id === 'thunder_banner' && burstWindowUntil >= t
-          ? Math.round(10 + (squadArtifact.level - 1) * 1.2)
-          : 0;
-      if (thunderExtraBurst > 0 && t > thunderWindowCountedUntil) {
-        artifactTriggers += 1;
-        thunderWindowCountedUntil = burstWindowUntil;
-      }
-      const burstPct =
-        (burstWindowUntil >= t ? burstWindowBonusPct : 0) +
-        thunderExtraBurst +
-        (controllerVulnUntil >= t ? 24 : 0) +
-        (skyMirrorShatterUntil >= t ? 12 : 0) +
-        (furnaceBurnUntil >= t ? 8 : 0) +
-        (asuraEmpowerUntil >= t ? 10 : 0) +
-        (enemyWeakenUntil >= t && curWave.isBoss ? 12 : 0);
-      const finalDmgBucket =
-        input.matchupMult *
-        teamBossMult *
-        (1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100);
+        // Mei Zhu Silence disrupts Boss AoE Shockwaves!
+        if (skill.silenceSec && skill.silenceSec > 0) {
+          unit.silenceUntil = Math.max(unit.silenceUntil, t + skill.silenceSec);
+          unit.slowUntil = Math.max(unit.slowUntil, t + skill.silenceSec + 2);
+          unit.attackTimer = Math.max(unit.attackTimer, 1.5);
+        }
 
-      // Team-scaled Reaction Pulse prevents 68x Support vs Assassin reaction disparity!
-      const avgTeamAtk = aliveHeroes.reduce((s, h) => s + h.stats.atk, 0) / aliveHeroes.length;
-      const reactionPulseDmg =
-        reactionPulseCoef > 0
-          ? Math.round(avgTeamAtk * reactionPulseCoef * roleProfile.reactionBonusMult * (1 + bossPct / 100) * defPenBucket * finalDmgBucket)
-          : 0;
-      if (triggeredReaction === 'api_neraka') {
-        burnTickDmg = Math.max(
-          burnTickDmg,
-          Math.round(avgTeamAtk * 0.85 * (1 + bossPct / 100) * defPenBucket * finalDmgBucket),
+        // Long Di S2 also grants team ATK buff
+        if (hero.heroId === 'long_di' && slotIdx === 1) {
+          teamAtkBuffUntil = Math.max(teamAtkBuffUntil, t + 6);
+          teamAtkBuffPct = Math.max(teamAtkBuffPct, 24);
+        }
+
+        // Qi Element & Reaction (2.5s global cooldown, triggers on primary or first eligible unit)
+        let reactionMult = 1.0;
+        let reactionPulseCoef = 0;
+        let triggeredReaction: QiReactionId | null = null;
+        if (skill.appliesQi) {
+          const react = reactionCd <= 0 ? resolveQiReaction(unit.aura, hero.qiElement) : null;
+          if (react) {
+            triggeredReaction = react;
+            triggeredReactionThisAction = react;
+            unit.aura = null;
+            reactionCd = QI_REACTION_COOLDOWN_SEC;
+            hero.reactionsTriggered += 1;
+            totalReactions += 1;
+            reactionBreakdown[react] = (reactionBreakdown[react] ?? 0) + 1;
+            const rDef = QI_REACTIONS[react];
+            const sealReactMult = 1 + (hero.formationCombat.aoeAndReactionPct ?? 0) / 100;
+            reactionMult = rDef.damageMult * roleProfile.reactionBonusMult * suYanReactAmp * sealReactMult;
+
+            if (react === 'uap_meleleh') {
+              unit.shield = 0;
+              reactionPulseCoef = 2.2;
+            } else if (react === 'pecah_zirah') {
+              unit.reactionArmorShredUntil = Math.max(unit.reactionArmorShredUntil, t + 8);
+              reactionPulseCoef = 1.6;
+            } else if (react === 'guntur_murka') {
+              unit.bindUntil = Math.max(unit.bindUntil, t + 2);
+              burstWindowUntil = Math.max(burstWindowUntil, t + 4.5);
+              burstWindowBonusPct = Math.max(burstWindowBonusPct, 20);
+              reactionPulseCoef = 1.8;
+            } else if (react === 'api_neraka') {
+              unit.burnUntil = Math.max(unit.burnUntil, t + 6);
+              unit.weakenUntil = Math.max(unit.weakenUntil, t + 6);
+              unit.burnSourceHeroId = hero.heroId;
+              reactionPulseCoef = 1.5;
+            } else if (react === 'resonansi_giok') {
+              reactionPulseCoef = 1.4;
+              aliveHeroes.forEach((ally) => {
+                ally.qi = Math.min(100, ally.qi + 20);
+                const cap = Math.round(ally.maxHp * 0.5);
+                const addSh = Math.round(ally.maxHp * 0.14);
+                const before = ally.shield;
+                ally.shield = Math.min(cap, before + Math.round(addSh * 0.75));
+                hero.shieldProvided += Math.max(0, ally.shield - before);
+              });
+            }
+          } else {
+            unit.aura = hero.qiElement;
+          }
+        }
+
+        // Su Yan S2/S3 AoE Burn DoT!
+        if (hero.heroId === 'su_yan' && slotIdx >= 1) {
+          unit.burnUntil = Math.max(unit.burnUntil, t + 5);
+          unit.burnSourceHeroId = hero.heroId;
+          unit.burnTickDmg = Math.max(unit.burnTickDmg, Math.round(hero.stats.mAtk * 0.95));
+        }
+
+        const bossPct = unit.isBoss ? hero.stats.bossDmg : 0;
+        const unitHpRatio = unit.hp / Math.max(1, unit.maxHp);
+        const roleExecPct =
+          roleProfile.executeThreshold > 0 && unitHpRatio <= roleProfile.executeThreshold
+            ? roleProfile.executeBonusPct
+            : 0;
+        const skillExecPct =
+          skill.effect === 'execute' && unitHpRatio <= 0.45 ? (eff.effectValue || 30) : 0;
+        const sealExecPct = unitHpRatio <= 0.4 ? (hero.formationCombat.executeDmgPct ?? 0) : 0;
+
+        if (hero.heroId === 'lin_ying' && slotIdx === 2 && unitHpRatio <= 0.4) {
+          hero.qi = Math.min(100, hero.qi + 35);
+          hero.s2Cd = 0;
+        }
+        const aoeBonusPct = skill.effect === 'aoe_sweep' && !unit.isBoss ? (eff.effectValue || 25) : 0;
+        const isUnitDebuffed =
+          unit.armorBreakUntil >= t ||
+          unit.pDefShredUntil >= t ||
+          unit.mDefShredUntil >= t ||
+          unit.bindUntil >= t ||
+          unit.silenceUntil >= t ||
+          unit.burnUntil >= t ||
+          unit.weakenUntil >= t;
+        const sealDebuffBonusPct = isUnitDebuffed ? (hero.formationCombat.debuffedTargetDmgPct ?? 0) : 0;
+
+        const dmgPctBucket =
+          1 +
+          (atkBuffPct +
+            bossPct +
+            roleExecPct +
+            skillExecPct +
+            sealExecPct +
+            aoeBonusPct +
+            berserkPct +
+            basicSingleSealBonus +
+            aoeSealBonus +
+            sealDebuffBonusPct) /
+            100;
+
+        // Bucket 3: Crit vs Enemy Anti-Crit
+        const rawCritNow = hero.stats.crit + (teamCritChanceBuffUntil >= t ? 12 : 0);
+        const netCrit = Math.max(0, rawCritNow - activeRes.critRes);
+        const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
+        const isCrit = rng() * 100 < critChance;
+        const assassinOverflowCritDmg =
+          hero.roleId === 'assassin' && netCrit > COMBAT_EFFECTIVE_CAPS.crit
+            ? Math.min(50, Math.round((netCrit - COMBAT_EFFECTIVE_CAPS.crit) * 0.5))
+            : 0;
+        const effCritDmg = Math.max(
+          COMBAT_EFFECTIVE_CAPS.critDmgMin,
+          hero.stats.critDmg +
+            (teamCritBuffUntil >= t ? teamCritBuffPct : 0) +
+            assassinOverflowCritDmg +
+            hero.spdOverflowCritDmg,
         );
+        const critBucket = isCrit ? effCritDmg / 100 : 1.0;
+
+        // Bucket 4: Accuracy vs Evasion
+        const hitChance = Math.max(30, Math.min(100, hero.stats.acc - activeRes.eva));
+        const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
+
+        // Bucket 5: PATH-AWARE P.DEF vs M.DEF Mitigation + Penetrasi + Shred!
+        let brokenEnemyRed = activeRes.dmgRed;
+        if (unit.armorBreakUntil >= t) {
+          brokenEnemyRed = Math.max(0, Math.round(brokenEnemyRed * (1 - unit.armorBreakPct / 100) - 8));
+        }
+        if (unit.reactionArmorShredUntil >= t) {
+          brokenEnemyRed = Math.max(0, brokenEnemyRed - 18);
+        }
+        if (unit.skyMirrorShatterUntil >= t) {
+          brokenEnemyRed = Math.max(0, brokenEnemyRed - 18);
+        }
+        const effArmorPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, hero.stats.armorPen);
+        const effEnemyRed = Math.max(0, brokenEnemyRed - effArmorPen);
+        const shatterPct =
+          effArmorPen > brokenEnemyRed ? Math.min(25, (effArmorPen - brokenEnemyRed) * 0.3) : 0;
+
+        let defPenBucket = 1.0;
+        if (damageType !== 'true') {
+          let targetDefStat = damageType === 'magic' ? unit.mDef : unit.pDef;
+          if (damageType === 'magic' && unit.mDefShredUntil >= t) {
+            targetDefStat = Math.round(targetDefStat * (1 - unit.mDefShredPct / 100));
+          } else if (damageType === 'physical' && unit.pDefShredUntil >= t) {
+            targetDefStat = Math.round(targetDefStat * (1 - unit.pDefShredPct / 100));
+          }
+          if (unit.reactionArmorShredUntil >= t) {
+            targetDefStat = Math.round(targetDefStat * 0.72);
+          }
+          if (unit.skyMirrorShatterUntil >= t) {
+            targetDefStat = Math.round(targetDefStat * 0.82);
+          }
+          const defScaleK = Math.max(200, avgSquadPrimaryAtk * 0.72);
+          // Penetration cuts target's P.DEF (for Physical) or M.DEF (for Magic/Qi) up to 32% (so Iron Brute P.DEF strongly favors Magic!)
+          const defMit = computeDefMitigation(targetDefStat, defScaleK, effArmorPen * 0.32);
+          // Baseline normalization around bias=1.0 (defaultDefUnit) so balanced enemies keep exact PvE pacing (~1.0x)
+          // while high-P.DEF Brutes cut Physical ~50–60% & low-M.DEF lets Magic hit ~1.35x!
+          const baselineMit = computeDefMitigation(defaultDefUnit, defScaleK, effArmorPen * 0.32);
+          const defFactor = (1 - defMit) / Math.max(0.25, 1 - baselineMit);
+          defPenBucket =
+            Math.max(0.2, (1 - Math.min(65, effEnemyRed) / 100) * defFactor) * (1 + shatterPct / 100);
+        }
+
+        // Bucket 6: Reaksi Qi
+        const reactionBucket = reactionMult;
+
+        // Bucket 7: Final DMG
+        const thunderExtraBurst =
+          squadArtifact?.def.id === 'thunder_banner' && burstWindowUntil >= t
+            ? Math.round(10 + (squadArtifact.level - 1) * 1.2)
+            : 0;
+        if (thunderExtraBurst > 0 && t > thunderWindowCountedUntil) {
+          artifactTriggers += 1;
+          thunderWindowCountedUntil = burstWindowUntil;
+        }
+        const burstPct =
+          (burstWindowUntil >= t ? burstWindowBonusPct : 0) +
+          thunderExtraBurst +
+          (unit.controllerVulnUntil >= t ? 24 + ccAmpPct : 0) +
+          (unit.skyMirrorShatterUntil >= t ? 12 : 0) +
+          (unit.furnaceBurnUntil >= t ? 8 : 0) +
+          (asuraEmpowerUntil >= t ? 10 : 0) +
+          (unit.weakenUntil >= t && unit.isBoss ? 12 : 0);
+        const finalDmgBucket =
+          input.matchupMult *
+          teamBossMult *
+          (1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100);
+
+        const avgTeamOff =
+          aliveHeroes.reduce((s, h) => s + Math.max(h.stats.pAtk, h.stats.mAtk), 0) / aliveHeroes.length;
+        const reactionPulseDmg =
+          reactionPulseCoef > 0
+            ? Math.round(
+                avgTeamOff *
+                  reactionPulseCoef *
+                  roleProfile.reactionBonusMult *
+                  suYanReactAmp *
+                  (1 + (hero.formationCombat.aoeAndReactionPct ?? 0) / 100) *
+                  (1 + bossPct / 100) *
+                  defPenBucket *
+                  finalDmgBucket,
+              )
+            : 0;
+        if (triggeredReaction === 'api_neraka') {
+          unit.burnTickDmg = Math.max(
+            unit.burnTickDmg,
+            Math.round(avgTeamOff * 0.85 * (1 + bossPct / 100) * defPenBucket * finalDmgBucket),
+          );
+        }
+
+        const preMitCore =
+          skillBucketBase * targetPatternMult * dmgPctBucket * critBucket * hitBucket * reactionBucket * finalDmgBucket;
+        const normalDmg = Math.max(1, Math.round(preMitCore * defPenBucket) + reactionPulseDmg);
+
+        // Rare Non-Gacha True DMG slice (bypasses P.DEF, M.DEF, & dmgRed completely!)
+        const skillTruePct =
+          skill.trueDmgPct && (skill.effect !== 'execute' || unitHpRatio <= 0.45) ? skill.trueDmgPct : 0;
+        const sealTruePct = damageType === 'physical' ? (hero.formationCombat.trueDmgPhysPct ?? 0) : 0;
+        const totalTruePct = Math.min(35, skillTruePct + sealTruePct);
+        const trueDmgSlice = totalTruePct > 0 ? Math.max(1, Math.round(preMitCore * (totalTruePct / 100))) : 0;
+
+        const hitTotal = normalDmg + trueDmgSlice;
+        applyDamageToUnit(unit, hitTotal, t);
+        hero.totalDamage += hitTotal;
+        totalHitDmgThisAction += hitTotal;
       }
 
-      const finalDamage = Math.max(
-        1,
-        Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * reactionBucket * finalDmgBucket) +
-          reactionPulseDmg,
-      );
-
-      // Apply damage against enemy shield then HP (or multi-bar in Unlimited HP mode)
-      applyEnemyDamage(finalDamage, t, curWave.enemyName);
-      hero.totalDamage += finalDamage;
-
-      // Lifesteal sustain: Raw Lifesteal - Enemy Anti-Heal, THEN capped at 25% effective!
-      const asuraAntiHealCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
-      const effAntiHeal = Math.max(
-        0,
-        Math.round(
-          activeRes.antiHeal *
-            (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100),
-        ),
-      );
-      const netLifesteal = Math.min(
-        COMBAT_EFFECTIVE_CAPS.lifesteal,
-        Math.max(0, hero.stats.lifesteal - effAntiHeal),
-      );
-      if (netLifesteal > 0) {
-        const leach = Math.round((finalDamage * netLifesteal) / 340);
-        const before = hero.hp;
-        hero.hp = Math.min(hero.maxHp, hero.hp + leach);
-        hero.totalHeal += hero.hp - before;
+      // Lifesteal sustain from total damage dealt this action
+      if (totalHitDmgThisAction > 0) {
+        const asuraAntiHealCut = squadArtifact?.def.id === 'asura_chalice' ? 25 : 0;
+        const effAntiHeal = Math.max(
+          0,
+          Math.round(
+            activeRes.antiHeal *
+              (1 - Math.min(85, input.formationAntiHealResistPct + asuraAntiHealCut) / 100),
+          ),
+        );
+        const netLifesteal = Math.min(
+          COMBAT_EFFECTIVE_CAPS.lifesteal,
+          Math.max(0, hero.stats.lifesteal - effAntiHeal),
+        );
+        if (netLifesteal > 0) {
+          const leach = Math.round((totalHitDmgThisAction * netLifesteal) / 340);
+          const before = hero.hp;
+          hero.hp = Math.min(hero.maxHp, hero.hp + leach);
+          hero.totalHeal += hero.hp - before;
+        }
       }
 
-      if (triggeredReaction) {
-        const rDef = QI_REACTIONS[triggeredReaction];
-        const extraNote =
-          triggeredReaction === 'resonansi_giok' ? ' +20 Qi & Perisai Tim' : '';
+      if (boundNameThisAction) {
+        pushEvent({
+          timeSec: t,
+          kind: 'bind',
+          actorName: hero.name,
+          text: `${hero.name} mengunci ${boundNameThisAction}${targetPattern === 'aoe' && targets.length > 1 ? ` & ${targets.length - 1} lainnya` : ''} (${boundDurThisAction.toFixed(1)}d Stun + Burst)!`,
+          vfxKey: skill.vfxKey,
+          animKey: skill.animKey,
+        });
+      }
+      if (triggeredReactionThisAction) {
+        const rDef = QI_REACTIONS[triggeredReactionThisAction];
         pushEvent({
           timeSec: t,
           kind: 'reaction',
           actorName: hero.name,
-          reactionId: triggeredReaction,
-          damage: finalDamage,
-          text: `[${rDef.name}!] ${hero.name} memicu ${rDef.elementsLabel} (${finalDamage.toLocaleString('id-ID')} DMG${extraNote})!`,
+          reactionId: triggeredReactionThisAction,
+          damage: totalHitDmgThisAction,
+          text: `[${rDef.name}!] ${hero.name} memicu ${rDef.elementsLabel} (${totalHitDmgThisAction.toLocaleString('id-ID')} DMG)!`,
           vfxKey: skill.vfxKey,
           animKey: skill.animKey,
         });
@@ -855,118 +1204,145 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           timeSec: t,
           kind: 'ultimate',
           actorName: hero.name,
-          damage: finalDamage,
-          text: `[ULT] ${hero.name} melepaskan ${skill.name}${skill.effect === 'team_heal' ? ' (Heal Regu!)' : ` (${finalDamage.toLocaleString('id-ID')} DMG)`}!`,
+          damage: totalHitDmgThisAction,
+          text: `[ULT] ${hero.name} melepaskan ${skill.name}${skill.effect === 'team_heal' ? ' (Heal Regu!)' : ` (${totalHitDmgThisAction.toLocaleString('id-ID')} DMG${targets.length > 1 ? ` ×${targets.length}` : ''})`}`,
           vfxKey: skill.vfxKey,
           animKey: skill.animKey,
         });
       }
 
+      advanceWaveIfCleared(t);
       if (victory) break;
     }
 
     if (victory) break;
 
-    // Enemy retaliation (paused while Bound/Stunned! Real Front/Back aggro + Taunt + Tank AoE Guard + Qi-on-Hit + Anti-Overkill accounting)
-    if (bindUntil < t && (isUnlimited || enemyHp > 0)) {
-      enemyAttackTimer -= dt;
-      if (enemyAttackTimer <= 0) {
-        const slowBonus = enemySlowUntil >= t ? 0.5 : 0;
-        enemyAttackTimer = (curWave.isBoss ? 2.0 : 2.5) + slowBonus;
-        bossAttackCount += 1;
+    // Enemy retaliation across all alive enemy units (routed by enemy attackType vs Hero P.DEF / M.DEF!)
+    const liveUnitsNow = waveUnits.filter((u) => isUnlimited || u.hp > 0);
+    for (const unit of liveUnitsNow) {
+      if (unit.bindUntil >= t) continue;
+      unit.attackTimer -= dt;
+      if (unit.attackTimer > 0) continue;
 
-        const enrageAtkMult = isUnlimited ? 1 + Math.min(30, maxEnragePhase) * 0.15 : 1;
-        const exposureMult = 1 + input.formationDmgTakenPenaltyPct / 100;
-        const enemyWeakenMult = enemyWeakenUntil >= t ? 0.86 : 1.0;
-        const enemyScaleK = Math.max(150, curWave.atk * enrageAtkMult * 1.4);
+      const slowBonus = unit.slowUntil >= t ? 0.75 : 0;
+      unit.attackTimer = (unit.isBoss ? 2.0 : 2.6) + slowBonus;
+      unit.attackCount += 1;
 
-        const dealEnemyHit = (target: SimHero, atkMult: number) => {
-          const effEva = Math.min(
-            COMBAT_EFFECTIVE_CAPS.eva,
-            Math.max(0, target.stats.eva - (activeRes.acc ?? 0)),
-          );
-          const debuffMult = teamDebuffActiveUntil >= t ? 1.15 : 1.0;
-          const preMit = Math.max(
-            1,
-            Math.round(curWave.atk * atkMult * enrageAtkMult * exposureMult * debuffMult * enemyWeakenMult),
-          );
-          if (rng() * 100 < effEva * 0.65) {
-            target.damageMitigated += preMit;
-            return;
-          }
-          const effRed = Math.min(
-            COMBAT_EFFECTIVE_CAPS.dmgRed,
-            Math.max(0, target.stats.dmgRed - (activeRes.armorPen ?? 0)),
-          );
-          const defMit = computeDefMitigation(target.stats.def, enemyScaleK, (activeRes.armorPen ?? 0) * 0.5);
-          const effBlock = Math.min(
-            COMBAT_EFFECTIVE_CAPS.blockPct,
-            Math.max(0, (target.stats.blockPct ?? 0) - Math.round((activeRes.armorPen ?? 0) * 0.7)),
-          );
-          const didBlock = rng() * 100 < effBlock;
-          const blockCut = didBlock ? 0.65 : 1.0;
-          const postMit = Math.max(1, Math.round(preMit * (1 - effRed / 100) * (1 - defMit) * blockCut));
+      const enrageAtkMult = isUnlimited ? 1 + Math.min(30, maxEnragePhase) * 0.15 : 1;
+      const exposureMult = 1 + input.formationDmgTakenPenaltyPct / 100;
+      const enemyWeakenMult = unit.weakenUntil >= t ? 0.86 : 1.0;
+      const enemyScaleK = Math.max(150, unit.atk * enrageAtkMult * 1.4);
 
-          // Anti-Overkill Accounting: clamp damageTaken to actual HP + Shield capacity; credit mitigation separately!
-          const effectiveHit = Math.min(target.hp + target.shield, postMit);
-          target.damageTaken += effectiveHit;
-          let rem = effectiveHit;
-          let absorbed = 0;
-          if (target.shield > 0) {
-            absorbed = Math.min(target.shield, rem);
-            target.shield -= absorbed;
-            rem -= absorbed;
-            // Zhen Wu reflects 85% DEF back to enemy when blocking with his Qi Shield!
-            if (target.heroId === 'zhen_wu' && absorbed > 0) {
-              const reflect = Math.max(1, Math.round(target.stats.def * 0.85));
-              applyEnemyDamage(reflect, t, curWave.enemyName);
-              target.totalDamage += reflect;
-            }
-          }
-          target.damageMitigated += Math.max(0, preMit - postMit) + absorbed;
-          target.hp = Math.max(0, target.hp - rem);
-
-          // Qi-on-Hit-Taken: Tanks gain +14 Qi (+18 on Block!), other Roles +6 Qi when surviving a hit!
-          if (target.hp > 0) {
-            const hitQi = target.roleId === 'tank' ? (didBlock ? 18 : 14) : 6;
-            target.qi = Math.min(100, target.qi + hitQi);
-          }
-        };
-
-        // Boss AoE Shockwave every 4th boss turn (~8s): Front-line Tank AoE Guard intercepts 35% of backline AoE!
-        if (curWave.isBoss && bossAttackCount % 4 === 0) {
-          teamDebuffActiveUntil = Math.max(teamDebuffActiveUntil, t + 4);
-          const guardTank = aliveHeroes.find((h) => h.roleId === 'tank' && h.isFrontLine);
-          if (guardTank && aliveHeroes.length > 1) {
-            const protectedAllies = aliveHeroes.filter((h) => h !== guardTank);
-            protectedAllies.forEach((ally) => dealEnemyHit(ally, 0.42 * 0.65));
-            dealEnemyHit(guardTank, 0.42 + 0.42 * 0.35 * protectedAllies.length);
-          } else {
-            aliveHeroes.forEach((hero) => dealEnemyHit(hero, 0.42));
-          }
-        } else {
-          // Real Slot-Aware & Taunt-Aware Single-Target Aggro
-          const weights = aliveHeroes.map((h) => {
-            if (tauntUntil >= t && tauntHeroId === h.heroId) return 26;
-            let w = getRoleCombatProfile(h.roleId).aggroWeight;
-            if (h.roleId === 'tank' && !h.isFrontLine) w = Math.max(1, w * 0.35);
-            else if (h.roleId !== 'tank' && h.roleId !== 'fighter' && h.isFrontLine) w = w * 3.5;
-            return w;
-          });
-          const totalWeight = weights.reduce((a, b) => a + b, 0);
-          let roll = rng() * totalWeight;
-          let target = aliveHeroes[0];
-          for (let i = 0; i < aliveHeroes.length; i++) {
-            roll -= weights[i];
-            if (roll <= 0) {
-              target = aliveHeroes[i];
-              break;
-            }
-          }
-          if (target) dealEnemyHit(target, 1.0);
+      const dealEnemyHit = (target: SimHero, atkMult: number) => {
+        const effEva = Math.min(
+          COMBAT_EFFECTIVE_CAPS.eva,
+          Math.max(0, target.stats.eva - (activeRes.acc ?? 0)),
+        );
+        const debuffMult = teamDebuffActiveUntil >= t ? 1.15 : 1.0;
+        const preMit = Math.max(
+          1,
+          Math.round(unit.atk * atkMult * enrageAtkMult * exposureMult * debuffMult * enemyWeakenMult),
+        );
+        if (rng() * 100 < effEva * 0.65) {
+          target.damageMitigated += preMit;
+          return;
         }
+
+        // Route defense strictly by enemy attackType: physical -> Hero P.DEF, magic -> Hero M.DEF, hybrid -> Avg!
+        const relevantHeroDef =
+          unit.attackType === 'physical'
+            ? target.stats.pDef
+            : unit.attackType === 'magic'
+              ? target.stats.mDef
+              : Math.round((target.stats.pDef + target.stats.mDef) / 2);
+
+        const sealTypeMitPct =
+          (target.formationCombat.allMitPct ?? 0) +
+          (unit.attackType === 'physical'
+            ? (target.formationCombat.physMitPct ?? 0)
+            : unit.attackType === 'magic'
+              ? (target.formationCombat.magicMitPct ?? 0)
+              : Math.round(((target.formationCombat.physMitPct ?? 0) + (target.formationCombat.magicMitPct ?? 0)) / 2));
+
+        const effRed = Math.min(
+          COMBAT_EFFECTIVE_CAPS.dmgRed,
+          Math.max(0, target.stats.dmgRed + sealTypeMitPct - (activeRes.armorPen ?? 0)),
+        );
+        const defMit = computeDefMitigation(relevantHeroDef, enemyScaleK, (activeRes.armorPen ?? 0) * 0.5);
+        // Physical hits check full Block%; Magic hits check 45% Block (except Zhen Wu Anti-Qi Shield!)
+        const rawBlock =
+          unit.attackType === 'magic' && target.heroId !== 'zhen_wu'
+            ? Math.round((target.stats.blockPct ?? 0) * 0.45)
+            : (target.stats.blockPct ?? 0);
+        const effBlock = Math.min(
+          COMBAT_EFFECTIVE_CAPS.blockPct,
+          Math.max(0, rawBlock - Math.round((activeRes.armorPen ?? 0) * 0.7)),
+        );
+        const didBlock = rng() * 100 < effBlock;
+        const blockCut = didBlock ? 0.65 : 1.0;
+        const postMit = Math.max(1, Math.round(preMit * (1 - effRed / 100) * (1 - defMit) * blockCut));
+
+        const effectiveHit = Math.min(target.hp + target.shield, postMit);
+        target.damageTaken += effectiveHit;
+        let rem = effectiveHit;
+        let absorbed = 0;
+        if (target.shield > 0) {
+          absorbed = Math.min(target.shield, rem);
+          target.shield -= absorbed;
+          rem -= absorbed;
+          // Zhen Wu reflects True DMG scaled by M.DEF when blocking with his Anti-Qi Shield!
+          if (target.heroId === 'zhen_wu' && absorbed > 0) {
+            const reflectTrue = Math.max(1, Math.round(target.stats.mDef * 0.95));
+            applyDamageToUnit(unit, reflectTrue, t);
+            target.totalDamage += reflectTrue;
+          }
+        }
+        target.damageMitigated += Math.max(0, preMit - postMit) + absorbed;
+        target.hp = Math.max(0, target.hp - rem);
+
+        if (target.hp > 0) {
+          const hitQi = target.roleId === 'tank' ? (didBlock ? 18 : 14) : 6;
+          target.qi = Math.min(100, target.qi + hitQi);
+        }
+      };
+
+      const liveHeroesNow = squad.filter((h) => h.hp > 0);
+      if (liveHeroesNow.length === 0) break;
+
+      // Boss AoE Shockwave every 4th boss turn (DISRUPTED by Mei Zhu Silence!)
+      if (unit.isBoss && unit.attackCount % 4 === 0 && unit.silenceUntil < t) {
+        teamDebuffActiveUntil = Math.max(teamDebuffActiveUntil, t + 4);
+        const guardTank = liveHeroesNow.find((h) => h.roleId === 'tank' && h.isFrontLine);
+        if (guardTank && liveHeroesNow.length > 1) {
+          const protectedAllies = liveHeroesNow.filter((h) => h !== guardTank);
+          protectedAllies.forEach((ally) => dealEnemyHit(ally, 0.42 * 0.65));
+          dealEnemyHit(guardTank, 0.42 + 0.42 * 0.35 * protectedAllies.length);
+        } else {
+          liveHeroesNow.forEach((hero) => dealEnemyHit(hero, 0.42));
+        }
+      } else {
+        const weights = liveHeroesNow.map((h) => {
+          if (tauntUntil >= t && tauntHeroId === h.heroId) return 26;
+          let w = getRoleCombatProfile(h.roleId).aggroWeight;
+          if (h.roleId === 'tank' && !h.isFrontLine) w = Math.max(1, w * 0.35);
+          else if (h.roleId !== 'tank' && h.roleId !== 'fighter' && h.isFrontLine) w = w * 3.5;
+          return w;
+        });
+        const totalWeight = weights.reduce((a, b) => a + b, 0);
+        let roll = rng() * totalWeight;
+        let target = liveHeroesNow[0];
+        for (let i = 0; i < liveHeroesNow.length; i++) {
+          roll -= weights[i];
+          if (roll <= 0) {
+            target = liveHeroesNow[i];
+            break;
+          }
+        }
+        if (target) dealEnemyHit(target, 1.0);
       }
     }
+    advanceWaveIfCleared(t);
+    if (victory) break;
   }
 
   const survived = squad.some((h) => h.hp > 0);
@@ -997,7 +1373,6 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
     }))
     .sort((a, b) => b.totalDamage - a.totalDamage);
 
-  // Multi-role MVP scoring: rewards top DPS, Clutch Healers, and Frontline Tanks fairly!
   const scoreMvp = (h: BattleHeroSummary) =>
     h.totalDamage / Math.max(1, totalDamage) +
     ((h.totalHeal + (h.shieldProvided ?? 0)) / totalTeamMaxHp) * 0.35 +
@@ -1041,7 +1416,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
 }
 
 // ============================================================================
-// DETERMINISTIC 4v4 HERO-VS-HERO ARENA SIMULATION (0.5s STEP, MAX 60s)
+// DETERMINISTIC 4v4 HERO-VS-HERO ARENA SIMULATION (P.ATK/M.ATK & SINGLE/CLEAVE/AOE)
 // ============================================================================
 
 export interface PvpTeamSpec {
@@ -1075,6 +1450,8 @@ interface PvpHero extends SimHero {
   side: 'atk' | 'def';
   aura: QiElement | null;
   armorBreakUntil: number;
+  pDefShredUntil: number;
+  mDefShredUntil: number;
   bindUntil: number;
   burnUntil: number;
   burnTickDmg: number;
@@ -1099,10 +1476,21 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
     .filter((id) => Boolean(HERO_MAP[id]) && Boolean(spec.heroStatsMap[id]))
     .map((id) => {
       const hero = HERO_MAP[id];
+      const profile = getRoleCombatProfile(hero.roleId);
       const base = spec.heroStatsMap[id];
+      const pAtk = Math.round(getHeroPAtk(base) * (1 + spec.formationAtkPct / 100));
+      const mAtk = Math.round(getHeroMAtk(base) * (1 + spec.formationAtkPct / 100));
+      const pDef = getHeroPDef(base);
+      const mDef = getHeroMDef(base);
       const stats: HeroComputedStats = {
         ...base,
-        atk: Math.round(base.atk * (1 + spec.formationAtkPct / 100)),
+        damagePath: profile.damagePath,
+        pAtk,
+        mAtk,
+        atk: profile.damagePath === 'magic' ? mAtk : pAtk,
+        pDef,
+        mDef,
+        def: Math.round((pDef + mDef) / 2),
         hp: Math.round(base.hp * (1 + spec.formationHpPct / 100)),
         crit: Math.max(0, base.crit),
         critDmg: Math.max(COMBAT_EFFECTIVE_CAPS.critDmgMin, base.critDmg + spec.formationCritDmgPct),
@@ -1121,10 +1509,12 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         heroId: id,
         name: hero.name,
         roleId: hero.roleId,
+        damagePath: profile.damagePath,
         qiElement: hero.qiElement,
         stars: Math.max(1, spec.heroStars?.[id] ?? 1),
         isFrontLine,
         stats,
+        formationCombat: base.gemFormationCombat ?? {},
         skillLevels: spec.skillLevels[id] ?? [1, 1, 1],
         maxHp,
         hp: maxHp,
@@ -1135,6 +1525,7 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         actionInterval,
         spdOverflowCritDmg,
         healHoldCount: 0,
+        hotRegenUntil: -1,
         totalDamage: 0,
         totalHeal: 0,
         damageTaken: 0,
@@ -1144,6 +1535,8 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
         reactionsTriggered: 0,
         aura: null,
         armorBreakUntil: -1,
+        pDefShredUntil: -1,
+        mDefShredUntil: -1,
         bindUntil: -1,
         burnUntil: -1,
         burnTickDmg: 0,
@@ -1166,9 +1559,7 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
 }
 
 /**
- * Pure deterministic 4v4 Hero-vs-Hero simulation for Murim Arena.
- * Runs 0.5s steps up to 60s using front/back 2+2 targeting, formation modifiers,
- * S1-S4 skills, 0-100 Qi, 5 Murim Qi Reactions, Squad Artifacts, and all 7 Damage Buckets.
+ * Pure deterministic 4v4 Hero-vs-Hero simulation for Murim Arena (v3.5.10 P/M Split + Single/Cleave/AoE).
  */
 export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimReport {
   const rng = createSeededRng(input.seed ?? 4242);
@@ -1193,7 +1584,6 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
   const pickTarget = (enemyTeam: PvpTeamRuntime, attackerRole: PvpHero['roleId']): PvpHero | null => {
     const alive = enemyTeam.heroes.filter((h) => h.hp > 0);
     if (alive.length === 0) return null;
-    // Assassins can slip past front-line to strike back-line carries (55% chance)
     if (attackerRole === 'assassin' && rng() < 0.55) {
       const back = alive.filter((h) => h.roleId !== 'tank' && h.roleId !== 'fighter');
       if (back.length > 0) return back[Math.floor(rng() * back.length)];
@@ -1232,7 +1622,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     if (!artDef || alive.length === 0 || aliveEnemies.length === 0) return;
 
     if (artId === 'furnace_dragon' && t > 0 && Math.abs(t % 12) < 0.01) {
-      const avgAtk = alive.reduce((s, h) => s + h.stats.atk, 0) / alive.length;
+      const avgAtk = alive.reduce((s, h) => s + Math.max(h.stats.pAtk, h.stats.mAtk), 0) / alive.length;
       const fireDmg = Math.max(1, Math.round(avgAtk * (1.2 + artLv * 0.2)));
       aliveEnemies.forEach((foe) => {
         applyHitToHero(foe, Math.round(fireDmg * 0.55), enemy);
@@ -1265,6 +1655,8 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     } else if (artId === 'sky_mirror' && t > 0 && Math.abs((t - 5) % 15) < 0.01) {
       aliveEnemies.forEach((foe) => {
         foe.armorBreakUntil = Math.max(foe.armorBreakUntil, t + 8);
+        foe.pDefShredUntil = Math.max(foe.pDefShredUntil, t + 8);
+        foe.mDefShredUntil = Math.max(foe.mDefShredUntil, t + 8);
       });
       team.artifactTriggers += 1;
     } else if (artId === 'asura_chalice' && t > 0 && Math.abs(t % 15) < 0.01) {
@@ -1284,7 +1676,6 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     const alive = team.heroes.filter((h) => h.hp > 0);
     if (alive.length === 0) return;
 
-    // Every 1.0s: Passive HP Regen (hpRegenPct) & Burn DoT on enemies
     if (Math.abs((t * 10) % 10) < 0.01) {
       alive.forEach((h) => {
         const rawRegen = h.stats.hpRegenPct ?? 0;
@@ -1309,13 +1700,13 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
 
     for (const hero of alive) {
       hero.s2Cd = Math.max(0, hero.s2Cd - dt);
-      if (hero.bindUntil >= t) continue; // Stunned/Bound
+      if (hero.bindUntil >= t) continue;
       hero.actionTimer -= dt;
       if (hero.actionTimer > 0) continue;
       hero.actionTimer = hero.actionInterval;
 
-      const target = pickTarget(enemy, hero.roleId);
-      if (!target) break;
+      const primaryTarget = pickTarget(enemy, hero.roleId);
+      if (!primaryTarget) break;
 
       const kit = SKILL_KIT_MAP[hero.heroId];
       if (!kit) continue;
@@ -1326,7 +1717,6 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
 
       const skill = kit.skills[slotIdx];
       const baseEff = getSkillEffectiveValues(skill, hero.skillLevels[slotIdx]);
-      // ★3 S2 Evolution (-1s CD, +15% mult, +25% effect) & ★5 S3 Ultimate Evolution (+25% mult, +25% effect)
       const eff =
         slotIdx === 1 && hero.stars >= 3
           ? {
@@ -1352,15 +1742,21 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         hero.qi = Math.min(100, hero.qi + qiGain);
       }
 
-      // Utility skill effects
       const roleProfile = getRoleCombatProfile(hero.roleId);
+      const damageType: DamageType = skill.damageType ?? roleProfile.damagePath;
+      const targetPattern: TargetPattern =
+        skill.targetPattern ?? (skill.effect === 'aoe_sweep' ? 'aoe' : 'single');
+
       if (skill.effect === 'team_heal') {
         const baseHeal = hero.maxHp * (eff.effectValue / 100) * 0.7 + (hero.stats.spi ?? 0) * 2.5;
         alive.forEach((ally) => {
-          ally.antiHealDebuffUntil = -1; // Cleanse
+          ally.antiHealDebuffUntil = -1;
           const healMult = Math.max(
             0.25,
-            1 + (hero.stats.healingPowerPct ?? 0) / 100 + (ally.stats.healingReceivedPct ?? 0) / 100,
+            1 +
+              (hero.stats.healingPowerPct ?? 0) / 100 +
+              (hero.formationCombat.healShieldPct ?? 0) / 100 +
+              (ally.stats.healingReceivedPct ?? 0) / 100,
           );
           const healAmt = Math.round(baseHeal * healMult);
           const missing = Math.max(0, ally.maxHp - ally.hp);
@@ -1375,9 +1771,12 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             rec += addSh;
           }
           hero.totalHeal += rec;
+          if (skill.qiBattery && ally !== hero) ally.qi = Math.min(100, ally.qi + skill.qiBattery);
         });
       } else if (skill.effect === 'team_shield') {
-        const shieldAmt = Math.round(hero.maxHp * (eff.effectValue / 100) * 0.65 * (1 + (hero.stats.healingPowerPct ?? 0) / 100));
+        const shieldAmt = Math.round(
+          hero.maxHp * (eff.effectValue / 100) * 0.65 * (1 + ((hero.stats.healingPowerPct ?? 0) + (hero.formationCombat.healShieldPct ?? 0)) / 100),
+        );
         alive.forEach((ally) => {
           const before = ally.shield;
           ally.shield = Math.min(Math.round(ally.maxHp * 0.45), Math.max(ally.shield, shieldAmt));
@@ -1387,140 +1786,164 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         team.teamAtkBuffUntil = Math.max(team.teamAtkBuffUntil, t + 6);
       } else if (skill.effect === 'crit_buff') {
         team.teamCritBuffUntil = Math.max(team.teamCritBuffUntil, t + 6);
-      } else if (skill.effect === 'armor_break') {
-        target.armorBreakUntil = Math.max(target.armorBreakUntil, t + 7);
-      } else if (skill.effect === 'bind') {
-        target.bindUntil = Math.max(target.bindUntil, t + (skill.effectValue ?? 2));
-        team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4);
-        team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, 20);
-        if (team === atkTeam) {
-          pushEvent({
-            timeSec: t,
-            kind: 'bind',
-            actorName: hero.name,
-            text: `${hero.name} mengunci ${target.name} lawan (Bind + Burst Window +20%)!`,
-            vfxKey: skill.vfxKey,
-            animKey: skill.animKey,
-          });
-        }
       } else if (skill.effect === 'burst_window') {
         team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 5);
         team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, eff.effectValue || 20);
       }
 
-      // Qi Aura & Qi Reaction (5 Murim Qi Reactions, 2.5s CD)
-      let reactionMult = 1.0;
-      let triggeredReaction: QiReactionId | null = null;
-      if (skill.appliesQi) {
-        const react = team.reactionCd <= 0 ? resolveQiReaction(target.aura, hero.qiElement) : null;
-        if (react) {
-          triggeredReaction = react;
-          target.aura = null;
-          team.reactionCd = QI_REACTION_COOLDOWN_SEC;
-          hero.reactionsTriggered += 1;
-          team.totalReactions += 1;
-          team.reactionBreakdown[react] = (team.reactionBreakdown[react] ?? 0) + 1;
-          reactionMult = QI_REACTIONS[react].damageMult;
+      const aliveFoes = enemy.heroes.filter((f) => f.hp > 0);
+      const targets: { foe: PvpHero; mult: number }[] =
+        targetPattern === 'aoe'
+          ? aliveFoes.map((f) => ({ foe: f, mult: 0.62 })) // Balanced 4v4 AoE spread so AoE shines without instant 1-shot
+          : targetPattern === 'cleave'
+            ? [
+                { foe: primaryTarget, mult: 1.0 },
+                ...aliveFoes.filter((f) => f !== primaryTarget).slice(0, 2).map((f) => ({ foe: f, mult: 0.5 })),
+              ]
+            : [{ foe: primaryTarget, mult: 1.0 }];
 
-          if (react === 'uap_meleleh') {
-            target.shield = 0;
-          } else if (react === 'pecah_zirah') {
-            target.armorBreakUntil = Math.max(target.armorBreakUntil, t + 8);
-          } else if (react === 'guntur_murka') {
-            target.bindUntil = Math.max(target.bindUntil, t + 2);
-            team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4.5);
-            team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, 20);
-          } else if (react === 'api_neraka') {
-            target.burnUntil = Math.max(target.burnUntil, t + 6);
-            target.burnTickDmg = Math.max(target.burnTickDmg, hero.stats.atk * 0.55 * roleProfile.dmgCoef);
-            target.antiHealDebuffUntil = Math.max(target.antiHealDebuffUntil, t + 6);
-          } else if (react === 'resonansi_giok') {
-            alive.forEach((ally) => {
-              ally.qi = Math.min(100, ally.qi + 20);
-              ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * 0.1));
-            });
-          }
-        } else {
-          target.aura = hero.qiElement;
-        }
-      }
-
-      // 7 Damage Buckets (Hero-vs-Hero with Role Coefficients, Hard Caps & RPG DEF Mitigation)
+      const heroPrimaryOff = damageType === 'magic' ? hero.stats.mAtk : hero.stats.pAtk;
       const baseStatVal =
         skill.scalingStat === 'def'
-          ? hero.stats.def * 1.1 + hero.stats.atk * 0.4
+          ? (hero.heroId === 'zhen_wu' ? hero.stats.mDef : hero.heroId === 'tie_shan' ? hero.stats.pDef : hero.stats.def) * 1.1 +
+            heroPrimaryOff * 0.4
           : skill.scalingStat === 'hp'
-            ? hero.stats.hp * 0.28 + hero.stats.atk * 0.45
-            : hero.stats.atk;
+            ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
+            : heroPrimaryOff;
 
-      const skillDmgBonus = slotIdx >= 1 ? 1 + (hero.stats.skillDmgPct ?? 0) / 100 : 1.0;
+      const skillDmgBonus = slotIdx >= 1 ? 1 + ((hero.stats.skillDmgPct ?? 0) + (hero.formationCombat.skillUltDmgPct ?? 0)) / 100 : 1.0;
       const skillBucket = baseStatVal * (eff.multPct / 100) * roleProfile.dmgCoef * skillDmgBonus;
       const atkBuffPct = team.teamAtkBuffUntil >= t ? 22 : 0;
-      const targetHpRatio = target.hp / Math.max(1, target.maxHp);
-      const roleExec = roleProfile.executeThreshold > 0 && targetHpRatio <= roleProfile.executeThreshold ? roleProfile.executeBonusPct : 0;
-      const execPct = (skill.effect === 'execute' && targetHpRatio <= 0.45 ? (eff.effectValue || 30) : 0) + roleExec;
-      const dmgPctBucket = 1 + (atkBuffPct + execPct) / 100;
 
-      const netCrit = Math.max(0, hero.stats.crit);
-      const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
-      const isCrit = rng() * 100 < critChance;
-      const assassinOverflow =
-        hero.roleId === 'assassin' && netCrit > COMBAT_EFFECTIVE_CAPS.crit
-          ? Math.min(50, Math.round((netCrit - COMBAT_EFFECTIVE_CAPS.crit) * 0.5))
-          : 0;
-      const effCritDmg = Math.max(
-        COMBAT_EFFECTIVE_CAPS.critDmgMin,
-        hero.stats.critDmg + (team.teamCritBuffUntil >= t ? 25 : 0) + assassinOverflow,
-      );
-      const critBucket = isCrit ? effCritDmg / 100 : 1.0;
+      let totalHitDmg = 0;
+      let triggeredReaction: QiReactionId | null = null;
 
-      const effTargetEva = Math.min(COMBAT_EFFECTIVE_CAPS.eva, Math.max(0, target.stats.eva - Math.max(0, hero.stats.acc - 100) * 0.5));
-      const hitChance = Math.max(30, Math.min(100, 100 - effTargetEva * 0.7));
-      const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
+      for (const { foe, mult: patMult } of targets) {
+        if (foe.hp <= 0) continue;
 
-      const targetRed =
-        target.armorBreakUntil >= t
-          ? Math.max(0, Math.round(target.stats.dmgRed * 0.7 - 10))
-          : target.stats.dmgRed;
-      const effPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, hero.stats.armorPen);
-      const effRed = Math.min(COMBAT_EFFECTIVE_CAPS.dmgRed, Math.max(0, targetRed - effPen * 0.4));
-      const brokenDef = target.stats.def * (target.armorBreakUntil >= t ? 0.7 : 1);
-      const defMit = computeDefMitigation(brokenDef, Math.max(200, hero.stats.atk * 1.1), effPen);
-      const defPenBucket = Math.max(0.25, (1 - effRed / 100) * (1 - defMit));
+        if (skill.dualShred) {
+          foe.armorBreakUntil = Math.max(foe.armorBreakUntil, t + 7);
+          foe.pDefShredUntil = Math.max(foe.pDefShredUntil, t + 7);
+          foe.mDefShredUntil = Math.max(foe.mDefShredUntil, t + 7);
+        } else if (skill.effect === 'armor_break') {
+          foe.armorBreakUntil = Math.max(foe.armorBreakUntil, t + 7);
+          if (damageType === 'magic') foe.mDefShredUntil = Math.max(foe.mDefShredUntil, t + 7);
+          else foe.pDefShredUntil = Math.max(foe.pDefShredUntil, t + 7);
+        } else if (skill.effect === 'bind') {
+          foe.bindUntil = Math.max(foe.bindUntil, t + (skill.effectValue ?? 2));
+          team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4);
+          team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, 20);
+        }
 
-      const thunderExtraBurst =
-        team.spec.artifactId === 'thunder_banner' && team.burstWindowUntil >= t
-          ? 18 + Math.max(0, team.spec.artifactLevel - 1) * 2
-          : 0;
-      if (thunderExtraBurst > 0) team.artifactTriggers += 1;
-      const burstPct = (team.burstWindowUntil >= t ? team.burstWindowBonusPct : 0) + thunderExtraBurst;
-      const finalDmgBucket = 1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100;
+        let reactionMult = 1.0;
+        if (skill.appliesQi) {
+          const react = team.reactionCd <= 0 ? resolveQiReaction(foe.aura, hero.qiElement) : null;
+          if (react) {
+            triggeredReaction = react;
+            foe.aura = null;
+            team.reactionCd = QI_REACTION_COOLDOWN_SEC;
+            hero.reactionsTriggered += 1;
+            team.totalReactions += 1;
+            team.reactionBreakdown[react] = (team.reactionBreakdown[react] ?? 0) + 1;
+            reactionMult = QI_REACTIONS[react].damageMult;
+            if (react === 'uap_meleleh') foe.shield = 0;
+            else if (react === 'pecah_zirah') {
+              foe.armorBreakUntil = Math.max(foe.armorBreakUntil, t + 8);
+              foe.pDefShredUntil = Math.max(foe.pDefShredUntil, t + 8);
+              foe.mDefShredUntil = Math.max(foe.mDefShredUntil, t + 8);
+            } else if (react === 'guntur_murka') {
+              foe.bindUntil = Math.max(foe.bindUntil, t + 2);
+              team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4.5);
+              team.burstWindowBonusPct = Math.max(team.burstWindowBonusPct, 20);
+            } else if (react === 'api_neraka') {
+              foe.burnUntil = Math.max(foe.burnUntil, t + 6);
+              foe.burnTickDmg = Math.max(foe.burnTickDmg, heroPrimaryOff * 0.55 * roleProfile.dmgCoef);
+              foe.antiHealDebuffUntil = Math.max(foe.antiHealDebuffUntil, t + 6);
+            } else if (react === 'resonansi_giok') {
+              alive.forEach((ally) => {
+                ally.qi = Math.min(100, ally.qi + 20);
+                ally.shield = Math.max(ally.shield, Math.round(ally.maxHp * 0.1));
+              });
+            }
+          } else {
+            foe.aura = hero.qiElement;
+          }
+        }
 
-      // Progressive Arena PvP burst compression so Early (Bronze/Silver) AND Endgame (Emperor) both last 15-40s!
-      const pvpScaleDamp = 1 / (1 + Math.max(0, Math.log10(Math.max(1000, hero.stats.atk) / 1000)) * 1.22);
-      const finalDamage = Math.max(
-        1,
-        Math.round(skillBucket * dmgPctBucket * critBucket * hitBucket * defPenBucket * (reactionMult * roleProfile.reactionBonusMult) * finalDmgBucket * 0.68 * pvpScaleDamp),
-      );
+        const foeHpRatio = foe.hp / Math.max(1, foe.maxHp);
+        const roleExec = roleProfile.executeThreshold > 0 && foeHpRatio <= roleProfile.executeThreshold ? roleProfile.executeBonusPct : 0;
+        const execPct = (skill.effect === 'execute' && foeHpRatio <= 0.45 ? (eff.effectValue || 30) : 0) + roleExec;
+        const dmgPctBucket = 1 + (atkBuffPct + execPct) / 100;
 
-      // AoE sweep splashes 35% to other alive defenders
-      if (skill.effect === 'aoe_sweep') {
-        const aliveFoes = enemy.heroes.filter((f) => f.hp > 0);
-        aliveFoes.forEach((foe) => {
-          const share = foe === target ? finalDamage : Math.max(1, Math.round(finalDamage * 0.35));
-          applyHitToHero(foe, share, enemy);
-          hero.totalDamage += share;
-        });
-      } else {
-        applyHitToHero(target, finalDamage, enemy);
+        const netCrit = Math.max(0, hero.stats.crit);
+        const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
+        const isCrit = rng() * 100 < critChance;
+        const assassinOverflow =
+          hero.roleId === 'assassin' && netCrit > COMBAT_EFFECTIVE_CAPS.crit
+            ? Math.min(50, Math.round((netCrit - COMBAT_EFFECTIVE_CAPS.crit) * 0.5))
+            : 0;
+        const effCritDmg = Math.max(
+          COMBAT_EFFECTIVE_CAPS.critDmgMin,
+          hero.stats.critDmg + (team.teamCritBuffUntil >= t ? 25 : 0) + assassinOverflow,
+        );
+        const critBucket = isCrit ? effCritDmg / 100 : 1.0;
+
+        const effTargetEva = Math.min(COMBAT_EFFECTIVE_CAPS.eva, Math.max(0, foe.stats.eva - Math.max(0, hero.stats.acc - 100) * 0.5));
+        const hitChance = Math.max(30, Math.min(100, 100 - effTargetEva * 0.7));
+        const hitBucket = rng() * 100 <= hitChance ? 1.0 : 0.45;
+
+        const foeSealMit =
+          (foe.formationCombat.allMitPct ?? 0) +
+          (damageType === 'magic' ? (foe.formationCombat.magicMitPct ?? 0) : (foe.formationCombat.physMitPct ?? 0));
+        const targetRed =
+          foe.armorBreakUntil >= t
+            ? Math.max(0, Math.round((foe.stats.dmgRed + foeSealMit) * 0.7 - 10))
+            : foe.stats.dmgRed + foeSealMit;
+        const effPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, hero.stats.armorPen);
+        const effRed = Math.min(COMBAT_EFFECTIVE_CAPS.dmgRed, Math.max(0, targetRed - effPen * 0.4));
+
+        const relevantFoeDef = damageType === 'magic' ? foe.stats.mDef : foe.stats.pDef;
+        const isDefShred = damageType === 'magic' ? foe.mDefShredUntil >= t : foe.pDefShredUntil >= t;
+        const brokenDef = relevantFoeDef * (isDefShred || foe.armorBreakUntil >= t ? 0.68 : 1);
+        const defMit = damageType === 'true' ? 0 : computeDefMitigation(brokenDef, Math.max(200, heroPrimaryOff * 1.1), effPen);
+        const defPenBucket = damageType === 'true' ? 1.0 : Math.max(0.22, (1 - effRed / 100) * (1 - defMit));
+
+        const thunderExtraBurst =
+          team.spec.artifactId === 'thunder_banner' && team.burstWindowUntil >= t
+            ? 18 + Math.max(0, team.spec.artifactLevel - 1) * 2
+            : 0;
+        if (thunderExtraBurst > 0) team.artifactTriggers += 1;
+        const burstPct = (team.burstWindowUntil >= t ? team.burstWindowBonusPct : 0) + thunderExtraBurst;
+        const finalDmgBucket = 1 + (burstPct + (hero.stats.finalDmgPct ?? 0)) / 100;
+
+        const pvpScaleDamp = 1 / (1 + Math.max(0, Math.log10(Math.max(1000, heroPrimaryOff) / 1000)) * 1.22);
+        const preMitPvp =
+          skillBucket *
+          patMult *
+          dmgPctBucket *
+          critBucket *
+          hitBucket *
+          (reactionMult * roleProfile.reactionBonusMult) *
+          finalDmgBucket *
+          0.68 *
+          pvpScaleDamp;
+        const normalPvp = Math.max(1, Math.round(preMitPvp * defPenBucket));
+        const truePct = Math.min(
+          30,
+          (skill.trueDmgPct ?? 0) + (damageType === 'physical' ? (hero.formationCombat.trueDmgPhysPct ?? 0) : 0),
+        );
+        const trueSlice = truePct > 0 ? Math.max(1, Math.round(preMitPvp * (truePct / 100))) : 0;
+        const finalDamage = normalPvp + trueSlice;
+
+        applyHitToHero(foe, finalDamage, enemy);
         hero.totalDamage += finalDamage;
+        totalHitDmg += finalDamage;
       }
 
-      // Lifesteal (bounded by COMBAT_EFFECTIVE_CAPS.lifesteal = 25%)
       const antiHealMult = hero.antiHealDebuffUntil >= t ? 0.5 : 1.0;
       const effLs = Math.min(COMBAT_EFFECTIVE_CAPS.lifesteal, hero.stats.lifesteal);
-      if (effLs > 0) {
-        const leach = Math.round(((finalDamage * effLs) / 300) * antiHealMult);
+      if (effLs > 0 && totalHitDmg > 0) {
+        const leach = Math.round(((totalHitDmg * effLs) / 300) * antiHealMult);
         const before = hero.hp;
         hero.hp = Math.min(hero.maxHp, hero.hp + leach);
         hero.totalHeal += hero.hp - before;
@@ -1534,8 +1957,8 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             kind: 'reaction',
             actorName: hero.name,
             reactionId: triggeredReaction,
-            damage: finalDamage,
-            text: `[${rDef.name}!] ${hero.name} menghantam ${target.name} (${finalDamage.toLocaleString('id-ID')} DMG)!`,
+            damage: totalHitDmg,
+            text: `[${rDef.name}!] ${hero.name} menghantam ${primaryTarget.name} (${totalHitDmg.toLocaleString('id-ID')} DMG)!`,
             vfxKey: skill.vfxKey,
             animKey: skill.animKey,
           });
@@ -1544,8 +1967,8 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             timeSec: t,
             kind: 'ultimate',
             actorName: hero.name,
-            damage: finalDamage,
-            text: `[ULT] ${hero.name} melancarkan ${skill.name} ke ${target.name} (${finalDamage.toLocaleString('id-ID')} DMG)!`,
+            damage: totalHitDmg,
+            text: `[ULT] ${hero.name} melancarkan ${skill.name} (${totalHitDmg.toLocaleString('id-ID')} DMG)!`,
             vfxKey: skill.vfxKey,
             animKey: skill.animKey,
           });
@@ -1611,8 +2034,8 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
     kind: 'result',
     actorName: input.title,
     text: victory
-      ? `MENANG ARENA (${endTime.toFixed(1)}d)! Sisa HP Regu ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}% · ${atkTotalDmg.toLocaleString('id-ID')} DMG`
-      : `KALAH ARENA (${endTime.toFixed(1)}d). Sisa HP Regu ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}% · ${atkTotalDmg.toLocaleString('id-ID')} DMG`,
+      ? `MENANG 4v4 (${endTime.toFixed(1)}d) — ${atkTotalDmg.toLocaleString('id-ID')} DMG (Sisa HP ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}%)!`
+      : `KALAH 4v4 (${endTime.toFixed(1)}d) — ${atkTotalDmg.toLocaleString('id-ID')} DMG (Sisa HP ${Math.round(atkHpPct * 100)}% vs ${Math.round(defHpPct * 100)}%).`,
   });
 
   return {

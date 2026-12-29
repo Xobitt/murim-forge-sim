@@ -1,0 +1,466 @@
+import type {
+  CraftedItem,
+  GameState,
+  GemExtractionSummary,
+  GemFormationCombatBonus,
+  GemFormationDef,
+  GemFormationId,
+  GemKind,
+  GemTransmuteSummary,
+  SpiritGem,
+  Stats,
+} from '../types';
+import { uid } from './constants';
+import { GEM_KINDS, GEM_META } from './enhance';
+
+// ============================================================================
+// 1. 12 STONE SEAL FORMATIONS ("FORMASI SEGEL BATU") — ACTIVE WHEN 3 SLOTS FULL
+// ============================================================================
+
+export const GEM_FORMATIONS: GemFormationDef[] = [
+  // --- 6 Pure Formations (3x Same Color) ---
+  {
+    id: 'seal_slaughter',
+    name: 'Segel Pembantai',
+    kind: 'pure',
+    recipes: [['ruby', 'ruby', 'ruby']],
+    recipeLabel: '3× Ruby',
+    color: '#fb7185',
+    effectLabel: 'P.ATK +6% · +5% True DMG Serangan Fisik',
+    statBonus: { pAtkPct: 6 },
+    combatBonus: { trueDmgPhysPct: 5 },
+  },
+  {
+    id: 'seal_qi_storm',
+    name: 'Segel Badai Qi',
+    kind: 'pure',
+    recipes: [['sapphire', 'sapphire', 'sapphire']],
+    recipeLabel: '3× Sapphire',
+    color: '#38bdf8',
+    effectLabel: 'M.ATK +6% · +12% DMG AoE & Reaksi Qi',
+    statBonus: { mAtkPct: 6 },
+    combatBonus: { aoeAndReactionPct: 12 },
+  },
+  {
+    id: 'seal_shadow_flash',
+    name: 'Segel Kilat Bayangan',
+    kind: 'pure',
+    recipes: [['onyx', 'onyx', 'onyx']],
+    recipeLabel: '3× Onyx',
+    color: '#a1a1aa',
+    effectLabel: 'SPD +12 · +10% DMG Target Tunggal & Basic',
+    statBonus: { spd: 12 },
+    combatBonus: { singleAndBasicPct: 10 },
+  },
+  {
+    id: 'seal_iron_wall',
+    name: 'Segel Dinding Besi',
+    kind: 'pure',
+    recipes: [['jade', 'jade', 'jade']],
+    recipeLabel: '3× Jade',
+    color: '#34d399',
+    effectLabel: 'P.DEF +8% · +6% Mitigasi Serangan Fisik',
+    statBonus: { pDefPct: 8 },
+    combatBonus: { physMitPct: 6 },
+  },
+  {
+    id: 'seal_sacred_spirit',
+    name: 'Segel Roh Suci',
+    kind: 'pure',
+    recipes: [['amethyst', 'amethyst', 'amethyst']],
+    recipeLabel: '3× Amethyst',
+    color: '#c084fc',
+    effectLabel: 'M.DEF +8% · +10% Heal/Perisai · +5% Mitigasi Qi',
+    statBonus: { mDefPct: 8, healingPowerPct: 8 },
+    combatBonus: { healShieldPct: 10, magicMitPct: 5 },
+  },
+  {
+    id: 'seal_fate_weaver',
+    name: 'Segel Pengendali Takdir',
+    kind: 'pure',
+    recipes: [['topaz', 'topaz', 'topaz']],
+    recipeLabel: '3× Topaz',
+    color: '#fbbf24',
+    effectLabel: 'Isi Qi +6% · Akurasi Efek +10% · +6% Amp CC/Debuff',
+    statBonus: { qiGainPct: 6, effectAccPct: 10 },
+    combatBonus: { ccDebuffAmpPct: 6 },
+  },
+
+  // --- 6 Hybrid Tactical Formations (2+1 / 1+1+1) ---
+  {
+    id: 'seal_executor',
+    name: 'Segel Eksekutor',
+    kind: 'hybrid',
+    recipes: [['ruby', 'onyx', 'onyx']],
+    recipeLabel: 'Ruby + 2× Onyx',
+    color: '#f43f5e',
+    effectLabel: 'P.ATK +5% · CRIT +4% · +10% Eksekusi (<40% HP)',
+    statBonus: { pAtkPct: 5, crit: 4 },
+    combatBonus: { executeDmgPct: 10 },
+  },
+  {
+    id: 'seal_torrent',
+    name: 'Segel Aliran Deras',
+    kind: 'hybrid',
+    recipes: [['sapphire', 'sapphire', 'topaz']],
+    recipeLabel: '2× Sapphire + Topaz',
+    color: '#0ea5e9',
+    effectLabel: 'M.ATK +5% · Isi Qi +5% · +8% Skill & Ultimate DMG',
+    statBonus: { mAtkPct: 5, qiGainPct: 5 },
+    combatBonus: { skillUltDmgPct: 8 },
+  },
+  {
+    id: 'seal_equilibrium',
+    name: 'Segel Keseimbangan',
+    kind: 'hybrid',
+    recipes: [
+      ['jade', 'jade', 'amethyst'],
+      ['jade', 'amethyst', 'amethyst'],
+      ['jade', 'amethyst', 'topaz'],
+    ],
+    recipeLabel: '2× Jade + Amethyst (atau +Topaz)',
+    color: '#2dd4bf',
+    effectLabel: 'P.DEF +5% · M.DEF +5% · HP +4% · +4% Mitigasi Semua',
+    statBonus: { pDefPct: 5, mDefPct: 5, hpPct: 4 },
+    combatBonus: { allMitPct: 4 },
+  },
+  {
+    id: 'seal_warlord',
+    name: 'Segel Pendekar Tangguh',
+    kind: 'hybrid',
+    recipes: [['ruby', 'jade', 'topaz']],
+    recipeLabel: 'Ruby + Jade + Topaz',
+    color: '#fb923c',
+    effectLabel: 'P.ATK +4% · HP +5% · Lifesteal +3% · Regen +0,4%/d',
+    statBonus: { pAtkPct: 4, hpPct: 5, lifesteal: 3, hpRegenPct: 0.4 },
+    combatBonus: {},
+  },
+  {
+    id: 'seal_immortal_healer',
+    name: 'Segel Tabib Abadi',
+    kind: 'hybrid',
+    recipes: [['amethyst', 'amethyst', 'topaz']],
+    recipeLabel: '2× Amethyst + Topaz',
+    color: '#a855f7',
+    effectLabel: 'Healing +10% · Isi Qi +6% · +4 Qi Sekutu saat Heal',
+    statBonus: { healingPowerPct: 10, qiGainPct: 6 },
+    combatBonus: { healAllyQiBonus: 4 },
+  },
+  {
+    id: 'seal_spellbreaker',
+    name: 'Segel Pemutus Mantra',
+    kind: 'hybrid',
+    recipes: [['sapphire', 'topaz', 'onyx']],
+    recipeLabel: 'Sapphire + Topaz + Onyx',
+    color: '#eab308',
+    effectLabel: 'M.ATK +5% · Akurasi Efek +8% · Pen +6% · +8% vs Debuff',
+    statBonus: { mAtkPct: 5, effectAccPct: 8, armorPen: 6 },
+    combatBonus: { debuffedTargetDmgPct: 8 },
+  },
+];
+
+export const GEM_FORMATION_MAP = Object.fromEntries(
+  GEM_FORMATIONS.map((f) => [f.id, f]),
+) as Record<GemFormationId, GemFormationDef>;
+
+function canonicalKey(kinds: GemKind[]): string {
+  return [...kinds].sort().join('+');
+}
+
+const RECIPE_LOOKUP = new Map<string, GemFormationDef>();
+for (const def of GEM_FORMATIONS) {
+  for (const recipe of def.recipes) {
+    RECIPE_LOOKUP.set(canonicalKey(recipe), def);
+  }
+}
+
+/** Resolves the active Stone Seal Formation on an item (requires exactly 3 socketed gems) */
+export function resolveItemGemFormation(gems?: SpiritGem[] | null): GemFormationDef | null {
+  if (!gems || gems.length < 3) return null;
+  const key = canonicalKey(gems.slice(0, 3).map((g) => g.kind));
+  return RECIPE_LOOKUP.get(key) ?? null;
+}
+
+export interface GemFormationHint {
+  formation: GemFormationDef;
+  matchedCount: number;
+  missingKinds: GemKind[];
+}
+
+/** Live 1/3 -> 2/3 -> 3/3 recipe hint matcher for SocketReforgeStation UI */
+export function getItemGemFormationHints(gems?: SpiritGem[] | null): {
+  active: GemFormationDef | null;
+  candidates: GemFormationHint[];
+} {
+  const list = gems ?? [];
+  const active = resolveItemGemFormation(list);
+  if (active) return { active, candidates: [] };
+  if (list.length === 0 || list.length >= 3) return { active: null, candidates: [] };
+
+  const installedCounts: Partial<Record<GemKind, number>> = {};
+  for (const g of list) {
+    installedCounts[g.kind] = (installedCounts[g.kind] ?? 0) + 1;
+  }
+
+  const hints: GemFormationHint[] = [];
+  for (const def of GEM_FORMATIONS) {
+    let bestMissing: GemKind[] | null = null;
+    for (const recipe of def.recipes) {
+      const remCounts: Partial<Record<GemKind, number>> = { ...installedCounts };
+      const missing: GemKind[] = [];
+      let allInstalledUsed = true;
+      const neededCopy: Partial<Record<GemKind, number>> = {};
+      for (const rk of recipe) neededCopy[rk] = (neededCopy[rk] ?? 0) + 1;
+
+      for (const [ik, ic] of Object.entries(installedCounts) as [GemKind, number][]) {
+        if ((neededCopy[ik] ?? 0) < ic) {
+          allInstalledUsed = false;
+          break;
+        }
+      }
+      if (!allInstalledUsed) continue;
+
+      for (const rk of recipe) {
+        const have = remCounts[rk] ?? 0;
+        if (have > 0) remCounts[rk] = have - 1;
+        else missing.push(rk);
+      }
+      if (!bestMissing || missing.length < bestMissing.length) {
+        bestMissing = missing;
+      }
+    }
+    if (bestMissing) {
+      hints.push({
+        formation: def,
+        matchedCount: list.length,
+        missingKinds: bestMissing,
+      });
+    }
+  }
+
+  return {
+    active: null,
+    candidates: hints.sort((a, b) => a.missingKinds.length - b.missingKinds.length),
+  };
+}
+
+/** Aggregates all active Stone Seal Formation stats & combat bonuses across a Hero's equipped items */
+export function computeHeroGemFormationSummary(equippedItems: CraftedItem[]): {
+  activeFormations: { id: GemFormationId; name: string; count: number; color: string; effectLabel: string }[];
+  statTotals: Stats;
+  combatTotals: GemFormationCombatBonus;
+} {
+  const counts = new Map<GemFormationId, number>();
+  const statTotals: Stats = {};
+  const combatTotals: GemFormationCombatBonus = {};
+
+  for (const item of equippedItems) {
+    const fm = resolveItemGemFormation(item.gems);
+    if (!fm) continue;
+    counts.set(fm.id, (counts.get(fm.id) ?? 0) + 1);
+    (Object.entries(fm.statBonus) as [keyof Stats, number][]).forEach(([k, v]) => {
+      if (typeof v !== 'number') return;
+      if (k === 'hpRegenPct') {
+        statTotals.hpRegenPct = Math.round(((statTotals.hpRegenPct ?? 0) + v) * 10) / 10;
+      } else {
+        statTotals[k] = (statTotals[k] ?? 0) + v;
+      }
+    });
+    (Object.entries(fm.combatBonus) as [keyof GemFormationCombatBonus, number][]).forEach(([k, v]) => {
+      if (typeof v !== 'number') return;
+      combatTotals[k] = (combatTotals[k] ?? 0) + v;
+    });
+  }
+
+  // Healthy caps on stacked combat formation procs so 6x identical seals stay strong without breaking combat!
+  if (combatTotals.trueDmgPhysPct) combatTotals.trueDmgPhysPct = Math.min(18, combatTotals.trueDmgPhysPct);
+  if (combatTotals.physMitPct) combatTotals.physMitPct = Math.min(24, combatTotals.physMitPct);
+  if (combatTotals.magicMitPct) combatTotals.magicMitPct = Math.min(24, combatTotals.magicMitPct);
+  if (combatTotals.allMitPct) combatTotals.allMitPct = Math.min(18, combatTotals.allMitPct);
+  if (combatTotals.healAllyQiBonus) combatTotals.healAllyQiBonus = Math.min(16, combatTotals.healAllyQiBonus);
+
+  const activeFormations = Array.from(counts.entries()).map(([id, count]) => {
+    const def = GEM_FORMATION_MAP[id];
+    return {
+      id,
+      name: def.name,
+      count,
+      color: def.color,
+      effectLabel: def.effectLabel,
+    };
+  });
+
+  return { activeFormations, statTotals, combatTotals };
+}
+
+// ============================================================================
+// 2. SPIRIT GEM EXTRACTION (GACHA 1x / 10x + FOCUS RATE-UP) & TRANSMUTATION (3->1)
+// ============================================================================
+
+export function getGemExtractionCost(count: 1 | 10, currency: 'gold' | 'abyssCoins'): number {
+  if (currency === 'abyssCoins') {
+    return count === 10 ? 225 : 25;
+  }
+  return count === 10 ? 10_800 : 1_200;
+}
+
+export function getGemTransmuteGoldCost(tier: number, count: number): number {
+  return Math.max(1, Math.floor(count)) * Math.max(1, Math.floor(tier)) * 150;
+}
+
+function rollExtractionKind(focusKind: GemKind | 'all', rng: () => number): GemKind {
+  if (focusKind !== 'all' && rng() < 0.5) return focusKind;
+  return GEM_KINDS[Math.floor(rng() * GEM_KINDS.length) % GEM_KINDS.length];
+}
+
+function rollExtractionTier(currency: 'gold' | 'abyssCoins', isGuaranteedSlot: boolean, rng: () => number): number {
+  const r = rng() * 100;
+  if (currency === 'abyssCoins') {
+    if (isGuaranteedSlot) {
+      return r < 28 ? 5 : 4; // 10x Abyss Coin pull guarantees T4 or T5!
+    }
+    if (r < 7) return 5;
+    if (r < 29) return 4;
+    if (r < 68) return 3;
+    return 2;
+  }
+  // Gold pool (T1–T5, 10x guarantees T3+!)
+  if (isGuaranteedSlot) {
+    if (r < 12) return 5;
+    if (r < 42) return 4;
+    return 3;
+  }
+  if (r < 2) return 5;
+  if (r < 10) return 4;
+  if (r < 34) return 3;
+  if (r < 68) return 2;
+  return 1;
+}
+
+/**
+ * Pure atomic 1x / 10x Spirit Gem Extraction (Gacha) with optional Focus Color Rate-Up (50%)
+ * and 10x high-tier guarantee. Strictly preserves non-negative Gold / Abyss Coin balances.
+ */
+export function extractSpiritGemsPure(
+  state: GameState,
+  count: 1 | 10,
+  focusKind: GemKind | 'all' = 'all',
+  currency: 'gold' | 'abyssCoins' = 'gold',
+  rng: () => number = Math.random,
+): { ok: false; error: string } | ({ ok: true; state: GameState } & GemExtractionSummary) {
+  const costPaid = getGemExtractionCost(count, currency);
+  if (currency === 'gold') {
+    if (state.gold < costPaid) {
+      return { ok: false, error: `Gold tidak cukup! Butuh ${costPaid.toLocaleString('id-ID')}g.` };
+    }
+  } else {
+    if ((state.abyssCoins ?? 0) < costPaid) {
+      return { ok: false, error: `Koin Abyss tidak cukup! Butuh ${costPaid} Koin Abyss.` };
+    }
+  }
+
+  const batchPrefix = uid('gext');
+  const gemsGained: SpiritGem[] = [];
+  let highestTier = 1;
+  let hasGuaranteeHit = false;
+  const minGuaranteeTier = currency === 'abyssCoins' ? 4 : 3;
+
+  for (let i = 0; i < count; i++) {
+    const isLastPity = count === 10 && i === count - 1 && !hasGuaranteeHit;
+    const tier = rollExtractionTier(currency, isLastPity, rng);
+    if (tier >= minGuaranteeTier) hasGuaranteeHit = true;
+    if (tier > highestTier) highestTier = tier;
+    const kind = rollExtractionKind(focusKind, rng);
+    gemsGained.push({ id: `${batchPrefix}_${i}`, kind, tier, stars: 0 });
+  }
+
+  const nextState: GameState = {
+    ...state,
+    gold: currency === 'gold' ? Math.max(0, state.gold - costPaid) : state.gold,
+    abyssCoins:
+      currency === 'abyssCoins' ? Math.max(0, (state.abyssCoins ?? 0) - costPaid) : (state.abyssCoins ?? 0),
+    gems: [...gemsGained, ...state.gems],
+  };
+
+  return {
+    ok: true,
+    state: nextState,
+    count,
+    currency,
+    costPaid,
+    focusKind,
+    gemsGained,
+    highestTier,
+  };
+}
+
+/**
+ * Pure atomic Spirit Gem Transmutation (3 unwanted gems of same kind & tier -> 1 gem of chosen targetKind or random non-same color).
+ * Preserves starred (★1+) gems untouched and guarantees non-negative Gold & gem inventory.
+ */
+export function transmuteSpiritGemsPure(
+  state: GameState,
+  tier: number,
+  sourceKind: GemKind,
+  targetKind: GemKind | 'random',
+  requestedCount = 1,
+  rng: () => number = Math.random,
+): { ok: false; error: string } | ({ ok: true; state: GameState } & GemTransmuteSummary) {
+  const t = Math.max(1, Math.min(5, Math.floor(tier)));
+  if (!GEM_META[sourceKind]) return { ok: false, error: 'Jenis batu sumber tidak valid.' };
+  if (targetKind !== 'random' && targetKind === sourceKind) {
+    return { ok: false, error: 'Pilih warna tujuan yang berbeda dari batu sumber!' };
+  }
+
+  const matching: SpiritGem[] = [];
+  const rest: SpiritGem[] = [];
+  for (let i = 0; i < state.gems.length; i++) {
+    const g = state.gems[i];
+    if (g.kind === sourceKind && g.tier === t && (g.stars ?? 0) === 0) matching.push(g);
+    else rest.push(g);
+  }
+
+  const maxByGems = Math.floor(matching.length / 3);
+  if (maxByGems < 1) {
+    return {
+      ok: false,
+      error: `Butuh minimal 3× ${GEM_META[sourceKind].name} T${t} (★0) untuk Transmutasi.`,
+    };
+  }
+
+  const count = Math.max(1, Math.min(maxByGems, Math.floor(requestedCount)));
+  const goldPaid = getGemTransmuteGoldCost(t, count);
+  if (state.gold < goldPaid) {
+    return { ok: false, error: `Gold tidak cukup! Butuh ${goldPaid.toLocaleString('id-ID')}g.` };
+  }
+
+  const otherKinds = GEM_KINDS.filter((k) => k !== sourceKind);
+  const batchPrefix = uid('gtmx');
+  const gemsCreated: SpiritGem[] = [];
+  for (let i = 0; i < count; i++) {
+    const outKind =
+      targetKind === 'random'
+        ? otherKinds[Math.floor(rng() * otherKinds.length) % otherKinds.length]
+        : targetKind;
+    gemsCreated.push({ id: `${batchPrefix}_${i}`, kind: outKind, tier: t, stars: 0 });
+  }
+
+  const consumedCount = count * 3;
+  const remainingMatching = matching.slice(consumedCount);
+  const nextGems = [...gemsCreated, ...remainingMatching, ...rest];
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      gold: Math.max(0, state.gold - goldPaid),
+      gems: nextGems,
+    },
+    tier: t,
+    sourceKind,
+    targetKind,
+    consumedCount,
+    goldPaid,
+    gemsCreated,
+  };
+}

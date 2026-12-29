@@ -268,14 +268,17 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     // Socket a T5 Ruby + T5 Jade to verify v3.5.6 impactful % Spirit Gems & star scaling
     gear[0].gems = [createGem('ruby', 5, 2), createGem('jade', 5, 0)];
     const rubyT5s2 = getGemEffectiveStats('ruby', 5, 2);
-    expect(rubyT5s2.strPct).toBe(Math.round(10 * 1.56)); // T5 STR% 10% * (1 + 2*0.28)
-    expect(rubyT5s2.atkPct).toBe(Math.round(10 * 1.56)); // T5 ATK% 10% * (1 + 2*0.28)
-    expect(rubyT5s2.crit).toBe(Math.round(8 * 1.44)); // T5 CRIT 8% * (1 + 2*0.22)
+    expect(rubyT5s2.strPct).toBe(Math.round(7 * 1.52)); // T5 STR% 7% * (1 + 2*0.26)
+    expect(rubyT5s2.pAtkPct).toBe(Math.round(7 * 1.52)); // T5 P.ATK% 7% * (1 + 2*0.26)
+    expect(rubyT5s2.critDmg).toBe(Math.round(3 * 1.4)); // T5 CritDMG 3% * (1 + 2*0.20)
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
-    expect(jadeT5.vitPct).toBe(6);
-    expect(jadeT5.defPct).toBe(8);
+    expect(jadeT5.vitPct).toBe(5);
+    expect(jadeT5.pDefPct).toBe(7);
     expect(jadeT5.blockPct).toBe(3);
-    expect(jadeT5.healingReceivedPct).toBe(8);
+    const amethystT5 = getGemEffectiveStats('amethyst', 5, 0);
+    expect(amethystT5.spiPct).toBe(7);
+    expect(amethystT5.mDefPct).toBe(7);
+    expect(amethystT5.healingReceivedPct).toBe(6);
 
     const loadout = Object.fromEntries(gear.map((g) => [g.slot, g.id]));
     const s1 = {
@@ -590,15 +593,15 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(res.state.transferScrolls).toBe(1);
     expect(res.state.materials.enhance_stone).toBe(10 + overflowExpected);
 
-    // Donor is NOT destroyed — stays intact at +0 with 0 gems; Target gets 1 gem and 2nd returns to Laci Batu!
+    // Donor is NOT destroyed — stays intact at +0 with 0 gems; Target gets gems up to its Tier/Rarity socket cap (T5 Epic = 2 sockets)!
     const nextDonor = res.state.inventory.find((i) => i.id === donor.id);
     const nextTarget = res.state.inventory.find((i) => i.id === targetWeapon.id);
     expect(nextDonor).toBeDefined();
     expect(nextDonor?.enhanceLevel).toBe(0);
     expect(nextDonor?.gems).toHaveLength(0);
     expect(nextTarget?.enhanceLevel).toBe(15);
-    expect(nextTarget?.gems).toHaveLength(1);
-    expect(res.state.gems).toHaveLength(1);
+    expect(nextTarget?.gems).toHaveLength(2);
+    expect(res.state.gems).toHaveLength(0);
   });
 
   it('v3.4.2p1 Sect Orders, Safe Bulk Sell (+0 only), Daily Kiosk limits, and Exchange Shop work cleanly', () => {

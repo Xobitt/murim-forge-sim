@@ -452,7 +452,7 @@ export function executeAutoReforgeUntilTargetPure(
   };
 }
 
-const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'def', 'hp', 'vit', 'str', 'agi', 'int', 'spi']);
+const CORE_FLAT_BASE = new Set<keyof Stats>(['atk', 'pAtk', 'mAtk', 'def', 'pDef', 'mDef', 'hp', 'vit', 'str', 'agi', 'int', 'spi']);
 
 function scaleBlueprintBaseStat(key: keyof Stats, rawVal: number, rMetaStatMult: number, qualityScore: number): number {
   const qFactor = 0.92 + (qualityScore / 100) * 0.16;

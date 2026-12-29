@@ -184,10 +184,21 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
   const qiGainPct = Math.round(profile.baseQiGain + Math.min(35, logCp * 5));
   const blockPct = Math.round(profile.baseBlockPct + (def.roleId === 'tank' ? Math.min(38, logCp * 6) : 0));
 
+  const pAtk = profile.damagePath === 'physical' ? atk : Math.round(atk * 0.55);
+  const mAtk = profile.damagePath === 'magic' ? atk : Math.round(atk * 0.55);
+  const pDefBias = heroId === 'tie_shan' ? 1.3 : heroId === 'zhen_wu' ? 0.8 : 1.0;
+  const mDefBias = heroId === 'zhen_wu' ? 1.35 : heroId === 'tie_shan' ? 0.8 : 1.0;
+  const pDef = Math.max(15, Math.round(defStat * pDefBias));
+  const mDef = Math.max(15, Math.round(defStat * mDefBias));
+
   const cp = computeRoleNormalizedCp(
     {
       atk,
+      pAtk,
+      mAtk,
       def: defStat,
+      pDef,
+      mDef,
       hp,
       vit,
       str,
@@ -215,8 +226,13 @@ function synthesizeRivalHeroStats(heroId: string, targetHeroCp: number, rng: () 
   );
 
   return {
+    damagePath: profile.damagePath,
     atk,
+    pAtk,
+    mAtk,
     def: defStat,
+    pDef,
+    mDef,
     hp,
     vit,
     str,

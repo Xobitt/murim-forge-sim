@@ -205,9 +205,9 @@ describe('v3.4 Part 2: 48 Hero Skills, 5 Qi Reactions, Sect Legion & battleSim',
 
     expect(report.reactionsTriggered).toBeGreaterThan(0);
     const totalSpecial =
-      report.reactionBreakdown.uap_meleleh +
-      report.reactionBreakdown.pecah_zirah +
-      report.reactionBreakdown.guntur_murka;
+      (report.reactionBreakdown.uap_meleleh ?? 0) +
+      (report.reactionBreakdown.pecah_zirah ?? 0) +
+      (report.reactionBreakdown.guntur_murka ?? 0);
     expect(totalSpecial).toBeGreaterThan(0);
   });
 

@@ -21,15 +21,18 @@ import {
   enhanceItemPure,
   executeAutoReforgeUntilTargetPure,
   executeGachaReforgePure,
+  extractSpiritGemsPure,
   fuseAllGems,
   fuseThreeGems,
   getActiveBuffEffects,
   getActiveTitle,
+  getItemMaxSockets,
   getSalvageYield,
   incrementQuestProgressPure,
   salvageAutoPure,
   salvageBulkItemsPure,
   transferEnhanceLevelPure,
+  transmuteSpiritGemsPure,
   type SalvageBulkOptions,
 } from '../engine';
 import { services } from '../../services';
@@ -43,7 +46,9 @@ import type {
   BlueprintDef,
   CraftedItem,
   GameState,
+  GemExtractionSummary,
   GemKind,
+  GemTransmuteSummary,
   MaterialId,
   RarityId,
   SubStatGrade,
@@ -248,7 +253,10 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   const handleSocketGem = useCallback((itemId: string, gemId: string) => {
     setState((prev) => {
       const gem = prev.gems.find((g) => g.id === gemId);
-      if (!gem) return prev;
+      const item = prev.inventory.find((it) => it.id === itemId);
+      if (!gem || !item) return prev;
+      const maxSock = getItemMaxSockets(item.rarity, item.tier);
+      if ((item.gems?.length ?? 0) >= maxSock) return prev;
       return {
         ...prev,
         gems: prev.gems.filter((g) => g.id !== gemId),
@@ -503,6 +511,65 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     [pushToast, setState, stateRef],
   );
 
+  const handleExtractGems = useCallback(
+    (
+      count: 1 | 10,
+      focusKind: GemKind | 'all' = 'all',
+      currency: 'gold' | 'abyssCoins' = 'gold',
+    ): { ok: false; error: string } | { ok: true; summary: GemExtractionSummary } => {
+      const res = extractSpiritGemsPure(stateRef.current, count, focusKind, currency);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(res.highestTier >= 4 ? 'grand' : 'medium');
+      return {
+        ok: true,
+        summary: {
+          count: res.count,
+          currency: res.currency,
+          costPaid: res.costPaid,
+          focusKind: res.focusKind,
+          gemsGained: res.gemsGained,
+          highestTier: res.highestTier,
+        },
+      };
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleTransmuteGems = useCallback(
+    (
+      tier: number,
+      sourceKind: GemKind,
+      targetKind: GemKind | 'random',
+      count = 1,
+    ): { ok: false; error: string } | { ok: true; summary: GemTransmuteSummary } => {
+      const res = transmuteSpiritGemsPure(stateRef.current, tier, sourceKind, targetKind, count);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playAnvilClang(2);
+      return {
+        ok: true,
+        summary: {
+          tier: res.tier,
+          sourceKind: res.sourceKind,
+          targetKind: res.targetKind,
+          consumedCount: res.consumedCount,
+          goldPaid: res.goldPaid,
+          gemsCreated: res.gemsCreated,
+        },
+      };
+    },
+    [pushToast, setState, stateRef],
+  );
+
   return {
     handleBatchForge,
     handleStartForge,
@@ -520,6 +587,8 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleFuseGems,
     handleBatchFuseGems,
     handleAutoFuseAllGems,
+    handleExtractGems,
+    handleTransmuteGems,
     handleAscendGem,
     handleBatchAscendItems,
     handleBatchAscendGems,

@@ -10,12 +10,19 @@ export type WeaponClass =
 
 export type PrimaryAttrKey = 'vit' | 'str' | 'agi' | 'int' | 'spi';
 
+export type DamagePath = 'physical' | 'magic';
+export type DamageType = 'physical' | 'magic' | 'true';
+export type TargetPattern = 'single' | 'cleave' | 'aoe';
+export type EnemyAttackType = 'physical' | 'magic' | 'hybrid';
+export type EnemyWeakness = 'physical' | 'magic' | 'balanced';
+
 export interface WeaponClassMeta {
   id: WeaponClass;
   name: string;
   shortName: string;
   roleId: HeroRoleId;
   roleLabel: string;
+  damagePath: DamagePath;
   color: string;
   primaryStatsLabel: string;
 }
@@ -23,6 +30,7 @@ export interface WeaponClassMeta {
 export interface RoleCombatProfile {
   roleId: HeroRoleId;
   title: string;
+  damagePath: DamagePath;
   weaponClass: WeaponClass;
   primaryAttr: PrimaryAttrKey;
   primaryStatsLabel: string;
@@ -166,8 +174,67 @@ export type MissionKind = 'forge' | 'sell' | 'enhance' | 'expedition' | 'abyss' 
 
 export type PotionId = 'qi_pill' | 'dragon_elixir' | 'luck_elixir' | 'merchant_elixir' | 'stabilizer';
 export type BuffPotionId = 'dragon_elixir' | 'luck_elixir' | 'merchant_elixir';
-export type GemKind = 'ruby' | 'sapphire' | 'jade' | 'onyx';
+export type GemKind = 'ruby' | 'sapphire' | 'jade' | 'onyx' | 'amethyst' | 'topaz';
 export type PermanentPillId = 'blade_pill' | 'dragon_blood_pill' | 'jade_armor_pill';
+
+export type GemFormationId =
+  | 'seal_slaughter'
+  | 'seal_qi_storm'
+  | 'seal_shadow_flash'
+  | 'seal_iron_wall'
+  | 'seal_sacred_spirit'
+  | 'seal_fate_weaver'
+  | 'seal_executor'
+  | 'seal_torrent'
+  | 'seal_equilibrium'
+  | 'seal_warlord'
+  | 'seal_immortal_healer'
+  | 'seal_spellbreaker';
+
+export interface GemFormationCombatBonus {
+  trueDmgPhysPct?: number;
+  aoeAndReactionPct?: number;
+  singleAndBasicPct?: number;
+  physMitPct?: number;
+  magicMitPct?: number;
+  healShieldPct?: number;
+  ccDebuffAmpPct?: number;
+  executeDmgPct?: number;
+  skillUltDmgPct?: number;
+  allMitPct?: number;
+  healAllyQiBonus?: number;
+  debuffedTargetDmgPct?: number;
+}
+
+export interface GemFormationDef {
+  id: GemFormationId;
+  name: string;
+  kind: 'pure' | 'hybrid';
+  recipes: [GemKind, GemKind, GemKind][];
+  recipeLabel: string;
+  color: string;
+  effectLabel: string;
+  statBonus: Partial<Stats>;
+  combatBonus: GemFormationCombatBonus;
+}
+
+export interface GemExtractionSummary {
+  count: 1 | 10;
+  currency: 'gold' | 'abyssCoins';
+  costPaid: number;
+  focusKind: GemKind | 'all';
+  gemsGained: SpiritGem[];
+  highestTier: number;
+}
+
+export interface GemTransmuteSummary {
+  tier: number;
+  sourceKind: GemKind;
+  targetKind: GemKind | 'random';
+  consumedCount: number;
+  goldPaid: number;
+  gemsCreated: SpiritGem[];
+}
 
 export type ArtifactId =
   | 'furnace_dragon'
@@ -458,6 +525,12 @@ export interface HeroSkillDef {
   name: string;
   desc: string;
   scalingStat: SkillScalingStat;
+  damageType?: DamageType;
+  targetPattern?: TargetPattern;
+  trueDmgPct?: number;
+  dualShred?: boolean;
+  qiBattery?: number;
+  silenceSec?: number;
   baseMultPct: number;
   qiGain: number;
   cooldownSec: number;
@@ -698,7 +771,11 @@ export type SubStatGrade = 'B' | 'A' | 'S' | 'SS' | 'SSS';
 
 export interface Stats {
   atk?: number;
+  pAtk?: number;
+  mAtk?: number;
   def?: number;
+  pDef?: number;
+  mDef?: number;
   hp?: number;
   vit?: number;
   str?: number;
@@ -706,7 +783,11 @@ export interface Stats {
   int?: number;
   spi?: number;
   atkPct?: number;
+  pAtkPct?: number;
+  mAtkPct?: number;
   defPct?: number;
+  pDefPct?: number;
+  mDefPct?: number;
   hpPct?: number;
   vitPct?: number;
   strPct?: number;
@@ -764,7 +845,11 @@ export interface SubStat {
     | 'def'
     | 'hp'
     | 'atkPct'
+    | 'pAtkPct'
+    | 'mAtkPct'
     | 'defPct'
+    | 'pDefPct'
+    | 'mDefPct'
     | 'hpPct'
     | 'vitPct'
     | 'strPct'
@@ -849,6 +934,10 @@ export interface EnemyDef {
   title: string;
   caste: EnemyCaste;
   archetype: EnemyArchetypeId;
+  attackType?: EnemyAttackType;
+  pDefBias?: number;
+  mDefBias?: number;
+  weakness?: EnemyWeakness;
   portraitKey: string;
   modelKey?: string;
   accentColor: string;
@@ -1154,6 +1243,10 @@ export interface DailyRaidRoomDef {
   name: string;
   subtitle: string;
   bossEnemyId: string;
+  attackType?: EnemyAttackType;
+  weakness?: EnemyWeakness;
+  pDefBias?: number;
+  mDefBias?: number;
   accentColor: string;
   maxTicketsPerDay: number;
   rewardFocus: string;
@@ -1179,6 +1272,10 @@ export interface WeeklyRaidPhaseDef {
   title: string;
   subtitle: string;
   archetype: EnemyArchetypeId;
+  attackType?: EnemyAttackType;
+  weakness?: EnemyWeakness;
+  pDefBias?: number;
+  mDefBias?: number;
   bossName: string;
   bossEnemyId: string;
   barHp: number;
@@ -1560,8 +1657,13 @@ export interface GameState {
 }
 
 export interface HeroComputedStats {
+  damagePath?: DamagePath;
   atk: number;
+  pAtk: number;
+  mAtk: number;
   def: number;
+  pDef: number;
+  mDef: number;
   hp: number;
   vit: number;
   str: number;
@@ -1595,6 +1697,14 @@ export interface HeroComputedStats {
     pills: string;
     artifact: string;
   };
+  activeGemFormations?: {
+    id: GemFormationId;
+    name: string;
+    count: number;
+    color: string;
+    effectLabel: string;
+  }[];
+  gemFormationCombat?: GemFormationCombatBonus;
   activeSets: {
     setId: SetId;
     name: string;

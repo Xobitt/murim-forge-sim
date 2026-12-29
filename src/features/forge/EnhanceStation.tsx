@@ -153,8 +153,8 @@ export const EnhanceStation: React.FC<Props> = ({
     let donorNewGems = donorItem.gems ?? [];
     let targetNewGems = targetItem.gems ?? [];
     if (moveGems) {
-      const donorCap = getItemMaxSockets(donorItem.rarity);
-      const targetCap = getItemMaxSockets(targetItem.rarity);
+      const donorCap = getItemMaxSockets(donorItem.rarity, donorItem.tier);
+      const targetCap = getItemMaxSockets(targetItem.rarity, targetItem.tier);
       if (activeTransferMode === 'swap') {
         donorNewGems = (targetItem.gems ?? []).slice(0, donorCap);
         targetNewGems = (donorItem.gems ?? []).slice(0, targetCap);

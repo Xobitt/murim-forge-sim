@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, BookOpen, Compass, Shield, Sparkles, Swords, X } from 'lucide-react';
 import {
   COMBAT_STAT_GUIDES,
+  GEM_FORMATIONS,
   HERO_MAP,
   PRIMARY_ATTR_GUIDES,
   ROLE_BUILD_GUIDES,
@@ -37,7 +38,11 @@ function formatHeroStatValue(stats: HeroComputedStats, key: string): string | nu
     case 'int': return stats.int.toLocaleString('id-ID');
     case 'spi': return stats.spi.toLocaleString('id-ID');
     case 'atk': return stats.atk.toLocaleString('id-ID');
+    case 'pAtk': return (stats.pAtk ?? stats.atk).toLocaleString('id-ID');
+    case 'mAtk': return (stats.mAtk ?? stats.atk).toLocaleString('id-ID');
     case 'def': return stats.def.toLocaleString('id-ID');
+    case 'pDef': return (stats.pDef ?? stats.def).toLocaleString('id-ID');
+    case 'mDef': return (stats.mDef ?? stats.def).toLocaleString('id-ID');
     case 'hp': return stats.hp.toLocaleString('id-ID');
     case 'spd': return stats.spd.toLocaleString('id-ID');
     case 'crit': return `${stats.crit}%`;
@@ -386,16 +391,44 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                   );
                 })}
               </div>
+
+              {/* 12 Stone Seal Formations Reference Grid */}
+              <div className="rounded-xl border border-purple-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-purple-200">
+                    ✦ 12 Formasi Segel Batu (Aktif saat 3 Slot Terisi di Gear T4–T5)
+                  </div>
+                  <span className="text-[9px] text-zinc-400">6 Murni (3 Warna Sama) · 6 Hibrida Taktis</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {GEM_FORMATIONS.map((fm) => (
+                    <div
+                      key={fm.id}
+                      className="rounded-lg border border-zinc-800 bg-black/60 p-2 text-[9.5px] space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold truncate" style={{ color: fm.color }}>
+                          ✦ {fm.name}
+                        </span>
+                        <span className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-300">
+                          {fm.recipeLabel}
+                        </span>
+                      </div>
+                      <div className="text-[9px] text-zinc-300 leading-snug">{fm.effectLabel}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
           {tab === 'builds' && (
             <div className="space-y-2">
               <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 text-[10px] text-emerald-100 leading-snug">
-                <strong className="text-emerald-300">Aturan Gacha Sub-Stat v3.5.7:</strong> Setiap equipment dapat memiliki{' '}
-                <strong>maksimal 2× baris stat identik</strong> (misal 2× VIT% + 2× DEF% atau 2× Crit DMG + 2× AGI%). Pool{' '}
-                <strong>6 Kelas Senjata</strong> kini 100% terarah sesuai Role, dan <strong>Cincin</strong> mendukung opsi
-                Tank &amp; Tabib (VIT%, DEF%, HP%, Pemulihan Diterima%, Regen HP/d).
+                <strong className="text-emerald-300">Sistem Fisik vs. Qi &amp; 3 Slot Formasi Segel Batu (v3.5.10):</strong>{' '}
+                Pejuang/Pembunuh/Pelindung menembus <strong>P.DEF</strong> lewat <strong>P.ATK</strong>, sedangkan
+                Penghancur/Pengendali/Tabib menembus <strong>M.DEF</strong> lewat <strong>M.ATK</strong>. Gear T4–T5
+                membuka <strong>3 slot Batu Roh</strong> untuk mengaktifkan <strong>12 Formasi Segel Batu</strong> (6 Murni + 6 Hibrida)!
               </div>
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {ROLE_BUILD_GUIDES.map((b) => {
@@ -482,6 +515,34 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                   </div>
                 );
               })}
+              </div>
+
+              {/* 12 Stone Seal Formations Reference Grid */}
+              <div className="rounded-xl border border-purple-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-purple-200">
+                    ✦ 12 Formasi Segel Batu (Aktif saat 3 Slot Terisi di Gear T4–T5)
+                  </div>
+                  <span className="text-[9px] text-zinc-400">6 Murni (3 Warna Sama) · 6 Hibrida Taktis</span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                  {GEM_FORMATIONS.map((fm) => (
+                    <div
+                      key={fm.id}
+                      className="rounded-lg border border-zinc-800 bg-black/60 p-2 text-[9.5px] space-y-0.5"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold truncate" style={{ color: fm.color }}>
+                          ✦ {fm.name}
+                        </span>
+                        <span className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-300">
+                          {fm.recipeLabel}
+                        </span>
+                      </div>
+                      <div className="text-[9px] text-zinc-300 leading-snug">{fm.effectLabel}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           )}

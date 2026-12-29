@@ -123,6 +123,8 @@ export const ForgeHubScreen: React.FC = () => {
             onBatchFuseGems={g.handleBatchFuseGems}
             onAutoFuseAllGems={g.handleAutoFuseAllGems}
             onFuseAllGems={g.handleFuseAllGems}
+            onExtractGems={g.handleExtractGems}
+            onTransmuteGems={g.handleTransmuteGems}
             onToggleSubStatLock={g.handleToggleSubStatLock}
             onRollReforge={g.handleRollReforge}
             onAutoReforge={g.handleAutoReforgeUntilTarget}

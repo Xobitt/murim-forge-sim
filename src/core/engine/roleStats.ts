@@ -67,8 +67,9 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     shortName: 'Perisai',
     roleId: 'tank',
     roleLabel: 'Khusus Pelindung',
+    damagePath: 'physical',
     color: '#38bdf8',
-    primaryStatsLabel: 'VIT · DEF · HP · Blokir',
+    primaryStatsLabel: 'VIT · P.DEF · P.ATK · Blokir',
   },
   twin_daggers: {
     id: 'twin_daggers',
@@ -76,8 +77,9 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     shortName: 'Belati',
     roleId: 'assassin',
     roleLabel: 'Khusus Pembunuh',
+    damagePath: 'physical',
     color: '#c084fc',
-    primaryStatsLabel: 'AGI · CRIT · SPD',
+    primaryStatsLabel: 'AGI · P.ATK · CRIT · SPD',
   },
   spirit_staff: {
     id: 'spirit_staff',
@@ -85,8 +87,9 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     shortName: 'Tongkat Qi',
     roleId: 'breaker',
     roleLabel: 'Khusus Penghancur',
+    damagePath: 'magic',
     color: '#fb7185',
-    primaryStatsLabel: 'INT · Skill DMG · Isi Qi',
+    primaryStatsLabel: 'INT · M.ATK · Skill DMG · Isi Qi',
   },
   jade_fan: {
     id: 'jade_fan',
@@ -94,8 +97,9 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     shortName: 'Kipas Giok',
     roleId: 'support',
     roleLabel: 'Khusus Tabib',
+    damagePath: 'magic',
     color: '#34d399',
-    primaryStatsLabel: 'SPI · Healing Power · HP',
+    primaryStatsLabel: 'SPI · M.ATK · M.DEF · Healing+',
   },
   dragon_glaive: {
     id: 'dragon_glaive',
@@ -103,8 +107,9 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     shortName: 'Tombak',
     roleId: 'fighter',
     roleLabel: 'Khusus Pejuang',
+    damagePath: 'physical',
     color: '#f97316',
-    primaryStatsLabel: 'STR · HP · Lifesteal',
+    primaryStatsLabel: 'STR · P.ATK · HP · Lifesteal',
   },
   seal_flute: {
     id: 'seal_flute',
@@ -112,23 +117,25 @@ export const WEAPON_CLASS_META: Record<WeaponClass, WeaponClassMeta> = {
     shortName: 'Suling',
     roleId: 'controller',
     roleLabel: 'Khusus Pengendali',
+    damagePath: 'magic',
     color: '#2dd4bf',
-    primaryStatsLabel: 'INT · Akurasi Efek · SPD',
+    primaryStatsLabel: 'INT · M.ATK · Akurasi Efek · SPD',
   },
 };
 
 // ============================================================================
-// 3. 6 ROLE COMBAT PROFILES (PRIMARY ATTRIBUTES, SCALING & BATTLE IDENTITY)
+// 3. 6 ROLE COMBAT PROFILES (PRIMARY ATTRIBUTES, DAMAGE PATH, SCALING & IDENTITY)
 // ============================================================================
 
 export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
   tank: {
     roleId: 'tank',
     title: 'Pelindung',
+    damagePath: 'physical',
     weaponClass: 'shieldblade',
     primaryAttr: 'vit',
-    primaryStatsLabel: 'VIT + DEF + HP + Blokir',
-    dmgCoef: 0.4,
+    primaryStatsLabel: 'VIT + P.DEF/M.DEF + HP + Blokir',
+    dmgCoef: 0.42,
     hpMult: 1.42,
     defMult: 1.48,
     aggroWeight: 10,
@@ -155,16 +162,17 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
   assassin: {
     roleId: 'assassin',
     title: 'Pembunuh',
+    damagePath: 'physical',
     weaponClass: 'twin_daggers',
     primaryAttr: 'agi',
-    primaryStatsLabel: 'AGI + CRIT + Crit DMG + Hindaran',
-    dmgCoef: 1.38,
+    primaryStatsLabel: 'AGI + P.ATK + CRIT + Crit DMG + SPD',
+    dmgCoef: 1.32,
     hpMult: 0.65,
     defMult: 0.6,
     aggroWeight: 1,
     reactionBonusMult: 1.05,
-    executeThreshold: 0.35,
-    executeBonusPct: 40,
+    executeThreshold: 0.38,
+    executeBonusPct: 38,
     overhealShieldCapPct: 0,
     teamDmgBuffPct: 0,
     baseCrit: 12,
@@ -185,40 +193,42 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
   breaker: {
     roleId: 'breaker',
     title: 'Penghancur',
+    damagePath: 'magic',
     weaponClass: 'spirit_staff',
     primaryAttr: 'int',
-    primaryStatsLabel: 'INT + Skill DMG% + Isi Qi%',
-    dmgCoef: 1.06,
+    primaryStatsLabel: 'INT + M.ATK + Skill DMG% + Reaksi Qi',
+    dmgCoef: 1.24,
     hpMult: 0.6,
     defMult: 0.55,
     aggroWeight: 1,
-    reactionBonusMult: 1.25,
+    reactionBonusMult: 1.32,
     executeThreshold: 0,
     executeBonusPct: 0,
     overhealShieldCapPct: 0,
     teamDmgBuffPct: 0,
     baseCrit: 6,
-    baseCritDmg: 20,
+    baseCritDmg: 24,
     baseArmorPen: 14,
     baseDmgRed: 2,
     baseAcc: 10,
     baseEva: 3,
     baseLifesteal: 0,
     baseBossDmg: 14,
-    baseSkillDmg: 24,
+    baseSkillDmg: 28,
     baseHealingPower: 0,
     baseEffectAcc: 6,
-    baseQiGain: 15,
+    baseQiGain: 18,
     baseBlockPct: 0,
     attrWeights: { vit: 0.25, str: 0.2, agi: 0.22, int: 1.3, spi: 0.25 },
   },
   support: {
     roleId: 'support',
     title: 'Tabib',
+    damagePath: 'magic',
     weaponClass: 'jade_fan',
     primaryAttr: 'spi',
-    primaryStatsLabel: 'SPI + Healing+% + Isi Qi%',
-    dmgCoef: 0.35,
+    primaryStatsLabel: 'SPI + M.ATK + M.DEF + Healing+%',
+    dmgCoef: 0.36,
     hpMult: 1.0,
     defMult: 0.95,
     aggroWeight: 1,
@@ -245,10 +255,11 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
   fighter: {
     roleId: 'fighter',
     title: 'Pejuang',
+    damagePath: 'physical',
     weaponClass: 'dragon_glaive',
     primaryAttr: 'str',
-    primaryStatsLabel: 'STR + ATK + HP + Lifesteal%',
-    dmgCoef: 1.42,
+    primaryStatsLabel: 'STR + P.ATK + HP + Lifesteal%',
+    dmgCoef: 1.36,
     hpMult: 1.15,
     defMult: 1.1,
     aggroWeight: 4,
@@ -257,15 +268,15 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     executeBonusPct: 0,
     overhealShieldCapPct: 0,
     teamDmgBuffPct: 0,
-    baseCrit: 5,
-    baseCritDmg: 12,
+    baseCrit: 14,
+    baseCritDmg: 24,
     baseArmorPen: 10,
     baseDmgRed: 7,
     baseAcc: 8,
     baseEva: 3,
     baseLifesteal: 8,
     baseBossDmg: 8,
-    baseSkillDmg: 8,
+    baseSkillDmg: 10,
     baseHealingPower: 0,
     baseEffectAcc: 0,
     baseQiGain: 6,
@@ -275,30 +286,31 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
   controller: {
     roleId: 'controller',
     title: 'Pengendali',
+    damagePath: 'magic',
     weaponClass: 'seal_flute',
     primaryAttr: 'int',
-    primaryStatsLabel: 'INT + Akurasi Efek% + SPD',
-    dmgCoef: 1.02,
+    primaryStatsLabel: 'INT + M.ATK + Akurasi Efek% + SPD',
+    dmgCoef: 1.05,
     hpMult: 0.85,
     defMult: 0.8,
     aggroWeight: 1,
-    reactionBonusMult: 1.15,
+    reactionBonusMult: 1.2,
     executeThreshold: 0,
     executeBonusPct: 0,
     overhealShieldCapPct: 0,
     teamDmgBuffPct: 0,
     baseCrit: 4,
-    baseCritDmg: 10,
+    baseCritDmg: 12,
     baseArmorPen: 8,
     baseDmgRed: 6,
     baseAcc: 18,
     baseEva: 6,
     baseLifesteal: 0,
     baseBossDmg: 4,
-    baseSkillDmg: 12,
+    baseSkillDmg: 14,
     baseHealingPower: 0,
     baseEffectAcc: 28,
-    baseQiGain: 14,
+    baseQiGain: 15,
     baseBlockPct: 0,
     attrWeights: { vit: 0.4, str: 0.15, agi: 0.55, int: 1.2, spi: 0.45 },
   },
@@ -553,7 +565,11 @@ export function applyStatHardCaps(raw: RawHeroPctStats, roleId: HeroRoleId): Cap
 export function computeRoleNormalizedCp(
   s: {
     atk: number;
+    pAtk?: number;
+    mAtk?: number;
     def: number;
+    pDef?: number;
+    mDef?: number;
     hp: number;
     vit: number;
     str: number;
@@ -580,6 +596,9 @@ export function computeRoleNormalizedCp(
   roleId: HeroRoleId,
   multPct = 0,
 ): number {
+  const effPAtk = s.pAtk ?? s.atk;
+  const effMAtk = s.mAtk ?? s.atk;
+  const effDef = s.pDef !== undefined && s.mDef !== undefined ? Math.round((s.pDef + s.mDef) / 2) : s.def;
   const critScore = Math.min(160, s.crit);
   const critDmgScore = Math.min(450, Math.max(0, s.critDmg - 150));
   const dmgRedScore = Math.min(120, s.dmgRed);
@@ -595,10 +614,10 @@ export function computeRoleNormalizedCp(
   switch (roleId) {
     case 'tank':
       core =
-        s.atk * 1.0 +
-        s.def * 0.78 +
-        s.hp * 0.132 +
-        s.vit * 0.56 +
+        effPAtk * 1.0 +
+        effDef * 0.84 +
+        s.hp * 0.138 +
+        s.vit * 0.64 +
         dmgRedScore * 24 +
         blockScore * 22 +
         healRecvScore * 28 +
@@ -609,8 +628,8 @@ export function computeRoleNormalizedCp(
       break;
     case 'assassin':
       core =
-        s.atk * 3.15 +
-        s.def * 1.45 +
+        effPAtk * 3.15 +
+        effDef * 1.45 +
         s.hp * 0.3 +
         s.agi * 1.25 +
         critScore * 24 +
@@ -623,39 +642,40 @@ export function computeRoleNormalizedCp(
       break;
     case 'breaker':
       core =
-        s.atk * 3.1 +
-        s.def * 1.45 +
-        s.hp * 0.3 +
-        s.int * 1.3 +
-        s.skillDmgPct * 28 +
-        s.qiGainPct * 22 +
-        penScore * 22 +
-        critScore * 18 +
-        critDmgScore * 11 +
-        s.bossDmg * 14 +
+        effMAtk * 2.66 +
+        effDef * 1.42 +
+        s.hp * 0.29 +
+        s.int * 1.08 +
+        s.skillDmgPct * 24 +
+        s.qiGainPct * 20 +
+        penScore * 20 +
+        critScore * 16 +
+        critDmgScore * 10 +
+        s.bossDmg * 12 +
         accScore * 8 +
         s.spd * 5;
       break;
     case 'support':
       core =
-        s.atk * 1.55 +
-        s.def * 1.65 +
-        s.hp * 0.31 +
-        s.spi * 1.6 +
-        s.healingPowerPct * 34 +
-        healRecvScore * 20 +
-        regenScore * 180 +
-        s.qiGainPct * 28 +
+        effMAtk * 0.82 +
+        (s.mDef ?? effDef) * 1.25 +
+        effDef * 0.45 +
+        s.hp * 0.29 +
+        s.spi * 2.65 +
+        s.healingPowerPct * 50 +
+        healRecvScore * 24 +
+        regenScore * 200 +
+        s.qiGainPct * 34 +
         dmgRedScore * 22 +
         s.spd * 6 +
         s.effectAccPct * 8;
       break;
     case 'fighter':
       core =
-        s.atk * 2.15 +
-        s.def * 1.38 +
-        s.hp * 0.235 +
-        s.str * 0.98 +
+        effPAtk * 1.82 +
+        effDef * 1.32 +
+        s.hp * 0.22 +
+        s.str * 0.82 +
         lsScore * 32 +
         regenScore * 220 +
         penScore * 20 +
@@ -667,17 +687,17 @@ export function computeRoleNormalizedCp(
       break;
     case 'controller':
       core =
-        s.atk * 3.65 +
-        s.def * 1.9 +
-        s.hp * 0.36 +
-        s.int * 4.55 +
-        s.effectAccPct * 54 +
-        accScore * 20 +
-        s.qiGainPct * 38 +
-        s.spd * 22 +
-        critScore * 16 +
-        penScore * 22 +
-        s.skillDmgPct * 28;
+        effMAtk * 2.82 +
+        effDef * 1.48 +
+        s.hp * 0.29 +
+        s.int * 2.22 +
+        s.effectAccPct * 44 +
+        accScore * 18 +
+        s.qiGainPct * 32 +
+        s.spd * 18 +
+        critScore * 14 +
+        penScore * 18 +
+        s.skillDmgPct * 24;
       break;
   }
   return Math.round(core * (1 + multPct / 100));

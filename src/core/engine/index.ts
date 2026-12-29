@@ -1,6 +1,7 @@
 export * from './constants';
 export * from './roleStats';
 export * from './enhance';
+export * from './gemFormations';
 export * from './crafting';
 export * from './ascension';
 export * from './skills';

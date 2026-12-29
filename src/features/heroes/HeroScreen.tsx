@@ -721,7 +721,20 @@ export const HeroScreen: React.FC = () => {
                   />
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                  <StatPill label="ATK" value={heroStats.atk.toLocaleString('id-ID')} color="#fb7185" tip="Serangan dasar total Hero. Klik untuk detail." onClick={() => g.openStatGuide('atk', selectedHero.id)} />
+                  <StatPill
+                    label={heroRoleProfile.damagePath === 'physical' ? 'P.ATK ★' : 'P.ATK'}
+                    value={(heroStats.pAtk ?? heroStats.atk).toLocaleString('id-ID')}
+                    color="#fb923c"
+                    tip="Serangan Fisik (melawan P.DEF musuh) — jalur utama Pejuang, Pembunuh, Pelindung. Klik untuk detail."
+                    onClick={() => g.openStatGuide('pAtk', selectedHero.id)}
+                  />
+                  <StatPill
+                    label={heroRoleProfile.damagePath === 'magic' ? 'M.ATK ★' : 'M.ATK'}
+                    value={(heroStats.mAtk ?? heroStats.atk).toLocaleString('id-ID')}
+                    color="#38bdf8"
+                    tip="Serangan Qi / Magic (melawan M.DEF musuh) — jalur utama Penghancur, Pengendali, Tabib. Klik untuk detail."
+                    onClick={() => g.openStatGuide('mAtk', selectedHero.id)}
+                  />
                   <StatPill
                     label="CRIT"
                     value={`${heroStats.crit}%`}
@@ -737,7 +750,7 @@ export const HeroScreen: React.FC = () => {
                     onClick={() => g.openStatGuide('critDmg', selectedHero.id)}
                   />
                   <StatPill label="Skill DMG" value={`+${heroStats.skillDmgPct}%`} color="#f43f5e" tip="Memperkuat damage Jurus Aktif (S2) & Ultimate (S3)." onClick={() => g.openStatGuide('skillDmgPct', selectedHero.id)} />
-                  <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip="Menembus DEF & Zirah musuh (efektif maks 85% di battle)." onClick={() => g.openStatGuide('armorPen', selectedHero.id)} />
+                  <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip="Otomatis menembus P.DEF (Fisik) atau M.DEF (Qi) musuh (efektif maks 85%)." onClick={() => g.openStatGuide('armorPen', selectedHero.id)} />
                   <StatPill label="Akurasi Efek" value={`+${heroStats.effectAccPct}%`} color="#2dd4bf" tip="Memperpanjang durasi Stun/Bind & Retak Zirah Pengendali." onClick={() => g.openStatGuide('effectAccPct', selectedHero.id)} />
                   <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Menembus Hindaran (Evasion) musuh agar serangan tidak meleset." onClick={() => g.openStatGuide('acc', selectedHero.id)} />
                   <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip={`Bonus Boss DMG saat melawan Boss.\n${heroStats.progressionTips?.artifact ?? ''}`} onClick={() => g.openStatGuide('bossDmg', selectedHero.id)} />
@@ -746,7 +759,7 @@ export const HeroScreen: React.FC = () => {
                     value={`+${heroStats.finalDmgPct}%`}
                     color="#fde047"
                     tip={`Pengali Akhir di battleSim.\n${heroStats.progressionTips?.codex ?? ''}\n${heroStats.progressionTips?.meridian ?? ''}`}
-                    onClick={() => g.openStatGuide('atk', selectedHero.id)}
+                    onClick={() => g.openStatGuide('pAtk', selectedHero.id)}
                   />
                 </div>
               </div>
@@ -765,7 +778,8 @@ export const HeroScreen: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" tip={`Daya tahan nyawa total (Skala Role ×${heroRoleProfile.hpMult.toFixed(2)}).`} onClick={() => g.openStatGuide('hp', selectedHero.id)} />
-                  <StatPill label="DEF" value={heroStats.def.toLocaleString('id-ID')} color="#60a5fa" tip={`Pertahanan fisik kurva RPG (Skala Role ×${heroRoleProfile.defMult.toFixed(2)}).`} onClick={() => g.openStatGuide('def', selectedHero.id)} />
+                  <StatPill label="P.DEF" value={(heroStats.pDef ?? heroStats.def).toLocaleString('id-ID')} color="#60a5fa" tip="Zirah Fisik — menahan serangan Fisik musuh (Tie Shan unggul +32% P.DEF)." onClick={() => g.openStatGuide('pDef', selectedHero.id)} />
+                  <StatPill label="M.DEF" value={(heroStats.mDef ?? heroStats.def).toLocaleString('id-ID')} color="#c084fc" tip="Ketahanan Qi / Magic — menahan serangan Qi musuh (Zhen Wu unggul +38% M.DEF)." onClick={() => g.openStatGuide('mDef', selectedHero.id)} />
                   <StatPill
                     label="Reduksi"
                     value={`${heroStats.dmgRed}%`}
@@ -831,6 +845,34 @@ export const HeroScreen: React.FC = () => {
               ) : (
                 <div className="py-4 text-center text-[10px] text-zinc-500">Belum ada set equipment terpasang.</div>
               )}
+
+              {/* Active Stone Seal Formations (3-socket gear synergies) */}
+              <div className="border-t border-zinc-800/80 pt-2 space-y-1">
+                <div className="font-display text-xs font-bold text-purple-200">
+                  ✦ Formasi Segel Batu ({heroStats.activeGemFormations?.reduce((s, f) => s + f.count, 0) ?? 0})
+                </div>
+                {heroStats.activeGemFormations && heroStats.activeGemFormations.length > 0 ? (
+                  <div className="space-y-1">
+                    {heroStats.activeGemFormations.map((fm) => (
+                      <div
+                        key={fm.id}
+                        className="rounded-lg border px-2 py-1 text-[9.5px]"
+                        style={{ borderColor: `${fm.color}66`, backgroundColor: `${fm.color}16` }}
+                      >
+                        <div className="flex items-center justify-between font-bold" style={{ color: fm.color }}>
+                          <span>✦ {fm.name}</span>
+                          {fm.count > 1 && <span>×{fm.count}</span>}
+                        </div>
+                        <div className="text-[8.5px] text-zinc-200">{fm.effectLabel}</div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[9.5px] text-zinc-500">
+                    Pasang 3 Batu Roh pada gear T4–T5 di Socket &amp; Reforge untuk mengaktifkan Formasi Segel.
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
@@ -1115,6 +1157,32 @@ export const HeroScreen: React.FC = () => {
                               <span className={`rounded border px-1 py-0.2 text-[8px] font-bold ${heroQiMeta.bgCls}`}>
                                 {heroQiMeta.name}
                               </span>
+                              {(() => {
+                                const dt = sk.damageType ?? heroRoleProfile.damagePath;
+                                const tp = sk.targetPattern ?? (sk.effect === 'aoe_sweep' ? 'aoe' : 'single');
+                                const dtBadge =
+                                  dt === 'true'
+                                    ? { label: 'Murni', cls: 'border-rose-400/75 bg-rose-950/70 text-rose-200' }
+                                    : dt === 'magic'
+                                      ? { label: 'Qi', cls: 'border-sky-400/70 bg-sky-950/70 text-sky-200' }
+                                      : { label: 'Fisik', cls: 'border-orange-400/70 bg-orange-950/70 text-orange-200' };
+                                const tpBadge =
+                                  tp === 'aoe'
+                                    ? { label: 'AoE', cls: 'border-purple-400/70 bg-purple-950/70 text-purple-200' }
+                                    : tp === 'cleave'
+                                      ? { label: 'Cleave', cls: 'border-amber-400/70 bg-amber-950/70 text-amber-200' }
+                                      : { label: 'Tunggal', cls: 'border-zinc-500/70 bg-zinc-900/80 text-zinc-200' };
+                                return (
+                                  <>
+                                    <span className={`rounded border px-1 py-0.2 text-[8px] font-bold ${dtBadge.cls}`}>
+                                      {dtBadge.label}{sk.trueDmgPct ? '+Murni' : ''}
+                                    </span>
+                                    <span className={`rounded border px-1 py-0.2 text-[8px] font-bold ${tpBadge.cls}`}>
+                                      {tpBadge.label}
+                                    </span>
+                                  </>
+                                );
+                              })()}
                               {isS2Evolved && (
                                 <span className="rounded border border-amber-400/70 bg-amber-950/70 px-1 py-0.2 text-[8px] font-black text-amber-200">
                                   EVOLUSI ★3

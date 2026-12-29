@@ -31,13 +31,13 @@ function buildGearedState(heroIds: string[], withGems = true, artifactId: 'furna
     st.heroPillsConsumed[h.id] = { blade_pill: 30, dragon_blood_pill: 30, jade_armor_pill: 30 };
   }
 
-  const gemByRole: Record<HeroRoleId, [GemKind, GemKind]> = {
-    tank: ['jade', 'jade'],
-    assassin: ['ruby', 'onyx'],
-    breaker: ['sapphire', 'ruby'],
-    support: ['sapphire', 'jade'],
-    fighter: ['ruby', 'onyx'],
-    controller: ['sapphire', 'onyx'],
+  const gemByRole: Record<HeroRoleId, [GemKind, GemKind, GemKind]> = {
+    tank: ['jade', 'jade', 'amethyst'],
+    assassin: ['ruby', 'onyx', 'onyx'],
+    breaker: ['sapphire', 'sapphire', 'topaz'],
+    support: ['amethyst', 'amethyst', 'topaz'],
+    fighter: ['ruby', 'ruby', 'ruby'],
+    controller: ['sapphire', 'topaz', 'onyx'],
   };
 
   for (const hid of heroIds) {
@@ -93,8 +93,8 @@ function buildGearedState(heroIds: string[], withGems = true, artifactId: 'furna
       };
       it.subStats = subMap[roleId];
       if (withGems) {
-        const [g1, g2] = gemByRole[roleId];
-        it.gems = [createGem(g1, 5, 5), createGem(g2, 5, 5)];
+        const [g1, g2, g3] = gemByRole[roleId];
+        it.gems = [createGem(g1, 5, 5), createGem(g2, 5, 5), createGem(g3, 5, 5)];
       }
       inv.push(it);
       lo[sl] = it.id;
@@ -255,7 +255,7 @@ describe('v3.5.9 Grand Combat Ecosystem Overhaul', () => {
     const vexSt = computeHeroStats(stFurnace, 'vex');
     expect(kaelSt.dmgRed).toBeGreaterThan(100);
     expect(vexSt.dmgRed).toBeLessThan(85);
-    // Crit DMG stays in healthy recalibrated band (< 620% even at full ★10 + 30 pills + 30 meridian + SS sub-stats!)
-    expect(vexSt.critDmg).toBeLessThan(620);
+    // Crit DMG stays in healthy recalibrated band (< 700% even at full ★10 + 30 pills + 30 meridian + SS sub-stats + 18 T5★5 Ruby/Onyx + Segel Eksekutor!)
+    expect(vexSt.critDmg).toBeLessThan(700);
   });
 });

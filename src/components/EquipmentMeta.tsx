@@ -8,6 +8,7 @@ import {
   getItemMaxSockets,
   getItemPowerScore,
   getItemWeaponClass,
+  resolveItemGemFormation,
 } from '../core/engine';
 import type { CraftedItem } from '../core/types';
 import { getTierBadgeClass } from './ItemCard';
@@ -73,8 +74,9 @@ export const OwnershipBadge: React.FC<{ item: CraftedItem; compact?: boolean }> 
 export const EquipmentBadgeRow: React.FC<{ item: CraftedItem }> = ({ item }) => {
   const rMeta = RARITY_META[item.rarity];
   const sMeta = SET_MAP[item.setId];
-  const maxSockets = getItemMaxSockets(item.rarity);
+  const maxSockets = getItemMaxSockets(item.rarity, item.tier);
   const usedSockets = item.gems?.length ?? 0;
+  const activeFormation = resolveItemGemFormation(item.gems);
   const st = item.stars ?? 0;
   const wClass = getItemWeaponClass(item);
   const wMeta = wClass ? WEAPON_CLASS_META[wClass] : null;
@@ -111,6 +113,18 @@ export const EquipmentBadgeRow: React.FC<{ item: CraftedItem }> = ({ item }) => 
       {maxSockets > 0 && (
         <span className="rounded bg-emerald-950/70 border border-emerald-500/35 px-1 py-0.2 text-emerald-300 font-semibold">
           {usedSockets}/{maxSockets}
+        </span>
+      )}
+      {activeFormation && (
+        <span
+          className="rounded border px-1 py-0.2 text-[8px] font-bold"
+          style={{
+            borderColor: `${activeFormation.color}80`,
+            color: activeFormation.color,
+            backgroundColor: `${activeFormation.color}18`,
+          }}
+        >
+          ✦ {activeFormation.name}
         </span>
       )}
       <span className="opacity-85" style={{ color: sMeta.color }}>· {sMeta.name}</span>

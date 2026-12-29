@@ -379,9 +379,15 @@ export const InventoryTab: React.FC = () => {
 
                 {/* Stats */}
                 <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/50 p-2 text-[11px]">
-                  {selectedStats.atk > 0 && <StatRow label="ATK" value={`+${selectedStats.atk}`} />}
+                  {selectedStats.pAtk > 0 && <StatRow label="P.ATK" value={`+${selectedStats.pAtk}`} />}
+                  {selectedStats.mAtk > 0 && <StatRow label="M.ATK" value={`+${selectedStats.mAtk}`} />}
+                  {selectedStats.pAtkPct > 0 && <StatRow label="P.ATK %" value={`+${selectedStats.pAtkPct}%`} accent />}
+                  {selectedStats.mAtkPct > 0 && <StatRow label="M.ATK %" value={`+${selectedStats.mAtkPct}%`} accent />}
                   {selectedStats.atkPct > 0 && <StatRow label="ATK %" value={`+${selectedStats.atkPct}%`} accent />}
-                  {selectedStats.def > 0 && <StatRow label="DEF" value={`+${selectedStats.def}`} />}
+                  {selectedStats.pDef > 0 && <StatRow label="P.DEF" value={`+${selectedStats.pDef}`} />}
+                  {selectedStats.mDef > 0 && <StatRow label="M.DEF" value={`+${selectedStats.mDef}`} />}
+                  {selectedStats.pDefPct > 0 && <StatRow label="P.DEF %" value={`+${selectedStats.pDefPct}%`} />}
+                  {selectedStats.mDefPct > 0 && <StatRow label="M.DEF %" value={`+${selectedStats.mDefPct}%`} />}
                   {selectedStats.defPct > 0 && <StatRow label="DEF %" value={`+${selectedStats.defPct}%`} />}
                   {selectedStats.hp > 0 && <StatRow label="HP" value={`+${selectedStats.hp}`} />}
                   {selectedStats.hpPct > 0 && <StatRow label="HP %" value={`+${selectedStats.hpPct}%`} />}

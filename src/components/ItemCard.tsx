@@ -170,9 +170,9 @@ export const ItemCard: React.FC<{
             BEBAS
           </span>
         )}
-        {getItemMaxSockets(item.rarity) > 0 && (
+        {getItemMaxSockets(item.rarity, item.tier) > 0 && (
           <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-1 py-0.2 text-[8px] font-bold text-emerald-300">
-            {item.gems?.length ?? 0}/{getItemMaxSockets(item.rarity)}
+            {item.gems?.length ?? 0}/{getItemMaxSockets(item.rarity, item.tier)}
           </span>
         )}
       </div>

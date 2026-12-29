@@ -52,6 +52,7 @@ import {
   getSquadArtifact,
   getSquadPossibleReactions,
   getSquadTacticalWarnings,
+  getWorldBossCycleProfile,
   getWorldBossMilestones,
 } from '../../core/engine';
 import { services } from '../../services';
@@ -712,6 +713,12 @@ export const ExpeditionTab: React.FC<Props> = ({
                               <span className={`rounded border px-1.5 py-0.2 text-[8px] font-black ${selectedDiffDef.badgeCls}`}>
                                 {selectedDiffDef.label}
                               </span>
+                              <span className="rounded border border-orange-500/45 bg-orange-950/45 px-1.5 py-0.2 text-[8px] font-bold text-orange-200">
+                                Serangan: {bossDef.attackType === 'physical' ? 'Fisik' : bossDef.attackType === 'magic' ? 'Qi' : 'Campuran'}
+                              </span>
+                              <span className="rounded border border-emerald-400/55 bg-emerald-950/45 px-1.5 py-0.2 text-[8px] font-bold text-emerald-200">
+                                Lemah: {bossDef.weakness === 'magic' ? 'Qi' : bossDef.weakness === 'physical' ? 'Fisik' : 'Seimbang'}
+                              </span>
                             </div>
                             <p className="text-[9px] text-zinc-400 truncate">{bossDef.name} · {d.subtitle}</p>
                           </div>
@@ -981,6 +988,12 @@ export const ExpeditionTab: React.FC<Props> = ({
                       <span className="rounded border border-zinc-700 bg-black/60 px-1.5 py-0.5 text-[8px] font-semibold" style={{ color: abyssLeadArch?.color }}>
                         {abyssLeadArch?.name}
                       </span>
+                      <span className="rounded border border-orange-500/45 bg-orange-950/45 px-1.5 py-0.5 text-[8px] font-bold text-orange-200">
+                        Serangan: {abyssEncounter.leadEnemy.attackType === 'physical' ? 'Fisik' : abyssEncounter.leadEnemy.attackType === 'magic' ? 'Qi' : 'Campuran'}
+                      </span>
+                      <span className="rounded border border-emerald-400/55 bg-emerald-950/45 px-1.5 py-0.5 text-[8px] font-bold text-emerald-200">
+                        Lemah: {abyssEncounter.leadEnemy.weakness === 'magic' ? 'Qi' : abyssEncounter.leadEnemy.weakness === 'physical' ? 'Fisik' : 'Seimbang'}
+                      </span>
                     </div>
                     <div className="font-display text-sm sm:text-base font-bold text-[#f2ece1] leading-tight">
                       {abyssEncounter.leadEnemy.name}
@@ -1111,6 +1124,19 @@ export const ExpeditionTab: React.FC<Props> = ({
                     <span className="rounded-md border border-purple-400/50 bg-purple-950/50 px-2 py-0.5 text-[9px] font-bold text-purple-200">
                       Bar Pecah: {boss.barsBroken ?? 0}×
                     </span>
+                    {(() => {
+                      const wbProf = getWorldBossCycleProfile(boss.cycleId);
+                      return (
+                        <>
+                          <span className="rounded-md border border-orange-400/55 bg-orange-950/55 px-2 py-0.5 text-[9px] font-bold text-orange-200">
+                            Serangan: {wbProf.attackType === 'physical' ? 'Fisik' : wbProf.attackType === 'magic' ? 'Qi' : 'Campuran'}
+                          </span>
+                          <span className="rounded-md border border-emerald-400/55 bg-emerald-950/55 px-2 py-0.5 text-[9px] font-bold text-emerald-200">
+                            Lemah: {wbProf.weakness === 'magic' ? 'Qi' : wbProf.weakness === 'physical' ? 'Fisik' : 'Seimbang'}
+                          </span>
+                        </>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>

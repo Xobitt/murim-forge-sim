@@ -443,8 +443,12 @@ export const SUBSTAT_POOL: SubStatPoolEntry[] = [
   { key: 'intPct', label: 'INT', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
   { key: 'spiPct', label: 'SPI', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
   { key: 'atkPct', label: 'ATK', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'pAtkPct', label: 'P.ATK', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
+  { key: 'mAtkPct', label: 'M.ATK', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
   { key: 'hpPct', label: 'HP', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
   { key: 'defPct', label: 'DEF', min: 2.9, max: 4.5, suffix: '%', tierScale: 'attr' },
+  { key: 'pDefPct', label: 'P.DEF', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
+  { key: 'mDefPct', label: 'M.DEF', min: 3.2, max: 5.0, suffix: '%', tierScale: 'attr' },
   { key: 'critDmg', label: 'Crit DMG', min: 3.4, max: 5.4, suffix: '%', tierScale: 'burst' },
   { key: 'skillDmgPct', label: 'Skill DMG', min: 3.0, max: 4.8, suffix: '%', tierScale: 'burst' },
   { key: 'healingPowerPct', label: 'Healing Power', min: 5.1, max: 7.9, suffix: '%', tierScale: 'burst' },
@@ -467,24 +471,24 @@ export const SUBSTAT_POOL_MAP = Object.fromEntries(
   SUBSTAT_POOL.map((e) => [e.key, e]),
 ) as Record<SubStat['key'], SubStatPoolEntry>;
 
-/** Role-aware Weapon Sub-Stat Gacha pools (eliminates cross-role junk rolls on all 6 Weapon Classes!) */
+/** Role-aware Weapon Sub-Stat Gacha pools (v3.5.10 Physical vs Magic/Qi clean pools — ZERO cross-path junk!) */
 export const WEAPON_CLASS_SUBSTAT_KEYS: Record<WeaponClass, SubStat['key'][]> = {
-  shieldblade: ['vitPct', 'defPct', 'hpPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct'],
-  twin_daggers: ['agiPct', 'atkPct', 'crit', 'critDmg', 'armorPen', 'spd', 'eva', 'bossDmg'],
-  spirit_staff: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg', 'crit', 'qiGainPct', 'armorPen', 'bossDmg'],
-  jade_fan: ['spiPct', 'hpPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'spd', 'healingReceivedPct', 'defPct'],
-  dragon_glaive: ['strPct', 'atkPct', 'hpPct', 'lifesteal', 'crit', 'armorPen', 'hpRegenPct', 'bossDmg'],
-  seal_flute: ['intPct', 'effectAccPct', 'spd', 'acc', 'qiGainPct', 'skillDmgPct', 'hpPct', 'armorPen'],
+  shieldblade: ['vitPct', 'pDefPct', 'mDefPct', 'hpPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct'],
+  twin_daggers: ['agiPct', 'pAtkPct', 'crit', 'critDmg', 'armorPen', 'spd', 'eva', 'bossDmg'],
+  spirit_staff: ['intPct', 'mAtkPct', 'skillDmgPct', 'critDmg', 'crit', 'qiGainPct', 'armorPen', 'bossDmg'],
+  jade_fan: ['spiPct', 'mDefPct', 'hpPct', 'healingPowerPct', 'qiGainPct', 'dmgRed', 'spd', 'healingReceivedPct'],
+  dragon_glaive: ['strPct', 'pAtkPct', 'hpPct', 'lifesteal', 'crit', 'armorPen', 'hpRegenPct', 'bossDmg'],
+  seal_flute: ['intPct', 'mAtkPct', 'effectAccPct', 'spd', 'acc', 'qiGainPct', 'skillDmgPct', 'armorPen'],
 };
 
-/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds (Ring now includes full Tank & Support options!) */
+/** Slot-smart Sub-Stat Gacha pools tailored for all 6 Role builds & Physical/Qi specialization */
 export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
-  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
-  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'intPct', 'eva', 'acc'],
-  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
-  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
-  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'bossDmg', 'lifesteal', 'vitPct', 'defPct', 'hpPct', 'spiPct', 'intPct', 'dmgRed', 'blockPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct'],
-  amulet: ['vitPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
+  weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'pAtkPct', 'mAtkPct', 'pDefPct', 'mDefPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
+  helm: ['vitPct', 'hpPct', 'pDefPct', 'mDefPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'intPct', 'eva', 'acc'],
+  armor: ['vitPct', 'hpPct', 'pDefPct', 'mDefPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
+  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'pDefPct', 'mDefPct', 'qiGainPct', 'effectAccPct'],
+  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'pAtkPct', 'mAtkPct', 'atkPct', 'strPct', 'agiPct', 'intPct', 'bossDmg', 'lifesteal', 'vitPct', 'pDefPct', 'mDefPct', 'defPct', 'hpPct', 'spiPct', 'dmgRed', 'blockPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct'],
+  amulet: ['vitPct', 'mDefPct', 'pDefPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
 };
 
 export function getSubStatKeysForItem(slot: SlotId, weaponClass?: WeaponClass): SubStat['key'][] {

@@ -74,21 +74,27 @@ describe('v3.5.8 Role & Hero Recommendation Engine', () => {
     expect(recAssassin.heroNames).toContain('Vex');
   });
 
-  it('returns clean Role & Hero recommendations for all 4 Spirit Gem kinds', () => {
+  it('returns clean Role & Hero recommendations for all 6 Spirit Gem kinds', () => {
     const jade = getGemRecommendationPure('jade', HEROES);
     const ruby = getGemRecommendationPure('ruby', HEROES);
     const sapphire = getGemRecommendationPure('sapphire', HEROES);
     const onyx = getGemRecommendationPure('onyx', HEROES);
+    const amethyst = getGemRecommendationPure('amethyst', HEROES);
+    const topaz = getGemRecommendationPure('topaz', HEROES);
 
     expect(jade.roleIds).toContain('tank');
-    expect(jade.roleIds).toContain('support');
     expect(ruby.roleIds).toContain('assassin');
-    expect(sapphire.roleIds).toContain('support');
+    expect(ruby.roleIds).toContain('fighter');
     expect(sapphire.roleIds).toContain('breaker');
+    expect(sapphire.roleIds).toContain('controller');
     expect(onyx.roleIds).toContain('assassin');
     expect(onyx.roleIds).toContain('controller');
+    expect(amethyst.roleIds).toContain('support');
+    expect(amethyst.roleIds).toContain('tank');
+    expect(topaz.roleIds).toContain('controller');
+    expect(topaz.roleIds).toContain('support');
 
-    [jade, ruby, sapphire, onyx].forEach((r) => {
+    [jade, ruby, sapphire, onyx, amethyst, topaz].forEach((r) => {
       expect(r.heroNames.length).toBeGreaterThanOrEqual(6);
       expect(r.shortLabel.length).toBeGreaterThan(5);
     });

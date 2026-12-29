@@ -20,8 +20,10 @@ const KIND_PILLS: { id: 'all' | GemKind; label: string; color?: string }[] = [
   { id: 'all', label: 'Semua' },
   { id: 'ruby', label: 'Ruby', color: GEM_META.ruby.color },
   { id: 'sapphire', label: 'Sapphire', color: GEM_META.sapphire.color },
-  { id: 'jade', label: 'Jade', color: GEM_META.jade.color },
   { id: 'onyx', label: 'Onyx', color: GEM_META.onyx.color },
+  { id: 'jade', label: 'Jade', color: GEM_META.jade.color },
+  { id: 'amethyst', label: 'Amethyst', color: GEM_META.amethyst.color },
+  { id: 'topaz', label: 'Topaz', color: GEM_META.topaz.color },
 ];
 
 export const GemFilterBar: React.FC<Props> = React.memo(

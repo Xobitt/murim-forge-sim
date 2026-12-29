@@ -141,9 +141,17 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                   />
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <h3 className="font-display text-xs sm:text-sm font-bold" style={{ color: room.accentColor }}>
-                        {room.name}
-                      </h3>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="font-display text-xs sm:text-sm font-bold" style={{ color: room.accentColor }}>
+                          {room.name}
+                        </h3>
+                        <span className="rounded border border-orange-500/45 bg-orange-950/45 px-1.5 py-0.2 text-[8.5px] font-bold text-orange-200">
+                          Serangan: {room.attackType === 'physical' ? 'Fisik' : room.attackType === 'magic' ? 'Qi' : 'Campuran'}
+                        </span>
+                        <span className="rounded border border-sky-400/50 bg-sky-950/45 px-1.5 py-0.2 text-[8.5px] font-bold text-sky-200">
+                          Lemah: {room.weakness === 'magic' ? 'Qi' : room.weakness === 'physical' ? 'Fisik' : 'Seimbang'}
+                        </span>
+                      </div>
                       <span
                         className={`rounded-md border px-2 py-0.5 text-[10px] font-black ${
                           ticketsLeft > 0
@@ -311,6 +319,12 @@ export const RaidPanel: React.FC<Props> = ({ activeSquadId, allHeroStats, onOpen
                     </div>
                     <p className="text-[9px] text-zinc-400 leading-snug">{ph.subtitle}</p>
                     <div className="flex flex-wrap gap-1 text-[8px] font-bold">
+                      <span className="rounded border border-orange-500/45 bg-orange-950/45 px-1 py-0.2 text-orange-200">
+                        Serangan: {ph.attackType === 'physical' ? 'Fisik' : ph.attackType === 'magic' ? 'Qi' : 'Campuran'}
+                      </span>
+                      <span className="rounded border border-emerald-400/55 bg-emerald-950/45 px-1 py-0.2 text-emerald-200">
+                        Lemah: {ph.weakness === 'magic' ? 'Qi' : ph.weakness === 'physical' ? 'Fisik' : 'Seimbang'}
+                      </span>
                       <span className="rounded border border-sky-500/40 bg-sky-950/50 px-1 py-0.2 text-sky-200">
                         Zirah {ph.resistances.dmgRed}%
                       </span>

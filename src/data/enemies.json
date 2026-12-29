@@ -5,21 +5,21 @@
       "name": "Penjaga Baja",
       "color": "#94a3b8",
       "weakToRoles": ["breaker", "controller"],
-      "description": "Berzirah tebal dan keras kepala; cepat runtuh oleh Penghancur atau Pengendali."
+      "description": "Berzirah fisik (P.DEF) tebal; cepat runtuh oleh serangan Qi/Magic (Penghancur & Pengendali)."
     },
     {
       "id": "skirmisher",
       "name": "Penyergap Cepat",
       "color": "#a78bfa",
       "weakToRoles": ["breaker", "tank"],
-      "description": "Lincah dengan Hindaran tinggi; tertahan Pelindung dan disapu Penghancur."
+      "description": "Lincah dengan serangan fisik cepat; tertahan Pelindung dan disapu jurus AoE."
     },
     {
       "id": "hexer",
       "name": "Dukun Kutukan",
       "color": "#f43f5e",
-      "weakToRoles": ["assassin", "controller"],
-      "description": "Melempar kutukan Anti-Heal dari belakang; lemah terhadap Pembunuh cepat."
+      "weakToRoles": ["assassin", "fighter"],
+      "description": "Berperisai Qi (M.DEF) tinggi & kutukan Anti-Heal; sangat lemah terhadap serangan Fisik (Pembunuh & Pejuang)."
     },
     {
       "id": "destroyer",
@@ -32,8 +32,8 @@
       "id": "overlord",
       "name": "Penguasa Abyss",
       "color": "#fbbf24",
-      "weakToRoles": ["breaker", "support"],
-      "description": "Entitas puncak ber-resistensi tinggi; butuh Penghancur & Tabib seimbang."
+      "weakToRoles": ["breaker", "assassin", "support"],
+      "description": "Entitas puncak ber-resistensi seimbang; menguji sinergi Fisik, Qi, & pertahanan regu."
     }
   ],
   "enemies": [
@@ -43,6 +43,10 @@
       "title": "Kroco Makam Baja",
       "caste": "minion",
       "archetype": "brute",
+      "attackType": "physical",
+      "pDefBias": 1.85,
+      "mDefBias": 0.45,
+      "weakness": "magic",
       "portraitKey": "boss_iron_guard",
       "modelKey": "clay_mob_iron_guard",
       "accentColor": "#94a3b8"
@@ -53,6 +57,10 @@
       "title": "Penyergap Sekte Gelap",
       "caste": "minion",
       "archetype": "skirmisher",
+      "attackType": "physical",
+      "pDefBias": 0.85,
+      "mDefBias": 0.85,
+      "weakness": "balanced",
       "portraitKey": "boss_mist_assassin",
       "modelKey": "clay_mob_mist_assassin",
       "accentColor": "#a855f7"
@@ -63,6 +71,10 @@
       "title": "Pemuja Tengkorak Merah",
       "caste": "elite",
       "archetype": "hexer",
+      "attackType": "magic",
+      "pDefBias": 0.45,
+      "mDefBias": 1.95,
+      "weakness": "physical",
       "portraitKey": "boss_blood_hexer",
       "modelKey": "clay_mob_blood_hexer",
       "accentColor": "#fb7185"
@@ -73,6 +85,10 @@
       "title": "Penjaga Prasasti Kuno",
       "caste": "elite",
       "archetype": "destroyer",
+      "attackType": "physical",
+      "pDefBias": 2.1,
+      "mDefBias": 0.45,
+      "weakness": "magic",
       "portraitKey": "boss_jade_golem",
       "modelKey": "clay_mob_jade_golem",
       "accentColor": "#10b981"
@@ -83,6 +99,10 @@
       "title": "Ksatria Topeng Emas",
       "caste": "miniboss",
       "archetype": "overlord",
+      "attackType": "hybrid",
+      "pDefBias": 1.15,
+      "mDefBias": 1.15,
+      "weakness": "balanced",
       "portraitKey": "boss_void_warden",
       "modelKey": "clay_mob_void_warden",
       "accentColor": "#eab308"
@@ -93,6 +113,10 @@
       "title": "Boss Tier I · Crypt of Iron",
       "caste": "boss",
       "archetype": "brute",
+      "attackType": "physical",
+      "pDefBias": 2.35,
+      "mDefBias": 0.4,
+      "weakness": "magic",
       "portraitKey": "boss_crypt_iron",
       "modelKey": "clay_boss_crypt_iron",
       "accentColor": "#94a3b8"
@@ -103,6 +127,10 @@
       "title": "Boss Tier II · Jade Pagoda",
       "caste": "boss",
       "archetype": "hexer",
+      "attackType": "magic",
+      "pDefBias": 0.4,
+      "mDefBias": 2.35,
+      "weakness": "physical",
       "portraitKey": "boss_jade_pagoda",
       "modelKey": "clay_boss_jade_pagoda",
       "accentColor": "#10b981"
@@ -113,6 +141,10 @@
       "title": "Boss Tier III · Asura Abyss",
       "caste": "boss",
       "archetype": "destroyer",
+      "attackType": "physical",
+      "pDefBias": 1.95,
+      "mDefBias": 0.5,
+      "weakness": "magic",
       "portraitKey": "boss_asura_abyss",
       "modelKey": "clay_boss_asura_abyss",
       "accentColor": "#ef4444"
@@ -123,6 +155,10 @@
       "title": "Boss Tier IV · Dragon Sanctum",
       "caste": "boss",
       "archetype": "overlord",
+      "attackType": "magic",
+      "pDefBias": 0.5,
+      "mDefBias": 2.05,
+      "weakness": "physical",
       "portraitKey": "boss_dragon_sanctum",
       "modelKey": "clay_boss_dragon_sanctum",
       "accentColor": "#38bdf8"
@@ -133,6 +169,10 @@
       "title": "Boss Tier V · Sovereign Void",
       "caste": "boss",
       "archetype": "overlord",
+      "attackType": "hybrid",
+      "pDefBias": 1.15,
+      "mDefBias": 1.15,
+      "weakness": "balanced",
       "portraitKey": "boss_sovereign_void",
       "modelKey": "clay_boss_sovereign_void",
       "accentColor": "#fbbf24"
@@ -143,6 +183,10 @@
       "title": "World Boss · Penguasa Gerhana Merah",
       "caste": "boss",
       "archetype": "overlord",
+      "attackType": "hybrid",
+      "pDefBias": 1.1,
+      "mDefBias": 1.1,
+      "weakness": "balanced",
       "portraitKey": "boss_tian_mo",
       "modelKey": "clay_boss_tian_mo",
       "accentColor": "#f43f5e"
@@ -153,6 +197,10 @@
       "title": "Raid Mingguan · Penguasa 3 Fase",
       "caste": "boss",
       "archetype": "overlord",
+      "attackType": "hybrid",
+      "pDefBias": 1.15,
+      "mDefBias": 1.15,
+      "weakness": "balanced",
       "portraitKey": "boss_eclipse_emperor",
       "modelKey": "clay_boss_eclipse_emperor",
       "accentColor": "#c084fc"

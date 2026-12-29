@@ -45,6 +45,7 @@ import {
   uid,
 } from './constants';
 import { GEM_KINDS, createGem, getItemEffectiveStats, getItemPowerScoreForRole } from './enhance';
+import { computeHeroGemFormationSummary } from './gemFormations';
 import {
   COMBAT_EFFECTIVE_CAPS,
   canHeroEquipItem,
@@ -53,7 +54,7 @@ import {
 } from './roleStats';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
 import { calcSectLegionBonus } from './skills';
-import { runBattleSimulation } from './battleSim';
+import { runBattleSimulation, type BattleWaveUnitSpec } from './battleSim';
 import { incrementQuestProgressPure } from './quests';
 
 /**
@@ -672,8 +673,10 @@ export function computeHeroStats(
   let rawInt = Math.round(hero.baseStats.atk * profile.attrWeights.int);
   let rawSpi = Math.round(hero.baseStats.atk * profile.attrWeights.spi);
 
-  let rawAtk = hero.baseStats.atk + meridianInfo.bonus.atk + pillBonus.atk;
-  let rawDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
+  let rawPAtk = hero.baseStats.atk + meridianInfo.bonus.atk + pillBonus.atk;
+  let rawMAtk = hero.baseStats.atk + meridianInfo.bonus.atk + pillBonus.atk;
+  let rawPDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
+  let rawMDef = hero.baseStats.def + meridianInfo.bonus.def + pillBonus.def;
   let rawHp = hero.baseStats.hp + meridianInfo.bonus.hp + pillBonus.hp;
   let rawCrit = hero.baseStats.crit + profile.baseCrit + legionBonus.critPct + (artStats?.crit ?? 0);
   let rawSpd = hero.baseStats.spd + (artStats?.spd ?? 0);
@@ -729,7 +732,11 @@ export function computeHeroStats(
   };
 
   let gearAtkPct = 0;
+  let gearPAtkPct = 0;
+  let gearMAtkPct = 0;
   let gearDefPct = 0;
+  let gearPDefPct = 0;
+  let gearMDefPct = 0;
   let gearHpPct = 0;
   let gearVitPct = 0;
   let gearStrPct = 0;
@@ -737,14 +744,19 @@ export function computeHeroStats(
   let gearIntPct = 0;
   let gearSpiPct = 0;
 
+  const equippedItems: CraftedItem[] = [];
+
   SLOT_ORDER.forEach((slot) => {
     const id = loadout[slot];
     if (!id) return;
     const item = itemById.get(id);
     if (!item) return;
+    equippedItems.push(item);
     const s = getItemEffectiveStats(item);
-    rawAtk += s.atk;
-    rawDef += s.def;
+    rawPAtk += s.pAtk;
+    rawMAtk += s.mAtk;
+    rawPDef += s.pDef;
+    rawMDef += s.mDef;
     rawHp += s.hp;
     rawVit += s.vit;
     rawStr += s.str;
@@ -752,7 +764,11 @@ export function computeHeroStats(
     rawInt += s.int;
     rawSpi += s.spi;
     gearAtkPct += s.atkPct;
+    gearPAtkPct += s.pAtkPct;
+    gearMAtkPct += s.mAtkPct;
     gearDefPct += s.defPct;
+    gearPDefPct += s.pDefPct;
+    gearMDefPct += s.mDefPct;
     gearHpPct += s.hpPct;
     gearVitPct += s.vitPct;
     gearStrPct += s.strPct;
@@ -777,6 +793,23 @@ export function computeHeroStats(
     rawBlock += s.blockPct;
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
+
+  // v3.5.10 Stone Seal Formations (active on any 3-socketed gear matching Pure or Hybrid recipe!)
+  const gemFormations = computeHeroGemFormationSummary(equippedItems);
+  const gfStats = gemFormations.statTotals;
+  gearPAtkPct += gfStats.pAtkPct ?? 0;
+  gearMAtkPct += gfStats.mAtkPct ?? 0;
+  gearPDefPct += gfStats.pDefPct ?? 0;
+  gearMDefPct += gfStats.mDefPct ?? 0;
+  gearHpPct += gfStats.hpPct ?? 0;
+  rawSpd += gfStats.spd ?? 0;
+  rawCritDmgBonus += gfStats.critDmg ?? 0;
+  rawArmorPen += gfStats.armorPen ?? 0;
+  rawLifesteal += gfStats.lifesteal ?? 0;
+  rawHealingPower += gfStats.healingPowerPct ?? 0;
+  rawEffectAcc += gfStats.effectAccPct ?? 0;
+  rawQiGain += gfStats.qiGainPct ?? 0;
+  rawHpRegen += gfStats.hpRegenPct ?? 0;
 
   let atkPct = gearAtkPct + codexBonus.atkPct + legionBonus.atkPct + (artStats?.atkPct ?? 0) + (squadAura?.atkPct ?? 0);
   let defPct = gearDefPct + codexBonus.defPct + (squadAura?.defPct ?? 0);
@@ -867,12 +900,28 @@ export function computeHeroStats(
   const intEff = Math.max(0.15, w.int);
   const spiEff = Math.max(0.15, w.spi);
 
-  const attrAtkBonus = Math.round(str * 0.72 * strEff + agi * 0.68 * agiEff + intStat * 0.72 * intEff);
-  const attrDefBonus = Math.round(vit * 0.58 * vitEff);
+  // Physical vs Magic/Qi Attribute & Defense Split (v3.5.10):
+  // - STR/AGI scale P.ATK; INT/SPI scale M.ATK
+  // - VIT/STR scale P.DEF; VIT/SPI/INT scale M.DEF
+  // - Tank Triad: Kael (1.05 P/M balanced), Tie Shan (1.32 P.DEF / 0.80 M.DEF +10% Block), Zhen Wu (0.80 P.DEF / 1.38 M.DEF)
+  const attrPAtkBonus = Math.round(str * 0.78 * strEff + agi * 0.74 * agiEff);
+  const attrMAtkBonus = Math.round(intStat * 0.78 * intEff + spi * 0.56 * spiEff);
+  const attrPDefBonus = Math.round(vit * 0.62 * vitEff + str * 0.14 * strEff);
+  const attrMDefBonus = Math.round(vit * 0.52 * vitEff + spi * 0.36 * spiEff + intStat * 0.16 * intEff);
   const attrHpBonus = Math.round(vit * 3.4 * vitEff + str * 1.15 * strEff + spi * 1.85 * spiEff);
 
-  const atk = Math.round((rawAtk * awkMult + attrAtkBonus) * (1 + atkPct / 100));
-  const def = Math.round((rawDef * awkMult + attrDefBonus) * (1 + defPct / 100) * profile.defMult);
+  const heroPDefBias =
+    heroId === 'tie_shan' ? 1.32 : heroId === 'zhen_wu' ? 0.8 : heroId === 'kael' ? 1.05 : 1.0;
+  const heroMDefBias =
+    heroId === 'zhen_wu' ? 1.38 : heroId === 'tie_shan' ? 0.8 : heroId === 'kael' ? 1.05 : 1.0;
+  const tieShanBlockBonus = heroId === 'tie_shan' ? 10 : 0;
+
+  const pAtk = Math.round((rawPAtk * awkMult + attrPAtkBonus) * (1 + (atkPct + gearPAtkPct) / 100));
+  const mAtk = Math.round((rawMAtk * awkMult + attrMAtkBonus) * (1 + (atkPct + gearMAtkPct) / 100));
+  const atk = profile.damagePath === 'magic' ? mAtk : pAtk;
+  const pDef = Math.round((rawPDef * awkMult + attrPDefBonus) * (1 + (defPct + gearPDefPct) / 100) * profile.defMult * heroPDefBias);
+  const mDef = Math.round((rawMDef * awkMult + attrMDefBonus) * (1 + (defPct + gearMDefPct) / 100) * profile.defMult * heroMDefBias);
+  const def = Math.round((pDef + mDef) / 2);
   const hp = Math.round((rawHp * awkMult + attrHpBonus + hpFlat) * (1 + hpPct / 100) * profile.hpMult);
   const spdAgiBonus = Math.min(
     45,
@@ -972,17 +1021,21 @@ export function computeHeroStats(
   );
   const blockPct = Math.max(
     0,
-    Math.round(rawBlock + vitBlockBonus + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock),
+    Math.round(rawBlock + vitBlockBonus + tieShanBlockBonus + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock),
   );
 
   const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + legionBonus.finalDmgPct + setFinalDmg;
   const titleCpPct = shared ? shared.titleCpPct : (getActiveTitle(state)?.cpPct ?? 0);
 
-  // Role-normalized CP so Tank, Assassin, Breaker, Support, Fighter, Controller stay comparable on equal gear!
+  // Role-normalized CP (Physical vs Magic/Qi aware!)
   const cp = computeRoleNormalizedCp(
     {
       atk,
+      pAtk,
+      mAtk,
       def,
+      pDef,
+      mDef,
       hp,
       vit,
       str,
@@ -1020,8 +1073,13 @@ export function computeHeroStats(
   };
 
   return {
+    damagePath: profile.damagePath,
     atk,
+    pAtk,
+    mAtk,
     def,
+    pDef,
+    mDef,
     hp,
     vit,
     str,
@@ -1049,6 +1107,8 @@ export function computeHeroStats(
     rareDropPct,
     cp,
     progressionTips,
+    activeGemFormations: gemFormations.activeFormations,
+    gemFormationCombat: gemFormations.combatTotals,
     activeSets,
   };
 }
@@ -1268,6 +1328,31 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
           : 26;
   const waveBaseHp = Math.max(1800, Math.round(dStats.recommendedCp * endgameHpScale));
   const atkScale = dungeon.tier >= 5 && (difficulty === 'hell' || difficulty === 'nightmare') ? 0.14 : 0.18;
+  // Build real Multi-Unit waves from `dungeon.encounterWaves` with per-enemy P.DEF/M.DEF & attackType!
+  const buildDungeonUnits = (waveIdxNum: number, waveTotalHp: number, waveAtk: number): BattleWaveUnitSpec[] => {
+    const encWave = dungeon.encounterWaves?.[waveIdxNum];
+    if (!encWave || encWave.enemies.length === 0) return [];
+    const totalCount = Math.max(1, encWave.enemies.reduce((s, e) => s + e.count, 0));
+    const units: BattleWaveUnitSpec[] = [];
+    encWave.enemies.forEach((entry) => {
+      const def = ENEMY_MAP[entry.enemyId] ?? bossDef;
+      for (let c = 0; c < entry.count; c++) {
+        units.push({
+          name: entry.count > 1 ? `${def.name} #${c + 1}` : def.name,
+          hp: Math.max(300, Math.round(waveTotalHp / totalCount)),
+          atk: Math.max(20, Math.round(waveAtk / Math.sqrt(totalCount))),
+          attackType: def.attackType ?? 'hybrid',
+          pDefBias: def.pDefBias ?? 1.0,
+          mDefBias: def.mDefBias ?? 1.0,
+          isBoss: def.caste === 'boss',
+        });
+      }
+    });
+    return units;
+  };
+  const w1Units = buildDungeonUnits(0, Math.round(waveBaseHp * 0.55), Math.round(dStats.recommendedCp * 0.08));
+  const w2Units = buildDungeonUnits(1, Math.round(waveBaseHp * 0.78), Math.round(dStats.recommendedCp * 0.11));
+
   const battleReport = runBattleSimulation({
     mode: 'dungeon',
     title: `${dungeon.name} [${diffDef.label}]`,
@@ -1284,9 +1369,31 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
     matchupMult: matchup.matchupMult,
     enemyResistances: dStats.resistances,
     waves: [
-      { label: 'Gelombang 1', enemyName: 'Kroco Penjaga', hp: Math.round(waveBaseHp * 0.45), atk: Math.round(dStats.recommendedCp * 0.08) },
-      { label: 'Gelombang 2', enemyName: 'Pengawal Elit', hp: Math.round(waveBaseHp * 0.65), atk: Math.round(dStats.recommendedCp * 0.11) },
-      { label: 'Boss Lantai', enemyName: bossDef.name, hp: Math.round(waveBaseHp * 1.35), atk: Math.round(dStats.recommendedCp * atkScale), shield: Math.round(waveBaseHp * 0.14), isBoss: true },
+      {
+        label: 'Gelombang 1',
+        enemyName: 'Kroco Penjaga',
+        hp: Math.round(waveBaseHp * 0.55),
+        atk: Math.round(dStats.recommendedCp * 0.08),
+        units: w1Units.length > 0 ? w1Units : undefined,
+      },
+      {
+        label: 'Gelombang 2',
+        enemyName: 'Pengawal Elit',
+        hp: Math.round(waveBaseHp * 0.78),
+        atk: Math.round(dStats.recommendedCp * 0.11),
+        units: w2Units.length > 0 ? w2Units : undefined,
+      },
+      {
+        label: 'Boss Lantai',
+        enemyName: bossDef.name,
+        hp: Math.round(waveBaseHp * 1.35),
+        atk: Math.round(dStats.recommendedCp * atkScale),
+        attackType: bossDef.attackType ?? 'hybrid',
+        pDefBias: bossDef.pDefBias ?? 1.0,
+        mDefBias: bossDef.mDefBias ?? 1.0,
+        shield: Math.round(waveBaseHp * 0.14),
+        isBoss: true,
+      },
     ],
     useQiPill: exp.usedQiPill,
     seed: (exp.startedAt ^ (dungeon.tier * 9973)) >>> 0,
@@ -1629,11 +1736,28 @@ export function runAbyssBattle(
       : floor <= 100
         ? 5.0 + (floor - 50) * 0.25
         : 17.5 + Math.log2(1 + (floor - 100) / 18) * 14;
-  const escortWaveHp = Math.max(1200, Math.round(info.enemyCp * 5.0 * highFloorHpBoost));
-  const leadWaveHp = Math.max(2400, Math.round(info.enemyCp * (info.isBoss ? 13.5 : 9.0) * highFloorHpBoost));
+  const escortWaveHp = Math.max(1200, Math.round(info.enemyCp * 4.6 * highFloorHpBoost));
+  const leadWaveHp = Math.max(2400, Math.round(info.enemyCp * (info.isBoss ? 11.0 : 8.2) * highFloorHpBoost));
   const abyssBaseAtk = Math.max(70, Math.round(Math.pow(info.enemyCp, 0.86) * 0.95));
   const escortWaveAtk = Math.round(abyssBaseAtk * 0.88);
   const leadWaveAtk = Math.round(abyssBaseAtk * (info.isBoss ? 1.38 : 1.08));
+  // Build genuine Multi-Unit Escort wave for Abyss Floors (AoE shines clearing 3 escorts!)
+  const escortTotalUnits = Math.max(1, encounter.escorts.reduce((s, e) => s + e.count, 0));
+  const abyssEscortUnits: BattleWaveUnitSpec[] = [];
+  encounter.escorts.forEach((es) => {
+    for (let c = 0; c < es.count; c++) {
+      abyssEscortUnits.push({
+        name: es.count > 1 ? `${es.enemy.name} #${c + 1}` : es.enemy.name,
+        hp: Math.max(400, Math.round(escortWaveHp / escortTotalUnits)),
+        atk: Math.max(30, Math.round(escortWaveAtk / Math.sqrt(escortTotalUnits))),
+        attackType: es.enemy.attackType ?? 'hybrid',
+        pDefBias: es.enemy.pDefBias ?? 1.0,
+        mDefBias: es.enemy.mDefBias ?? 1.0,
+        isBoss: false,
+      });
+    }
+  });
+
   const battleReport = runBattleSimulation({
     mode: 'abyss',
     title: `Menara Abyss Lt.${floor} — ${encounter.leadEnemy.name}`,
@@ -1655,12 +1779,16 @@ export function runAbyssBattle(
         enemyName: encounter.escorts.map((e) => `${e.enemy.name} ×${e.count}`).join(' & '),
         hp: escortWaveHp,
         atk: escortWaveAtk,
+        units: abyssEscortUnits.length > 0 ? abyssEscortUnits : undefined,
       },
       {
         label: `${encounter.casteLabel} Lt.${floor}`,
         enemyName: encounter.leadEnemy.name,
         hp: leadWaveHp,
         atk: leadWaveAtk,
+        attackType: encounter.leadEnemy.attackType ?? 'hybrid',
+        pDefBias: encounter.leadEnemy.pDefBias ?? 1.0,
+        mDefBias: encounter.leadEnemy.mDefBias ?? 1.0,
         shield: info.isBoss ? Math.round(leadWaveHp * 0.15) : 0,
         isBoss: info.isBoss,
       },
@@ -1932,6 +2060,41 @@ export function claimAllWorldBossMilestonesPure(state: GameState): {
   return { state: next, claimedCount: ready.length, bossMedals, skillBooks, starSeal, gold };
 }
 
+export function getWorldBossCycleProfile(cycleId: number): {
+  attackType: 'physical' | 'magic' | 'hybrid';
+  weakness: 'physical' | 'magic' | 'balanced';
+  pDefBias: number;
+  mDefBias: number;
+  label: string;
+} {
+  const mod = ((Math.max(1, cycleId) - 1) % 3 + 3) % 3;
+  if (mod === 1) {
+    return {
+      attackType: 'physical',
+      weakness: 'magic',
+      pDefBias: 2.4,
+      mDefBias: 0.45,
+      label: 'Zirah Bara (P.DEF Tinggi)',
+    };
+  }
+  if (mod === 2) {
+    return {
+      attackType: 'magic',
+      weakness: 'physical',
+      pDefBias: 0.45,
+      mDefBias: 2.4,
+      label: 'Tabir Gerhana (M.DEF Tinggi)',
+    };
+  }
+  return {
+    attackType: 'hybrid',
+    weakness: 'balanced',
+    pDefBias: 1.1,
+    mDefBias: 1.1,
+    label: 'Wujud Seimbang',
+  };
+}
+
 /** Pure World Boss 60-second Unlimited HP Multi-Bar Simulation (Opsi A: Best Record) */
 export function calcWorldBossDamage(
   state: GameState,
@@ -1977,6 +2140,15 @@ export function calcWorldBossDamage(
     Math.round(avgHeroCp * 0.095 * (1 + Math.max(0, state.worldBoss.cycleId - 1) * 0.15)),
   );
 
+  // World Boss rotates Physical / Qi / Balanced profile across cycles!
+  const wbCycleMod = ((state.worldBoss.cycleId - 1) % 3 + 3) % 3;
+  const wbProfile =
+    wbCycleMod === 1
+      ? { attackType: 'physical' as const, pDefBias: 2.4, mDefBias: 0.45 }
+      : wbCycleMod === 2
+        ? { attackType: 'magic' as const, pDefBias: 0.45, mDefBias: 2.4 }
+        : { attackType: 'hybrid' as const, pDefBias: 1.1, mDefBias: 1.1 };
+
   const battleReport = runBattleSimulation({
     mode: 'boss',
     title: `${state.worldBoss.name} (Siklus #${state.worldBoss.cycleId} · Unlimited 60d)`,
@@ -1998,6 +2170,9 @@ export function calcWorldBossDamage(
         enemyName: state.worldBoss.name,
         hp: barHp,
         atk: dynamicBossAtk,
+        attackType: wbProfile.attackType,
+        pDefBias: wbProfile.pDefBias,
+        mDefBias: wbProfile.mDefBias,
         shield: Math.round(barHp * 0.12),
         isBoss: true,
       },
