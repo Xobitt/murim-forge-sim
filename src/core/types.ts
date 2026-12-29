@@ -500,13 +500,16 @@ export interface InboxMail {
   rewardBossMedals?: number;
 }
 
+export type SafeBulkRarity = 'common' | 'rare' | 'epic' | 'legendary';
+export type BulkPercent = 25 | 50 | 75 | 100;
+
 export interface AutomationSettings {
   autoClaim: boolean;
   autoForge: boolean;
   autoForgeBlueprintId: string;
   autoShop: boolean;
   autoShopStrategy: AutoShopStrategy;
-  autoShopMaxRarity: 'common' | 'rare' | 'epic';
+  autoShopMaxRarity: SafeBulkRarity;
   autoRaid: boolean;
   autoRaidDungeonId: string;
   autoRaidHeroIds: string[];
@@ -516,6 +519,7 @@ export interface AutomationSettings {
   autoPotionElixirs: Record<BuffPotionId, boolean>;
   autoRestockPotions: boolean;
   autoSalvage: boolean;
+  autoSalvageMaxRarity?: SafeBulkRarity;
 }
 
 export interface RaidSessionStats {

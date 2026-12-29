@@ -308,6 +308,7 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
             </div>
             <QuantityActionControl
               compact
+              presetMode="fixed"
               maxQty={maxRelicManual}
               maxCap={2000}
               defaultQty={Math.min(10, Math.max(1, maxRelicManual))}

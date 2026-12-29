@@ -1,11 +1,14 @@
 import type {
   BatchForgeSummary,
   BlueprintDef,
+  BulkPercent,
   CraftedItem,
   GameState,
   MarketEventDef,
   MaterialId,
   RarityId,
+  SafeBulkRarity,
+  SetId,
   SlotId,
   SpiritGem,
   Stats,
@@ -32,7 +35,7 @@ import {
   toWebpPath,
   uid,
 } from './constants';
-import { getItemMaxEnhance, sanitizeGem } from './enhance';
+import { getItemMaxEnhance, getItemPowerScore, sanitizeGem } from './enhance';
 import { incrementQuestProgressPure } from './quests';
 
 export function canAffordMaterials(
@@ -370,33 +373,88 @@ export function adjustForgeQuality(qualityScore: number, forgeQualityBonus: numb
   return Math.min(100, qualityScore + forgeQualityBonus * 0.4);
 }
 
-/** Pure auto-salvage for unlocked/unequipped +0 ★0 Common & Rare items (protects enhanced/ascended gear) */
-export function salvageAutoPure(state: GameState): { state: GameState; count: number } {
+const SAFE_SALVAGE_RARITY_RANK: Record<RarityId, number> = {
+  common: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+  mythic: 5,
+};
+
+export interface SalvageBulkOptions {
+  maxRarity: SafeBulkRarity;
+  percent?: BulkPercent;
+  setId?: 'all' | SetId;
+  slot?: 'all' | SlotId;
+}
+
+/**
+ * Pure Flexible Bulk Salvage (v3.5.2):
+ * - Strictly protects equipped, locked, +1+, ★1+, socketed, and Mythic items.
+ * - Sorts eligible candidates ascending by CP (lowest CP salvaged first so top rolls survive at 25/50/75%).
+ */
+export function salvageBulkItemsPure(
+  state: GameState,
+  options: SalvageBulkOptions,
+): {
+  ok: false;
+  error: string;
+} | {
+  ok: true;
+  state: GameState;
+  count: number;
+  yieldMats: Partial<Record<MaterialId, number>>;
+} {
+  const maxRank = SAFE_SALVAGE_RARITY_RANK[options.maxRarity] ?? 2;
+  const pct = options.percent ?? 100;
   const ev = EVENT_MAP[state.eventId] ?? MARKET_EVENTS[0];
-  const toSalvage = state.inventory.filter(
-    (i) =>
-      !i.locked &&
-      !i.equippedBy &&
-      (i.enhanceLevel ?? 0) === 0 &&
-      (i.stars ?? 0) === 0 &&
-      (i.rarity === 'common' || i.rarity === 'rare'),
-  );
-  if (toSalvage.length === 0) return { state, count: 0 };
-  const ids = new Set(toSalvage.map((i) => i.id));
-  const nextMats = { ...state.materials };
-  toSalvage.forEach((it) => {
-    (Object.entries(getSalvageYield(it, ev)) as [MaterialId, number][]).forEach(([k, v]) => {
-      nextMats[k] = (nextMats[k] ?? 0) + v;
-    });
+
+  const candidates = state.inventory.filter((i) => {
+    if (i.locked || i.equippedBy) return false;
+    if ((i.enhanceLevel ?? 0) !== 0 || (i.stars ?? 0) !== 0) return false;
+    if ((i.gems?.length ?? 0) > 0) return false;
+    if (i.rarity === 'mythic' || SAFE_SALVAGE_RARITY_RANK[i.rarity] > maxRank) return false;
+    if (options.setId && options.setId !== 'all' && i.setId !== options.setId) return false;
+    if (options.slot && options.slot !== 'all' && i.slot !== options.slot) return false;
+    return true;
   });
+
+  if (candidates.length === 0) {
+    return { ok: false, error: `Tidak ada item bebas (+0 ★0) ≤ ${options.maxRarity.toUpperCase()} untuk dilebur.` };
+  }
+
+  candidates.sort((a, b) => getItemPowerScore(a) - getItemPowerScore(b));
+  const takeCount = pct >= 100 ? candidates.length : Math.max(1, Math.floor(candidates.length * (pct / 100)));
+  const targets = candidates.slice(0, takeCount);
+  const ids = new Set(targets.map((i) => i.id));
+  const nextMats = { ...state.materials };
+  const yieldMats: Partial<Record<MaterialId, number>> = {};
+
+  for (let i = 0; i < targets.length; i++) {
+    (Object.entries(getSalvageYield(targets[i], ev)) as [MaterialId, number][]).forEach(([k, v]) => {
+      nextMats[k] = (nextMats[k] ?? 0) + v;
+      yieldMats[k] = (yieldMats[k] ?? 0) + v;
+    });
+  }
+
   return {
-    count: toSalvage.length,
+    ok: true,
+    count: targets.length,
+    yieldMats,
     state: {
       ...state,
       materials: nextMats,
       inventory: state.inventory.filter((i) => !ids.has(i.id)),
     },
   };
+}
+
+/** Pure auto-salvage for unlocked/unequipped +0 ★0 items up to `autoSalvageMaxRarity` (never Mythic!) */
+export function salvageAutoPure(state: GameState): { state: GameState; count: number } {
+  const maxRarity: SafeBulkRarity = state.automation.autoSalvageMaxRarity ?? 'rare';
+  const res = salvageBulkItemsPure(state, { maxRarity, percent: 100 });
+  if (!res.ok) return { state, count: 0 };
+  return { state: res.state, count: res.count };
 }
 
 export function getSalvageYield(item: CraftedItem, event: MarketEventDef): Partial<Record<MaterialId, number>> {

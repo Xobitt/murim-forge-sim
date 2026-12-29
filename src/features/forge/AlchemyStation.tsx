@@ -243,6 +243,7 @@ export const AlchemyStation: React.FC<Props> = ({
                 <div className="space-y-2 border-t border-zinc-800/80 pt-2">
                   <QuantityActionControl
                     compact
+                    presetMode="fixed"
                     maxQty={maxCraft}
                     ariaLabelPrefix={`Jumlah racik ${p.name}`}
                     variant="jade"
@@ -257,6 +258,7 @@ export const AlchemyStation: React.FC<Props> = ({
                   {p.kind === 'buff' ? (
                     <QuantityActionControl
                       compact
+                      presetMode="percent"
                       maxQty={owned}
                       ariaLabelPrefix={`Jumlah minum ${p.name}`}
                       variant="gold"
@@ -270,6 +272,7 @@ export const AlchemyStation: React.FC<Props> = ({
                   ) : (
                     <QuantityActionControl
                       compact
+                      presetMode="fixed"
                       maxQty={maxBuy}
                       ariaLabelPrefix={`Jumlah beli ${p.name}`}
                       variant="obsidian"
@@ -370,6 +373,7 @@ export const AlchemyStation: React.FC<Props> = ({
 
                   <div className="border-t border-zinc-800/80 pt-2">
                     <QuantityActionControl
+                      presetMode="fixed"
                       maxQty={maxCraft}
                       ariaLabelPrefix={`Jumlah racik ${pill.name}`}
                       variant="jade"
@@ -450,6 +454,7 @@ export const AlchemyStation: React.FC<Props> = ({
               <div className="w-full sm:w-56 shrink-0">
                 <QuantityActionControl
                   compact
+                  presetMode="percent"
                   maxQty={maxOverConvert}
                   ariaLabelPrefix="Jumlah konversi Over-Shard"
                   variant="gold"
@@ -529,6 +534,7 @@ export const AlchemyStation: React.FC<Props> = ({
                     </div>
                     <QuantityActionControl
                       compact
+                      presetMode="percent"
                       maxQty={maxCnt}
                       ariaLabelPrefix={`Jumlah transmutasi ${r.label}`}
                       variant="jade"
@@ -585,6 +591,7 @@ export const AlchemyStation: React.FC<Props> = ({
                     </div>
                     <QuantityActionControl
                       compact
+                      presetMode="percent"
                       maxQty={maxCnt}
                       ariaLabelPrefix={`Jumlah daur ulang ${r.label}`}
                       variant="gold"

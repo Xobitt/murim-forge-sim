@@ -7,25 +7,22 @@ import {
   POTION_MAP,
   addForgePassXp,
   applyExpeditionClaimPure,
-  applyShopSalePure,
   buildExpedition,
   computeHeroStats,
   ensureArenaResetPure,
   ensureQuestsResetPure,
   ensureRaidsResetPure,
   generateBlackMarketOffers,
-  getShopOfferPrice,
   getTotalRosterCp,
   incrementQuestProgressPure,
   resolveExpedition,
   runAbyssBattle,
+  runAutoShopBatchPure,
   salvageAutoPure,
 } from '../engine';
 import { services } from '../../services';
 import type { BuffPotionId, DungeonDifficulty, GameState } from '../types';
 import type { ActionDeps } from './types';
-
-const RARITY_RANK: Record<string, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
 
 interface LoopOptions {
   deps: ActionDeps;
@@ -247,39 +244,15 @@ export function useSimulationLoops({ deps, claimAllInternal, autoShop, autoClimb
     return () => window.clearInterval(timer);
   }, [claimAllInternal, pushToast, setState]);
 
-  // Auto-Shop loop
+  // High-throughput Auto-Shop batch loop (sells up to 25 safe +0 ★0 items per cycle in 1 atomic update)
   useEffect(() => {
     if (!autoShop) return;
     const iv = window.setInterval(() => {
       setState((prev) => {
-        if (!prev.automation.autoShop || prev.customers.length === 0) return prev;
-        const maxRank = RARITY_RANK[prev.automation.autoShopMaxRarity] ?? 2;
-        // Safety Guard [A1]: Auto-Shop NEVER sells enhanced (+1..+90) or ascended (★1..★5) gear!
-        const sellable = prev.inventory.filter(
-          (i) =>
-            !i.locked &&
-            !i.equippedBy &&
-            (i.enhanceLevel ?? 0) === 0 &&
-            (i.stars ?? 0) === 0 &&
-            (RARITY_RANK[i.rarity] ?? 9) <= maxRank,
-        );
-        if (sellable.length === 0) return prev;
-        const customer = prev.customers[0];
-        const item = sellable.find((i) => i.slot === customer.requestedSlot) ?? sellable[0];
-
-        let priceMult = 1;
-        let repGain = item.slot === customer.requestedSlot ? 6 : 2;
-        if (prev.automation.autoShopStrategy === 'safe_surcharge' && !customer.surcharged && customer.patience >= 60) {
-          priceMult = 1.25;
-        } else if (prev.automation.autoShopStrategy === 'reputation') {
-          priceMult = 0.85;
-          repGain += 5;
-        }
-
-        const price = Math.round(getShopOfferPrice(item, customer, prev) * priceMult);
-        return applyShopSalePure(prev, customer.id, item.id, price, repGain, true);
+        const res = runAutoShopBatchPure(prev, 25);
+        return res.soldCount > 0 ? res.state : prev;
       });
-    }, 2500);
+    }, 2000);
     return () => window.clearInterval(iv);
   }, [autoShop, setState]);
 

@@ -46,11 +46,13 @@ import type {
   AutomationSettings,
   AutoShopStrategy,
   BlackMarketOffer,
+  BulkPercent,
   CraftedItem,
   Customer,
   GameState,
   MaterialId,
   PotionId,
+  SafeBulkRarity,
 } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
@@ -75,7 +77,7 @@ interface Props {
   onBuyPotion: (potionId: PotionId, qtyOrOpts?: number | { silent?: boolean }, opts?: { silent?: boolean }) => boolean;
   onFulfillSectOrder: (orderId: string) => boolean;
   onRefreshSectOrders: () => boolean;
-  onBulkSellFreeItems: (maxRarity: 'common' | 'rare' | 'epic' | 'legendary') => boolean;
+  onBulkSellFreeItems: (maxRarity: SafeBulkRarity, percent?: BulkPercent) => boolean;
   onBuyDailyKiosk: (offerId: string) => boolean;
   onBuyExchangeShop: (itemId: string, chosenHeroId?: string) => boolean;
   onCreatePlayerAuction: (payload: {
@@ -130,7 +132,8 @@ export const ShopTab: React.FC<Props> = ({
   const [showEnhancedInRack, setShowEnhancedInRack] = useState(false);
   const [npcMatchOnly, setNpcMatchOnly] = useState(false);
   const [rackFilter, setRackFilter] = useState<EquipmentFilterState>(SHOP_RACK_BASELINE);
-  const [bulkRarity, setBulkRarity] = useState<'common' | 'rare' | 'epic' | 'legendary'>('rare');
+  const [bulkRarity, setBulkRarity] = useState<SafeBulkRarity>('rare');
+  const [bulkPercent, setBulkPercent] = useState<BulkPercent>(100);
   const [autoOpen, setAutoOpen] = useState(false);
 
   const event = EVENT_MAP[state.eventId];
@@ -169,14 +172,20 @@ export const ShopTab: React.FC<Props> = ({
   // Bulk fast-sell preview (strictly +0, ★0, unequipped, unlocked)
   const bulkSellEstimate = useMemo(() => {
     const maxRank = BULK_RARITY_RANK[bulkRarity];
-    const items = state.inventory.filter(
+    const candidates = state.inventory.filter(
       (it) =>
         !it.locked &&
         !it.equippedBy &&
         (it.enhanceLevel ?? 0) === 0 &&
         (it.stars ?? 0) === 0 &&
+        it.rarity !== 'mythic' &&
         (BULK_RARITY_RANK[it.rarity] ?? 9) <= maxRank,
     );
+    if (candidates.length === 0) return { count: 0, totalGold: 0 };
+    candidates.sort((a, b) => (cpMap.get(a.id) ?? 0) - (cpMap.get(b.id) ?? 0));
+    const takeCount =
+      bulkPercent >= 100 ? candidates.length : Math.max(1, Math.floor(candidates.length * (bulkPercent / 100)));
+    const items = candidates.slice(0, takeCount);
     const rackMult = 1 + (state.upgrades.rack - 1) * 0.08;
     const repMult = 1 + Math.min(0.35, state.reputation / 400);
     const titleMult = 1 + (getActiveTitle(state)?.goldPct ?? 0) / 100;
@@ -191,7 +200,7 @@ export const ShopTab: React.FC<Props> = ({
       0,
     );
     return { count: items.length, totalGold };
-  }, [bulkRarity, state]);
+  }, [bulkPercent, bulkRarity, cpMap, state]);
 
   const chosenItem: CraftedItem | undefined =
     sellableEntries.find((e) => e.item.id === selectedItemId || e.stackedIds.includes(selectedItemId ?? ''))?.item ??
@@ -362,15 +371,19 @@ export const ShopTab: React.FC<Props> = ({
                 <select
                   value={state.automation.autoShopMaxRarity}
                   onChange={(e) =>
-                    onPatchAutomation({ autoShopMaxRarity: e.target.value as 'common' | 'rare' | 'epic' })
+                    onPatchAutomation({ autoShopMaxRarity: e.target.value as SafeBulkRarity })
                   }
                   className="min-h-[32px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-xs text-zinc-100 outline-none"
                 >
-                  <option value="common">Hanya Common</option>
+                  <option value="common">Maksimal Common</option>
                   <option value="rare">Maksimal Rare</option>
                   <option value="epic">Maksimal Epic</option>
+                  <option value="legendary">Maksimal Legendary</option>
                 </select>
               </label>
+              <p className="text-[9px] text-emerald-300/90 leading-snug">
+                Kecepatan: hingga <strong>25 item/siklus</strong> (CP terendah dulu · Mythic &amp; +1+ aman).
+              </p>
             </div>
           )}
         </div>
@@ -691,8 +704,9 @@ export const ShopTab: React.FC<Props> = ({
                   <Zap className="h-2.5 w-2.5 text-amber-400" /> Jual Massal (+0 ★0)
                 </span>
                 <select
+                  aria-label="Batas Rarity Jual Massal"
                   value={bulkRarity}
-                  onChange={(e) => setBulkRarity(e.target.value as 'common' | 'rare' | 'epic' | 'legendary')}
+                  onChange={(e) => setBulkRarity(e.target.value as SafeBulkRarity)}
                   className="rounded border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] font-bold text-zinc-200 outline-none"
                 >
                   <option value="common">≤ Common</option>
@@ -701,14 +715,30 @@ export const ShopTab: React.FC<Props> = ({
                   <option value="legendary">≤ Legendary</option>
                 </select>
               </div>
+              <div className="grid grid-cols-4 gap-1">
+                {([25, 50, 75, 100] as BulkPercent[]).map((pct) => (
+                  <button
+                    key={pct}
+                    type="button"
+                    onClick={() => setBulkPercent(pct)}
+                    className={`min-h-[20px] rounded border text-[8px] font-bold transition-colors ${
+                      bulkPercent === pct
+                        ? 'border-amber-400 bg-amber-500/25 text-amber-100'
+                        : 'border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    {pct}%
+                  </button>
+                ))}
+              </div>
               <button
                 type="button"
                 disabled={bulkSellEstimate.count === 0}
-                onClick={() => onBulkSellFreeItems(bulkRarity)}
+                onClick={() => onBulkSellFreeItems(bulkRarity, bulkPercent)}
                 className="btn-murim-gold min-h-[28px] w-full rounded-lg text-[9px] font-bold disabled:opacity-35"
               >
                 {bulkSellEstimate.count > 0
-                  ? `Jual ${bulkSellEstimate.count} Item (+${bulkSellEstimate.totalGold.toLocaleString('id-ID')}g)`
+                  ? `Jual ${bulkSellEstimate.count.toLocaleString('id-ID')} Item (+${bulkSellEstimate.totalGold.toLocaleString('id-ID')}g)`
                   : 'Tidak ada item (+0 ★0) cocok'}
               </button>
             </div>

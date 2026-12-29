@@ -983,6 +983,7 @@ export const ForgeCanvas: React.FC<Props> = ({
           {isMastered && tierStatus.unlocked && (
             <QuantityActionControl
               compact
+              presetMode="fixed"
               maxQty={maxBatch}
               maxCap={100}
               disabled={phase !== 'idle' && phase !== 'reveal'}

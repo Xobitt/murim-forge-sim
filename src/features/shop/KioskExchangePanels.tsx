@@ -152,6 +152,7 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
                 </div>
                 <QuantityActionControl
                   compact
+                  presetMode="fixed"
                   maxQty={maxBuy}
                   ariaLabelPrefix={`Jumlah beli ${mat.name}`}
                   variant="gold"
@@ -199,6 +200,7 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
                 </div>
                 <QuantityActionControl
                   compact
+                  presetMode="fixed"
                   maxQty={maxBuy}
                   ariaLabelPrefix={`Jumlah beli ${p.shortName}`}
                   variant="obsidian"

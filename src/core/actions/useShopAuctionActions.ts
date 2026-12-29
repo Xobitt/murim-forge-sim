@@ -19,9 +19,11 @@ import { services } from '../../services';
 import type {
   AuctionAssetKind,
   BlackMarketOffer,
+  BulkPercent,
   GameState,
   MarketAuctionListing,
   MaterialId,
+  SafeBulkRarity,
 } from '../types';
 import type { ActionDeps } from './types';
 
@@ -400,21 +402,24 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     return true;
   }, [pushToast, setState, stateRef]);
 
-  const handleBulkSellFreeItems = useCallback((maxRarity: 'common' | 'rare' | 'epic' | 'legendary'): boolean => {
-    const res = bulkSellFreeItemsPure(stateRef.current, maxRarity);
-    if (!res.ok) {
-      pushToast(res.error, 'crimson');
-      return false;
-    }
-    stateRef.current = res.state;
-    setState(res.state);
-    audioEngine.playCoins();
-    pushToast(
-      `Jual Cepat Massal: ${res.count} item (+0) terjual +${res.totalGold.toLocaleString('id-ID')}g (+${res.repGain} Rep)!`,
-      'amber',
-    );
-    return true;
-  }, [pushToast, setState, stateRef]);
+  const handleBulkSellFreeItems = useCallback(
+    (maxRarity: SafeBulkRarity, percent: BulkPercent = 100): boolean => {
+      const res = bulkSellFreeItemsPure(stateRef.current, maxRarity, percent);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playCoins();
+      pushToast(
+        `Jual Massal (${percent}%): ${res.count.toLocaleString('id-ID')} item (+0 ★0) terjual +${res.totalGold.toLocaleString('id-ID')}g (+${res.repGain} Rep)!`,
+        'amber',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
 
   const handleBuyDailyKiosk = useCallback((offerId: string): boolean => {
     const res = buyDailyKioskOfferPure(stateRef.current, offerId);

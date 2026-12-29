@@ -2,6 +2,7 @@ import type {
   AchievementDef,
   BlackMarketOffer,
   BuffPotionId,
+  BulkPercent,
   CraftedItem,
   Customer,
   CustomerArchetype,
@@ -16,6 +17,7 @@ import type {
   RelicBatchPullSummary,
   RelicGroupedEntry,
   RelicPullResult,
+  SafeBulkRarity,
   SectOrderDef,
   SetId,
   SpiritGem,
@@ -330,33 +332,45 @@ export function refreshSectOrdersPure(
   };
 }
 
-/** Safe Bulk Fast-Sell from Display Rack (ONLY unequipped, unlocked, +0, ★0 items up to maxRarity) */
+/**
+ * Safe Bulk Fast-Sell from Display Rack (ONLY unequipped, unlocked, +0, ★0 items up to maxRarity).
+ * Sorts lowest-CP first before taking `percent%` so best rolls remain safe when selling 25%/50%/75%.
+ */
 export function bulkSellFreeItemsPure(
   state: GameState,
-  maxRarity: 'common' | 'rare' | 'epic' | 'legendary',
+  maxRarity: SafeBulkRarity,
+  percent: BulkPercent = 100,
 ): { ok: false; error: string } | { ok: true; state: GameState; count: number; totalGold: number; repGain: number } {
   const maxRank = RARITY_ORDER_RANK[maxRarity];
-  const targets = state.inventory.filter(
+  const candidates = state.inventory.filter(
     (it) =>
       !it.locked &&
       !it.equippedBy &&
       (it.enhanceLevel ?? 0) === 0 &&
       (it.stars ?? 0) === 0 &&
+      it.rarity !== 'mythic' &&
       RARITY_ORDER_RANK[it.rarity] <= maxRank,
   );
-  if (targets.length === 0) {
-    return { ok: false, error: `Tidak ada item bebas (+0) dengan rarity ≤ ${maxRarity.toUpperCase()}.` };
+  if (candidates.length === 0) {
+    return { ok: false, error: `Tidak ada item bebas (+0 ★0) dengan rarity ≤ ${maxRarity.toUpperCase()}.` };
   }
+  candidates.sort((a, b) => getItemPowerScore(a) - getItemPowerScore(b));
+  const takeCount = percent >= 100 ? candidates.length : Math.max(1, Math.floor(candidates.length * (percent / 100)));
+  const targets = candidates.slice(0, takeCount);
+
   const rackMult = 1 + (state.upgrades.rack - 1) * 0.08;
   const repMult = 1 + Math.min(0.35, state.reputation / 400);
   const titleMult = 1 + (getActiveTitle(state)?.goldPct ?? 0) / 100;
   const buffMult = getActiveBuffEffects(state).shopPriceMult;
 
   let totalGold = 0;
-  targets.forEach((it) => {
-    const val = Math.max(10, Math.round(it.baseValue * getStarStatMultiplier(it.stars ?? 0) * rackMult * repMult * titleMult * buffMult));
-    totalGold += val;
-  });
+  for (let i = 0; i < targets.length; i++) {
+    const it = targets[i];
+    totalGold += Math.max(
+      10,
+      Math.round(it.baseValue * getStarStatMultiplier(it.stars ?? 0) * rackMult * repMult * titleMult * buffMult),
+    );
+  }
 
   const sellIds = new Set(targets.map((t) => t.id));
   const repGain = Math.min(40, targets.length * 2);
@@ -370,6 +384,86 @@ export function bulkSellFreeItemsPure(
   next = advanceDailyMission(next, 'sell', targets.length);
   next = addForgePassXp(next, Math.min(180, targets.length * PASS_XP_REWARDS.autoSell));
   return { ok: true, state: next, count: targets.length, totalGold, repGain };
+}
+
+/**
+ * Pure High-Throughput Auto-Shop Batch (v3.5.2):
+ * Sells up to `maxItemsPerTick` (default 25) safe (+0 ★0, unlocked, unequipped, <= autoShopMaxRarity, never Mythic)
+ * items in 1 atomic state transition, lowest CP first, respecting negotiation strategy, merchant_elixir, and quests!
+ */
+export function runAutoShopBatchPure(
+  state: GameState,
+  maxItemsPerTick = 25,
+): { state: GameState; soldCount: number; totalGold: number; repGain: number } {
+  if (!state.automation.autoShop || state.customers.length === 0) {
+    return { state, soldCount: 0, totalGold: 0, repGain: 0 };
+  }
+  const maxRank = RARITY_ORDER_RANK[state.automation.autoShopMaxRarity] ?? 2;
+  const sellable = state.inventory.filter(
+    (i) =>
+      !i.locked &&
+      !i.equippedBy &&
+      (i.enhanceLevel ?? 0) === 0 &&
+      (i.stars ?? 0) === 0 &&
+      i.rarity !== 'mythic' &&
+      (RARITY_ORDER_RANK[i.rarity] ?? 9) <= maxRank,
+  );
+  if (sellable.length === 0) {
+    return { state, soldCount: 0, totalGold: 0, repGain: 0 };
+  }
+
+  // Lowest CP first so top rolls survive if the player toggles Auto-Shop off mid-way
+  sellable.sort((a, b) => getItemPowerScore(a) - getItemPowerScore(b));
+  const batch = sellable.slice(0, Math.max(1, Math.floor(maxItemsPerTick)));
+
+  let totalGold = 0;
+  let totalRep = 0;
+  const maxQueue = getMaxShopQueue(state.upgrades.rack);
+  const queue = [...state.customers];
+
+  for (let i = 0; i < batch.length; i++) {
+    const item = batch[i];
+    const customer = queue[i % queue.length] ?? state.customers[0];
+    let priceMult = 1;
+    let repGain = item.slot === customer.requestedSlot ? 6 : 2;
+    if (state.automation.autoShopStrategy === 'safe_surcharge' && !customer.surcharged && customer.patience >= 60) {
+      priceMult = 1.25;
+    } else if (state.automation.autoShopStrategy === 'reputation') {
+      priceMult = 0.85;
+      repGain += 5;
+    }
+    totalGold += Math.round(getShopOfferPrice(item, customer, state) * priceMult);
+    totalRep += repGain;
+  }
+
+  const sellIds = new Set(batch.map((b) => b.id));
+  const soldCount = batch.length;
+  const totalSales = state.salesToday + soldCount;
+  const daysAdvanced = Math.floor(totalSales / SHOP_DAILY_SALES_TARGET);
+  const nextDay = state.day + daysAdvanced;
+  const nextSalesToday = totalSales % SHOP_DAILY_SALES_TARGET;
+  const nextEventId = daysAdvanced > 0 ? MARKET_EVENTS[nextDay % MARKET_EVENTS.length].id : state.eventId;
+
+  // Refresh front customer cleanly so queue feels alive without allocating 25 throwaway customers
+  const refreshedCustomers = state.customers.slice(1);
+  while (refreshedCustomers.length < maxQueue) {
+    refreshedCustomers.push(generateCustomer({ ...state, day: nextDay, eventId: nextEventId }, refreshedCustomers));
+  }
+
+  let next: GameState = {
+    ...state,
+    gold: state.gold + totalGold,
+    reputation: state.reputation + totalRep,
+    day: nextDay,
+    salesToday: nextSalesToday,
+    eventId: nextEventId,
+    inventory: state.inventory.filter((it) => !sellIds.has(it.id)),
+    customers: refreshedCustomers,
+    stats: { ...state.stats, totalSold: state.stats.totalSold + soldCount },
+  };
+  next = advanceDailyMission(next, 'sell', soldCount);
+  next = addForgePassXp(next, Math.min(200, soldCount * PASS_XP_REWARDS.autoSell));
+  return { state: next, soldCount, totalGold, repGain: totalRep };
 }
 
 /** Daily Kiosk Discounted Catalog (resets 00:00 via dailyKioskDate) — 100% verified .webp paths */

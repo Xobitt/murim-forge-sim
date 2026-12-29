@@ -213,4 +213,59 @@ describe('Pyramid Same-Blueprint Ascension & Star Protection Seal', () => {
     expect(res.state.consumables.starSeal).toBe(0);
     expect(res.state.gems.filter((g) => g.stars === 1)).toHaveLength(1);
   });
+
+  it('v3.5.2 Stress Test: batchAscendGemsPure processes 50,000 T5 gems in O(1) under 50ms (both unsealed & seal-capped)', () => {
+    const base = makeAscensionState();
+    const gems50k = Array.from({ length: 50_000 }, (_, i) => ({
+      id: `t5_${i}`,
+      kind: 'ruby' as const,
+      tier: 5,
+      stars: 0,
+    }));
+
+    // 1. Unsealed 50,000 T5 gems -> 25,000 attempts in 1 Binomial sample
+    const richUnsealed = { ...base, gold: 500_000_000, gems: gems50k };
+    const t0 = performance.now();
+    const rUnsealed = batchAscendGemsPure(richUnsealed, {
+      kind: 'ruby',
+      stars: 0,
+      maxAttempts: 'max',
+      useStarSeal: false,
+    });
+    const elapsed1 = performance.now() - t0;
+    expect(elapsed1).toBeLessThan(50);
+    expect(rUnsealed.ok).toBe(true);
+    if (!rUnsealed.ok) return;
+    expect(rUnsealed.summary.attempts).toBe(25_000);
+    expect(rUnsealed.summary.successes + rUnsealed.summary.failures).toBe(25_000);
+    expect(rUnsealed.state.gems.filter((g) => g.stars === 1)).toHaveLength(rUnsealed.summary.successes);
+    expect(rUnsealed.state.gems.filter((g) => g.stars === 0)).toHaveLength(0);
+
+    // 2. Sealed 50,000 T5 gems with 500 Star Seals -> stops cleanly at exactly 500 attempts!
+    const sealedState = {
+      ...base,
+      gold: 500_000_000,
+      consumables: { ...base.consumables, starSeal: 500 },
+      gems: gems50k,
+    };
+    const t1 = performance.now();
+    const rSealed = batchAscendGemsPure(sealedState, {
+      kind: 'ruby',
+      stars: 0,
+      maxAttempts: 'max',
+      useStarSeal: true,
+    });
+    const elapsed2 = performance.now() - t1;
+    expect(elapsed2).toBeLessThan(50);
+    expect(rSealed.ok).toBe(true);
+    if (!rSealed.ok) return;
+    expect(rSealed.summary.attempts).toBe(500);
+    expect(rSealed.summary.sealsUsed).toBe(500);
+    expect(rSealed.state.consumables.starSeal).toBe(0);
+    expect(rSealed.summary.stoppedReason).toContain('Segel');
+    // Conservation under Star Seal: every success consumes 2 T5★0, every failure consumes 1 T5★0
+    const expectedRem0 = 50_000 - (rSealed.summary.successes * 2 + rSealed.summary.failures);
+    expect(rSealed.state.gems.filter((g) => g.stars === 0)).toHaveLength(expectedRem0);
+    expect(rSealed.state.gems.filter((g) => g.stars === 1)).toHaveLength(rSealed.summary.successes);
+  });
 });

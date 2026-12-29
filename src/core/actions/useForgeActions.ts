@@ -27,7 +27,9 @@ import {
   getSalvageYield,
   incrementQuestProgressPure,
   salvageAutoPure,
+  salvageBulkItemsPure,
   transferEnhanceLevelPure,
+  type SalvageBulkOptions,
 } from '../engine';
 import { services } from '../../services';
 import type {
@@ -414,6 +416,27 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     });
   }, [setState]);
 
+  const handleBulkSalvage = useCallback(
+    (options: SalvageBulkOptions): { ok: false; error: string } | { ok: true; count: number } => {
+      const res = salvageBulkItemsPure(stateRef.current, options);
+      if (!res.ok) {
+        pushToast(res.error, 'amber');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playQuench();
+      const ore = res.yieldMats.iron_ore ?? 0;
+      const stones = res.yieldMats.enhance_stone ?? 0;
+      pushToast(
+        `Lebur Massal: ${res.count.toLocaleString('id-ID')} item (+${ore.toLocaleString('id-ID')} Besi, +${stones.toLocaleString('id-ID')} Batu+)!`,
+        'jade',
+      );
+      return { ok: true, count: res.count };
+    },
+    [pushToast, setState, stateRef],
+  );
+
   const handleAutoSalvage = useCallback((): { count: number } => {
     const res = salvageAutoPure(stateRef.current);
     if (res.count === 0) return { count: 0 };
@@ -472,6 +495,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleBatchAscendGems,
     handleFuseAllGems,
     handleSalvageOne,
+    handleBulkSalvage,
     handleAutoSalvage,
   };
 }

@@ -48,7 +48,7 @@ import {
   type GemFilterState,
   type MaterialBagCategory,
 } from '../../core/engine';
-import type { BuffPotionId, InventorySubTab, MaterialId, SetId } from '../../core/types';
+import type { BuffPotionId, BulkPercent, InventorySubTab, MaterialId, SafeBulkRarity, SetId } from '../../core/types';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { GemFilterBar } from '../../components/GemFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -73,6 +73,8 @@ const FORGING_MAT_IDS = new Set<MaterialId>([
   'blueprint_scroll',
 ]);
 
+const RARITY_ORDER_INV: Record<string, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+
 /** Clean Universal RPG Bag (4 Categories: Equipment | Batu Roh | Material | Ramuan & Item Lain) */
 export const InventoryTab: React.FC = () => {
   const g = useGame();
@@ -82,6 +84,8 @@ export const InventoryTab: React.FC = () => {
   const [subTab, setSubTab] = useState<InventorySubTab>('equipment');
   const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [setFilter, setSetFilter] = useState<'all' | SetId>('all');
+  const [salvageMaxRarity, setSalvageMaxRarity] = useState<SafeBulkRarity>('rare');
+  const [salvagePercent, setSalvagePercent] = useState<BulkPercent>(100);
   const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
   const [bagCat, setBagCat] = useState<MaterialBagCategory>('all');
   const [selectedId, setSelectedId] = useState<string | null>(state.inventory[0]?.id ?? null);
@@ -121,13 +125,39 @@ export const InventoryTab: React.FC = () => {
     { id: 'consumables', label: 'Ramuan & Lain', count: totalConsumables, icon: <FlaskConical className="h-3.5 w-3.5" /> },
   ];
 
-  const handleAutoSalvage = () => {
-    const res = g.handleAutoSalvage();
-    if (res.count === 0) g.pushToast('Tidak ada item Common/Rare bebas untuk dilebur.', 'amber');
-    else {
-      audioEngine.playQuench();
-      g.pushToast(`Berhasil melebur ${res.count} item menjadi Ore & Batu Penguatan!`, 'jade');
+  const salvageEstimate = useMemo(() => {
+    const maxRank = RARITY_ORDER_INV[salvageMaxRarity] ?? 2;
+    const candidates = state.inventory.filter((i) => {
+      if (i.locked || i.equippedBy) return false;
+      if ((i.enhanceLevel ?? 0) !== 0 || (i.stars ?? 0) !== 0) return false;
+      if ((i.gems?.length ?? 0) > 0) return false;
+      if (i.rarity === 'mythic' || (RARITY_ORDER_INV[i.rarity] ?? 9) > maxRank) return false;
+      if (setFilter !== 'all' && i.setId !== setFilter) return false;
+      if (equipFilter.slot !== 'all' && i.slot !== equipFilter.slot) return false;
+      return true;
+    });
+    if (candidates.length === 0) return { count: 0, ore: 0, stones: 0 };
+    candidates.sort((a, b) => (cpMap.get(a.id) ?? 0) - (cpMap.get(b.id) ?? 0));
+    const takeCount =
+      salvagePercent >= 100 ? candidates.length : Math.max(1, Math.floor(candidates.length * (salvagePercent / 100)));
+    const targets = candidates.slice(0, takeCount);
+    let ore = 0;
+    let stones = 0;
+    for (let i = 0; i < targets.length; i++) {
+      const y = getSalvageYield(targets[i], event);
+      ore += y.iron_ore ?? 0;
+      stones += y.enhance_stone ?? 0;
     }
+    return { count: targets.length, ore, stones };
+  }, [cpMap, equipFilter.slot, event, salvageMaxRarity, salvagePercent, setFilter, state.inventory]);
+
+  const handleBulkSalvageClick = () => {
+    g.handleBulkSalvage({
+      maxRarity: salvageMaxRarity,
+      percent: salvagePercent,
+      setId: setFilter,
+      slot: equipFilter.slot,
+    });
   };
 
   return (
@@ -174,24 +204,57 @@ export const InventoryTab: React.FC = () => {
               <span className="text-[10px] text-zinc-400">
                 Menampilkan <strong className="text-amber-200">{filteredEntries.length}</strong> slot ({state.inventory.length} total item)
               </span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1">
                 <select
                   aria-label="Filter Set Equipment"
                   value={setFilter}
                   onChange={(e) => setSetFilter(e.target.value as 'all' | SetId)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-[10px] text-zinc-200 outline-none"
+                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
                 >
                   <option value="all">Semua Set</option>
                   {SETS.map((s) => (
                     <option key={s.id} value={s.id}>{s.name}</option>
                   ))}
                 </select>
+                <select
+                  aria-label="Batas Rarity Lebur Massal"
+                  value={salvageMaxRarity}
+                  onChange={(e) => setSalvageMaxRarity(e.target.value as SafeBulkRarity)}
+                  className="rounded-lg border border-rose-500/40 bg-zinc-950 px-1.5 py-1 text-[10px] font-bold text-rose-200 outline-none"
+                >
+                  <option value="common">≤ Common</option>
+                  <option value="rare">≤ Rare</option>
+                  <option value="epic">≤ Epic</option>
+                  <option value="legendary">≤ Legendary</option>
+                </select>
+                <div className="inline-flex items-center rounded-lg border border-zinc-700 bg-black/70 p-0.5">
+                  {([25, 50, 75, 100] as BulkPercent[]).map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setSalvagePercent(pct)}
+                      className={`min-h-[22px] rounded px-1.5 text-[9px] font-bold transition-colors ${
+                        salvagePercent === pct
+                          ? 'bg-rose-500/35 text-rose-100'
+                          : 'text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  onClick={handleAutoSalvage}
-                  className="inline-flex min-h-[26px] items-center gap-1 rounded-lg border border-rose-500/45 bg-rose-950/45 px-2 text-[10px] font-semibold text-rose-200 hover:bg-rose-900/65"
+                  disabled={salvageEstimate.count === 0}
+                  onClick={handleBulkSalvageClick}
+                  title={
+                    salvageEstimate.count > 0
+                      ? `Lebur ${salvageEstimate.count} item (+0 ★0, CP terendah dulu) → est. +${salvageEstimate.ore.toLocaleString('id-ID')} Besi, +${salvageEstimate.stones.toLocaleString('id-ID')} Batu+`
+                      : 'Tidak ada item (+0 ★0) yang memenuhi batas rarity & filter aktif'
+                  }
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-lg border border-rose-500/55 bg-rose-950/60 px-2 text-[10px] font-bold text-rose-100 hover:bg-rose-900/75 disabled:opacity-35"
                 >
-                  <Trash2 className="h-3 w-3" /> Lebur C/R
+                  <Trash2 className="h-3 w-3" /> Lebur {salvageEstimate.count.toLocaleString('id-ID')} Item
                 </button>
               </div>
             </div>

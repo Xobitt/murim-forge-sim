@@ -217,6 +217,7 @@ export const HeroMeridianPillPanel: React.FC<MeridianPillProps> = ({
                 </div>
                 <QuantityActionControl
                   compact
+                  presetMode="percent"
                   maxQty={Math.min(stock, Math.max(0, MAX_PERMANENT_PILLS_PER_HERO - consumed))}
                   maxCap={MAX_PERMANENT_PILLS_PER_HERO}
                   ariaLabelPrefix={`Jumlah minum ${pill.shortName}`}

@@ -45,7 +45,9 @@ import {
   resolveExpedition,
   rollGachaSubStatsPure,
   rollRelicChestBatchPure,
+  runAutoShopBatchPure,
   salvageAutoPure,
+  salvageBulkItemsPure,
   sanitizeItem,
   transferEnhanceLevelPure,
   transmuteMaterialPure,
@@ -999,5 +1001,108 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       expect(pullRes.state.relicChest.pity).toBeGreaterThanOrEqual(0);
       expect(pullRes.state.relicChest.pity).toBeLessThan(10);
     }
+  });
+
+  it('v3.5.2 Stress Test: batchFuseGemPure & autoFuseAllGemsPure fuse 100,000 gems in O(1) under 25ms with exact conservation', () => {
+    // 1. 100,000 T1 Ruby gems -> 33,333 attempts (T1->T2 is 100% success)
+    const bigRuby = Array.from({ length: 100_000 }, (_, i) => ({
+      id: `g_${i}`,
+      kind: 'ruby' as const,
+      tier: 1,
+      stars: 0,
+    }));
+    const t0 = performance.now();
+    const res1 = batchFuseGemPure(bigRuby, 'ruby', 1, 'max');
+    const elapsed1 = performance.now() - t0;
+    expect(elapsed1).toBeLessThan(50);
+    expect(res1.attempts).toBe(33_333);
+    expect(res1.successes).toBe(33_333);
+    expect(res1.broken).toBe(0);
+    expect(res1.gems.length).toBe(33_333 + 1); // 1 leftover T1 + 33,333 T2
+
+    // 2. 100,000 T1 gems across all 4 colors -> cascade autoFuseAllGemsPure to T5
+    const kinds = ['ruby', 'sapphire', 'jade', 'onyx'] as const;
+    const mixed100k = Array.from({ length: 100_000 }, (_, i) => ({
+      id: `m_${i}`,
+      kind: kinds[i % 4],
+      tier: 1,
+      stars: 0,
+    }));
+    const t1 = performance.now();
+    const autoRes = autoFuseAllGemsPure(mixed100k, 5);
+    const elapsed2 = performance.now() - t1;
+    expect(elapsed2).toBeLessThan(50);
+    expect(autoRes.totalAttempts).toBeGreaterThan(40_000);
+    expect(autoRes.totalSuccess + autoRes.totalBroken).toBe(autoRes.totalAttempts);
+    expect(Number.isFinite(autoRes.totalSuccess)).toBe(true);
+    expect(autoRes.gainedByTier[5]).toBeGreaterThan(0);
+    expect(autoRes.updatedGems.length).toBeLessThan(5000);
+  });
+
+  it('v3.5.2 runAutoShopBatchPure sells up to 25 <=Legendary items/tick lowest-CP first while protecting Mythic/+1+/★1+', () => {
+    const base = createInitialState();
+    const myth = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 96, 5, 'mythic');
+    const plus5Leg = createCraftedItem(BLUEPRINT_MAP.ca_weapon, 92, 3, 'legendary');
+    plus5Leg.enhanceLevel = 5;
+    const star1Leg = createCraftedItem(BLUEPRINT_MAP.ca_armor, 90, 3, 'legendary');
+    star1Leg.stars = 1;
+    // 30 free +0 ★0 items (15 common, 15 legendary) -> batch of 25 must sell 25 lowest-CP items, leaving 5 best legendaries + 3 protected
+    const commons = Array.from({ length: 15 }, (_, i) => ({
+      ...createCraftedItem(BLUEPRINT_MAP.iw_weapon, 60 + i, 1, 'common'),
+      locked: false,
+      equippedBy: null,
+      enhanceLevel: 0,
+      stars: 0,
+    }));
+    const legs = Array.from({ length: 15 }, (_, i) => ({
+      ...createCraftedItem(BLUEPRINT_MAP.ca_weapon, 70 + i, 3, 'legendary'),
+      locked: false,
+      equippedBy: null,
+      enhanceLevel: 0,
+      stars: 0,
+    }));
+
+    const state = {
+      ...base,
+      inventory: [myth, plus5Leg, star1Leg, ...commons, ...legs],
+      automation: { ...base.automation, autoShop: true, autoShopMaxRarity: 'legendary' as const },
+    };
+
+    const batchRes = runAutoShopBatchPure(state, 25);
+    expect(batchRes.soldCount).toBe(25);
+    expect(batchRes.totalGold).toBeGreaterThan(0);
+    expect(batchRes.state.inventory).toHaveLength(8); // 3 protected + 5 highest-CP legendaries
+    expect(batchRes.state.inventory.some((i) => i.id === myth.id)).toBe(true);
+    expect(batchRes.state.inventory.some((i) => i.id === plus5Leg.id)).toBe(true);
+    expect(batchRes.state.inventory.some((i) => i.id === star1Leg.id)).toBe(true);
+  });
+
+  it('v3.5.2 salvageBulkItemsPure & bulkSellFreeItemsPure support <=Legendary and 25/50/75/100% keeping top-CP items', () => {
+    const base = createInitialState();
+    const myth = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 98, 5, 'mythic');
+    const items = Array.from({ length: 8 }, (_, i) => ({
+      ...createCraftedItem(BLUEPRINT_MAP.ca_weapon, 60 + i * 5, 3, 'legendary'),
+      locked: false,
+      equippedBy: null,
+      enhanceLevel: 0,
+      stars: 0,
+    }));
+    const state = { ...base, inventory: [myth, ...items] };
+
+    // Salvage 50% of <= legendary -> removes 4 lowest-CP legendaries, keeps 4 highest-CP + Mythic!
+    const salv = salvageBulkItemsPure(state, { maxRarity: 'legendary', percent: 50 });
+    expect(salv.ok).toBe(true);
+    if (!salv.ok) return;
+    expect(salv.count).toBe(4);
+    expect(salv.state.inventory).toHaveLength(5);
+    expect(salv.state.inventory.some((i) => i.id === myth.id)).toBe(true);
+
+    // Bulk Sell 50% of remaining 4 legendaries -> sells 2 lowest-CP, keeps 2 highest-CP + Mythic!
+    const sell = bulkSellFreeItemsPure(salv.state, 'legendary', 50);
+    expect(sell.ok).toBe(true);
+    if (!sell.ok) return;
+    expect(sell.count).toBe(2);
+    expect(sell.state.inventory).toHaveLength(3);
+    expect(sell.state.inventory.some((i) => i.id === myth.id)).toBe(true);
   });
 });

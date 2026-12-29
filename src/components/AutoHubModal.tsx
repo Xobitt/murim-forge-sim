@@ -1,7 +1,7 @@
 import React from 'react';
 import { Bot, CheckCheck, FlaskConical, Hammer, Lock, Store, Swords, TowerControl, Trash2, X } from 'lucide-react';
 import { DUNGEON_DIFFICULTIES, DUNGEONS, getDungeonDifficultyUnlock } from '../core/engine';
-import type { AutomationSettings, AutoShopStrategy, BuffPotionId, DungeonDifficulty, GameState, SquadId, SquadState } from '../core/types';
+import type { AutomationSettings, AutoShopStrategy, BuffPotionId, DungeonDifficulty, GameState, SafeBulkRarity, SquadId, SquadState } from '../core/types';
 
 interface Props {
   state: GameState;
@@ -24,7 +24,7 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
   ].filter(Boolean).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3">
       <div className="obsidian-glass flex max-h-[90dvh] w-full max-w-2xl flex-col rounded-2xl border border-emerald-500/40 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-emerald-500/25 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -70,6 +70,9 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
               checked={auto.autoShop}
               onToggle={() => onPatchAutomation({ autoShop: !auto.autoShop })}
             />
+            <p className="text-[9px] text-zinc-400">
+              Kecepatan: hingga <strong className="text-emerald-300">25 item/siklus</strong> (+0 ★0, CP terendah dulu; Mythic aman).
+            </p>
             <div className="grid grid-cols-2 gap-1.5 text-[10px]">
               <select
                 value={auto.autoShopStrategy}
@@ -83,13 +86,14 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
               <select
                 value={auto.autoShopMaxRarity}
                 onChange={(e) =>
-                  onPatchAutomation({ autoShopMaxRarity: e.target.value as 'common' | 'rare' | 'epic' })
+                  onPatchAutomation({ autoShopMaxRarity: e.target.value as SafeBulkRarity })
                 }
                 className="min-h-[32px] rounded-lg border border-zinc-700 bg-zinc-950 px-1.5 text-zinc-200 outline-none"
               >
                 <option value="common">Maks: Common</option>
                 <option value="rare">Maks: Rare</option>
                 <option value="epic">Maks: Epic</option>
+                <option value="legendary">Maks: Legendary</option>
               </select>
             </div>
           </div>
@@ -193,13 +197,29 @@ export const AutoHubModal: React.FC<Props> = ({ state, onPatchAutomation, onPatc
           />
 
           {/* Auto-Salvage */}
-          <ToggleCard
-            icon={<Trash2 className="h-4 w-4 text-rose-300" />}
-            title="Auto-Salvage (C/R)"
-            desc="Otomatis lebur item Common/Rare bebas jika inventori melebihi 18 item."
-            checked={auto.autoSalvage}
-            onToggle={() => onPatchAutomation({ autoSalvage: !auto.autoSalvage })}
-          />
+          <div className="rounded-xl border border-zinc-800 bg-black/50 p-3 space-y-2">
+            <ToggleRow
+              icon={<Trash2 className="h-4 w-4 text-rose-300" />}
+              title="Auto-Salvage (+0 ★0)"
+              checked={auto.autoSalvage}
+              onToggle={() => onPatchAutomation({ autoSalvage: !auto.autoSalvage })}
+            />
+            <p className="text-[9px] text-zinc-400">
+              Otomatis lebur item bebas jika inventori &gt; 18 item (Mythic &amp; +1+ selalu aman).
+            </p>
+            <select
+              value={auto.autoSalvageMaxRarity ?? 'rare'}
+              onChange={(e) =>
+                onPatchAutomation({ autoSalvageMaxRarity: e.target.value as SafeBulkRarity })
+              }
+              className="min-h-[30px] w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-[10px] text-zinc-200 outline-none"
+            >
+              <option value="common">Maksimal Common</option>
+              <option value="rare">Maksimal Rare</option>
+              <option value="epic">Maksimal Epic</option>
+              <option value="legendary">Maksimal Legendary</option>
+            </select>
+          </div>
 
           {/* Auto-Potion & Restock */}
           <div className="sm:col-span-2 rounded-xl border border-amber-500/30 bg-amber-950/15 p-3 space-y-2">
