@@ -18,6 +18,7 @@ import type {
   SectOrderDef,
   SetId,
   SpiritGem,
+  TransmuteRecipeDef,
 } from '../types';
 import {
   ARCHETYPES,
@@ -726,6 +727,228 @@ export function buyExchangeShopItemPure(
       dailyKioskDate: todayKey,
       dailyKioskClaims: kioskClaims,
       exchangeShopClaims: claims,
+    },
+  };
+}
+
+/** Pure Batch Potion Crafting (1x / 10x / Max) for the Forge Alchemy Station */
+export function craftPotionBatchPure(
+  state: GameState,
+  potionId: PotionId,
+  count: number | 'max',
+): { ok: false; error: string } | { ok: true; state: GameState; crafted: number } {
+  const def = POTION_MAP[potionId];
+  if (!def) return { ok: false, error: 'Resep ramuan tidak ditemukan.' };
+  const entries = Object.entries(def.craftMaterials) as [MaterialId, number][];
+  let maxPossible = Number.MAX_SAFE_INTEGER;
+  for (const [mid, req] of entries) {
+    if (req <= 0) continue;
+    maxPossible = Math.min(maxPossible, Math.floor((state.materials[mid] ?? 0) / req));
+  }
+  if (!Number.isFinite(maxPossible) || maxPossible <= 0) {
+    return { ok: false, error: `Bahan tidak cukup untuk meracik ${def.name}.` };
+  }
+  const n = count === 'max' ? maxPossible : Math.min(maxPossible, Math.max(1, Math.floor(count)));
+  const nextMats = { ...state.materials };
+  entries.forEach(([mid, req]) => {
+    nextMats[mid] = Math.max(0, (nextMats[mid] ?? 0) - req * n);
+  });
+  const nextState: GameState =
+    potionId === 'stabilizer'
+      ? {
+          ...state,
+          materials: nextMats,
+          consumables: { ...state.consumables, stabilizer: (state.consumables.stabilizer ?? 0) + n },
+        }
+      : {
+          ...state,
+          materials: nextMats,
+          potions: { ...state.potions, [potionId]: (state.potions[potionId] ?? 0) + n },
+        };
+  return { ok: true, state: nextState, crafted: n };
+}
+
+/** Material Transmutation & Surplus Recycling Recipes (Upcycling T1→T5 & Stabilizer/Ore Sinks) */
+export const TRANSMUTE_RECIPES: TransmuteRecipeDef[] = [
+  {
+    id: 'tm_t1_t2',
+    group: 'upcycle',
+    label: '5× Besi (T1) → 1× Giok (T2)',
+    desc: 'Memurnikan tumpukan Bijih Besi menjadi Kristal Jiwa Giok Tier 2.',
+    inputKind: 'material',
+    inputId: 'iron_ore',
+    inputQty: 5,
+    goldCost: 120,
+    outputKind: 'material',
+    outputId: 'jade_crystal',
+    outputQty: 1,
+    inputIcon: '/assets/icons/mat_iron_ore.webp',
+    outputIcon: '/assets/icons/mat_jade_crystal.webp',
+  },
+  {
+    id: 'tm_t2_t3_core',
+    group: 'upcycle',
+    label: '5× Giok (T2) → 1× Inti Iblis (T3)',
+    desc: 'Memadatkan Kristal Giok menjadi Inti Iblis Merah Tier 3.',
+    inputKind: 'material',
+    inputId: 'jade_crystal',
+    inputQty: 5,
+    goldCost: 350,
+    outputKind: 'material',
+    outputId: 'demon_core',
+    outputQty: 1,
+    inputIcon: '/assets/icons/mat_jade_crystal.webp',
+    outputIcon: '/assets/icons/mat_demon_core.webp',
+  },
+  {
+    id: 'tm_t2_t3_phoenix',
+    group: 'upcycle',
+    label: '5× Giok (T2) → 1× Phoenix (T3)',
+    desc: 'Menempa ulang Giok dengan bara naga menjadi Batangan Bara Phoenix.',
+    inputKind: 'material',
+    inputId: 'jade_crystal',
+    inputQty: 5,
+    goldCost: 420,
+    outputKind: 'material',
+    outputId: 'phoenix_ingot',
+    outputQty: 1,
+    inputIcon: '/assets/icons/mat_jade_crystal.webp',
+    outputIcon: '/assets/icons/mat_phoenix_ingot.webp',
+  },
+  {
+    id: 'tm_t3_t4',
+    group: 'upcycle',
+    label: '4× Inti Iblis (T3) → 1× Sisik Naga (T4)',
+    desc: 'Transmutasi bahan Tier 3 menjadi Sisik Naga Langit untuk Set Tier 4.',
+    inputKind: 'material',
+    inputId: 'demon_core',
+    inputQty: 4,
+    goldCost: 850,
+    outputKind: 'material',
+    outputId: 'dragon_scale',
+    outputQty: 1,
+    inputIcon: '/assets/icons/mat_demon_core.webp',
+    outputIcon: '/assets/icons/mat_dragon_scale.webp',
+  },
+  {
+    id: 'tm_t4_t5',
+    group: 'upcycle',
+    label: '4× Sisik Naga (T4) → 1× Esensi (T5)',
+    desc: 'Alkimia puncak mengubah Sisik Naga menjadi Esensi Kaisar Langit Tier 5.',
+    inputKind: 'material',
+    inputId: 'dragon_scale',
+    inputQty: 4,
+    goldCost: 2000,
+    outputKind: 'material',
+    outputId: 'celestial_essence',
+    outputQty: 1,
+    inputIcon: '/assets/icons/mat_dragon_scale.webp',
+    outputIcon: '/assets/icons/mat_celestial_essence.webp',
+  },
+  {
+    id: 'tm_stab_essence',
+    group: 'recycle',
+    label: '5× Stabilizer → 1× Reforge Essence',
+    desc: 'Daur ulang surplus Batu Stabilizer menjadi Reforge Essence untuk Gacha SS/SSS.',
+    inputKind: 'stabilizer',
+    inputId: 'stabilizer',
+    inputQty: 5,
+    goldCost: 260,
+    outputKind: 'reforge',
+    outputId: 'reforge',
+    outputQty: 1,
+    inputIcon: ITEM_ICONS.stabilizer,
+    outputIcon: '/assets/icons/mat_jade_crystal.webp',
+  },
+  {
+    id: 'tm_stab_stones',
+    group: 'recycle',
+    label: '3× Stabilizer → 10× Batu Penguatan',
+    desc: 'Pecahkan Stabilizer berlebih menjadi pasokan Batu Penguatan (+90).',
+    inputKind: 'stabilizer',
+    inputId: 'stabilizer',
+    inputQty: 3,
+    goldCost: 150,
+    outputKind: 'material',
+    outputId: 'enhance_stone',
+    outputQty: 10,
+    inputIcon: ITEM_ICONS.stabilizer,
+    outputIcon: '/assets/icons/mat_enhance_stone.webp',
+  },
+  {
+    id: 'tm_low_stones',
+    group: 'recycle',
+    label: '10× Besi (T1) → 15× Batu Penguatan',
+    desc: 'Olah surplus Bijih Besi menjadi Batu Penguatan Emas dalam jumlah besar.',
+    inputKind: 'material',
+    inputId: 'iron_ore',
+    inputQty: 10,
+    goldCost: 140,
+    outputKind: 'material',
+    outputId: 'enhance_stone',
+    outputQty: 15,
+    inputIcon: '/assets/icons/mat_iron_ore.webp',
+    outputIcon: '/assets/icons/mat_enhance_stone.webp',
+  },
+];
+
+export function getTransmuteMaxCount(state: GameState, recipe: TransmuteRecipeDef): number {
+  const stock =
+    recipe.inputKind === 'stabilizer'
+      ? (state.consumables.stabilizer ?? 0)
+      : (state.materials[recipe.inputId as MaterialId] ?? 0);
+  const byInput = Math.floor(stock / Math.max(1, recipe.inputQty));
+  const byGold = recipe.goldCost > 0 ? Math.floor(state.gold / recipe.goldCost) : Number.MAX_SAFE_INTEGER;
+  return Math.max(0, Math.min(byInput, byGold));
+}
+
+/** Pure Material Transmutation & Surplus Recycling (supports 1x, 10x, 100x, Max) */
+export function transmuteMaterialPure(
+  state: GameState,
+  recipeId: string,
+  count: number | 'max' = 1,
+):
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; recipe: TransmuteRecipeDef; times: number; totalOut: number; goldSpent: number } {
+  const recipe = TRANSMUTE_RECIPES.find((r) => r.id === recipeId);
+  if (!recipe) return { ok: false, error: 'Resep transmutasi tidak ditemukan.' };
+  const maxAvail = getTransmuteMaxCount(state, recipe);
+  if (maxAvail <= 0) {
+    return { ok: false, error: 'Bahan atau Gold tidak cukup untuk transmutasi ini.' };
+  }
+  const times = count === 'max' ? maxAvail : Math.min(maxAvail, Math.max(1, Math.floor(count)));
+  const goldSpent = times * recipe.goldCost;
+  const totalIn = times * recipe.inputQty;
+  const totalOut = times * recipe.outputQty;
+
+  const nextMats = { ...state.materials };
+  const nextCons = { ...state.consumables };
+
+  if (recipe.inputKind === 'stabilizer') {
+    nextCons.stabilizer = Math.max(0, (nextCons.stabilizer ?? 0) - totalIn);
+  } else {
+    const mid = recipe.inputId as MaterialId;
+    nextMats[mid] = Math.max(0, (nextMats[mid] ?? 0) - totalIn);
+  }
+
+  if (recipe.outputKind === 'reforge') {
+    nextCons.reforgeCrystal = (nextCons.reforgeCrystal ?? 0) + totalOut;
+  } else {
+    const outMid = recipe.outputId as MaterialId;
+    nextMats[outMid] = (nextMats[outMid] ?? 0) + totalOut;
+  }
+
+  return {
+    ok: true,
+    recipe,
+    times,
+    totalOut,
+    goldSpent,
+    state: {
+      ...state,
+      gold: state.gold - goldSpent,
+      materials: nextMats,
+      consumables: nextCons,
     },
   };
 }

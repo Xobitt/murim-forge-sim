@@ -5,7 +5,7 @@ import { POTION_MAP, formatDurationCompact } from '../../core/engine';
 import type { BuffPotionId } from '../../core/types';
 
 export const ActiveBuffBar: React.FC = () => {
-  const { state, setModal } = useGame();
+  const { state, openAlchemy } = useGame();
   const { nowTs } = useTick();
   const activeBuffList = (['dragon_elixir', 'luck_elixir', 'merchant_elixir'] as BuffPotionId[])
     .map((id) => ({ id, expiresAt: state.activeBuffs[id] ?? 0, def: POTION_MAP[id] }))
@@ -21,7 +21,7 @@ export const ActiveBuffBar: React.FC = () => {
           <button
             key={b.id}
             type="button"
-            onClick={() => setModal('alchemy', true)}
+            onClick={() => openAlchemy()}
             className="inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 font-bold hover:brightness-110 transition-all"
             style={{ borderColor: `${b.def.color}70`, color: b.def.color, backgroundColor: `${b.def.color}1a` }}
           >

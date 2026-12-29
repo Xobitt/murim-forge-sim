@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Award, Coins, FlaskConical, Package, Skull, Sparkles, Tag, TowerControl } from 'lucide-react';
+import { Award, Coins, FlaskConical, Info, Package, Skull, Sparkles, Tag, TowerControl } from 'lucide-react';
+import { useGame } from '../../core/GameContext';
 import {
   DAILY_KIOSK_OFFERS,
   EXCHANGE_SHOP_ITEMS,
@@ -37,6 +38,7 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
   onBuyMaterial,
   onBuyPotion,
 }) => {
+  const { openItemInfo } = useGame();
   const today = getTodayKey();
   const claims = state.dailyKioskDate === today ? (state.dailyKioskClaims ?? {}) : {};
 
@@ -121,7 +123,17 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
           {unlockedMaterials.map((mat) => (
             <div key={mat.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <img src={mat.icon} alt={mat.name} className="h-10 w-10 shrink-0 rounded-lg bg-black/60 p-1 object-contain border border-zinc-700" />
+                <button
+                  type="button"
+                  onClick={() => openItemInfo(mat.id)}
+                  title="Ketuk untuk Panduan Kegunaan & Lokasi Sumber"
+                  className="relative shrink-0 rounded-lg hover:ring-1 hover:ring-amber-400"
+                >
+                  <img src={mat.icon} alt={mat.name} className="h-10 w-10 rounded-lg bg-black/60 p-1 object-contain border border-zinc-700" />
+                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                    <Info className="h-2 w-2" />
+                  </span>
+                </button>
                 <div className="min-w-0 leading-tight">
                   <div className="truncate text-[11px] font-bold text-[#f2ece1]">{mat.name}</div>
                   <div className="text-[9px] text-zinc-400">
@@ -166,7 +178,14 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
             return (
               <div key={p.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5">
                 <div className="flex items-center gap-2 min-w-0">
-                  <img src={p.icon} alt={p.name} className="h-9 w-9 shrink-0 object-contain" />
+                  <button
+                    type="button"
+                    onClick={() => openItemInfo(p.id)}
+                    title="Ketuk untuk Panduan Sumber"
+                    className="shrink-0 rounded-lg hover:ring-1 hover:ring-amber-400"
+                  >
+                    <img src={p.icon} alt={p.name} className="h-9 w-9 object-contain" />
+                  </button>
                   <div className="min-w-0 leading-tight">
                     <div className="truncate text-[11px] font-bold text-[#f2ece1]">{p.shortName}</div>
                     <div className="text-[9px] text-zinc-400">
@@ -199,6 +218,7 @@ interface ExchangeProps {
 
 /** Sub-Tab 3: Toko Tukar (Abyss Coins & Boss Medals Exchange Shop) */
 export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchangeShop }) => {
+  const { openItemInfo } = useGame();
   const [chosenHeroId, setChosenHeroId] = useState<string>(HEROES[0].id);
   const today = getTodayKey();
   const claims = state.dailyKioskDate === today ? (state.exchangeShopClaims ?? {}) : {};
@@ -219,14 +239,24 @@ export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchang
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/50 bg-purple-950/60 px-2.5 py-1 text-purple-200">
+          <button
+            type="button"
+            onClick={() => openItemInfo('abyss_coin')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-purple-400/50 bg-purple-950/60 px-2.5 py-1 text-purple-200 hover:border-amber-400"
+            title="Ketuk untuk Panduan Sumber Koin Abyss"
+          >
             <TowerControl className="h-3.5 w-3.5 text-purple-300" />
             Koin Abyss: {(state.abyssCoins ?? 0).toLocaleString('id-ID')}
-          </span>
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-950/60 px-2.5 py-1 text-rose-200">
+          </button>
+          <button
+            type="button"
+            onClick={() => openItemInfo('boss_medal')}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-950/60 px-2.5 py-1 text-rose-200 hover:border-amber-400"
+            title="Ketuk untuk Panduan Sumber Lencana Boss"
+          >
             <Skull className="h-3.5 w-3.5 text-rose-300" />
             Lencana Boss: {(state.bossMedals ?? 0).toLocaleString('id-ID')}
-          </span>
+          </button>
         </div>
       </div>
 

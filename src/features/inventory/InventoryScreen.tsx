@@ -5,6 +5,7 @@ import {
   Flame,
   FlaskConical,
   Gem,
+  Info,
   Lock,
   Package,
   ShieldCheck,
@@ -470,9 +471,18 @@ export const InventoryTab: React.FC = () => {
       {/* Category 3: Material */}
       {subTab === 'materials' && (
         <section className="tab-enter obsidian-glass murim-ornate flex flex-1 flex-col gap-2.5 overflow-hidden rounded-2xl border border-amber-500/30 p-3 min-h-0">
-          <div>
-            <h3 className="font-display text-sm font-bold text-amber-200">Gudang Material Tempa</h3>
-            <p className="text-[10px] text-zinc-400">Daftar bahan tempa, deskripsi lore, dan lokasi farming/pembelian.</p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="font-display text-sm font-bold text-amber-200">Gudang Material Tempa</h3>
+              <p className="text-[10px] text-zinc-400">Ketuk kartu atau ikon material untuk melihat Panduan Kegunaan &amp; Lokasi Mendapatkan.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => g.openAlchemy()}
+              className="btn-murim-jade inline-flex min-h-[32px] items-center gap-1 rounded-xl px-2.5 text-[10px] font-bold"
+            >
+              <FlaskConical className="h-3.5 w-3.5" /> Transmutasi Material
+            </button>
           </div>
           <div className="grid flex-1 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 min-h-0 content-start">
             {MATERIALS.map((mat) => {
@@ -480,30 +490,49 @@ export const InventoryTab: React.FC = () => {
               const src = MATERIAL_SOURCES[mat.id];
               const rMeta = RARITY_META[mat.rarity];
               return (
-                <div key={mat.id} className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 ${rMeta.bg} ${rMeta.border}`}>
-                  <div className="flex items-start gap-3">
-                    <div className="h-14 w-14 shrink-0 rounded-xl border border-zinc-700/80 bg-black/70 p-1.5">
+                <div
+                  key={mat.id}
+                  className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 transition-colors hover:border-amber-400/75 ${rMeta.bg} ${rMeta.border}`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => g.openItemInfo(mat.id)}
+                    className="flex items-start gap-3 text-left group"
+                  >
+                    <div className="relative h-14 w-14 shrink-0 rounded-xl border border-zinc-700/80 bg-black/70 p-1.5 group-hover:border-amber-400">
                       <img src={mat.icon} alt={mat.name} className="h-full w-full object-contain" />
+                      <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-black/90 text-amber-300">
+                        <Info className="h-2.5 w-2.5" />
+                      </span>
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-display text-xs font-bold text-[#f2ece1]">{mat.name}</span>
+                        <span className="font-display text-xs font-bold text-[#f2ece1] group-hover:text-amber-200">{mat.name}</span>
                         <span className="rounded-md bg-black/70 px-2 py-0.5 text-xs font-bold text-amber-300 border border-amber-500/30">
-                          ×{qty}
+                          ×{qty.toLocaleString('id-ID')}
                         </span>
                       </div>
                       <p className="mt-1 text-[10px] text-zinc-300 leading-snug">{mat.description}</p>
                       <div className="mt-1 text-[9px] text-emerald-300/90">Sumber: {src.source}</div>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => g.setActiveTab(src.targetTab)}
-                    className="btn-murim-obsidian inline-flex min-h-[32px] w-full items-center justify-center gap-1.5 rounded-lg text-[10px] font-bold"
-                  >
-                    {src.targetTab === 'shop' ? <ShoppingBag className="h-3.5 w-3.5 text-amber-300" /> : <Compass className="h-3.5 w-3.5 text-emerald-300" />}
-                    {src.targetTab === 'shop' ? 'Beli di Toko' : 'Cari di Ekspedisi'}
                   </button>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => g.openItemInfo(mat.id)}
+                      className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold text-amber-200"
+                    >
+                      <Info className="h-3.5 w-3.5 text-amber-300" /> Panduan Sumber
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => g.setActiveTab(src.targetTab)}
+                      className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
+                    >
+                      {src.targetTab === 'shop' ? <ShoppingBag className="h-3.5 w-3.5 text-amber-300" /> : <Compass className="h-3.5 w-3.5 text-emerald-300" />}
+                      {src.targetTab === 'shop' ? 'Beli di Toko' : 'Cari di Ekspedisi'}
+                    </button>
+                  </div>
                 </div>
               );
             })}
@@ -521,10 +550,10 @@ export const InventoryTab: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => g.setModal('alchemy', true)}
+              onClick={() => g.openAlchemy()}
               className="btn-murim-gold inline-flex min-h-[34px] items-center gap-1 rounded-xl px-3 text-xs font-bold"
             >
-              <FlaskConical className="h-3.5 w-3.5" /> Buka Alkimia
+              <FlaskConical className="h-3.5 w-3.5" /> Buka Stasiun Alkimia
             </button>
           </div>
           <div className="grid flex-1 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-h-0 content-start">
@@ -535,9 +564,18 @@ export const InventoryTab: React.FC = () => {
               return (
                 <div key={p.id} className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/55 p-3" style={{ borderColor: `${p.color}55` }}>
                   <div className="flex items-start gap-2.5">
-                    <div className="h-12 w-12 shrink-0 rounded-xl border bg-black/75 p-1" style={{ borderColor: `${p.color}66` }}>
+                    <button
+                      type="button"
+                      onClick={() => g.openItemInfo(p.id)}
+                      title="Ketuk untuk Panduan Sumber & Kegunaan"
+                      className="relative h-12 w-12 shrink-0 rounded-xl border bg-black/75 p-1 hover:border-amber-400"
+                      style={{ borderColor: `${p.color}66` }}
+                    >
                       <img src={p.icon} alt={p.name} className="h-full w-full object-contain" />
-                    </div>
+                      <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                        <Info className="h-2 w-2" />
+                      </span>
+                    </button>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
                         <span className="text-xs font-bold text-[#f2ece1] truncate">{p.name}</span>
@@ -575,9 +613,17 @@ export const InventoryTab: React.FC = () => {
             {/* Segel Pelindung Bintang (Star Protection Seal) */}
             <div className="flex flex-col justify-between gap-2 rounded-2xl border border-amber-400/55 bg-amber-950/25 p-3">
               <div className="flex items-start gap-2.5">
-                <div className="rpg-slot h-12 w-12 shrink-0 rounded-xl border border-amber-400/70 p-1">
+                <button
+                  type="button"
+                  onClick={() => g.openItemInfo('star_seal')}
+                  title="Panduan Sumber & Kegunaan"
+                  className="rpg-slot relative h-12 w-12 shrink-0 rounded-xl border border-amber-400/70 p-1 hover:border-amber-300"
+                >
                   <img src={ITEM_ICONS.star_seal} alt="Segel Pelindung Bintang" className="icon-star-seal-tint h-full w-full object-contain" />
-                </div>
+                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                    <Info className="h-2 w-2" />
+                  </span>
+                </button>
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-amber-200">Segel Pelindung Bintang</span>
@@ -600,9 +646,17 @@ export const InventoryTab: React.FC = () => {
             {/* Reforge Essence */}
             <div className="flex flex-col justify-between gap-2 rounded-2xl border border-emerald-500/45 bg-black/55 p-3">
               <div className="flex items-start gap-2.5">
-                <div className="h-12 w-12 shrink-0 rounded-xl border border-emerald-500/50 bg-black/75 p-1">
+                <button
+                  type="button"
+                  onClick={() => g.openItemInfo('reforge_essence')}
+                  title="Panduan Sumber & Kegunaan"
+                  className="relative h-12 w-12 shrink-0 rounded-xl border border-emerald-500/50 bg-black/75 p-1 hover:border-amber-400"
+                >
                   <img src={MATERIAL_MAP.jade_crystal.icon} alt="Reforge Essence" className="h-full w-full object-contain" />
-                </div>
+                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                    <Info className="h-2 w-2" />
+                  </span>
+                </button>
                 <div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-emerald-200">Reforge Essence</span>
@@ -619,6 +673,72 @@ export const InventoryTab: React.FC = () => {
                 className="btn-murim-jade min-h-[32px] w-full rounded-lg text-[10px] font-bold"
               >
                 Buka Meja Reforge
+              </button>
+            </div>
+
+            {/* Kitab Jurus Murim */}
+            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-sky-500/45 bg-black/55 p-3">
+              <div className="flex items-start gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => g.openItemInfo('skill_book')}
+                  title="Panduan Sumber & Kegunaan"
+                  className="relative h-12 w-12 shrink-0 rounded-xl border border-sky-500/50 bg-black/75 p-1 hover:border-amber-400"
+                >
+                  <img src={ITEM_ICONS.skill_book} alt="Kitab Jurus Murim" className="h-full w-full object-contain" />
+                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                    <Info className="h-2 w-2" />
+                  </span>
+                </button>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-sky-200">Kitab Jurus Murim</span>
+                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-sky-300">
+                      ×{(state.skillBooks ?? 0).toLocaleString('id-ID')}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-zinc-300">Naikkan level Jurus S1–S3 Hero hingga Lv.10.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => g.setActiveTab('heroes')}
+                className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-sky-200"
+              >
+                Upgrade Jurus Hero
+              </button>
+            </div>
+
+            {/* Gulungan Pewarisan */}
+            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-indigo-500/45 bg-black/55 p-3">
+              <div className="flex items-start gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => g.openItemInfo('transfer_scroll')}
+                  title="Panduan Sumber & Kegunaan"
+                  className="relative h-12 w-12 shrink-0 rounded-xl border border-indigo-500/50 bg-black/75 p-1 hover:border-amber-400"
+                >
+                  <img src={ITEM_ICONS.transfer_scroll} alt="Gulungan Pewarisan" className="h-full w-full object-contain" />
+                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                    <Info className="h-2 w-2" />
+                  </span>
+                </button>
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-indigo-200">Gulungan Pewarisan</span>
+                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-indigo-300">
+                      ×{state.transferScrolls ?? 0}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-zinc-300">Transfer Level +90 gratis tanpa Gold/Batu+ &amp; 0% gagal.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => (g.setForgeSubTab('enhance'), g.setActiveTab('forge'))}
+                className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-indigo-200"
+              >
+                Buka Transfer Level
               </button>
             </div>
 
@@ -659,7 +779,7 @@ export const InventoryTab: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => g.setActiveTab('expedition')}
+                    onClick={() => g.setActiveTab('heroes')}
                     className="btn-murim-obsidian rounded-lg px-2 py-1 text-[9px] font-bold"
                   >
                     Awaken

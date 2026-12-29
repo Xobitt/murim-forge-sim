@@ -6,6 +6,7 @@ import { WorldFeedTicker } from './components/WorldFeedTicker';
 import { BottomNav } from './components/BottomNav';
 import { ToastStack } from './components/ToastStack';
 import { OfflineRewardModal } from './components/OfflineRewardModal';
+import { MaterialInfoModal } from './components/MaterialInfoModal';
 import { HomeScreen } from './features/home/HomeScreen';
 
 const ForgeHubScreen = lazy(() =>
@@ -35,9 +36,6 @@ const AutoHubModal = lazy(() =>
 const UpgradeModal = lazy(() =>
   import('./components/UpgradeModal').then((m) => ({ default: m.UpgradeModal })),
 );
-const AlchemyModal = lazy(() =>
-  import('./features/alchemy/AlchemyModal').then((m) => ({ default: m.AlchemyModal })),
-);
 const LiveOpsDrawer = lazy(() =>
   import('./features/home/LiveOpsDrawer').then((m) => ({ default: m.LiveOpsDrawer })),
 );
@@ -65,12 +63,15 @@ const MurimFallback: React.FC = () => (
 
 export function App() {
   const g = useGame();
-  const hasOpenModal = Object.values(g.modals).some(Boolean);
+  const hasOpenModal = Object.values(g.modals).some(Boolean) || Boolean(g.inspectItemId);
 
   useAndroidLifecycle({
     onPersist: g.persistNow,
     hasOpenModal,
-    closeTopModal: g.closeTopModal,
+    closeTopModal: () => {
+      if (g.inspectItemId) g.closeItemInfo();
+      else g.closeTopModal();
+    },
     activeTab: g.activeTab,
     onReturnHome: () => g.setActiveTab('home'),
   });
@@ -105,7 +106,7 @@ export function App() {
               onRefreshMarketAuctions={g.handleRefreshMarketAuctions}
               onBuyBlackMarket={g.handleBuyBlackMarket}
               onPatchAutomation={g.handlePatchAutomation}
-              onOpenAlchemy={() => g.setModal('alchemy', true)}
+              onOpenAlchemy={g.openAlchemy}
               onToast={g.pushToast}
             />
           )}
@@ -139,22 +140,6 @@ export function App() {
             onPatchAutomation={g.handlePatchAutomation}
             onToggleElixirAuto={g.handleToggleElixirAuto}
             onClose={() => g.setModal('autoHub', false)}
-          />
-        )}
-        {g.modals.alchemy && (
-          <AlchemyModal
-            state={g.state}
-            onUsePotion={g.handleUsePotion}
-            onCraftPotion={g.handleCraftPotion}
-            onBuyPotion={g.handleBuyPotion}
-            onCraftPermanentPill={g.handleCraftPermanentPill}
-            onToggleAutoRestock={() =>
-              g.handlePatchAutomation({ autoRestockPotions: !g.state.automation.autoRestockPotions })
-            }
-            onToggleAutoQi={() =>
-              g.handlePatchAutomation({ autoPotionQi: !g.state.automation.autoPotionQi })
-            }
-            onClose={() => g.setModal('alchemy', false)}
           />
         )}
         {g.modals.codex && (
@@ -222,6 +207,17 @@ export function App() {
         {g.modals.upgrades && <UpgradeModal />}
         {g.modals.topUp && <TopUpModal />}
       </Suspense>
+      {g.inspectItemId && (
+        <MaterialInfoModal
+          itemId={g.inspectItemId}
+          state={g.state}
+          onNavigate={(tab, forgeSubTab) => {
+            if (forgeSubTab) g.setForgeSubTab(forgeSubTab);
+            g.setActiveTab(tab);
+          }}
+          onClose={g.closeItemInfo}
+        />
+      )}
       <OfflineRewardModal />
     </div>
   );

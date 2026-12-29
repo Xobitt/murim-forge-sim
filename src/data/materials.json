@@ -4,66 +4,107 @@
     "name": "Bijih Besi Obsidian",
     "shortName": "Besi",
     "icon": "/assets/icons/mat_iron_ore.webp",
-    "description": "Logam hitam padat dari tambang kuno, bahan dasar tempa Iron Wolf.",
+    "description": "Logam hitam padat dari tambang kuno, bahan dasar tempa Iron Wolf dan daur ulang Alkimia.",
     "buyPrice": 18,
     "sellPrice": 9,
     "rarity": "common",
-    "buyable": true
+    "buyable": true,
+    "category": "forge",
+    "uses": ["Tempa Set T1 (Iron Wolf)", "Kultivasi Meridian Qi Awal", "Transmutasi ke Giok (T2) & Batu+", "Racik Pil Qi & Pil Pedang Bara"],
+    "sources": [
+      { "label": "Dungeon T1: Crypt of Iron", "navTab": "expedition" },
+      { "label": "Kios Harian (Pasokan Tetap)", "navTab": "shop" },
+      { "label": "Lebur Gear Common/Rare di Inventori", "navTab": "inventory" }
+    ]
   },
   {
     "id": "jade_crystal",
     "name": "Kristal Jiwa Giok",
     "shortName": "Giok",
     "icon": "/assets/icons/mat_jade_crystal.webp",
-    "description": "Kristal spiritual zamrud yang mengalirkan qi murni untuk set Jade Sovereign.",
+    "description": "Kristal spiritual zamrud yang mengalirkan qi murni untuk set Jade Sovereign & ramuan.",
     "buyPrice": 85,
     "sellPrice": 42,
     "rarity": "rare",
-    "buyable": true
+    "buyable": true,
+    "category": "forge",
+    "uses": ["Tempa Set T2 (Jade Sovereign)", "Kultivasi Meridian Fondasi", "Transmutasi ke Bahan T3", "Racik Elixir & Pil Darah Naga / Zirah Giok"],
+    "sources": [
+      { "label": "Dungeon T2: Jade Pagoda", "navTab": "expedition" },
+      { "label": "Transmutasi Alkimia (5× Besi → 1× Giok)", "navTab": "forge", "forgeSubTab": "alchemy" },
+      { "label": "Kios Harian (Pasokan Tetap)", "navTab": "shop" }
+    ]
   },
   {
     "id": "demon_core",
     "name": "Inti Iblis Merah",
     "shortName": "Inti",
     "icon": "/assets/icons/mat_demon_core.webp",
-    "description": "Orb energi kelam dari penguasa abyss, inti tempa Crimson Asura.",
+    "description": "Orb energi kelam dari penguasa abyss, inti tempa Crimson Asura & bahan Pil Pedang Bara.",
     "buyPrice": 240,
     "sellPrice": 120,
     "rarity": "epic",
-    "buyable": false
+    "buyable": false,
+    "category": "forge",
+    "uses": ["Tempa Set T3 (Crimson Asura)", "Kultivasi Meridian Inti Emas", "Transmutasi ke Sisik Naga (T4)", "Racik Pil Pedang Bara"],
+    "sources": [
+      { "label": "Dungeon T3: Asura Abyss & World Boss", "navTab": "expedition" },
+      { "label": "Transmutasi Alkimia (5× Giok → 1× Inti)", "navTab": "forge", "forgeSubTab": "alchemy" },
+      { "label": "Kios Harian / Black Market", "navTab": "shop" }
+    ]
   },
   {
     "id": "enhance_stone",
     "name": "Batu Penguatan Emas",
     "shortName": "Batu+",
     "icon": "/assets/icons/mat_enhance_stone.webp",
-    "description": "Pecahan batu surya untuk memperkuat equipment dari +0 hingga +90.",
+    "description": "Pecahan batu surya untuk memperkuat equipment dari +0 hingga +90 serta biaya Ascension.",
     "buyPrice": 45,
     "sellPrice": 22,
     "rarity": "rare",
-    "buyable": true
+    "buyable": true,
+    "category": "enhance",
+    "uses": ["Penguatan Equipment (+0 s/d +90)", "Ascension Equipment (★0–★5)", "Gacha Sub-Stat alternatif", "Racik Pil Zirah Giok"],
+    "sources": [
+      { "label": "Semua Dungeon & Menara Abyss", "navTab": "expedition" },
+      { "label": "Daur Ulang Alkimia (Stabilizer / Besi → Batu+)", "navTab": "forge", "forgeSubTab": "alchemy" },
+      { "label": "Kios Harian (-40%) & Toko Tukar", "navTab": "shop" }
+    ]
   },
   {
     "id": "blueprint_scroll",
     "name": "Gulungan Cetak Biru",
     "shortName": "Scroll",
     "icon": "/assets/icons/mat_blueprint_scroll.webp",
-    "description": "Naskah tempa perunggu kuno yang wajib untuk senjata & zirah tingkat tinggi.",
+    "description": "Naskah tempa perunggu kuno yang wajib untuk senjata & zirah tingkat lanjut.",
     "buyPrice": 110,
     "sellPrice": 55,
     "rarity": "epic",
-    "buyable": true
+    "buyable": true,
+    "category": "forge",
+    "uses": ["Tempa Equipment T2–T5", "Racik Batu Stabilizer & Elixir"],
+    "sources": [
+      { "label": "Kios Harian & Black Market", "navTab": "shop" },
+      { "label": "Drop Dungeon T2–T5", "navTab": "expedition" }
+    ]
   },
   {
     "id": "phoenix_ingot",
     "name": "Batangan Bara Phoenix",
     "shortName": "Phoenix",
     "icon": "/assets/icons/mat_phoenix_ingot.webp",
-    "description": "Ingot merah menyala dari tungku naga, hanya diperoleh dari dungeon puncak.",
+    "description": "Ingot merah menyala dari tungku naga, bahan inti tempa T3–T5 & Pil Darah Naga.",
     "buyPrice": 320,
     "sellPrice": 160,
     "rarity": "legendary",
-    "buyable": false
+    "buyable": false,
+    "category": "forge",
+    "uses": ["Tempa Set T3–T5", "Kultivasi Meridian Jiwa Baru", "Racik Pil Darah Naga"],
+    "sources": [
+      { "label": "Dungeon T3: Asura Abyss & World Boss", "navTab": "expedition" },
+      { "label": "Transmutasi Alkimia (5× Giok → 1× Phoenix)", "navTab": "forge", "forgeSubTab": "alchemy" },
+      { "label": "Kios Harian / Black Market", "navTab": "shop" }
+    ]
   },
   {
     "id": "dragon_scale",
@@ -74,7 +115,14 @@
     "buyPrice": 680,
     "sellPrice": 340,
     "rarity": "epic",
-    "buyable": false
+    "buyable": false,
+    "category": "forge",
+    "uses": ["Tempa Set T4 (Celestial Dragon & Void Phantom)", "Kultivasi Meridian Raja Murim", "Transmutasi ke Esensi Kaisar (T5)"],
+    "sources": [
+      { "label": "Dungeon T4: Dragon Sanctum", "navTab": "expedition" },
+      { "label": "Transmutasi Alkimia (4× Inti → 1× Sisik)", "navTab": "forge", "forgeSubTab": "alchemy" },
+      { "label": "Toko Tukar (Lencana Boss) & Bursa Lelang", "navTab": "shop" }
+    ]
   },
   {
     "id": "celestial_essence",
@@ -85,6 +133,13 @@
     "buyPrice": 1450,
     "sellPrice": 725,
     "rarity": "mythic",
-    "buyable": false
+    "buyable": false,
+    "category": "forge",
+    "uses": ["Tempa Set T5 (Primordial Sovereign)", "Kultivasi Meridian Kaisar Abadi"],
+    "sources": [
+      { "label": "Dungeon T5: Sovereign Void", "navTab": "expedition" },
+      { "label": "Transmutasi Alkimia (4× Sisik → 1× Esensi)", "navTab": "forge", "forgeSubTab": "alchemy" },
+      { "label": "Toko Tukar (Lencana Boss) & Bursa Lelang", "navTab": "shop" }
+    ]
   }
 ]

@@ -9,7 +9,6 @@ export interface ToastItem {
 
 export type ModalKey =
   | 'autoHub'
-  | 'alchemy'
   | 'relic'
   | 'inbox'
   | 'liveOps'

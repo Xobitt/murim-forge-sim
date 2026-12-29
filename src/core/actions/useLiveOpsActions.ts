@@ -11,6 +11,7 @@ import {
   addForgePassXp,
   advanceDayPure,
   canAffordMaterials,
+  craftPotionBatchPure,
   createCraftedItem,
   createInitialState,
   getAchievementMetric,
@@ -18,6 +19,7 @@ import {
   getTodayKey,
   getUpgradeCost,
   rollRelicChestBatchPure,
+  transmuteMaterialPure,
 } from '../engine';
 import { services } from '../../services';
 import type {
@@ -201,6 +203,38 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     if (!opts?.silent) pushToast(`Berhasil meracik ${def.name}!`, 'jade');
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
+
+  const handleCraftPotionBatch = useCallback(
+    (id: PotionId, count: number | 'max'): boolean => {
+      const res = craftPotionBatchPure(stateRef.current, id, count);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(res.crafted >= 10 ? 'grand' : 'medium');
+      pushToast(`Meracik ${res.crafted}× ${POTION_MAP[id].name}!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleTransmuteMaterial = useCallback(
+    (recipeId: string, count: number | 'max'): boolean => {
+      const res = transmuteMaterialPure(stateRef.current, recipeId, count);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(res.times >= 10 ? 'grand' : 'medium');
+      pushToast(`Transmutasi ${res.times}× selesai (+${res.totalOut.toLocaleString('id-ID')} hasil)!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
 
   const handleBuyPotion = useCallback((id: PotionId, opts?: { silent?: boolean }): boolean => {
     const def = POTION_MAP[id];
@@ -489,6 +523,8 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     handlePatchAutomation,
     handleUsePotion,
     handleCraftPotion,
+    handleCraftPotionBatch,
+    handleTransmuteMaterial,
     handleBuyPotion,
     handleRelicPull,
     handleClaimMail,

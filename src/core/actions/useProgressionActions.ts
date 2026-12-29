@@ -7,6 +7,8 @@ import {
   claimAllCodexPure,
   claimCodexEntryPure,
   consumePermanentPillPure,
+  convertOverShardsPure,
+  craftPermanentPillBatchPure,
   craftPermanentPillPure,
   equipSquadArtifactPure,
   upgradeArtifactPure,
@@ -83,6 +85,43 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     [playRepeatSfx, pushToast, setState, stateRef],
   );
 
+  const handleCraftPermanentPillBatch = useCallback(
+    (pillId: PermanentPillId, count: number | 'max'): boolean => {
+      const res = craftPermanentPillBatchPure(stateRef.current, pillId, count);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong(res.crafted >= 5 ? 'grand' : 'medium');
+      pushToast(`Meracik ${res.crafted}× ${res.pill.name}!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleConvertOverShards = useCallback(
+    (opts: {
+      sourceHeroId: string | 'all';
+      targetKind: 'skill_book' | 'hero_shard';
+      targetHeroId?: string;
+      count: number | 'max';
+    }): boolean => {
+      const res = convertOverShardsPure(stateRef.current, opts);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      pushToast(`Konversi ${res.shardsSpent} Over-Shard → ${res.rewardLabel}!`, 'jade');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
   const handleConsumePermanentPill = useCallback(
     (heroId: string, pillId: PermanentPillId, amount: number | 'max' = 1): boolean => {
       const res = consumePermanentPillPure(stateRef.current, heroId, pillId, amount);
@@ -149,6 +188,8 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     handleClaimAllCodex,
     handleUpgradeMeridian,
     handleCraftPermanentPill,
+    handleCraftPermanentPillBatch,
+    handleConvertOverShards,
     handleConsumePermanentPill,
     handleUpgradeArtifact,
     handleEquipSquadArtifact,

@@ -42,7 +42,7 @@ export interface BatchForgeSummary {
 
 export type TabId = 'home' | 'forge' | 'heroes' | 'shop' | 'inventory' | 'expedition';
 
-export type ForgeSubTab = 'craft' | 'enhance' | 'ascension' | 'socket';
+export type ForgeSubTab = 'craft' | 'enhance' | 'ascension' | 'socket' | 'alchemy';
 
 export type InventorySubTab = 'equipment' | 'gems' | 'materials' | 'consumables';
 
@@ -479,6 +479,42 @@ export interface RaidSessionStats {
   totalGems: number;
 }
 
+export type ItemGuideCategory = 'forge' | 'enhance' | 'hero' | 'currency';
+
+export interface ItemSourceLink {
+  label: string;
+  navTab: TabId;
+  forgeSubTab?: ForgeSubTab;
+}
+
+export interface ItemInfoDef {
+  id: string;
+  name: string;
+  icon: string;
+  tintStarSeal?: boolean;
+  category: ItemGuideCategory;
+  rarity: RarityId;
+  description: string;
+  uses: string[];
+  sources: ItemSourceLink[];
+}
+
+export interface TransmuteRecipeDef {
+  id: string;
+  group: 'upcycle' | 'recycle';
+  label: string;
+  desc: string;
+  inputKind: 'material' | 'stabilizer';
+  inputId: MaterialId | 'stabilizer';
+  inputQty: number;
+  goldCost: number;
+  outputKind: 'material' | 'reforge';
+  outputId: MaterialId | 'reforge';
+  outputQty: number;
+  inputIcon: string;
+  outputIcon: string;
+}
+
 export interface MaterialDef {
   id: MaterialId;
   name: string;
@@ -489,6 +525,9 @@ export interface MaterialDef {
   sellPrice: number;
   rarity: RarityId;
   buyable: boolean;
+  category?: ItemGuideCategory;
+  uses?: string[];
+  sources?: ItemSourceLink[];
 }
 
 export interface SetBonusDef {

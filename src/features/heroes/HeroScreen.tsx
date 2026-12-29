@@ -589,8 +589,26 @@ export const HeroScreen: React.FC = () => {
                     </div>
                   </>
                 ) : (
-                  <div className="text-[11px] font-bold text-amber-300">
-                    ★★★★★ Awakening Maksimum — ×2.20 (+120% Total Stat Paralel pada Base + Gear + Batu Roh)!
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-bold text-amber-300">
+                      ★★★★★ Awakening Maksimum — ×2.20 (+120% Total Stat Paralel pada Base + Gear + Batu Roh)!
+                    </div>
+                    {heroAwk.shards > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/55 bg-amber-950/45 px-2.5 py-1.5 text-[10px]">
+                        <span className="text-amber-100">
+                          <strong className="text-amber-300">{heroAwk.shards} Over-Shard</strong> berlebih siap dikonversi menjadi{' '}
+                          <strong className="text-sky-300">Kitab Jurus (2:1)</strong> atau{' '}
+                          <strong className="text-emerald-300">Shard Hero Lain (3:1)</strong>!
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => g.openAlchemy()}
+                          className="btn-murim-gold inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold"
+                        >
+                          <Sparkles className="h-3 w-3" /> Konversi di Alkimia
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -848,7 +866,7 @@ export const HeroScreen: React.FC = () => {
               heroName={selectedHero.name}
               onUpgradeMeridian={g.handleUpgradeMeridian}
               onConsumePill={g.handleConsumePermanentPill}
-              onOpenAlchemy={() => g.setModal('alchemy', true)}
+              onOpenAlchemy={g.openAlchemy}
             />
           )}
 

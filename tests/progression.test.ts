@@ -7,6 +7,8 @@ import {
   claimAllCodexPure,
   computeHeroStats,
   consumePermanentPillPure,
+  convertOverShardsPure,
+  craftPermanentPillBatchPure,
   craftPermanentPillPure,
   createCraftedItem,
   createInitialState,
@@ -221,5 +223,75 @@ describe('v3.4.2 Part 2: Codex, Meridian Cultivation, Permanent Pills & Squad Ar
     });
     const mirrorEvents = reportMirror.timelineEvents.filter((ev) => ev.text.includes('Cermin Pemecah Langit'));
     expect(mirrorEvents.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('v3.4.3 convertOverShardsPure allows ONLY ★5 Heroes, rejects <★5, and converts 2:1 Skill Books & 3:1 Target Shards', () => {
+    const base = createInitialState();
+    let state = {
+      ...base,
+      gold: 50_000,
+      abyssCoins: 400,
+      skillBooks: 5,
+      materials: { ...base.materials, demon_core: 60, dragon_scale: 60, jade_crystal: 60, phoenix_ingot: 60, iron_ore: 100 },
+      heroAwakening: {
+        ...base.heroAwakening,
+        kael: { stars: 5, shards: 11 }, // ★5 with 11 over-shards
+        vex: { stars: 4, shards: 20 },  // ★4 (MUST be rejected!)
+        lyra: { stars: 2, shards: 3 },  // Target Hero < ★5
+      },
+    };
+
+    // Rejects ★4 Hero strictly
+    const rejStar4 = convertOverShardsPure(state, {
+      sourceHeroId: 'vex',
+      targetKind: 'skill_book',
+      count: 1,
+    });
+    expect(rejStar4.ok).toBe(false);
+
+    // Rejects converting into another ★5 Hero
+    const rejTarget5 = convertOverShardsPure(state, {
+      sourceHeroId: 'kael',
+      targetKind: 'hero_shard',
+      targetHeroId: 'kael',
+      count: 1,
+    });
+    expect(rejTarget5.ok).toBe(false);
+
+    // 2:1 Skill Books: 2x (= 4 over-shards -> +2 Kitab Jurus, 7 shards left)
+    const convBooks = convertOverShardsPure(state, {
+      sourceHeroId: 'kael',
+      targetKind: 'skill_book',
+      count: 2,
+    });
+    expect(convBooks.ok).toBe(true);
+    if (!convBooks.ok) return;
+    expect(convBooks.shardsSpent).toBe(4);
+    expect(convBooks.rewardQty).toBe(2);
+    expect(convBooks.state.skillBooks).toBe(7);
+    expect(convBooks.state.heroAwakening.kael.shards).toBe(7);
+    state = convBooks.state;
+
+    // 3:1 Target Hero Shard 'max': 7 shards -> floor(7/3)=2 conversions (6 spent, 1 left), Lyra +2 shards
+    const convShard = convertOverShardsPure(state, {
+      sourceHeroId: 'kael',
+      targetKind: 'hero_shard',
+      targetHeroId: 'lyra',
+      count: 'max',
+    });
+    expect(convShard.ok).toBe(true);
+    if (!convShard.ok) return;
+    expect(convShard.shardsSpent).toBe(6);
+    expect(convShard.rewardQty).toBe(2);
+    expect(convShard.state.heroAwakening.kael.shards).toBe(1);
+    expect(convShard.state.heroAwakening.lyra.shards).toBe(5);
+
+    // Batch Permanent Pill crafting (10x / max)
+    const batchPill = craftPermanentPillBatchPure(convShard.state, 'blade_pill', 10);
+    expect(batchPill.ok).toBe(true);
+    if (batchPill.ok) {
+      expect(batchPill.crafted).toBe(10);
+      expect(batchPill.state.permanentPills.blade_pill).toBe((convShard.state.permanentPills.blade_pill ?? 0) + 10);
+    }
   });
 });

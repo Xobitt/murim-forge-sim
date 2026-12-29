@@ -34,6 +34,7 @@ export const HomeScreen: React.FC = () => {
     hasAvailableDailyTopUp,
     setActiveTab,
     setModal,
+    openAlchemy,
   } = useGame();
   const { nowTs } = useTick();
 
@@ -76,11 +77,11 @@ export const HomeScreen: React.FC = () => {
     },
     {
       id: 'alchemy',
-      title: 'Alkimia & Potion',
+      title: 'Alkimia & Transmutasi',
       sub: `Pil Qi: ${state.potions.qi_pill ?? 0} · ${activeBuffs.length} Buff`,
       icon: <img src={ITEM_ICONS.dragon_elixir} alt="Alkimia" className="h-7 w-7 object-contain" />,
       accent: 'text-amber-300 border-amber-500/40 bg-amber-950/35',
-      onClick: () => setModal('alchemy', true),
+      onClick: () => openAlchemy(),
     },
     {
       id: 'upgrades',

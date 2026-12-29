@@ -14,6 +14,7 @@ import {
   buyDailyKioskOfferPure,
   buyExchangeShopItemPure,
   computeHeroStats,
+  craftPotionBatchPure,
   createCraftedItem,
   createGem,
   createInitialState,
@@ -34,6 +35,7 @@ import {
   rollRelicChestBatchPure,
   sanitizeItem,
   transferEnhanceLevelPure,
+  transmuteMaterialPure,
 } from '../src/core/engine';
 import { computeOfflineReward } from '../src/core/saveMigration';
 import {
@@ -615,5 +617,78 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     if (!ex2.ok) return;
     expect(ex2.state.consumables.starSeal).toBe(ex1.state.consumables.starSeal + 1);
     expect(ex2.state.bossMedals).toBe(ex1.state.bossMedals - 35);
+  });
+
+  it('v3.4.3 transmuteMaterialPure upcycles T1->T5, recycles surplus Stabilizer->Essence/Batu+, and rejects insufficient stock', () => {
+    const base = createInitialState();
+    let state = {
+      ...base,
+      gold: 50_000,
+      materials: {
+        ...base.materials,
+        iron_ore: 100,
+        jade_crystal: 50,
+        demon_core: 20,
+        phoenix_ingot: 20,
+        dragon_scale: 12,
+        celestial_essence: 0,
+        enhance_stone: 10,
+      },
+      consumables: { stabilizer: 13, reforgeCrystal: 2, starSeal: 1 },
+    };
+
+    // Upcycle T1 -> T2 (5x iron_ore + 120g -> 1x jade_crystal) x10
+    const r1 = transmuteMaterialPure(state, 'tm_t1_t2', 10);
+    expect(r1.ok).toBe(true);
+    if (!r1.ok) return;
+    expect(r1.times).toBe(10);
+    expect(r1.totalOut).toBe(10);
+    expect(r1.state.materials.iron_ore).toBe(50);
+    expect(r1.state.materials.jade_crystal).toBe(60);
+    expect(r1.state.gold).toBe(50_000 - 1200);
+    state = r1.state;
+
+    // Upcycle T4 -> T5 (4x dragon_scale + 2000g -> 1x celestial_essence) x 'max' (= 3)
+    const r2 = transmuteMaterialPure(state, 'tm_t4_t5', 'max');
+    expect(r2.ok).toBe(true);
+    if (!r2.ok) return;
+    expect(r2.times).toBe(3);
+    expect(r2.state.materials.dragon_scale).toBe(0);
+    expect(r2.state.materials.celestial_essence).toBe(3);
+    state = r2.state;
+
+    // Recycle surplus Stabilizer -> Reforge Essence (5x stabilizer + 260g -> 1x reforge_essence) x2
+    const r3 = transmuteMaterialPure(state, 'tm_stab_essence', 2);
+    expect(r3.ok).toBe(true);
+    if (!r3.ok) return;
+    expect(r3.times).toBe(2);
+    expect(r3.state.consumables.stabilizer).toBe(3);
+    expect(r3.state.consumables.reforgeCrystal).toBe(4);
+    state = r3.state;
+
+    // Recycle remaining 3x Stabilizer -> 10x Batu Penguatan
+    const r4 = transmuteMaterialPure(state, 'tm_stab_stones', 1);
+    expect(r4.ok).toBe(true);
+    if (!r4.ok) return;
+    expect(r4.totalOut).toBe(10);
+    expect(r4.state.consumables.stabilizer).toBe(0);
+    expect(r4.state.materials.enhance_stone).toBe(20);
+    state = r4.state;
+
+    // Insufficient Stabilizer rejected cleanly
+    const failStab = transmuteMaterialPure(state, 'tm_stab_essence', 1);
+    expect(failStab.ok).toBe(false);
+
+    // Insufficient Gold rejected cleanly
+    const poorState = { ...state, gold: 10 };
+    expect(transmuteMaterialPure(poorState, 'tm_t1_t2', 1).ok).toBe(false);
+
+    // Batch battle potion crafting (10x / max) works cleanly
+    const potBatch = craftPotionBatchPure({ ...state, gold: 20_000, materials: { ...state.materials, iron_ore: 30, jade_crystal: 20 } }, 'qi_pill', 10);
+    expect(potBatch.ok).toBe(true);
+    if (potBatch.ok) {
+      expect(potBatch.crafted).toBe(10);
+      expect(potBatch.state.potions.qi_pill).toBe((state.potions.qi_pill ?? 0) + 10);
+    }
   });
 });

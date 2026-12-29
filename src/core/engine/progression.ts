@@ -15,7 +15,6 @@ import type {
   SquadId,
 } from '../types';
 import { BLUEPRINTS, HEROES, ITEM_ICONS } from './constants';
-import { canAffordMaterials } from './crafting';
 
 interface RawCodexMilestone {
   id: string;
@@ -506,34 +505,168 @@ export function craftPermanentPillPure(
   state: GameState,
   pillId: PermanentPillId,
 ): { ok: false; error: string } | { ok: true; state: GameState; pill: PermanentPillDef } {
+  const res = craftPermanentPillBatchPure(state, pillId, 1);
+  if (!res.ok) return res;
+  return { ok: true, state: res.state, pill: res.pill };
+}
+
+/** Pure Batch Permanent Alchemy Pill crafting (1x / 10x / Max) */
+export function craftPermanentPillBatchPure(
+  state: GameState,
+  pillId: PermanentPillId,
+  count: number | 'max' = 1,
+): { ok: false; error: string } | { ok: true; state: GameState; pill: PermanentPillDef; crafted: number } {
   const pill = PERMANENT_PILL_MAP[pillId];
   if (!pill) return { ok: false, error: 'Resep Pil Abadi tidak ditemukan.' };
-  if (state.gold < pill.goldCost) {
-    return { ok: false, error: `Gold tidak cukup (butuh ${pill.goldCost.toLocaleString('id-ID')}g).` };
+  const matEntries = Object.entries(pill.craftMaterials) as [MaterialId, number][];
+  let maxByMat = Number.MAX_SAFE_INTEGER;
+  for (const [mid, req] of matEntries) {
+    if (req <= 0) continue;
+    maxByMat = Math.min(maxByMat, Math.floor((state.materials[mid] ?? 0) / req));
   }
-  if ((state.abyssCoins ?? 0) < pill.abyssCoinCost && !canAffordMaterials(state.materials, pill.craftMaterials)) {
+  const maxByGold = pill.goldCost > 0 ? Math.floor(state.gold / pill.goldCost) : Number.MAX_SAFE_INTEGER;
+  const maxAvail = Math.max(0, Math.min(maxByMat, maxByGold));
+  if (maxAvail <= 0) {
+    if (state.gold < pill.goldCost) {
+      return { ok: false, error: `Gold tidak cukup (butuh ${pill.goldCost.toLocaleString('id-ID')}g).` };
+    }
     return { ok: false, error: 'Bahan Dungeon tidak cukup untuk meracik Pil Abadi!' };
   }
-  if (!canAffordMaterials(state.materials, pill.craftMaterials)) {
-    return { ok: false, error: 'Bahan Dungeon tidak cukup untuk meracik Pil Abadi!' };
-  }
+  const n = count === 'max' ? maxAvail : Math.min(maxAvail, Math.max(1, Math.floor(count)));
 
   const nextMats = { ...state.materials };
-  (Object.entries(pill.craftMaterials) as [MaterialId, number][]).forEach(([mid, qty]) => {
-    nextMats[mid] = Math.max(0, (nextMats[mid] ?? 0) - qty);
+  matEntries.forEach(([mid, qty]) => {
+    nextMats[mid] = Math.max(0, (nextMats[mid] ?? 0) - qty * n);
   });
 
   const pills = { ...createDefaultPermanentPills(), ...(state.permanentPills ?? {}) };
-  pills[pillId] = (pills[pillId] ?? 0) + 1;
+  pills[pillId] = (pills[pillId] ?? 0) + n;
 
   return {
     ok: true,
     pill,
+    crafted: n,
     state: {
       ...state,
-      gold: state.gold - pill.goldCost,
+      gold: state.gold - pill.goldCost * n,
       materials: nextMats,
       permanentPills: pills,
+    },
+  };
+}
+
+/** Detects all ★5 max-awakened Heroes who still hold excess Hero Shards */
+export function getOverShardSummary(state: GameState): {
+  totalOverShards: number;
+  entries: { heroId: string; name: string; portrait: string; shards: number }[];
+} {
+  const entries: { heroId: string; name: string; portrait: string; shards: number }[] = [];
+  let totalOverShards = 0;
+  HEROES.forEach((h) => {
+    const awk = state.heroAwakening?.[h.id];
+    if (awk && awk.stars >= 5 && awk.shards > 0) {
+      entries.push({ heroId: h.id, name: h.name, portrait: h.portrait, shards: awk.shards });
+      totalOverShards += awk.shards;
+    }
+  });
+  return { totalOverShards, entries };
+}
+
+/**
+ * Pure Hero ★5 Over-Shard Conversion:
+ * - Strictly allows ONLY Heroes at ★5 max awakening (rejects stars < 5).
+ * - Mode 'skill_book': 2× Over-Shard -> 1× Kitab Jurus Murim.
+ * - Mode 'hero_shard': 3× Over-Shard -> 1× Shard Hero Target (must be stars < 5).
+ */
+export function convertOverShardsPure(
+  state: GameState,
+  opts: {
+    sourceHeroId: string | 'all';
+    targetKind: 'skill_book' | 'hero_shard';
+    targetHeroId?: string;
+    count: number | 'max';
+  },
+):
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; shardsSpent: number; rewardQty: number; rewardLabel: string } {
+  const rate = opts.targetKind === 'skill_book' ? 2 : 3;
+
+  if (opts.targetKind === 'hero_shard') {
+    const targetHero = HEROES.find((h) => h.id === opts.targetHeroId);
+    if (!targetHero) return { ok: false, error: 'Pilih Hero tujuan yang valid.' };
+    if ((state.heroAwakening?.[targetHero.id]?.stars ?? 1) >= 5) {
+      return { ok: false, error: `${targetHero.name} sudah ★5 maksimum. Pilih Hero yang belum ★5!` };
+    }
+    if (opts.sourceHeroId !== 'all' && opts.sourceHeroId === targetHero.id) {
+      return { ok: false, error: 'Hero sumber dan tujuan tidak boleh sama.' };
+    }
+  }
+
+  let available = 0;
+  const sources: string[] = [];
+  if (opts.sourceHeroId === 'all') {
+    HEROES.forEach((h) => {
+      const awk = state.heroAwakening?.[h.id];
+      if (awk && awk.stars >= 5 && awk.shards > 0) {
+        available += awk.shards;
+        sources.push(h.id);
+      }
+    });
+  } else {
+    const awk = state.heroAwakening?.[opts.sourceHeroId];
+    if (!awk || awk.stars < 5) {
+      return { ok: false, error: 'Hanya kelebihan Shard dari Hero ★5 (Maks) yang bisa dikonversi!' };
+    }
+    available = awk.shards;
+    if (available > 0) sources.push(opts.sourceHeroId);
+  }
+
+  const maxConversions = Math.floor(available / rate);
+  if (maxConversions <= 0) {
+    return { ok: false, error: `Butuh minimal ${rate}× Over-Shard ★5 (tersedia ${available}).` };
+  }
+
+  const rewardQty = opts.count === 'max' ? maxConversions : Math.min(maxConversions, Math.max(1, Math.floor(opts.count)));
+  const shardsSpent = rewardQty * rate;
+
+  const nextAwk = { ...state.heroAwakening };
+  let remainingToDeduct = shardsSpent;
+  for (const hid of sources) {
+    if (remainingToDeduct <= 0) break;
+    const cur = nextAwk[hid];
+    if (!cur || cur.shards <= 0) continue;
+    const take = Math.min(cur.shards, remainingToDeduct);
+    nextAwk[hid] = { ...cur, shards: cur.shards - take };
+    remainingToDeduct -= take;
+  }
+
+  if (opts.targetKind === 'skill_book') {
+    return {
+      ok: true,
+      shardsSpent,
+      rewardQty,
+      rewardLabel: `${rewardQty}× Kitab Jurus Murim`,
+      state: {
+        ...state,
+        heroAwakening: nextAwk,
+        skillBooks: (state.skillBooks ?? 0) + rewardQty,
+      },
+    };
+  }
+
+  const targetId = opts.targetHeroId!;
+  const curTarget = nextAwk[targetId] ?? { stars: 1, shards: 0 };
+  nextAwk[targetId] = { ...curTarget, shards: curTarget.shards + rewardQty };
+  const tName = HEROES.find((h) => h.id === targetId)?.name ?? targetId;
+
+  return {
+    ok: true,
+    shardsSpent,
+    rewardQty,
+    rewardLabel: `${rewardQty}× Shard ${tName}`,
+    state: {
+      ...state,
+      heroAwakening: nextAwk,
     },
   };
 }

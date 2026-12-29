@@ -16,6 +16,7 @@ export const Header: React.FC = () => {
     activeAutoCount,
     unreadMailCount,
     setModal,
+    openAlchemy,
     handleNextDay,
     handleAudioChange,
   } = useGame();
@@ -85,7 +86,7 @@ export const Header: React.FC = () => {
               <button
                 key={b.id}
                 type="button"
-                onClick={() => setModal('alchemy', true)}
+                onClick={() => openAlchemy()}
                 title={`${b.def.name} · ${formatDurationCompact(b.rem)}`}
                 className="relative flex h-8 w-8 items-center justify-center rounded-full border bg-black/70 transition-transform hover:scale-105"
                 style={{ borderColor: `${b.def.color}aa`, boxShadow: `0 0 8px ${b.def.color}44` }}

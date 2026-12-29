@@ -42,7 +42,6 @@ function useGameController() {
   const isFirstMountRef = useRef(true);
   const [modals, setModals] = useState<Record<ModalKey, boolean>>({
     autoHub: false,
-    alchemy: false,
     relic: false,
     inbox: false,
     liveOps: false,
@@ -52,20 +51,32 @@ function useGameController() {
     topUp: false,
     codex: false,
   });
+  const [inspectItemId, setInspectItemId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const lastToastRef = useRef<{ msg: string; at: number }>({ msg: '', at: 0 });
+
+  const openItemInfo = useCallback((itemId: string) => setInspectItemId(itemId), []);
+  const closeItemInfo = useCallback(() => setInspectItemId(null), []);
+  const openAlchemy = useCallback(() => {
+    setForgeSubTab('alchemy');
+    setActiveTab('forge');
+  }, []);
 
   const setModal = useCallback((key: ModalKey, open: boolean) => {
     setModals((prev) => ({ ...prev, [key]: open }));
   }, []);
 
   const closeTopModal = useCallback(() => {
+    if (inspectItemId) {
+      setInspectItemId(null);
+      return;
+    }
     setModals((prev) => {
-      const order: ModalKey[] = ['topUp', 'codex', 'settings', 'alchemy', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
+      const order: ModalKey[] = ['topUp', 'codex', 'settings', 'relic', 'inbox', 'leaderboard', 'liveOps', 'autoHub', 'upgrades'];
       const openKey = order.find((k) => prev[k]);
       return openKey ? { ...prev, [openKey]: false } : prev;
     });
-  }, []);
+  }, [inspectItemId]);
 
   const pushToast = useCallback((msg: string, tone: 'amber' | 'jade' | 'crimson' = 'amber') => {
     const now = Date.now();
@@ -260,6 +271,10 @@ function useGameController() {
     setForgeSelectedGemId,
     openWorkshopForItem,
     openWorkshopForGem,
+    openAlchemy,
+    inspectItemId,
+    openItemInfo,
+    closeItemInfo,
     modals,
     setModal,
     closeTopModal,
