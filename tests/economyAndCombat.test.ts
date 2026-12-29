@@ -14,8 +14,10 @@ import {
   batchFuseGemPure,
   buildExpedition,
   bulkSellFreeItemsPure,
+  buyBaseMaterialPure,
   buyDailyKioskOfferPure,
   buyExchangeShopItemPure,
+  buyPotionWithGoldPure,
   calcWorldBossDamage,
   claimAbyssDailySweepPure,
   claimAbyssMilestonePure,
@@ -47,6 +49,7 @@ import {
   sanitizeItem,
   transferEnhanceLevelPure,
   transmuteMaterialPure,
+  useElixirBatchPure,
 } from '../src/core/engine';
 import { computeOfflineReward } from '../src/core/saveMigration';
 import {
@@ -930,5 +933,71 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const sumHeroDmg = wbRes.battleReport.heroSummaries.reduce((s, h) => s + h.totalDamage, 0);
     expect(sumHeroDmg).toBe(wbRes.battleReport.totalDamage);
     expect(wbRes.damage).toBe(wbRes.battleReport.totalDamage);
+  });
+
+  it('v3.5.1 O(1) manual quantity buy/use/transmute/relic batch validates Gold, exact duration, and pity', () => {
+    const base = createInitialState();
+    const rich = {
+      ...base,
+      gold: 5_000_000,
+      materials: { ...base.materials, iron_ore: 500, enhance_stone: 10 },
+      potions: { ...base.potions, dragon_elixir: 20, qi_pill: 3 },
+      relicChest: { tickets: 50, pity: 2, totalPulls: 0 },
+    };
+
+    // 1. Buy 5,000 enhance stones atomically in O(1)
+    const matRes = buyBaseMaterialPure(rich, 'enhance_stone', 5000);
+    expect(matRes.ok).toBe(true);
+    if (matRes.ok) {
+      expect(matRes.qty).toBe(5000);
+      expect(matRes.totalCost).toBe(5000 * 45);
+      expect(matRes.state.materials.enhance_stone).toBe(5010);
+      expect(matRes.state.gold).toBe(rich.gold - matRes.totalCost);
+    }
+
+    // Rejects when Gold insufficient
+    const matFail = buyBaseMaterialPure({ ...rich, gold: 100 }, 'enhance_stone', 5000);
+    expect(matFail.ok).toBe(false);
+
+    // 2. Buy 5,000 Qi Pills atomically in O(1)
+    const potRes = buyPotionWithGoldPure(rich, 'qi_pill', 5000);
+    expect(potRes.ok).toBe(true);
+    if (potRes.ok) {
+      expect(potRes.qty).toBe(5000);
+      expect(potRes.state.potions.qi_pill).toBe(5003);
+    }
+    expect(buyPotionWithGoldPure({ ...rich, gold: 10 }, 'qi_pill', 100).ok).toBe(false);
+
+    // 3. useElixirBatchPure(count=12) adds exactly 12 × 300s = 3600s and deducts 12 bottles
+    const nowMs = 1_700_000_000_000;
+    const elixirRes = useElixirBatchPure(rich, 'dragon_elixir', 12, nowMs);
+    expect(elixirRes.ok).toBe(true);
+    if (elixirRes.ok) {
+      expect(elixirRes.used).toBe(12);
+      expect(elixirRes.addedSec).toBe(12 * 300);
+      expect(elixirRes.state.potions.dragon_elixir).toBe(8);
+      expect(elixirRes.state.activeBuffs.dragon_elixir).toBe(nowMs + 12 * 300 * 1000);
+    }
+    expect(useElixirBatchPure(rich, 'dragon_elixir', 25, nowMs).ok).toBe(false);
+
+    // 4. transmuteMaterialPure with manual arbitrary count = 37
+    const tmRes = transmuteMaterialPure(rich, 'tm_t1_t2', 37);
+    expect(tmRes.ok).toBe(true);
+    if (tmRes.ok) {
+      expect(tmRes.times).toBe(37);
+      expect(tmRes.totalOut).toBe(37);
+      expect(tmRes.state.materials.iron_ore).toBe(500 - 37 * 5);
+    }
+
+    // 5. rollRelicChestBatchPure with manual arbitrary count = 37 (pity accurate!)
+    const pullRes = rollRelicChestBatchPure(rich, 37, 'ticket');
+    expect(pullRes.ok).toBe(true);
+    if (pullRes.ok) {
+      expect(pullRes.summary.count).toBe(37);
+      expect(pullRes.state.relicChest.tickets).toBe(13);
+      expect(pullRes.state.relicChest.totalPulls).toBe(37);
+      expect(pullRes.state.relicChest.pity).toBeGreaterThanOrEqual(0);
+      expect(pullRes.state.relicChest.pity).toBeLessThan(10);
+    }
   });
 });

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Coins, Sparkles, Ticket, X } from 'lucide-react';
 import { ITEM_ICONS, RARITY_META, getRelicPullGoldCost } from '../../core/engine';
 import type { GameState, RarityId, RelicBatchPullSummary } from '../../core/types';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 
 interface Props {
   state: GameState;
@@ -44,12 +45,16 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
   };
 
   const tickets = state.relicChest.tickets;
+  const maxRelicManual =
+    currency === 'ticket'
+      ? Math.min(2000, tickets)
+      : Math.min(2000, state.gold >= 150 ? Math.max(1, Math.floor(state.gold / 135)) : 0);
   const showSpendAllTickets =
     currency === 'ticket' && tickets > 1 && ![10, 100, 1000].includes(tickets);
   const isStackedView = summary !== null && summary.count > 10;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5">
       <div className="obsidian-glass murim-ornate flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-purple-500/50 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-purple-500/25 px-4 py-2.5 shrink-0">
@@ -294,6 +299,30 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
               Habiskan Semua Tiket ({tickets.toLocaleString('id-ID')}×)
             </button>
           )}
+
+          {/* Manual Quantity Pull Input (1..2000) */}
+          <div className="rounded-xl border border-purple-500/35 bg-black/55 p-2">
+            <div className="mb-1 flex items-center justify-between text-[10px] text-zinc-400">
+              <span className="font-bold text-purple-200">Tarikan Manual (1–2.000×)</span>
+              <span>Maks: {maxRelicManual.toLocaleString('id-ID')}×</span>
+            </div>
+            <QuantityActionControl
+              compact
+              maxQty={maxRelicManual}
+              maxCap={2000}
+              defaultQty={Math.min(10, Math.max(1, maxRelicManual))}
+              ariaLabelPrefix="Jumlah tarikan Peti Relik"
+              variant="gold"
+              onExecute={(qty) => {
+                runPull(qty);
+                return true;
+              }}
+              formatActionLabel={(qty, isOver) => {
+                const cost = currency === 'ticket' ? `${qty.toLocaleString('id-ID')} Tiket` : `${getRelicPullGoldCost(qty).toLocaleString('id-ID')}g`;
+                return isOver ? `Saldo Kurang (${cost})` : `Tarik Manual ×${qty.toLocaleString('id-ID')} (${cost})`;
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

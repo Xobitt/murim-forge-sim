@@ -133,8 +133,7 @@ export const ForgeHubScreen: React.FC = () => {
         {g.forgeSubTab === 'alchemy' && (
           <AlchemyStation
             state={g.state}
-            onUsePotion={g.handleUsePotion}
-            onCraftPotion={g.handleCraftPotion}
+            onUsePotionBatch={g.handleUsePotionBatch}
             onCraftPotionBatch={g.handleCraftPotionBatch}
             onBuyPotion={g.handleBuyPotion}
             onCraftPermanentPillBatch={g.handleCraftPermanentPillBatch}

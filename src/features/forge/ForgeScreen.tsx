@@ -16,6 +16,7 @@ import {
 } from '../../core/engine';
 import type { BatchForgeSummary, BlueprintDef, CraftedItem, GameState, MaterialId, SetId } from '../../core/types';
 import { ItemIcon } from '../../components/ItemCard';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 
 type ForgePhase = 'idle' | 'heat' | 'hammer' | 'quench' | 'reveal';
 
@@ -979,6 +980,25 @@ export const ForgeCanvas: React.FC<Props> = ({
               );
             })}
           </div>
+          {isMastered && tierStatus.unlocked && (
+            <QuantityActionControl
+              compact
+              maxQty={maxBatch}
+              maxCap={100}
+              disabled={phase !== 'idle' && phase !== 'reveal'}
+              ariaLabelPrefix="Jumlah Tempa Massal"
+              variant="gold"
+              onExecute={(qty) => {
+                const summary = onBatchForge(selectedBp, qty);
+                if (!summary) return false;
+                setBatchSummary(summary);
+                return true;
+              }}
+              formatActionLabel={(qty, isOver) =>
+                isOver ? `Bahan Kurang (Maks ${maxBatch})` : `Tempa Manual ×${qty}`
+              }
+            />
+          )}
           <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-emerald-500/15">
             <div className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300">
               <Bot className="h-3.5 w-3.5" />

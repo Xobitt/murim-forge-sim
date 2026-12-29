@@ -1,6 +1,7 @@
 import type {
   AchievementDef,
   BlackMarketOffer,
+  BuffPotionId,
   CraftedItem,
   Customer,
   CustomerArchetype,
@@ -811,7 +812,102 @@ export function buyExchangeShopItemPure(
   };
 }
 
-/** Pure Batch Potion Crafting (1x / 10x / Max) for the Forge Alchemy Station */
+/** Atomic O(1) purchase of buyable base materials (supports arbitrary count up to 99,999) */
+export function buyBaseMaterialPure(
+  state: GameState,
+  materialId: MaterialId,
+  count: number,
+): { ok: false; error: string } | { ok: true; state: GameState; qty: number; totalCost: number } {
+  const mat = MATERIAL_MAP[materialId];
+  if (!mat) return { ok: false, error: 'Material tidak ditemukan.' };
+  if (mat.buyable === false) return { ok: false, error: `${mat.name} tidak dijual bebas dengan Gold.` };
+  const qty = Math.min(99_999, Math.floor(count));
+  if (!Number.isFinite(qty) || qty < 1) return { ok: false, error: 'Jumlah pembelian minimal 1.' };
+  const totalCost = mat.buyPrice * qty;
+  if (state.gold < totalCost) {
+    return {
+      ok: false,
+      error: `Gold tidak cukup (butuh ${totalCost.toLocaleString('id-ID')}g, milik ${state.gold.toLocaleString('id-ID')}g).`,
+    };
+  }
+  return {
+    ok: true,
+    qty,
+    totalCost,
+    state: {
+      ...state,
+      gold: state.gold - totalCost,
+      materials: {
+        ...state.materials,
+        [materialId]: (state.materials[materialId] ?? 0) + qty,
+      },
+    },
+  };
+}
+
+/** Atomic O(1) purchase of battle potions / elixirs / stabilizer with Gold */
+export function buyPotionWithGoldPure(
+  state: GameState,
+  potionId: PotionId,
+  count: number,
+): { ok: false; error: string } | { ok: true; state: GameState; qty: number; totalCost: number } {
+  const def = POTION_MAP[potionId];
+  if (!def) return { ok: false, error: 'Ramuan tidak ditemukan.' };
+  const qty = Math.min(99_999, Math.floor(count));
+  if (!Number.isFinite(qty) || qty < 1) return { ok: false, error: 'Jumlah pembelian minimal 1.' };
+  const totalCost = def.buyPrice * qty;
+  if (state.gold < totalCost) {
+    return {
+      ok: false,
+      error: `Gold tidak cukup untuk ${qty}× ${def.shortName} (butuh ${totalCost.toLocaleString('id-ID')}g).`,
+    };
+  }
+  const nextState: GameState =
+    potionId === 'stabilizer'
+      ? {
+          ...state,
+          gold: state.gold - totalCost,
+          consumables: { ...state.consumables, stabilizer: (state.consumables.stabilizer ?? 0) + qty },
+        }
+      : {
+          ...state,
+          gold: state.gold - totalCost,
+          potions: { ...state.potions, [potionId]: (state.potions[potionId] ?? 0) + qty },
+        };
+  return { ok: true, qty, totalCost, state: nextState };
+}
+
+/** Atomic O(1) batch consumption of buff Elixirs (adds count × durationSec accurately) */
+export function useElixirBatchPure(
+  state: GameState,
+  potionId: BuffPotionId,
+  count: number,
+  nowMs = Date.now(),
+): { ok: false; error: string } | { ok: true; state: GameState; used: number; addedSec: number } {
+  const def = POTION_MAP[potionId];
+  if (!def || def.kind !== 'buff') return { ok: false, error: 'Elixir buff tidak valid.' };
+  const owned = state.potions[potionId] ?? 0;
+  const qty = Math.min(99_999, Math.floor(count));
+  if (!Number.isFinite(qty) || qty < 1) return { ok: false, error: 'Jumlah pemakaian minimal 1.' };
+  if (owned < qty) {
+    return { ok: false, error: `Stok ${def.shortName} tidak cukup (butuh ${qty}, milik ${owned}).` };
+  }
+  const addedSec = qty * def.durationSec;
+  const baseUntil = Math.max(nowMs, state.activeBuffs[potionId] ?? 0);
+  const nextUntil = baseUntil + addedSec * 1000;
+  return {
+    ok: true,
+    used: qty,
+    addedSec,
+    state: {
+      ...state,
+      potions: { ...state.potions, [potionId]: owned - qty },
+      activeBuffs: { ...state.activeBuffs, [potionId]: nextUntil },
+    },
+  };
+}
+
+/** Pure Batch Potion Crafting (1x / 10x / N / Max) for the Forge Alchemy Station */
 export function craftPotionBatchPure(
   state: GameState,
   potionId: PotionId,

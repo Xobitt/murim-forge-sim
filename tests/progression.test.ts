@@ -293,5 +293,22 @@ describe('v3.4.2 Part 2: Codex, Meridian Cultivation, Permanent Pills & Squad Ar
       expect(batchPill.crafted).toBe(10);
       expect(batchPill.state.permanentPills.blade_pill).toBe((convShard.state.permanentPills.blade_pill ?? 0) + 10);
     }
+
+    // v3.5.1 manual count consumePermanentPillPure safely caps at 30/Hero
+    const stocked = {
+      ...convShard.state,
+      permanentPills: { ...convShard.state.permanentPills, blade_pill: 50 },
+      heroPillsConsumed: {
+        ...convShard.state.heroPillsConsumed,
+        kael: { blade_pill: 24, dragon_blood_pill: 0, jade_armor_pill: 0 },
+      },
+    };
+    const manualDrink = consumePermanentPillPure(stocked, 'kael', 'blade_pill', 15);
+    expect(manualDrink.ok).toBe(true);
+    if (manualDrink.ok) {
+      expect(manualDrink.consumed).toBe(6); // 24 + 6 = 30 cap!
+      expect(manualDrink.totalForHero).toBe(30);
+      expect(manualDrink.state.permanentPills.blade_pill).toBe(44);
+    }
   });
 });

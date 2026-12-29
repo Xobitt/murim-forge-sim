@@ -12,6 +12,7 @@ import {
 } from '../../core/engine';
 import type { GameState, MaterialId, PotionId } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 
 const MAT_UNLOCK_TIER: Record<MaterialId, number> = {
   iron_ore: 1,
@@ -28,7 +29,7 @@ interface KioskProps {
   state: GameState;
   onBuyDailyKiosk: (offerId: string) => boolean;
   onBuyMaterial: (materialId: MaterialId, qty: number, opts?: { silent?: boolean }) => boolean;
-  onBuyPotion: (potionId: PotionId, opts?: { silent?: boolean }) => boolean;
+  onBuyPotion: (potionId: PotionId, qtyOrOpts?: number | { silent?: boolean }, opts?: { silent?: boolean }) => boolean;
 }
 
 /** Sub-Tab 2: Kios Harian (Daily 30–50% Discount Deals + Permanent T1–T5 Materials & Potions) */
@@ -98,14 +99,14 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
                       Sisa: <strong className={left > 0 ? 'text-emerald-300' : 'text-rose-400'}>{left}/{offer.dailyLimit}</strong>
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <HoldRepeatButton
                     disabled={!canBuy}
-                    onClick={() => onBuyDailyKiosk(offer.id)}
+                    onAction={() => onBuyDailyKiosk(offer.id)}
+                    repeatBadgePrefix="×"
                     className="btn-murim-gold min-h-[32px] shrink-0 rounded-lg px-3 text-[10px] font-bold disabled:opacity-35"
                   >
                     {left <= 0 ? 'Habis' : 'Beli'}
-                  </button>
+                  </HoldRepeatButton>
                 </div>
               </div>
             );
@@ -125,49 +126,45 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-          {unlockedMaterials.map((mat) => (
-            <div key={mat.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => openItemInfo(mat.id)}
-                  title="Ketuk untuk Panduan Kegunaan & Lokasi Sumber"
-                  className="relative shrink-0 rounded-lg hover:ring-1 hover:ring-amber-400"
-                >
-                  <img src={mat.icon} alt={mat.name} className="h-10 w-10 rounded-lg bg-black/60 p-1 object-contain border border-zinc-700" />
-                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
-                    <Info className="h-2 w-2" />
-                  </span>
-                </button>
-                <div className="min-w-0 leading-tight">
-                  <div className="truncate text-[11px] font-bold text-[#f2ece1]">{mat.name}</div>
-                  <div className="text-[9px] text-zinc-400">
-                    Milik: <strong className="text-emerald-300">{(state.materials[mat.id] ?? 0).toLocaleString('id-ID')}</strong> ·{' '}
-                    <span className="text-amber-300">{mat.buyPrice}g/bh</span>
+          {unlockedMaterials.map((mat) => {
+            const maxBuy = Math.floor(state.gold / Math.max(1, mat.buyPrice));
+            return (
+              <div key={mat.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => openItemInfo(mat.id)}
+                    title="Ketuk untuk Panduan Kegunaan & Lokasi Sumber"
+                    className="relative shrink-0 rounded-lg hover:ring-1 hover:ring-amber-400"
+                  >
+                    <img src={mat.icon} alt={mat.name} className="h-10 w-10 rounded-lg bg-black/60 p-1 object-contain border border-zinc-700" />
+                    <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                      <Info className="h-2 w-2" />
+                    </span>
+                  </button>
+                  <div className="min-w-0 leading-tight">
+                    <div className="truncate text-[11px] font-bold text-[#f2ece1]">{mat.name}</div>
+                    <div className="text-[9px] text-zinc-400">
+                      Milik: <strong className="text-emerald-300">{(state.materials[mat.id] ?? 0).toLocaleString('id-ID')}</strong> ·{' '}
+                      <span className="text-amber-300">{mat.buyPrice}g/bh</span>
+                    </div>
                   </div>
                 </div>
+                <QuantityActionControl
+                  compact
+                  maxQty={maxBuy}
+                  ariaLabelPrefix={`Jumlah beli ${mat.name}`}
+                  variant="gold"
+                  onExecute={(qty) => onBuyMaterial(mat.id, qty, { silent: false })}
+                  formatActionLabel={(qty, isOver) =>
+                    isOver
+                      ? `Kurang Gold (${(qty * mat.buyPrice).toLocaleString('id-ID')}g)`
+                      : `Beli ×${qty.toLocaleString('id-ID')} (${(qty * mat.buyPrice).toLocaleString('id-ID')}g)`
+                  }
+                />
               </div>
-              <div className="grid grid-cols-3 gap-1">
-                {([1, 10, 50] as const).map((qty) => {
-                  const total = mat.buyPrice * qty;
-                  return (
-                    <button
-                      key={qty}
-                      type="button"
-                      disabled={state.gold < total}
-                      onClick={() => onBuyMaterial(mat.id, qty, { silent: false })}
-                      title={`${qty}× ${mat.shortName} = ${total.toLocaleString('id-ID')}g`}
-                      className={`min-h-[30px] rounded-lg text-[9px] font-bold disabled:opacity-35 ${
-                        qty === 50 ? 'btn-murim-gold' : qty === 10 ? 'btn-murim-jade' : 'btn-murim-obsidian text-zinc-200'
-                      }`}
-                    >
-                      {qty}×
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -176,12 +173,13 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
         <h3 className="font-display text-xs sm:text-sm font-bold text-sky-200 flex items-center gap-1.5">
           <FlaskConical className="h-4 w-4 text-sky-400" /> Pasokan Pil Qi &amp; Elixir Alkimia
         </h3>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {POTIONS.map((p) => {
             const owned =
               p.id === 'stabilizer' ? (state.consumables.stabilizer ?? 0) : (state.potions[p.id] ?? 0);
+            const maxBuy = Math.floor(state.gold / Math.max(1, p.buyPrice));
             return (
-              <div key={p.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5">
+              <div key={p.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5 min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
                   <button
                     type="button"
@@ -194,19 +192,23 @@ export const DailyKioskPanel: React.FC<KioskProps> = ({
                   <div className="min-w-0 leading-tight">
                     <div className="truncate text-[11px] font-bold text-[#f2ece1]">{p.shortName}</div>
                     <div className="text-[9px] text-zinc-400">
-                      Milik: <strong className="text-sky-300">{owned}</strong> ·{' '}
+                      Milik: <strong className="text-sky-300">{owned.toLocaleString('id-ID')}</strong> ·{' '}
                       <span className="text-amber-300">{p.buyPrice}g</span>
                     </div>
                   </div>
                 </div>
-                <HoldRepeatButton
-                  disabled={state.gold < p.buyPrice}
-                  onAction={() => onBuyPotion(p.id, { silent: true })}
-                  repeatBadgePrefix="×"
-                  className="btn-murim-obsidian min-h-[30px] w-full rounded-lg text-[10px] font-bold text-sky-200 disabled:opacity-35"
-                >
-                  Beli ({p.buyPrice}g · Tahan)
-                </HoldRepeatButton>
+                <QuantityActionControl
+                  compact
+                  maxQty={maxBuy}
+                  ariaLabelPrefix={`Jumlah beli ${p.shortName}`}
+                  variant="obsidian"
+                  onExecute={(qty) => onBuyPotion(p.id, qty, { silent: false })}
+                  formatActionLabel={(qty, isOver) =>
+                    isOver
+                      ? `Kurang Gold`
+                      : `Beli ×${qty.toLocaleString('id-ID')} (${(qty * p.buyPrice).toLocaleString('id-ID')}g)`
+                  }
+                />
               </div>
             );
           })}

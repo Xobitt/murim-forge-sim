@@ -72,7 +72,7 @@ interface Props {
   onSellItem: (customerId: string, itemId: string, price: number, repDelta: number) => void;
   onNegotiate: (customerId: string, action: 'surcharge' | 'discount' | 'decline') => void;
   onBuyMaterial: (materialId: MaterialId, qty: number, opts?: { silent?: boolean }) => boolean;
-  onBuyPotion: (potionId: PotionId, opts?: { silent?: boolean }) => boolean;
+  onBuyPotion: (potionId: PotionId, qtyOrOpts?: number | { silent?: boolean }, opts?: { silent?: boolean }) => boolean;
   onFulfillSectOrder: (orderId: string) => boolean;
   onRefreshSectOrders: () => boolean;
   onBulkSellFreeItems: (maxRarity: 'common' | 'rare' | 'epic' | 'legendary') => boolean;

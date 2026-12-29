@@ -9,6 +9,7 @@ import {
   TITLE_MAP,
   WORKSHOP_META,
   advanceDayPure,
+  buyPotionWithGoldPure,
   canAffordMaterials,
   claimActivityMilestonePure,
   claimAllQuestsPure,
@@ -17,6 +18,7 @@ import {
   craftPotionBatchPure,
   createCraftedItem,
   createInitialState,
+  formatDurationCompact,
   getAchievementMetric,
   getForgePassReward,
   getTodayKey,
@@ -24,6 +26,7 @@ import {
   incrementQuestProgressPure,
   rollRelicChestBatchPure,
   transmuteMaterialPure,
+  useElixirBatchPure,
 } from '../engine';
 import { services } from '../../services';
 import type {
@@ -163,24 +166,31 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     });
   }, [setState]);
 
-  const handleUsePotion = useCallback((id: BuffPotionId, opts?: { silent?: boolean }): boolean => {
-    const cur = stateRef.current;
-    if ((cur.potions[id] ?? 0) <= 0) return false;
-    const expiresAt = Math.max(Date.now(), cur.activeBuffs[id] ?? 0) + POTION_MAP[id].durationSec * 1000;
-    stateRef.current = {
-      ...cur,
-      potions: { ...cur.potions, [id]: cur.potions[id] - 1 },
-      activeBuffs: { ...cur.activeBuffs, [id]: expiresAt },
-    };
-    setState((prev) => {
-      if ((prev.potions[id] ?? 0) <= 0) return prev;
-      const exp = Math.max(Date.now(), prev.activeBuffs[id] ?? 0) + POTION_MAP[id].durationSec * 1000;
-      return { ...prev, potions: { ...prev.potions, [id]: prev.potions[id] - 1 }, activeBuffs: { ...prev.activeBuffs, [id]: exp } };
-    });
-    playRepeatSfx('quench');
-    if (!opts?.silent) pushToast(`${POTION_MAP[id].name} aktif (+5 menit)!`, 'jade');
-    return true;
-  }, [playRepeatSfx, pushToast, setState, stateRef]);
+  const handleUsePotionBatch = useCallback(
+    (id: BuffPotionId, count: number, opts?: { silent?: boolean }): boolean => {
+      const res = useElixirBatchPure(stateRef.current, id, count, Date.now());
+      if (!res.ok) {
+        if (!opts?.silent) pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      playRepeatSfx('quench');
+      if (!opts?.silent) {
+        pushToast(
+          `${res.used.toLocaleString('id-ID')}× ${POTION_MAP[id].name} aktif (+${formatDurationCompact(res.addedSec)})!`,
+          'jade',
+        );
+      }
+      return true;
+    },
+    [playRepeatSfx, pushToast, setState, stateRef],
+  );
+
+  const handleUsePotion = useCallback(
+    (id: BuffPotionId, opts?: { silent?: boolean }): boolean => handleUsePotionBatch(id, 1, opts),
+    [handleUsePotionBatch],
+  );
 
   const handleCraftPotion = useCallback((id: PotionId, opts?: { silent?: boolean }): boolean => {
     const def = POTION_MAP[id];
@@ -215,10 +225,10 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
   const handleCraftPotionBatch = useCallback(
-    (id: PotionId, count: number | 'max'): boolean => {
+    (id: PotionId, count: number | 'max', opts?: { silent?: boolean }): boolean => {
       const res = craftPotionBatchPure(stateRef.current, id, count);
       if (!res.ok) {
-        pushToast(res.error, 'crimson');
+        if (!opts?.silent) pushToast(res.error, 'crimson');
         return false;
       }
       const nextState = incrementQuestProgressPure(
@@ -230,18 +240,18 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       );
       stateRef.current = nextState;
       setState(nextState);
-      audioEngine.playGong(res.crafted >= 10 ? 'grand' : 'medium');
-      pushToast(`Meracik ${res.crafted}× ${POTION_MAP[id].name}!`, 'jade');
+      playRepeatSfx('quench');
+      if (!opts?.silent) pushToast(`Meracik ${res.crafted.toLocaleString('id-ID')}× ${POTION_MAP[id].name}!`, 'jade');
       return true;
     },
-    [pushToast, setState, stateRef],
+    [playRepeatSfx, pushToast, setState, stateRef],
   );
 
   const handleTransmuteMaterial = useCallback(
-    (recipeId: string, count: number | 'max'): boolean => {
+    (recipeId: string, count: number | 'max', opts?: { silent?: boolean }): boolean => {
       const res = transmuteMaterialPure(stateRef.current, recipeId, count);
       if (!res.ok) {
-        pushToast(res.error, 'crimson');
+        if (!opts?.silent) pushToast(res.error, 'crimson');
         return false;
       }
       const nextState = incrementQuestProgressPure(
@@ -253,32 +263,40 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       );
       stateRef.current = nextState;
       setState(nextState);
-      audioEngine.playGong(res.times >= 10 ? 'grand' : 'medium');
-      pushToast(`Transmutasi ${res.times}× selesai (+${res.totalOut.toLocaleString('id-ID')} hasil)!`, 'jade');
+      playRepeatSfx('gong');
+      if (!opts?.silent) {
+        pushToast(
+          `Transmutasi ${res.times.toLocaleString('id-ID')}× selesai (+${res.totalOut.toLocaleString('id-ID')} hasil)!`,
+          'jade',
+        );
+      }
       return true;
     },
-    [pushToast, setState, stateRef],
+    [playRepeatSfx, pushToast, setState, stateRef],
   );
 
-  const handleBuyPotion = useCallback((id: PotionId, opts?: { silent?: boolean }): boolean => {
-    const def = POTION_MAP[id];
-    const cur = stateRef.current;
-    if (cur.gold < def.buyPrice) return false;
-    stateRef.current =
-      id === 'stabilizer'
-        ? { ...cur, gold: cur.gold - def.buyPrice, consumables: { ...cur.consumables, stabilizer: (cur.consumables.stabilizer ?? 0) + 1 } }
-        : { ...cur, gold: cur.gold - def.buyPrice, potions: { ...cur.potions, [id]: (cur.potions[id] ?? 0) + 1 } };
-    setState((prev) => {
-      if (prev.gold < def.buyPrice) return prev;
-      if (id === 'stabilizer') {
-        return { ...prev, gold: prev.gold - def.buyPrice, consumables: { ...prev.consumables, stabilizer: (prev.consumables.stabilizer ?? 0) + 1 } };
+  const handleBuyPotion = useCallback(
+    (id: PotionId, qtyOrOpts?: number | { silent?: boolean }, maybeOpts?: { silent?: boolean }): boolean => {
+      const qty = typeof qtyOrOpts === 'number' ? qtyOrOpts : 1;
+      const opts = typeof qtyOrOpts === 'number' ? maybeOpts : qtyOrOpts;
+      const res = buyPotionWithGoldPure(stateRef.current, id, qty);
+      if (!res.ok) {
+        if (!opts?.silent) pushToast(res.error, 'crimson');
+        return false;
       }
-      return { ...prev, gold: prev.gold - def.buyPrice, potions: { ...prev.potions, [id]: (prev.potions[id] ?? 0) + 1 } };
-    });
-    playRepeatSfx('coins');
-    if (!opts?.silent) pushToast(`Membeli ${def.name} (${def.buyPrice}g)`, 'amber');
-    return true;
-  }, [playRepeatSfx, pushToast, setState, stateRef]);
+      stateRef.current = res.state;
+      setState(res.state);
+      playRepeatSfx('coins');
+      if (!opts?.silent) {
+        pushToast(
+          `Membeli ${res.qty.toLocaleString('id-ID')}× ${POTION_MAP[id].shortName} (${res.totalCost.toLocaleString('id-ID')}g)`,
+          'amber',
+        );
+      }
+      return true;
+    },
+    [playRepeatSfx, pushToast, setState, stateRef],
+  );
 
   const handleRelicPull = useCallback(
     (count: number, currency: 'ticket' | 'gold'): RelicBatchPullSummary | null => {
@@ -622,6 +640,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
     claimAllInternal,
     handlePatchAutomation,
     handleUsePotion,
+    handleUsePotionBatch,
     handleCraftPotion,
     handleCraftPotionBatch,
     handleTransmuteMaterial,

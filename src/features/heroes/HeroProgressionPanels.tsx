@@ -18,6 +18,7 @@ import {
 } from '../../core/engine';
 import type { ArtifactId, GameState, PermanentPillId, SectLegionBonus, SquadId } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 import { RoleBadge } from '../../components/EnemyPortrait';
 
 interface MeridianPillProps {
@@ -187,7 +188,6 @@ export const HeroMeridianPillPanel: React.FC<MeridianPillProps> = ({
                   ? pillBonus.dragonCount
                   : pillBonus.jadeCount;
             const stock = state.permanentPills?.[pill.id] ?? 0;
-            const canDrink = stock > 0 && consumed < MAX_PERMANENT_PILLS_PER_HERO;
             return (
               <div
                 key={pill.id}
@@ -215,24 +215,21 @@ export const HeroMeridianPillPanel: React.FC<MeridianPillProps> = ({
                     />
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    disabled={!canDrink}
-                    onClick={() => onConsumePill(heroId, pill.id, 1)}
-                    className="btn-murim-jade min-h-[30px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                  >
-                    Minum +1
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!canDrink}
-                    onClick={() => onConsumePill(heroId, pill.id, 'max')}
-                    className="btn-murim-gold min-h-[30px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                  >
-                    +Max
-                  </button>
-                </div>
+                <QuantityActionControl
+                  compact
+                  maxQty={Math.min(stock, Math.max(0, MAX_PERMANENT_PILLS_PER_HERO - consumed))}
+                  maxCap={MAX_PERMANENT_PILLS_PER_HERO}
+                  ariaLabelPrefix={`Jumlah minum ${pill.shortName}`}
+                  variant="jade"
+                  onExecute={(qty) => onConsumePill(heroId, pill.id, qty)}
+                  formatActionLabel={(qty, isOver) =>
+                    consumed >= MAX_PERMANENT_PILLS_PER_HERO
+                      ? 'Maks 30/30'
+                      : isOver
+                        ? 'Stok / Slot Kurang'
+                        : `Minum ×${qty}`
+                  }
+                />
               </div>
             );
           })}

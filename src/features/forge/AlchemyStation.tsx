@@ -25,15 +25,15 @@ import {
 import type { BuffPotionId, GameState, MaterialId, PermanentPillId, PotionId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 
 interface Props {
   state: GameState;
-  onUsePotion: (id: BuffPotionId, opts?: { silent?: boolean }) => boolean;
-  onCraftPotion: (id: PotionId, opts?: { silent?: boolean }) => boolean;
-  onCraftPotionBatch: (id: PotionId, count: number | 'max') => boolean;
-  onBuyPotion: (id: PotionId, opts?: { silent?: boolean }) => boolean;
+  onUsePotionBatch: (id: BuffPotionId, count: number, opts?: { silent?: boolean }) => boolean;
+  onCraftPotionBatch: (id: PotionId, count: number | 'max', opts?: { silent?: boolean }) => boolean;
+  onBuyPotion: (id: PotionId, qtyOrOpts?: number | { silent?: boolean }, opts?: { silent?: boolean }) => boolean;
   onCraftPermanentPillBatch: (id: PermanentPillId, count: number | 'max') => boolean;
-  onTransmuteMaterial: (recipeId: string, count: number | 'max') => boolean;
+  onTransmuteMaterial: (recipeId: string, count: number | 'max', opts?: { silent?: boolean }) => boolean;
   onConvertOverShards: (opts: {
     sourceHeroId: string | 'all';
     targetKind: 'skill_book' | 'hero_shard';
@@ -48,11 +48,10 @@ interface Props {
 
 type AlchemyPanelTab = 'potions' | 'pills' | 'transmute';
 
-/** Dedicated Forge Sub-Tab #5: Full Alchemy Station (Battle Potions, Permanent Pills, Transmutation & ★5 Over-Shard Conversion) */
+/** Dedicated Forge Sub-Tab #5: Full Alchemy Station with Universal QuantityActionControl (v3.5.1) */
 export const AlchemyStation: React.FC<Props> = ({
   state,
-  onUsePotion,
-  onCraftPotion,
+  onUsePotionBatch,
   onCraftPotionBatch,
   onBuyPotion,
   onCraftPermanentPillBatch,
@@ -66,16 +65,19 @@ export const AlchemyStation: React.FC<Props> = ({
   const { nowTs: now } = useTick();
   const [panel, setPanel] = useState<AlchemyPanelTab>('potions');
 
-  // ★5 Over-Shard conversion state
   const overShards = useMemo(() => getOverShardSummary(state), [state]);
   const nonMaxHeroes = useMemo(
     () => HEROES.filter((h) => (state.heroAwakening?.[h.id]?.stars ?? 1) < 5),
     [state.heroAwakening],
   );
   const [targetHeroId, setTargetHeroId] = useState<string>(nonMaxHeroes[0]?.id ?? HEROES[0].id);
+  const [overShardMode, setOverShardMode] = useState<'skill_book' | 'hero_shard'>('skill_book');
 
   const upcycleRecipes = TRANSMUTE_RECIPES.filter((r) => r.group === 'upcycle');
   const recycleRecipes = TRANSMUTE_RECIPES.filter((r) => r.group === 'recycle');
+
+  const overShardUnit = overShardMode === 'skill_book' ? 2 : 3;
+  const maxOverConvert = Math.floor(overShards.totalOverShards / overShardUnit);
 
   return (
     <div className="tab-enter obsidian-glass murim-ornate relative flex h-full flex-col gap-2 overflow-hidden rounded-2xl border border-emerald-500/35 p-2.5 min-h-0">
@@ -153,7 +155,7 @@ export const AlchemyStation: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* PANEL 1: Ramuan & Pil Pertempuran (1x / 10x / Max + Buy + Drink) */}
+      {/* PANEL 1: Ramuan & Pil Pertempuran (Manual Quantity + Hold-Repeat for Racik, Minum Elixir & Beli) */}
       {panel === 'potions' && (
         <div className="relative z-10 grid flex-1 grid-cols-1 content-start gap-2.5 overflow-y-auto pr-0.5 sm:grid-cols-2 lg:grid-cols-3 min-h-0">
           {POTIONS.map((p) => {
@@ -166,13 +168,15 @@ export const AlchemyStation: React.FC<Props> = ({
             });
             if (!Number.isFinite(maxCraft)) maxCraft = 0;
 
+            const maxBuy = Math.floor(state.gold / Math.max(1, p.buyPrice));
             const activeUntil = p.kind === 'buff' ? (state.activeBuffs[p.id as BuffPotionId] ?? 0) : 0;
             const remSec = Math.max(0, Math.ceil((activeUntil - now) / 1000));
+            const minsPerBottle = Math.round((p.durationSec || 300) / 60);
 
             return (
               <div
                 key={p.id}
-                className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/60 p-3"
+                className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/60 p-3 min-w-0"
                 style={{ borderColor: `${p.color}55` }}
               >
                 <div className="space-y-1.5">
@@ -202,77 +206,81 @@ export const AlchemyStation: React.FC<Props> = ({
                   </div>
 
                   {/* Clickable Material Chips */}
-                  <div className="flex flex-wrap gap-1">
-                    {matEntries.map(([mid, qty]) => {
-                      const have = state.materials[mid] ?? 0;
-                      return (
-                        <button
-                          key={mid}
-                          type="button"
-                          onClick={() => onInspectItem(mid)}
-                          title={`Info ${MATERIAL_MAP[mid].name}`}
-                          className={`inline-flex items-center gap-1 rounded border border-zinc-800 bg-black/70 px-1.5 py-0.5 text-[9px] hover:border-amber-400/60 ${
-                            have >= qty ? 'text-zinc-200' : 'text-rose-400'
-                          }`}
-                        >
-                          <img src={MATERIAL_MAP[mid].icon} alt={mid} className="h-3 w-3 object-contain" />
-                          {have}/{qty}
-                        </button>
-                      );
-                    })}
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <div className="flex flex-wrap gap-1">
+                      {matEntries.map(([mid, qty]) => {
+                        const have = state.materials[mid] ?? 0;
+                        return (
+                          <button
+                            key={mid}
+                            type="button"
+                            onClick={() => onInspectItem(mid)}
+                            title={`Info ${MATERIAL_MAP[mid].name}`}
+                            className={`inline-flex items-center gap-1 rounded border border-zinc-800 bg-black/70 px-1.5 py-0.5 text-[9px] hover:border-amber-400/60 ${
+                              have >= qty ? 'text-zinc-200' : 'text-rose-400'
+                            }`}
+                          >
+                            <img src={MATERIAL_MAP[mid].icon} alt={mid} className="h-3 w-3 object-contain" />
+                            {have}/{qty}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {p.kind === 'buff' && (
+                      <HoldRepeatButton
+                        disabled={state.gold < p.buyPrice}
+                        onAction={() => onBuyPotion(p.id, 1, { silent: true })}
+                        repeatBadgePrefix="+"
+                        className="btn-murim-obsidian min-h-[24px] rounded-md px-2 text-[9px] font-bold text-amber-200 disabled:opacity-35"
+                      >
+                        Beli ({p.buyPrice}g)
+                      </HoldRepeatButton>
+                    )}
                   </div>
                 </div>
 
-                {/* Fast Craft 1x / 10x / Max + Buy / Drink */}
-                <div className="space-y-1.5 pt-1 border-t border-zinc-800/80">
-                  <div className="grid grid-cols-3 gap-1">
-                    <HoldRepeatButton
-                      disabled={maxCraft < 1}
-                      onAction={() => onCraftPotion(p.id, { silent: true })}
-                      repeatBadgePrefix="+"
-                      className="btn-murim-jade min-h-[30px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                    >
-                      Racik 1×
-                    </HoldRepeatButton>
-                    <button
-                      type="button"
-                      disabled={maxCraft < 1}
-                      onClick={() => onCraftPotionBatch(p.id, 10)}
-                      className="btn-murim-obsidian min-h-[30px] rounded-lg text-[10px] font-bold text-emerald-200 disabled:opacity-35"
-                    >
-                      10×
-                    </button>
-                    <button
-                      type="button"
-                      disabled={maxCraft < 1}
-                      onClick={() => onCraftPotionBatch(p.id, 'max')}
-                      className="btn-murim-gold min-h-[30px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                    >
-                      Max ({Math.min(999, maxCraft)})
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-1">
-                    <HoldRepeatButton
-                      disabled={state.gold < p.buyPrice}
-                      onAction={() => onBuyPotion(p.id, { silent: true })}
-                      className="btn-murim-obsidian min-h-[30px] rounded-lg text-[10px] font-bold text-amber-200 disabled:opacity-35"
-                    >
-                      Beli ({p.buyPrice}g)
-                    </HoldRepeatButton>
-                    {p.kind === 'buff' ? (
-                      <HoldRepeatButton
-                        disabled={owned <= 0}
-                        onAction={() => onUsePotion(p.id as BuffPotionId, { silent: true })}
-                        className="btn-murim-gold min-h-[30px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                      >
-                        Minum (+5m)
-                      </HoldRepeatButton>
-                    ) : (
-                      <div className="flex items-center justify-center rounded-lg border border-zinc-800 bg-zinc-950/75 text-[9px] text-zinc-400">
-                        {p.id === 'stabilizer' ? 'Dipakai di +10..+90' : 'Otomatis di Raid'}
-                      </div>
-                    )}
-                  </div>
+                {/* Universal Quantity Controls: Racik + Minum Elixir (or Beli for Qi Pill / Stabilizer) */}
+                <div className="space-y-2 border-t border-zinc-800/80 pt-2">
+                  <QuantityActionControl
+                    compact
+                    maxQty={maxCraft}
+                    ariaLabelPrefix={`Jumlah racik ${p.name}`}
+                    variant="jade"
+                    onExecute={(qty) => onCraftPotionBatch(p.id, qty, { silent: false })}
+                    formatActionLabel={(qty, isOver) =>
+                      isOver
+                        ? `Bahan Kurang (Maks ${maxCraft.toLocaleString('id-ID')})`
+                        : `Racik ×${qty.toLocaleString('id-ID')}`
+                    }
+                  />
+
+                  {p.kind === 'buff' ? (
+                    <QuantityActionControl
+                      compact
+                      maxQty={owned}
+                      ariaLabelPrefix={`Jumlah minum ${p.name}`}
+                      variant="gold"
+                      onExecute={(qty) => onUsePotionBatch(p.id as BuffPotionId, qty, { silent: false })}
+                      formatActionLabel={(qty, isOver) =>
+                        isOver
+                          ? `Stok Kurang (Milik ${owned})`
+                          : `Minum ×${qty.toLocaleString('id-ID')} (+${(qty * minsPerBottle).toLocaleString('id-ID')}m)`
+                      }
+                    />
+                  ) : (
+                    <QuantityActionControl
+                      compact
+                      maxQty={maxBuy}
+                      ariaLabelPrefix={`Jumlah beli ${p.name}`}
+                      variant="obsidian"
+                      onExecute={(qty) => onBuyPotion(p.id, qty, { silent: false })}
+                      formatActionLabel={(qty, isOver) =>
+                        isOver
+                          ? 'Gold Kurang'
+                          : `Beli ×${qty.toLocaleString('id-ID')} (${(qty * p.buyPrice).toLocaleString('id-ID')}g)`
+                      }
+                    />
+                  )}
                 </div>
               </div>
             );
@@ -280,7 +288,7 @@ export const AlchemyStation: React.FC<Props> = ({
         </div>
       )}
 
-      {/* PANEL 2: Tungku Pil Abadi (Permanen — 1x / 10x / Max + Shortcut ke Tab Hero) */}
+      {/* PANEL 2: Tungku Pil Abadi (Permanen — QuantityActionControl + Shortcut ke Tab Hero) */}
       {panel === 'pills' && (
         <div className="relative z-10 flex flex-1 flex-col gap-2.5 overflow-y-auto pr-0.5 min-h-0">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 text-[10px] text-emerald-100">
@@ -311,7 +319,7 @@ export const AlchemyStation: React.FC<Props> = ({
               return (
                 <div
                   key={pill.id}
-                  className="flex flex-col justify-between gap-2.5 rounded-2xl border bg-black/60 p-3"
+                  className="flex flex-col justify-between gap-2.5 rounded-2xl border bg-black/60 p-3 min-w-0"
                   style={{ borderColor: `${pill.color}66` }}
                 >
                   <div className="space-y-1.5">
@@ -360,31 +368,18 @@ export const AlchemyStation: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1 border-t border-zinc-800/80 pt-2">
-                    <button
-                      type="button"
-                      disabled={maxCraft < 1}
-                      onClick={() => onCraftPermanentPillBatch(pill.id, 1)}
-                      className="btn-murim-jade min-h-[34px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                    >
-                      1×
-                    </button>
-                    <button
-                      type="button"
-                      disabled={maxCraft < 1}
-                      onClick={() => onCraftPermanentPillBatch(pill.id, 10)}
-                      className="btn-murim-obsidian min-h-[34px] rounded-lg text-[10px] font-bold text-emerald-200 disabled:opacity-35"
-                    >
-                      10×
-                    </button>
-                    <button
-                      type="button"
-                      disabled={maxCraft < 1}
-                      onClick={() => onCraftPermanentPillBatch(pill.id, 'max')}
-                      className="btn-murim-gold min-h-[34px] rounded-lg text-[10px] font-bold disabled:opacity-35"
-                    >
-                      Max ({Math.min(999, maxCraft)})
-                    </button>
+                  <div className="border-t border-zinc-800/80 pt-2">
+                    <QuantityActionControl
+                      maxQty={maxCraft}
+                      ariaLabelPrefix={`Jumlah racik ${pill.name}`}
+                      variant="jade"
+                      onExecute={(qty) => onCraftPermanentPillBatch(pill.id, qty)}
+                      formatActionLabel={(qty, isOver) =>
+                        isOver
+                          ? `Bahan/Gold Kurang (Maks ${maxCraft})`
+                          : `Racik ×${qty.toLocaleString('id-ID')} (${(qty * pill.goldCost).toLocaleString('id-ID')}g)`
+                      }
+                    />
                   </div>
                 </div>
               );
@@ -398,59 +393,80 @@ export const AlchemyStation: React.FC<Props> = ({
         <div className="relative z-10 flex flex-1 flex-col gap-3 overflow-y-auto pr-0.5 min-h-0">
           {/* Hero ★5 Over-Shard Conversion Card */}
           <div className="rounded-2xl border border-amber-400/45 bg-amber-950/20 p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0 flex-1">
                 <h3 className="font-display text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
                   <Sparkles className="h-4 w-4 text-amber-400" />
                   Konversi Kelebihan Shard Hero (★5 Maks)
                 </h3>
                 <p className="text-[10px] text-zinc-300">
-                  Sisa Shard dari Hero ★5: <strong className="text-amber-300">{overShards.totalOverShards} butir</strong> ·
+                  Sisa Shard ★5: <strong className="text-amber-300">{overShards.totalOverShards} butir</strong> ·
                   Rasio: <strong>2× → 1 Kitab Jurus</strong> atau <strong>3× → 1 Shard Hero lain</strong>.
                 </p>
+                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setOverShardMode('skill_book')}
+                    className={`inline-flex min-h-[26px] items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+                      overShardMode === 'skill_book'
+                        ? 'border-amber-400 bg-amber-500/25 text-amber-100'
+                        : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                    }`}
+                  >
+                    <img src={ITEM_ICONS.skill_book} alt="Kitab" className="h-3.5 w-3.5 object-contain" />
+                    → Kitab Jurus (2:1)
+                  </button>
+                  {nonMaxHeroes.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setOverShardMode('hero_shard')}
+                        className={`inline-flex min-h-[26px] items-center gap-1 rounded-lg border px-2 text-[10px] font-bold ${
+                          overShardMode === 'hero_shard'
+                            ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                            : 'border-zinc-700 bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        → Shard Hero (3:1)
+                      </button>
+                      {overShardMode === 'hero_shard' && (
+                        <select
+                          value={targetHeroId}
+                          onChange={(e) => setTargetHeroId(e.target.value)}
+                          className="min-h-[26px] rounded-lg border border-amber-500/40 bg-zinc-950 px-2 text-[10px] font-bold text-amber-200 outline-none"
+                        >
+                          {nonMaxHeroes.map((h) => (
+                            <option key={h.id} value={h.id}>
+                              {h.name} (★{state.heroAwakening?.[h.id]?.stars ?? 1})
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <button
-                  type="button"
-                  disabled={overShards.totalOverShards < 2}
-                  onClick={() =>
-                    onConvertOverShards({ sourceHeroId: 'all', targetKind: 'skill_book', count: 'max' })
+
+              <div className="w-full sm:w-56 shrink-0">
+                <QuantityActionControl
+                  compact
+                  maxQty={maxOverConvert}
+                  ariaLabelPrefix="Jumlah konversi Over-Shard"
+                  variant="gold"
+                  onExecute={(qty) =>
+                    onConvertOverShards({
+                      sourceHeroId: 'all',
+                      targetKind: overShardMode,
+                      targetHeroId: overShardMode === 'hero_shard' ? targetHeroId : undefined,
+                      count: qty,
+                    })
                   }
-                  className="btn-murim-gold inline-flex min-h-[30px] items-center gap-1 rounded-lg px-2.5 text-[10px] font-bold disabled:opacity-35"
-                >
-                  <img src={ITEM_ICONS.skill_book} alt="Kitab" className="h-3.5 w-3.5 object-contain" />
-                  Tukar Semua → Kitab ({Math.floor(overShards.totalOverShards / 2)})
-                </button>
-                {nonMaxHeroes.length > 0 && (
-                  <div className="inline-flex items-center gap-1">
-                    <select
-                      value={targetHeroId}
-                      onChange={(e) => setTargetHeroId(e.target.value)}
-                      className="min-h-[30px] rounded-lg border border-amber-500/40 bg-zinc-950 px-2 text-[10px] font-bold text-amber-200 outline-none"
-                    >
-                      {nonMaxHeroes.map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.name} (★{state.heroAwakening?.[h.id]?.stars ?? 1})
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      disabled={overShards.totalOverShards < 3}
-                      onClick={() =>
-                        onConvertOverShards({
-                          sourceHeroId: 'all',
-                          targetKind: 'hero_shard',
-                          targetHeroId,
-                          count: 'max',
-                        })
-                      }
-                      className="btn-murim-jade min-h-[30px] rounded-lg px-2.5 text-[10px] font-bold disabled:opacity-35"
-                    >
-                      → Shard ({Math.floor(overShards.totalOverShards / 3)})
-                    </button>
-                  </div>
-                )}
+                  formatActionLabel={(qty, isOver) =>
+                    isOver
+                      ? `Over-Shard Kurang (Maks ${maxOverConvert})`
+                      : `Tukar ×${qty} (${qty * overShardUnit} Shard)`
+                  }
+                />
               </div>
             </div>
 
@@ -486,52 +502,43 @@ export const AlchemyStation: React.FC<Props> = ({
                     ? (state.consumables.stabilizer ?? 0)
                     : (state.materials[r.inputId as MaterialId] ?? 0);
                 return (
-                  <div key={r.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onInspectItem(r.inputId)}
-                          className="h-9 w-9 shrink-0 rounded-lg border border-zinc-700 bg-black/70 p-1 hover:border-amber-400"
-                        >
-                          <img src={r.inputIcon} alt={r.inputId} className="h-full w-full object-contain" />
-                        </button>
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-                        <button
-                          type="button"
-                          onClick={() => onInspectItem(r.outputId === 'reforge' ? 'reforge_essence' : r.outputId)}
-                          className="h-9 w-9 shrink-0 rounded-lg border border-emerald-400/60 bg-black/70 p-1 hover:border-amber-400"
-                        >
-                          <img src={r.outputIcon} alt={r.outputId} className="h-full w-full object-contain" />
-                        </button>
-                        <div className="min-w-0 leading-tight">
-                          <div className="text-[11px] font-bold text-[#f2ece1] truncate">{r.label}</div>
-                          <div className="text-[9px] text-zinc-400">
-                            Milik: <strong className={stock >= r.inputQty ? 'text-emerald-300' : 'text-rose-400'}>{stock.toLocaleString('id-ID')}</strong> ·{' '}
-                            <span className="text-amber-300">{r.goldCost}g/×</span>
-                          </div>
+                  <div key={r.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-zinc-800 p-2.5 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onInspectItem(r.inputId)}
+                        className="h-9 w-9 shrink-0 rounded-lg border border-zinc-700 bg-black/70 p-1 hover:border-amber-400"
+                      >
+                        <img src={r.inputIcon} alt={r.inputId} className="h-full w-full object-contain" />
+                      </button>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <button
+                        type="button"
+                        onClick={() => onInspectItem(r.outputId === 'reforge' ? 'reforge_essence' : r.outputId)}
+                        className="h-9 w-9 shrink-0 rounded-lg border border-emerald-400/60 bg-black/70 p-1 hover:border-amber-400"
+                      >
+                        <img src={r.outputIcon} alt={r.outputId} className="h-full w-full object-contain" />
+                      </button>
+                      <div className="min-w-0 leading-tight">
+                        <div className="text-[11px] font-bold text-[#f2ece1] truncate">{r.label}</div>
+                        <div className="text-[9px] text-zinc-400">
+                          Milik: <strong className={stock >= r.inputQty ? 'text-emerald-300' : 'text-rose-400'}>{stock.toLocaleString('id-ID')}</strong> ·{' '}
+                          <span className="text-amber-300">{r.goldCost}g/×</span>
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      {([1, 10, 100, 'max'] as const).map((cnt) => (
-                        <button
-                          key={String(cnt)}
-                          type="button"
-                          disabled={maxCnt < 1}
-                          onClick={() => onTransmuteMaterial(r.id, cnt)}
-                          className={`min-h-[28px] rounded-lg text-[9px] font-bold disabled:opacity-35 ${
-                            cnt === 'max'
-                              ? 'btn-murim-gold'
-                              : cnt === 1
-                                ? 'btn-murim-jade'
-                                : 'btn-murim-obsidian text-zinc-200'
-                          }`}
-                        >
-                          {cnt === 'max' ? `Max(${Math.min(999, maxCnt)})` : `${cnt}×`}
-                        </button>
-                      ))}
-                    </div>
+                    <QuantityActionControl
+                      compact
+                      maxQty={maxCnt}
+                      ariaLabelPrefix={`Jumlah transmutasi ${r.label}`}
+                      variant="jade"
+                      onExecute={(qty) => onTransmuteMaterial(r.id, qty, { silent: false })}
+                      formatActionLabel={(qty, isOver) =>
+                        isOver
+                          ? `Bahan/Gold Kurang (Maks ${maxCnt})`
+                          : `Transmutasi ×${qty.toLocaleString('id-ID')} (+${(qty * r.outputQty).toLocaleString('id-ID')})`
+                      }
+                    />
                   </div>
                 );
               })}
@@ -551,7 +558,7 @@ export const AlchemyStation: React.FC<Props> = ({
                     ? (state.consumables.stabilizer ?? 0)
                     : (state.materials[r.inputId as MaterialId] ?? 0);
                 return (
-                  <div key={r.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-purple-500/30 p-2.5">
+                  <div key={r.id} className="rpg-slot flex flex-col justify-between gap-2 rounded-xl border border-purple-500/30 p-2.5 min-w-0">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -576,25 +583,18 @@ export const AlchemyStation: React.FC<Props> = ({
                         </div>
                       </div>
                     </div>
-                    <div className="grid grid-cols-4 gap-1">
-                      {([1, 10, 100, 'max'] as const).map((cnt) => (
-                        <button
-                          key={String(cnt)}
-                          type="button"
-                          disabled={maxCnt < 1}
-                          onClick={() => onTransmuteMaterial(r.id, cnt)}
-                          className={`min-h-[28px] rounded-lg text-[9px] font-bold disabled:opacity-35 ${
-                            cnt === 'max'
-                              ? 'btn-murim-gold'
-                              : cnt === 1
-                                ? 'btn-murim-jade'
-                                : 'btn-murim-obsidian text-zinc-200'
-                          }`}
-                        >
-                          {cnt === 'max' ? `Max(${Math.min(999, maxCnt)})` : `${cnt}×`}
-                        </button>
-                      ))}
-                    </div>
+                    <QuantityActionControl
+                      compact
+                      maxQty={maxCnt}
+                      ariaLabelPrefix={`Jumlah daur ulang ${r.label}`}
+                      variant="gold"
+                      onExecute={(qty) => onTransmuteMaterial(r.id, qty, { silent: false })}
+                      formatActionLabel={(qty, isOver) =>
+                        isOver
+                          ? `Bahan/Gold Kurang (Maks ${maxCnt})`
+                          : `Daur Ulang ×${qty.toLocaleString('id-ID')} (+${(qty * r.outputQty).toLocaleString('id-ID')})`
+                      }
+                    />
                   </div>
                 );
               })}

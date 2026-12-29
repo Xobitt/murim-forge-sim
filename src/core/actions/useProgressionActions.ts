@@ -110,11 +110,11 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
       );
       stateRef.current = nextState;
       setState(nextState);
-      audioEngine.playGong(res.crafted >= 5 ? 'grand' : 'medium');
-      pushToast(`Meracik ${res.crafted}× ${res.pill.name}!`, 'jade');
+      playRepeatSfx('quench');
+      pushToast(`Meracik ${res.crafted.toLocaleString('id-ID')}× ${res.pill.name}!`, 'jade');
       return true;
     },
-    [pushToast, setState, stateRef],
+    [playRepeatSfx, pushToast, setState, stateRef],
   );
 
   const handleConvertOverShards = useCallback(
@@ -147,14 +147,14 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
       }
       stateRef.current = res.state;
       setState(res.state);
-      audioEngine.playGong('medium');
+      playRepeatSfx('gong');
       pushToast(
         `${HERO_MAP[heroId]?.name} meminum ${res.consumed}× ${PERMANENT_PILL_MAP[pillId].shortName} (${res.totalForHero}/30)!`,
         'jade',
       );
       return true;
     },
-    [pushToast, setState, stateRef],
+    [playRepeatSfx, pushToast, setState, stateRef],
   );
 
   const handleUpgradeArtifact = useCallback(

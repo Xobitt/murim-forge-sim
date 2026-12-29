@@ -7,6 +7,7 @@ import {
   applyNegotiationPure,
   applyShopSalePure,
   bulkSellFreeItemsPure,
+  buyBaseMaterialPure,
   buyDailyKioskOfferPure,
   buyExchangeShopItemPure,
   fulfillSectOrderPure,
@@ -59,25 +60,20 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
   }, [pushToast, setState]);
 
   const handleBuyMaterial = useCallback((materialId: MaterialId, qty: number, opts?: { silent?: boolean }): boolean => {
-    const total = MATERIAL_MAP[materialId].buyPrice * qty;
-    if (stateRef.current.gold < total) {
-      if (!opts?.silent) pushToast('Gold tidak cukup untuk membeli material.', 'crimson');
+    const res = buyBaseMaterialPure(stateRef.current, materialId, qty);
+    if (!res.ok) {
+      if (!opts?.silent) pushToast(res.error, 'crimson');
       return false;
     }
-    stateRef.current = {
-      ...stateRef.current,
-      gold: stateRef.current.gold - total,
-      materials: {
-        ...stateRef.current.materials,
-        [materialId]: (stateRef.current.materials[materialId] ?? 0) + qty,
-      },
-    };
-    setState((prev) =>
-      prev.gold < total
-        ? prev
-        : { ...prev, gold: prev.gold - total, materials: { ...prev.materials, [materialId]: (prev.materials[materialId] ?? 0) + qty } },
-    );
+    stateRef.current = res.state;
+    setState(res.state);
     playRepeatSfx('coins');
+    if (!opts?.silent) {
+      pushToast(
+        `Membeli ${res.qty.toLocaleString('id-ID')}× ${MATERIAL_MAP[materialId].shortName} (${res.totalCost.toLocaleString('id-ID')}g)`,
+        'amber',
+      );
+    }
     return true;
   }, [playRepeatSfx, pushToast, setState, stateRef]);
 
