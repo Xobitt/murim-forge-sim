@@ -2,27 +2,32 @@ import React, { useMemo, useState } from 'react';
 import { Check, Gem, Lock, RefreshCw, Sparkles, Star, Unlock, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
-  GEM_KINDS,
   GEM_META,
   RARITY_META,
   SLOT_LABELS,
   SUBSTAT_GRADE_META,
+  buildEquipmentCpMap,
+  createEquipmentFilter,
+  createGemFilter,
+  filterAndSortEquipment,
+  filterAndSortGems,
   getGachaReforgeCost,
   getGemFuseSuccessRate,
   getGemStatLabel,
   getItemMaxSockets,
   getItemPowerScore,
+  groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  type EquipmentFilterState,
+  type GemFilterState,
 } from '../../core/engine';
 import type { AutoFuseGemsSummary, BatchFuseGemResult, CraftedItem, GameState, GemKind, SubStatGrade } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
+import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
+import { GemFilterBar } from '../../components/GemFilterBar';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
-import {
-  EquipmentFilterTabs,
-  OwnershipBadge,
-  type EquipOwnershipFilter,
-} from '../../components/EquipmentMeta';
+import { OwnershipBadge } from '../../components/EquipmentMeta';
 
 interface Props {
   state: GameState;
@@ -72,7 +77,8 @@ export const SocketReforgeStation: React.FC<Props> = ({
   onGoAscendGem,
   onToast,
 }) => {
-  const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
+  const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
+  const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
   const [selectedGemKey, setSelectedGemKey] = useState<string | null>(null);
   const [autoFuseTarget, setAutoFuseTarget] = useState<2 | 3 | 4 | 5>(4);
   const [fuseBanner, setFuseBanner] = useState<{ tone: 'jade' | 'amber' | 'crimson'; text: string } | null>(null);
@@ -81,41 +87,22 @@ export const SocketReforgeStation: React.FC<Props> = ({
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
-  const cpMap = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
-    return m;
-  }, [state.inventory]);
+  const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
 
   const sortedItems = useMemo(
-    () =>
-      state.inventory
-        .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
-        .sort(
-          (a, b) =>
-            (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
-            getItemMaxSockets(b.rarity) - getItemMaxSockets(a.rarity) ||
-            (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0),
-        ),
-    [cpMap, ownerFilter, state.inventory],
+    () => filterAndSortEquipment(state.inventory, equipFilter, { cpMap, prioritizeEquipped: true }),
+    [cpMap, equipFilter, state.inventory],
   );
-  const selected: CraftedItem | undefined = sortedItems.find((i) => i.id === selectedItemId) ?? sortedItems[0];
+  const displayEntries = useMemo(
+    () => groupEquipmentDisplayEntries(sortedItems, equipFilter.stackDuplicates, cpMap),
+    [cpMap, equipFilter.stackDuplicates, sortedItems],
+  );
+  const selected: CraftedItem | undefined =
+    state.inventory.find((i) => i.id === selectedItemId) ?? displayEntries[0]?.item;
   const maxSockets = selected ? getItemMaxSockets(selected.rarity) : 0;
   const socketed = selected?.gems ?? [];
 
-  const stackedGems = useMemo(() => {
-    const map = new Map<string, { key: string; kind: GemKind; tier: number; stars: number; count: number; sampleId: string }>();
-    state.gems.forEach((g) => {
-      const stars = g.stars ?? 0;
-      const key = `${g.kind}_${g.tier}_${stars}`;
-      const ex = map.get(key);
-      if (ex) ex.count += 1;
-      else map.set(key, { key, kind: g.kind, tier: g.tier, stars, count: 1, sampleId: g.id });
-    });
-    return Array.from(map.values()).sort(
-      (a, b) => b.tier - a.tier || b.stars - a.stars || GEM_KINDS.indexOf(a.kind) - GEM_KINDS.indexOf(b.kind),
-    );
-  }, [state.gems]);
+  const stackedGems = useMemo(() => filterAndSortGems(state.gems, gemFilter), [gemFilter, state.gems]);
 
   const activeGem = stackedGems.find((s) => s.key === selectedGemKey) ?? stackedGems[0] ?? null;
   const canSocketActive = !!selected && !!activeGem && maxSockets > 0 && socketed.length < maxSockets;
@@ -164,26 +151,31 @@ export const SocketReforgeStation: React.FC<Props> = ({
       <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-emerald-500/30 p-2 min-h-0">
         <div className="flex items-center justify-between px-0.5">
           <h3 className="font-display text-[11px] font-bold text-emerald-200">Equipment</h3>
-          <span className="text-[9px] text-zinc-400">{sortedItems.length}</span>
+          <span className="text-[9px] text-zinc-400">{displayEntries.length}</span>
         </div>
-        <EquipmentFilterTabs
-          value={ownerFilter}
-          onChange={setOwnerFilter}
+        <EquipmentFilterBar
+          compact
+          value={equipFilter}
+          onChange={setEquipFilter}
           totalCount={state.inventory.length}
           equippedCount={equippedCount}
           freeCount={freeCount}
         />
         <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
           <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
-            {sortedItems.map((it) => (
+            {displayEntries.map((entry) => (
               <ItemSlotTile
-                key={it.id}
-                item={it}
-                selected={selected?.id === it.id}
+                key={entry.item.id}
+                item={entry.item}
+                selected={selected?.id === entry.item.id || entry.stackedIds.includes(selected?.id ?? '')}
                 onSelect={onSelectItemId}
-                powerScore={cpMap.get(it.id)}
+                powerScore={entry.cp}
+                stackCount={entry.stackCount}
               />
             ))}
+            {displayEntries.length === 0 && (
+              <div className="col-span-full py-8 text-center text-[10px] text-zinc-500">Tidak ada equipment cocok.</div>
+            )}
           </div>
         </div>
       </aside>
@@ -529,6 +521,8 @@ export const SocketReforgeStation: React.FC<Props> = ({
               </button>
             ))}
           </div>
+
+          <GemFilterBar compact value={gemFilter} onChange={setGemFilter} />
         </div>
 
         <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
@@ -542,8 +536,8 @@ export const SocketReforgeStation: React.FC<Props> = ({
                   type="button"
                   title={`${meta.name} T${stack.tier}${stack.stars > 0 ? ` ★${stack.stars}` : ''} · ${getGemStatLabel(stack.kind, stack.tier, stack.stars)} (×${stack.count})`}
                   onClick={() => setSelectedGemKey(stack.key)}
-                  className={`rpg-slot relative flex aspect-square w-full flex-col items-center justify-center rounded-xl border p-1 transition-all ${GEM_TIER_BORDER[stack.tier] ?? 'border-zinc-700'} ${
-                    isSel ? 'ring-2 ring-amber-400 scale-[1.04] z-10' : 'hover:border-amber-400/75'
+                  className={`rpg-slot relative flex aspect-square w-full flex-col items-center justify-center rounded-xl border p-1 transition-colors ${GEM_TIER_BORDER[stack.tier] ?? 'border-zinc-700'} ${
+                    isSel ? 'ring-2 ring-amber-400 border-amber-300 z-10' : 'hover:border-amber-400/75'
                   }`}
                 >
                   <span className="pointer-events-none absolute left-1 top-0.5 text-[8px] font-black text-amber-200">
@@ -554,7 +548,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
                       ★{stack.stars}
                     </span>
                   )}
-                  <img src={meta.icon} alt={meta.name} className="h-[68%] w-[68%] object-contain drop-shadow" />
+                  <img src={meta.icon} alt={meta.name} className="h-[68%] w-[68%] object-contain" />
                   <span className="pointer-events-none absolute bottom-0.5 right-1 rounded bg-black/85 px-1 text-[8px] font-bold text-zinc-100">
                     ×{stack.count}
                   </span>
@@ -562,7 +556,7 @@ export const SocketReforgeStation: React.FC<Props> = ({
               );
             })}
             {stackedGems.length === 0 && (
-              <div className="col-span-full py-8 text-center text-[10px] text-zinc-500">Tas Batu Roh kosong.</div>
+              <div className="col-span-full py-8 text-center text-[10px] text-zinc-500">Tidak ada Batu Roh cocok.</div>
             )}
           </div>
         </div>

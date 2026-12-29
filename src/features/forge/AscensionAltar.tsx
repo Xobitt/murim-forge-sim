@@ -2,12 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Coins, Gem, Layers, RefreshCw, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
-  GEM_KINDS,
   GEM_META,
   ITEM_ICONS,
   MATERIAL_MAP,
   RARITY_META,
+  buildEquipmentCpMap,
+  createEquipmentFilter,
+  createGemFilter,
   estimateBatchAscendItems,
+  filterAndSortEquipment,
+  filterAndSortGems,
   getEligibleAscensionSacrifices,
   getEligibleGemAscensionSacrifices,
   getGemAscensionInfo,
@@ -17,16 +21,22 @@ import {
   getItemPowerScore,
   getStarStatMultiplier,
   getTotalEnhanceStonesInvested,
+  groupEquipmentDisplayEntries,
+  type EquipmentFilterState,
+  type GemFilterState,
 } from '../../core/engine';
 import type { BatchAscensionSummary, CraftedItem, GameState, GemKind, RarityId, SpiritGem } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
+import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
+import { GemFilterBar } from '../../components/GemFilterBar';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
-import {
-  EquipmentFilterTabs,
-  OwnershipBadge,
-  type EquipOwnershipFilter,
-} from '../../components/EquipmentMeta';
+import { OwnershipBadge } from '../../components/EquipmentMeta';
+
+const ASCENSION_FILTER_BASELINE: EquipmentFilterState = createEquipmentFilter({
+  sortBy: 'stars',
+  stackDuplicates: true,
+});
 
 interface Props {
   state: GameState;
@@ -89,8 +99,9 @@ export const AscensionAltar: React.FC<Props> = ({
   onToast,
 }) => {
   const [mode, setMode] = useState<'equipment' | 'gem'>(initialGemId && !initialItemId ? 'gem' : 'equipment');
-  const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
-  const [starFilter, setStarFilter] = useState<'all' | 0 | 1 | 2 | 3 | 4>('all');
+  const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(ASCENSION_FILTER_BASELINE);
+  const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
+  const [gemStarFilter, setGemStarFilter] = useState<'all' | 0 | 1 | 2 | 3 | 4>('all');
   const [selectedItemId, setSelectedItemId] = useState<string | null>(initialItemId ?? state.inventory[0]?.id ?? null);
   const [selectedFodderId, setSelectedFodderId] = useState<string | null>(null);
   const [fodderPickerOpen, setFodderPickerOpen] = useState(false);
@@ -131,11 +142,7 @@ export const AscensionAltar: React.FC<Props> = ({
   const freeCount = state.inventory.length - equippedCount;
 
   // O(N) precomputed CP & eligible fodder count map (eliminates O(N^2 log N) scan inside .map()!)
-  const cpMap = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
-    return m;
-  }, [state.inventory]);
+  const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
 
   const fodderCountMap = useMemo(() => {
     const m = new Map<string, number>();
@@ -148,20 +155,16 @@ export const AscensionAltar: React.FC<Props> = ({
     return m;
   }, [state.inventory]);
 
-  const equipList = useMemo(
-    () =>
-      state.inventory
-        .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
-        .filter((it) => (starFilter === 'all' ? true : Math.floor(it.stars ?? 0) === starFilter))
-        .sort(
-          (a, b) =>
-            (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) ||
-            (b.stars ?? 0) - (a.stars ?? 0) ||
-            (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0),
-        ),
-    [cpMap, ownerFilter, starFilter, state.inventory],
+  const equipSorted = useMemo(
+    () => filterAndSortEquipment(state.inventory, equipFilter, { cpMap, prioritizeEquipped: true }),
+    [cpMap, equipFilter, state.inventory],
   );
-  const mainItem: CraftedItem | undefined = equipList.find((i) => i.id === selectedItemId) ?? equipList[0];
+  const equipEntries = useMemo(
+    () => groupEquipmentDisplayEntries(equipSorted, equipFilter.stackDuplicates, cpMap),
+    [cpMap, equipFilter.stackDuplicates, equipSorted],
+  );
+  const mainItem: CraftedItem | undefined =
+    state.inventory.find((i) => i.id === selectedItemId) ?? equipEntries[0]?.item;
   const itemInfo = mainItem ? getItemAscensionInfo(mainItem) : null;
   const eligibleItemFodders = useMemo(
     () => (mainItem ? getEligibleAscensionSacrifices(state.inventory, mainItem) : []),
@@ -202,11 +205,16 @@ export const AscensionAltar: React.FC<Props> = ({
     () =>
       state.gems
         .filter((g) => g.tier === 5)
-        .filter((g) => (starFilter === 'all' ? true : Math.floor(g.stars ?? 0) === starFilter))
-        .sort((a, b) => (b.stars ?? 0) - (a.stars ?? 0) || GEM_KINDS.indexOf(a.kind) - GEM_KINDS.indexOf(b.kind)),
-    [starFilter, state.gems],
+        .filter((g) => (gemStarFilter === 'all' ? true : Math.floor(g.stars ?? 0) === gemStarFilter)),
+    [gemStarFilter, state.gems],
   );
-  const mainGem: SpiritGem | undefined = t5Gems.find((g) => g.id === selectedGemId) ?? t5Gems[0];
+  const t5Stacks = useMemo(
+    () => filterAndSortGems(t5Gems, { ...gemFilter, tier: 5 }),
+    [gemFilter, t5Gems],
+  );
+  const mainGem: SpiritGem | undefined =
+    t5Gems.find((g) => g.id === selectedGemId) ??
+    (t5Stacks[0] ? t5Gems.find((g) => g.id === t5Stacks[0].sampleId) : undefined);
   const gemInfo = mainGem ? getGemAscensionInfo(mainGem) : null;
   const eligibleGemFodders = useMemo(
     () => (mainGem ? getEligibleGemAscensionSacrifices(state.gems, mainGem) : []),
@@ -248,18 +256,6 @@ export const AscensionAltar: React.FC<Props> = ({
     setFxKey((k) => k + 1);
     onToast(`${res.summary.label}: ${res.summary.resultsSummary}`, res.summary.successes > 0 ? 'jade' : 'amber');
   };
-
-  const t5Stacks = useMemo(() => {
-    const map = new Map<string, { key: string; kind: GemKind; stars: number; count: number; sampleId: string }>();
-    t5Gems.forEach((g) => {
-      const stars = g.stars ?? 0;
-      const key = `${g.kind}_${stars}`;
-      const existing = map.get(key);
-      if (existing) existing.count += 1;
-      else map.set(key, { key, kind: g.kind, stars, count: 1, sampleId: g.id });
-    });
-    return Array.from(map.values());
-  }, [t5Gems]);
 
   const handleAscendEquipment = () => {
     if (!mainItem || !itemInfo || itemInfo.maxed || !chosenItemFodder) return;
@@ -403,41 +399,46 @@ export const AscensionAltar: React.FC<Props> = ({
           </button>
         </div>
 
-        {mode === 'equipment' && (
-          <EquipmentFilterTabs
-            value={ownerFilter}
-            onChange={setOwnerFilter}
+        {mode === 'equipment' ? (
+          <EquipmentFilterBar
+            compact
+            value={equipFilter}
+            onChange={setEquipFilter}
+            baseline={ASCENSION_FILTER_BASELINE}
             totalCount={state.inventory.length}
             equippedCount={equippedCount}
             freeCount={freeCount}
           />
+        ) : (
+          <div className="space-y-1 shrink-0">
+            <GemFilterBar compact hideTierFilter value={gemFilter} onChange={setGemFilter} />
+            <div className="grid grid-cols-6 gap-1">
+              {(['all', 0, 1, 2, 3, 4] as const).map((st) => {
+                const active = gemStarFilter === st;
+                return (
+                  <button
+                    key={String(st)}
+                    type="button"
+                    onClick={() => setGemStarFilter(st)}
+                    className={`min-h-[22px] rounded-md border text-[8.5px] font-bold transition-colors ${
+                      active
+                        ? 'border-amber-400 bg-amber-500/25 text-amber-200'
+                        : 'border-zinc-800 bg-black/50 text-zinc-400 hover:border-amber-500/40'
+                    }`}
+                  >
+                    {st === 'all' ? 'All' : `★${st}`}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
-
-        {/* Star Filter Pills (Semua | ★0 | ★1 | ★2 | ★3 | ★4) */}
-        <div className="grid grid-cols-6 gap-1 shrink-0">
-          {(['all', 0, 1, 2, 3, 4] as const).map((st) => {
-            const active = starFilter === st;
-            return (
-              <button
-                key={String(st)}
-                type="button"
-                onClick={() => setStarFilter(st)}
-                className={`min-h-[24px] rounded-md border text-[9px] font-bold transition-all ${
-                  active
-                    ? 'border-amber-400 bg-amber-500/25 text-amber-200'
-                    : 'border-zinc-800 bg-black/50 text-zinc-400 hover:border-amber-500/40'
-                }`}
-              >
-                {st === 'all' ? 'All' : `★${st}`}
-              </button>
-            );
-          })}
-        </div>
 
         <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
           <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
             {mode === 'equipment'
-              ? equipList.map((it) => {
+              ? equipEntries.map((entry) => {
+                  const it = entry.item;
                   const st = Math.max(0, Math.min(5, Math.floor(it.stars ?? 0)));
                   const key = `${it.blueprintId}|${it.rarity}|${st}`;
                   const selfFree = !it.locked && !it.equippedBy ? 1 : 0;
@@ -446,9 +447,10 @@ export const AscensionAltar: React.FC<Props> = ({
                     <ItemSlotTile
                       key={it.id}
                       item={it}
-                      selected={mainItem?.id === it.id}
+                      selected={mainItem?.id === it.id || entry.stackedIds.includes(mainItem?.id ?? '')}
                       onSelect={setSelectedItemId}
-                      powerScore={cpMap.get(it.id)}
+                      powerScore={entry.cp}
+                      stackCount={entry.stackCount}
                       badgeText={avail > 0 ? `Tmb:${avail}` : undefined}
                       badgeTone="emerald"
                     />
@@ -464,7 +466,7 @@ export const AscensionAltar: React.FC<Props> = ({
                       title={`${meta.name} T5 ★${st.stars} (×${st.count})`}
                       onClick={() => setSelectedGemId(st.sampleId)}
                       className={`rpg-slot relative flex aspect-square w-full flex-col items-center justify-center rounded-xl border border-purple-400/80 p-1 ${
-                        active ? 'ring-2 ring-amber-400 scale-[1.04]' : 'hover:border-amber-400'
+                        active ? 'ring-2 ring-amber-400 border-amber-300' : 'hover:border-amber-400'
                       }`}
                     >
                       <span className="absolute left-1 top-0.5 text-[8px] font-bold text-amber-300">★{st.stars}</span>
@@ -476,11 +478,11 @@ export const AscensionAltar: React.FC<Props> = ({
                   );
                 })}
 
-            {mode === 'equipment' && equipList.length === 0 && (
-              <div className="col-span-full py-8 text-center text-xs text-zinc-500">Tidak ada equipment.</div>
+            {mode === 'equipment' && equipEntries.length === 0 && (
+              <div className="col-span-full py-8 text-center text-xs text-zinc-500">Tidak ada equipment cocok.</div>
             )}
             {mode === 'gem' && t5Stacks.length === 0 && (
-              <div className="col-span-full py-8 text-center text-xs text-zinc-500">Belum ada Batu T5.</div>
+              <div className="col-span-full py-8 text-center text-xs text-zinc-500">Belum ada Batu T5 cocok.</div>
             )}
           </div>
         </div>

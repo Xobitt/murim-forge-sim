@@ -12,6 +12,8 @@ interface Props {
   onSelect?: (id: string) => void;
   /** Precomputed CP score to avoid recalculating inside every tile */
   powerScore?: number;
+  /** Duplicate +0 stack count (primitive prop preserving React.memo); shows ×N pill when > 1 */
+  stackCount?: number;
   /** Primitive bottom pill label (preserves React.memo without fresh JSX nodes) */
   badgeText?: string;
   badgeTone?: 'amber' | 'emerald';
@@ -36,7 +38,7 @@ function getSlotGlow(item: CraftedItem): string {
  * - Bottom: gold/rose stars + tiny colored socket dots
  */
 export const ItemSlotTile: React.FC<Props> = React.memo(
-  ({ item, selected, onClick, onSelect, powerScore, badgeText, badgeTone = 'amber', badgeBottom, dimmed }) => {
+  ({ item, selected, onClick, onSelect, powerScore, stackCount = 1, badgeText, badgeTone = 'amber', badgeBottom, dimmed }) => {
     const rMeta = RARITY_META[item.rarity];
     const hero = item.equippedBy ? HERO_MAP[item.equippedBy] : null;
     const stars = Math.min(5, item.stars ?? 0);
@@ -45,7 +47,8 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
     const glow = getEnhanceGlowClass(item.enhanceLevel);
     const slotGlow = getSlotGlow(item);
     const cp = powerScore ?? getItemPowerScore(item);
-    const tooltip = `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
+    const stackSuffix = stackCount > 1 ? ` (×${stackCount})` : '';
+    const tooltip = `${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''}${stackSuffix} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
 
     const handlePress = () => {
       if (onSelect) onSelect(item.id);
@@ -80,8 +83,8 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
           )}
         </div>
 
-        {/* Top-right: +Enhance level pill */}
-        {item.enhanceLevel > 0 && (
+        {/* Top-right: +Enhance level pill OR ×N duplicate stack pill (stacked items are always +0) */}
+        {item.enhanceLevel > 0 ? (
           <span
             className={`pointer-events-none absolute right-1 top-1 z-10 rounded px-1 py-0 text-[9px] font-black leading-tight border ${
               item.enhanceLevel >= 15
@@ -93,7 +96,11 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
           >
             +{item.enhanceLevel}
           </span>
-        )}
+        ) : stackCount > 1 ? (
+          <span className="pointer-events-none absolute right-1 top-1 z-10 rounded border border-amber-400/65 bg-black/92 px-1 py-0 text-[9px] font-black leading-tight text-amber-200">
+            ×{stackCount}
+          </span>
+        ) : null}
 
         {/* Center Item Icon (zero per-tile CSS drop-shadow filter pass) */}
         <ItemIcon

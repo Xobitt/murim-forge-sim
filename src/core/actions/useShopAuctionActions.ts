@@ -404,7 +404,7 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     return true;
   }, [pushToast, setState, stateRef]);
 
-  const handleBulkSellFreeItems = useCallback((maxRarity: 'common' | 'rare' | 'epic'): boolean => {
+  const handleBulkSellFreeItems = useCallback((maxRarity: 'common' | 'rare' | 'epic' | 'legendary'): boolean => {
     const res = bulkSellFreeItemsPure(stateRef.current, maxRarity);
     if (!res.ok) {
       pushToast(res.error, 'crimson');

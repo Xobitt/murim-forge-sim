@@ -325,14 +325,19 @@ export function refreshSectOrdersPure(
   };
 }
 
-/** Safe Bulk Fast-Sell from Display Rack (ONLY unequipped, unlocked, +0 items up to maxRarity) */
+/** Safe Bulk Fast-Sell from Display Rack (ONLY unequipped, unlocked, +0, ★0 items up to maxRarity) */
 export function bulkSellFreeItemsPure(
   state: GameState,
-  maxRarity: 'common' | 'rare' | 'epic',
+  maxRarity: 'common' | 'rare' | 'epic' | 'legendary',
 ): { ok: false; error: string } | { ok: true; state: GameState; count: number; totalGold: number; repGain: number } {
   const maxRank = RARITY_ORDER_RANK[maxRarity];
   const targets = state.inventory.filter(
-    (it) => !it.locked && !it.equippedBy && (it.enhanceLevel ?? 0) === 0 && RARITY_ORDER_RANK[it.rarity] <= maxRank,
+    (it) =>
+      !it.locked &&
+      !it.equippedBy &&
+      (it.enhanceLevel ?? 0) === 0 &&
+      (it.stars ?? 0) === 0 &&
+      RARITY_ORDER_RANK[it.rarity] <= maxRank,
   );
   if (targets.length === 0) {
     return { ok: false, error: `Tidak ada item bebas (+0) dengan rarity ≤ ${maxRarity.toUpperCase()}.` };

@@ -29,11 +29,17 @@ import {
   RARITY_META,
   SET_MAP,
   SLOT_LABELS,
+  buildEquipmentCpMap,
+  createEquipmentFilter,
+  filterAndSortEquipment,
   findMatchingSectOrderItems,
   getActiveBuffEffects,
   getActiveTitle,
   getShopOfferPrice,
   getStarStatMultiplier,
+  groupEquipmentDisplayEntries,
+  matchesShopCustomerPreference,
+  type EquipmentFilterState,
 } from '../../core/engine';
 import type {
   AuctionAssetKind,
@@ -47,11 +53,17 @@ import type {
   PotionId,
 } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
+import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { AuctionHousePanel } from './AuctionHousePanel';
 import { DailyKioskPanel, ExchangeShopPanel } from './KioskExchangePanels';
+
+const SHOP_RACK_BASELINE: EquipmentFilterState = createEquipmentFilter({
+  sortBy: 'price',
+  stackDuplicates: true,
+});
 
 type ShopMode = 'counter' | 'kiosk' | 'exchange' | 'auction' | 'blackmarket';
 
@@ -63,7 +75,7 @@ interface Props {
   onBuyPotion: (potionId: PotionId, opts?: { silent?: boolean }) => boolean;
   onFulfillSectOrder: (orderId: string) => boolean;
   onRefreshSectOrders: () => boolean;
-  onBulkSellFreeItems: (maxRarity: 'common' | 'rare' | 'epic') => boolean;
+  onBulkSellFreeItems: (maxRarity: 'common' | 'rare' | 'epic' | 'legendary') => boolean;
   onBuyDailyKiosk: (offerId: string) => boolean;
   onBuyExchangeShop: (itemId: string, chosenHeroId?: string) => boolean;
   onCreatePlayerAuction: (payload: {
@@ -116,36 +128,54 @@ export const ShopTab: React.FC<Props> = ({
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(state.customers[0]?.id ?? null);
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [showEnhancedInRack, setShowEnhancedInRack] = useState(false);
-  const [bulkRarity, setBulkRarity] = useState<'common' | 'rare' | 'epic'>('rare');
+  const [npcMatchOnly, setNpcMatchOnly] = useState(false);
+  const [rackFilter, setRackFilter] = useState<EquipmentFilterState>(SHOP_RACK_BASELINE);
+  const [bulkRarity, setBulkRarity] = useState<'common' | 'rare' | 'epic' | 'legendary'>('rare');
   const [autoOpen, setAutoOpen] = useState(false);
 
   const event = EVENT_MAP[state.eventId];
   const activeCustomer: Customer | undefined =
     state.customers.find((c) => c.id === selectedCustomerId) ?? state.customers[0];
 
-  // Safe Display Rack: hides equipped, locked, AND +1+ enhanced items by default!
-  const sellableItems = useMemo(
-    () =>
-      state.inventory
-        .filter((it) => !it.locked && !it.equippedBy && (showEnhancedInRack || (it.enhanceLevel ?? 0) === 0))
-        .sort((a, b) => {
-          if (!activeCustomer) return b.baseValue - a.baseValue;
-          const aMatch =
-            (a.slot === activeCustomer.requestedSlot ? 2 : 0) +
-            (activeCustomer.requestedSetId && a.setId === activeCustomer.requestedSetId ? 2 : 0);
-          const bMatch =
-            (b.slot === activeCustomer.requestedSlot ? 2 : 0) +
-            (activeCustomer.requestedSetId && b.setId === activeCustomer.requestedSetId ? 2 : 0);
-          return bMatch - aMatch || b.baseValue - a.baseValue;
-        }),
-    [activeCustomer, showEnhancedInRack, state.inventory],
-  );
+  const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
 
-  // Bulk fast-sell preview (strictly +0, unequipped, unlocked)
+  // Safe Display Rack: hides equipped, locked, AND +1+ enhanced items by default + unified filters + NPC Match!
+  const sellableEntries = useMemo(() => {
+    const base = state.inventory.filter(
+      (it) =>
+        !it.locked &&
+        !it.equippedBy &&
+        (showEnhancedInRack || (it.enhanceLevel ?? 0) === 0) &&
+        (!npcMatchOnly || matchesShopCustomerPreference(it, activeCustomer)),
+    );
+    const sorted = filterAndSortEquipment(base, rackFilter, {
+      cpMap,
+      priceFn: (it) => (activeCustomer ? getShopOfferPrice(it, activeCustomer, state) : it.baseValue),
+    });
+    if (rackFilter.sortBy === 'price' && activeCustomer && !npcMatchOnly) {
+      sorted.sort((a, b) => {
+        const aM =
+          (a.slot === activeCustomer.requestedSlot ? 2 : 0) +
+          (activeCustomer.requestedSetId && a.setId === activeCustomer.requestedSetId ? 2 : 0);
+        const bM =
+          (b.slot === activeCustomer.requestedSlot ? 2 : 0) +
+          (activeCustomer.requestedSetId && b.setId === activeCustomer.requestedSetId ? 2 : 0);
+        return bM - aM || getShopOfferPrice(b, activeCustomer, state) - getShopOfferPrice(a, activeCustomer, state);
+      });
+    }
+    return groupEquipmentDisplayEntries(sorted, rackFilter.stackDuplicates, cpMap);
+  }, [activeCustomer, cpMap, npcMatchOnly, rackFilter, showEnhancedInRack, state]);
+
+  // Bulk fast-sell preview (strictly +0, ★0, unequipped, unlocked)
   const bulkSellEstimate = useMemo(() => {
     const maxRank = BULK_RARITY_RANK[bulkRarity];
     const items = state.inventory.filter(
-      (it) => !it.locked && !it.equippedBy && (it.enhanceLevel ?? 0) === 0 && (BULK_RARITY_RANK[it.rarity] ?? 9) <= maxRank,
+      (it) =>
+        !it.locked &&
+        !it.equippedBy &&
+        (it.enhanceLevel ?? 0) === 0 &&
+        (it.stars ?? 0) === 0 &&
+        (BULK_RARITY_RANK[it.rarity] ?? 9) <= maxRank,
     );
     const rackMult = 1 + (state.upgrades.rack - 1) * 0.08;
     const repMult = 1 + Math.min(0.35, state.reputation / 400);
@@ -164,7 +194,8 @@ export const ShopTab: React.FC<Props> = ({
   }, [bulkRarity, state]);
 
   const chosenItem: CraftedItem | undefined =
-    sellableItems.find((i) => i.id === selectedItemId) ?? sellableItems[0];
+    sellableEntries.find((e) => e.item.id === selectedItemId || e.stackedIds.includes(selectedItemId ?? ''))?.item ??
+    sellableEntries[0]?.item;
 
   const offerPrice =
     chosenItem && activeCustomer ? getShopOfferPrice(chosenItem, activeCustomer, state) : 0;
@@ -604,39 +635,70 @@ export const ShopTab: React.FC<Props> = ({
 
           {/* Right: Safe Display Rack (+0 only by default) + Jual Cepat Massal */}
           <aside className="relative z-10 flex flex-col gap-1.5 border-t border-amber-500/25 bg-[#0c0a10]/94 p-2 md:border-l md:border-t-0 min-h-0 overflow-hidden">
-            <div className="flex items-center justify-between px-0.5 shrink-0">
-              <h3 className="font-display text-[11px] font-bold text-amber-200">
-                Rak Pajang ({sellableItems.length})
+            <div className="flex items-center justify-between gap-1 px-0.5 shrink-0">
+              <h3 className="font-display text-[11px] font-bold text-amber-200 truncate">
+                Rak Pajang ({sellableEntries.length})
               </h3>
-              <button
-                type="button"
-                onClick={() => setShowEnhancedInRack((v) => !v)}
-                title="Secara default item +1+ disembunyikan agar senjata utama tidak terjual tak sengaja"
-                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[8px] font-bold ${
-                  showEnhancedInRack
-                    ? 'border-rose-400/70 bg-rose-950/60 text-rose-200'
-                    : 'border-zinc-700 bg-zinc-900/80 text-zinc-400'
-                }`}
-              >
-                {showEnhancedInRack ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
-                {showEnhancedInRack ? '+1+ Tampil' : '+1+ Aman'}
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setNpcMatchOnly((v) => !v)}
+                  title={
+                    activeCustomer
+                      ? `Tampilkan hanya ${SLOT_LABELS[activeCustomer.requestedSlot]} sesuai permintaan ${activeCustomer.name}`
+                      : 'Filter sesuai permintaan NPC aktif'
+                  }
+                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[8px] font-bold transition-colors ${
+                    npcMatchOnly
+                      ? 'border-emerald-400 bg-emerald-600 text-black'
+                      : 'border-emerald-500/45 bg-emerald-950/50 text-emerald-200 hover:border-emerald-400'
+                  }`}
+                >
+                  <Sparkles className="h-2.5 w-2.5" />
+                  <span>
+                    Sesuai NPC{activeCustomer ? ` (${SLOT_LABELS[activeCustomer.requestedSlot]})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowEnhancedInRack((v) => !v)}
+                  title="Secara default item +1+ disembunyikan agar senjata utama tidak terjual tak sengaja"
+                  className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[8px] font-bold ${
+                    showEnhancedInRack
+                      ? 'border-rose-400/70 bg-rose-950/60 text-rose-200'
+                      : 'border-zinc-700 bg-zinc-900/80 text-zinc-400'
+                  }`}
+                >
+                  {showEnhancedInRack ? <Eye className="h-2.5 w-2.5" /> : <EyeOff className="h-2.5 w-2.5" />}
+                  {showEnhancedInRack ? '+1+' : '+0'}
+                </button>
+              </div>
             </div>
+
+            <EquipmentFilterBar
+              compact
+              hideStatusFilter
+              allowPriceSort
+              value={rackFilter}
+              onChange={setRackFilter}
+              baseline={SHOP_RACK_BASELINE}
+            />
 
             {/* Bulk Fast Sell Bar */}
             <div className="rounded-xl border border-amber-500/30 bg-black/60 p-1.5 space-y-1 shrink-0">
               <div className="flex items-center justify-between gap-1 text-[9px]">
                 <span className="font-bold text-amber-200 inline-flex items-center gap-1">
-                  <Zap className="h-2.5 w-2.5 text-amber-400" /> Jual Massal (+0)
+                  <Zap className="h-2.5 w-2.5 text-amber-400" /> Jual Massal (+0 ★0)
                 </span>
                 <select
                   value={bulkRarity}
-                  onChange={(e) => setBulkRarity(e.target.value as 'common' | 'rare' | 'epic')}
+                  onChange={(e) => setBulkRarity(e.target.value as 'common' | 'rare' | 'epic' | 'legendary')}
                   className="rounded border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] font-bold text-zinc-200 outline-none"
                 >
-                  <option value="common">Common</option>
+                  <option value="common">≤ Common</option>
                   <option value="rare">≤ Rare</option>
                   <option value="epic">≤ Epic</option>
+                  <option value="legendary">≤ Legendary</option>
                 </select>
               </div>
               <button
@@ -647,29 +709,34 @@ export const ShopTab: React.FC<Props> = ({
               >
                 {bulkSellEstimate.count > 0
                   ? `Jual ${bulkSellEstimate.count} Item (+${bulkSellEstimate.totalGold.toLocaleString('id-ID')}g)`
-                  : 'Tidak ada item (+0) cocok'}
+                  : 'Tidak ada item (+0 ★0) cocok'}
               </button>
             </div>
 
             <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
               <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
-                {sellableItems.map((item) => {
+                {sellableEntries.map((entry) => {
+                  const item = entry.item;
                   const price = activeCustomer ? getShopOfferPrice(item, activeCustomer, state) : item.baseValue;
                   const match = !!activeCustomer && item.slot === activeCustomer.requestedSlot;
                   return (
                     <ItemSlotTile
                       key={item.id}
                       item={item}
-                      selected={chosenItem?.id === item.id}
+                      selected={chosenItem?.id === item.id || entry.stackedIds.includes(chosenItem?.id ?? '')}
                       onSelect={setSelectedItemId}
+                      powerScore={entry.cp}
+                      stackCount={entry.stackCount}
                       badgeText={`${price}g${match ? '★' : ''}`}
                       badgeTone={match ? 'emerald' : 'amber'}
                     />
                   );
                 })}
-                {sellableItems.length === 0 && (
+                {sellableEntries.length === 0 && (
                   <div className="col-span-full py-6 text-center text-[10px] text-zinc-500">
-                    Rak kosong (item dipakai/terkunci/+1+ terlindungi).
+                    {npcMatchOnly
+                      ? `Tidak ada ${activeCustomer ? SLOT_LABELS[activeCustomer.requestedSlot] : 'item'} bebas cocok.`
+                      : 'Rak kosong (item dipakai/terkunci/+1+ terlindungi).'}
                   </div>
                 )}
               </div>

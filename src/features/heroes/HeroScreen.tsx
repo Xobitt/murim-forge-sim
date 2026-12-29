@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -7,6 +7,7 @@ import {
   Gem,
   Gift,
   Hammer,
+  Layers,
   Lock,
   Shield,
   Sparkles,
@@ -34,11 +35,14 @@ import {
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   SUBSTAT_GRADE_META,
+  buildEquipmentCpMap,
   calcSectLegionBonus,
   canUnlockSquad,
   computeAllHeroStats,
   computeHeroStats,
+  createEquipmentFilter,
   evaluateSquadFormation,
+  filterAndSortEquipment,
   getAwakeningStatMultiplier,
   getGemStatLabel,
   getHeroAwakeningInfo,
@@ -48,9 +52,11 @@ import {
   getItemPowerScore,
   getSkillEffectiveValues,
   getSkillUpgradeCost,
+  groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  type EquipmentFilterState,
 } from '../../core/engine';
-import type { CraftedItem, QiReactionId, SlotId, SquadId } from '../../core/types';
+import type { CraftedItem, QiReactionId, RarityId, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { FormationBadge, RoleBadge } from '../../components/EnemyPortrait';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -135,20 +141,34 @@ export const HeroScreen: React.FC = () => {
     return computeHeroStats(previewState, selectedHero.id).cp;
   }, [heroAwk.shards, heroAwk.stars, heroStats.cp, nextStarLevel, selectedHero.id, state]);
 
+  const [gearFilter, setGearFilter] = useState<EquipmentFilterState>(() =>
+    createEquipmentFilter({ stackDuplicates: true }),
+  );
+  const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
+
   const equippedSlotItem: CraftedItem | null = useMemo(() => {
     if (!equipSlot) return null;
     const id = heroLoadout[equipSlot];
     return id ? state.inventory.find((i) => i.id === id) ?? null : null;
   }, [equipSlot, heroLoadout, state.inventory]);
 
-  const equippedSlotCp = equippedSlotItem ? getItemPowerScore(equippedSlotItem) : 0;
+  const equippedSlotCp = equippedSlotItem ? (cpMap.get(equippedSlotItem.id) ?? getItemPowerScore(equippedSlotItem)) : 0;
 
-  const slotCandidates = useMemo(() => {
+  const slotCandidateEntries = useMemo(() => {
     if (!equipSlot) return [];
-    return state.inventory
-      .filter((it) => it.slot === equipSlot && !it.equippedBy)
-      .sort((a, b) => getItemPowerScore(b) - getItemPowerScore(a));
-  }, [equipSlot, state.inventory]);
+    const pool = state.inventory.filter((it) => it.slot === equipSlot && !it.equippedBy);
+    const sorted = filterAndSortEquipment(pool, { ...gearFilter, slot: 'all', status: 'all' }, { cpMap });
+    return groupEquipmentDisplayEntries(sorted, gearFilter.stackDuplicates, cpMap);
+  }, [cpMap, equipSlot, gearFilter, state.inventory]);
+
+  const handleQuickEquip = useCallback(
+    (itemId: string) => {
+      if (!equipSlot) return;
+      g.handleEquipItem(selectedHero.id, equipSlot, itemId);
+      setEquipSlot(null);
+    },
+    [equipSlot, g, selectedHero.id],
+  );
 
   const handleSelectSquad = (sid: SquadId) => {
     setActiveSquadId(sid);
@@ -1106,73 +1126,172 @@ export const HeroScreen: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Right Column: Replace Equipment Candidates with CP Delta Badge */}
+                {/* Right Column: Replace Equipment Candidates with Compact Filter + CP Delta Badge */}
                 <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-black/45 p-3 min-h-0">
-                  <div className="mb-2 flex items-center justify-between text-[11px] font-bold text-zinc-200 shrink-0">
-                    <span>Ganti {SLOT_LABELS[equipSlot]} ({slotCandidates.length} bebas)</span>
-                    <span className="text-[9px] font-normal text-zinc-400">Selisih CP</span>
+                  <div className="mb-1.5 flex items-center justify-between gap-1 text-[11px] font-bold text-zinc-200 shrink-0">
+                    <span>Ganti {SLOT_LABELS[equipSlot]} ({slotCandidateEntries.length})</span>
+                    <button
+                      type="button"
+                      onClick={() => setGearFilter((f) => ({ ...f, stackDuplicates: !f.stackDuplicates }))}
+                      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[8.5px] font-bold ${
+                        gearFilter.stackDuplicates
+                          ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
+                          : 'border-zinc-700 bg-black/60 text-zinc-400'
+                      }`}
+                    >
+                      <Layers className="h-2.5 w-2.5" /> Tumpuk +0
+                    </button>
+                  </div>
+                  <div className="mb-2 grid grid-cols-3 gap-1 shrink-0">
+                    <select
+                      aria-label="Filter Tier Ganti Gear"
+                      value={String(gearFilter.tier)}
+                      onChange={(e) =>
+                        setGearFilter((f) => ({
+                          ...f,
+                          tier: e.target.value === 'all' ? 'all' : (Number(e.target.value) as 1 | 2 | 3 | 4 | 5),
+                        }))
+                      }
+                      className="rounded-md border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
+                    >
+                      <option value="all">Tier: All</option>
+                      <option value="5">T5</option>
+                      <option value="4">T4</option>
+                      <option value="3">T3</option>
+                      <option value="2">T2</option>
+                      <option value="1">T1</option>
+                    </select>
+                    <select
+                      aria-label="Filter Rarity Ganti Gear"
+                      value={gearFilter.rarity}
+                      onChange={(e) => setGearFilter((f) => ({ ...f, rarity: e.target.value as 'all' | RarityId }))}
+                      className="rounded-md border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
+                    >
+                      <option value="all">Rarity: All</option>
+                      <option value="mythic">Mythic</option>
+                      <option value="legendary">Legendary</option>
+                      <option value="epic">Epic</option>
+                      <option value="rare">Rare</option>
+                      <option value="common">Common</option>
+                    </select>
+                    <select
+                      aria-label="Urutkan Ganti Gear"
+                      value={gearFilter.sortBy}
+                      onChange={(e) =>
+                        setGearFilter((f) => ({ ...f, sortBy: e.target.value as 'cp' | 'enhance' | 'stars' }))
+                      }
+                      className="rounded-md border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
+                    >
+                      <option value="cp">Urut: Selisih CP</option>
+                      <option value="enhance">Urut: Level+</option>
+                      <option value="stars">Urut: Bintang</option>
+                    </select>
                   </div>
                   <div className="flex-1 overflow-y-auto pr-1 min-h-0">
-                    {slotCandidates.length > 0 ? (
+                    {slotCandidateEntries.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {slotCandidates.map((it) => {
-                          const delta = getItemPowerScore(it) - equippedSlotCp;
+                        {slotCandidateEntries.map((entry) => {
+                          const delta = entry.cp - equippedSlotCp;
                           return (
                             <ItemSlotTile
-                              key={it.id}
-                              item={it}
-                              onClick={() => {
-                                g.handleEquipItem(selectedHero.id, equipSlot, it.id);
-                                setEquipSlot(null);
-                              }}
-                              badgeBottom={
-                                <span
-                                  className={`rounded px-1 text-[7px] font-bold border ${
-                                    delta >= 0
-                                      ? 'bg-emerald-950/95 text-emerald-300 border-emerald-500/50'
-                                      : 'bg-rose-950/95 text-rose-300 border-rose-500/50'
-                                  }`}
-                                >
-                                  {delta >= 0 ? `+${delta.toLocaleString('id-ID')}` : delta.toLocaleString('id-ID')}
-                                </span>
-                              }
+                              key={entry.item.id}
+                              item={entry.item}
+                              onSelect={handleQuickEquip}
+                              powerScore={entry.cp}
+                              stackCount={entry.stackCount}
+                              badgeText={delta >= 0 ? `+${delta.toLocaleString('id-ID')}` : delta.toLocaleString('id-ID')}
+                              badgeTone={delta >= 0 ? 'emerald' : 'amber'}
                             />
                           );
                         })}
                       </div>
                     ) : (
                       <div className="py-10 text-center text-xs text-zinc-500">
-                        Tidak ada {SLOT_LABELS[equipSlot]} bebas lain di Tas.
+                        Tidak ada {SLOT_LABELS[equipSlot]} bebas cocok di Tas.
                       </div>
                     )}
                   </div>
                 </div>
               </div>
             ) : (
-              <div className="flex-1 overflow-y-auto pr-1 min-h-0">
-                {slotCandidates.length > 0 ? (
-                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                    {slotCandidates.map((it) => (
-                      <ItemSlotTile
-                        key={it.id}
-                        item={it}
-                        onClick={() => {
-                          g.handleEquipItem(selectedHero.id, equipSlot, it.id);
-                          setEquipSlot(null);
-                        }}
-                        badgeBottom={
-                          <span className="rounded bg-black/90 px-1 text-[7px] font-bold text-amber-300">
-                            CP {getItemPowerScore(it).toLocaleString('id-ID')}
-                          </span>
-                        }
-                      />
-                    ))}
-                  </div>
-                ) : (
-                  <div className="py-10 text-center text-xs text-zinc-500">
-                    Tidak ada {SLOT_LABELS[equipSlot]} bebas di Tas. Tempa dulu di Bengkel!
-                  </div>
-                )}
+              <div className="flex flex-1 flex-col gap-2 overflow-hidden min-h-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <select
+                    aria-label="Filter Tier Pasang Gear"
+                    value={String(gearFilter.tier)}
+                    onChange={(e) =>
+                      setGearFilter((f) => ({
+                        ...f,
+                        tier: e.target.value === 'all' ? 'all' : (Number(e.target.value) as 1 | 2 | 3 | 4 | 5),
+                      }))
+                    }
+                    className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
+                  >
+                    <option value="all">Tier: All</option>
+                    <option value="5">T5</option>
+                    <option value="4">T4</option>
+                    <option value="3">T3</option>
+                    <option value="2">T2</option>
+                    <option value="1">T1</option>
+                  </select>
+                  <select
+                    aria-label="Filter Rarity Pasang Gear"
+                    value={gearFilter.rarity}
+                    onChange={(e) => setGearFilter((f) => ({ ...f, rarity: e.target.value as 'all' | RarityId }))}
+                    className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
+                  >
+                    <option value="all">Rarity: All</option>
+                    <option value="mythic">Mythic</option>
+                    <option value="legendary">Legendary</option>
+                    <option value="epic">Epic</option>
+                    <option value="rare">Rare</option>
+                    <option value="common">Common</option>
+                  </select>
+                  <select
+                    aria-label="Urutkan Pasang Gear"
+                    value={gearFilter.sortBy}
+                    onChange={(e) =>
+                      setGearFilter((f) => ({ ...f, sortBy: e.target.value as 'cp' | 'enhance' | 'stars' }))
+                    }
+                    className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
+                  >
+                    <option value="cp">Urut: CP</option>
+                    <option value="enhance">Urut: Level+</option>
+                    <option value="stars">Urut: Bintang</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setGearFilter((f) => ({ ...f, stackDuplicates: !f.stackDuplicates }))}
+                    className={`ml-auto inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[10px] font-bold ${
+                      gearFilter.stackDuplicates
+                        ? 'border-amber-400/80 bg-amber-500/20 text-amber-200'
+                        : 'border-zinc-700 bg-black/60 text-zinc-400'
+                    }`}
+                  >
+                    <Layers className="h-3 w-3" /> Tumpuk +0
+                  </button>
+                </div>
+                <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+                  {slotCandidateEntries.length > 0 ? (
+                    <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
+                      {slotCandidateEntries.map((entry) => (
+                        <ItemSlotTile
+                          key={entry.item.id}
+                          item={entry.item}
+                          onSelect={handleQuickEquip}
+                          powerScore={entry.cp}
+                          stackCount={entry.stackCount}
+                          badgeText={`CP ${entry.cp.toLocaleString('id-ID')}`}
+                          badgeTone="amber"
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-10 text-center text-xs text-zinc-500">
+                      Tidak ada {SLOT_LABELS[equipSlot]} bebas cocok di Tas. Tempa dulu di Bengkel!
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

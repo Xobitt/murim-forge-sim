@@ -19,7 +19,6 @@ import { useGame } from '../../core/GameContext';
 import { useTick } from '../../core/TickContext';
 import {
   EVENT_MAP,
-  GEM_KINDS,
   GEM_META,
   HEROES,
   ITEM_ICONS,
@@ -32,21 +31,47 @@ import {
   SETS,
   SLOT_LABELS,
   SUBSTAT_GRADE_META,
+  buildEquipmentCpMap,
+  createEquipmentFilter,
+  createGemFilter,
+  filterAndSortEquipment,
+  filterAndSortGems,
   formatDurationCompact,
   getGemStatLabel,
   getItemEffectiveStats,
   getItemMaxEnhance,
   getItemPowerScore,
   getSalvageYield,
+  groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  type EquipmentFilterState,
+  type GemFilterState,
+  type MaterialBagCategory,
 } from '../../core/engine';
-import type { BuffPotionId, InventorySubTab, MaterialId, RarityId, SetId } from '../../core/types';
+import type { BuffPotionId, InventorySubTab, MaterialId, SetId } from '../../core/types';
+import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
+import { GemFilterBar } from '../../components/GemFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 
-type SortKey = 'cp' | 'rarity' | 'stars' | 'set';
-const RARITY_SCORE: Record<RarityId, number> = { common: 1, rare: 2, epic: 3, legendary: 4, mythic: 5 };
+const BAG_CATEGORY_PILLS: { id: MaterialBagCategory; label: string }[] = [
+  { id: 'all', label: 'Semua' },
+  { id: 'forging', label: 'Bahan Tempa' },
+  { id: 'enhance', label: 'Penguatan' },
+  { id: 'hero', label: 'Progresi Hero' },
+  { id: 'consumable', label: 'Ramuan' },
+];
+
+const FORGING_MAT_IDS = new Set<MaterialId>([
+  'iron_ore',
+  'jade_crystal',
+  'demon_core',
+  'phoenix_ingot',
+  'dragon_scale',
+  'celestial_essence',
+  'blueprint_scroll',
+]);
 
 /** Clean Universal RPG Bag (4 Categories: Equipment | Batu Roh | Material | Ramuan & Item Lain) */
 export const InventoryTab: React.FC = () => {
@@ -55,50 +80,32 @@ export const InventoryTab: React.FC = () => {
   const { state } = g;
 
   const [subTab, setSubTab] = useState<InventorySubTab>('equipment');
-  const [rarityFilter, setRarityFilter] = useState<'all' | RarityId>('all');
+  const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [setFilter, setSetFilter] = useState<'all' | SetId>('all');
-  const [sortBy, setSortBy] = useState<SortKey>('cp');
+  const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
+  const [bagCat, setBagCat] = useState<MaterialBagCategory>('all');
   const [selectedId, setSelectedId] = useState<string | null>(state.inventory[0]?.id ?? null);
 
   const event = EVENT_MAP[state.eventId];
+  const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
+  const freeCount = state.inventory.length - equippedCount;
 
-  const cpMap = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
-    return m;
-  }, [state.inventory]);
+  const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
 
-  const filtered = useMemo(() => {
-    const list = state.inventory
-      .filter((it) => (rarityFilter === 'all' ? true : it.rarity === rarityFilter))
-      .filter((it) => (setFilter === 'all' ? true : it.setId === setFilter));
-    return list.sort((a, b) => {
-      const cpDiff = (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0);
-      if (sortBy === 'rarity') return RARITY_SCORE[b.rarity] - RARITY_SCORE[a.rarity] || cpDiff;
-      if (sortBy === 'stars') return (b.stars ?? 0) - (a.stars ?? 0) || cpDiff;
-      if (sortBy === 'set') return a.setId.localeCompare(b.setId) || cpDiff;
-      return cpDiff;
-    });
-  }, [cpMap, rarityFilter, setFilter, sortBy, state.inventory]);
+  const filteredEntries = useMemo(() => {
+    const bySet =
+      setFilter === 'all' ? state.inventory : state.inventory.filter((it) => it.setId === setFilter);
+    const sorted = filterAndSortEquipment(bySet, equipFilter, { cpMap });
+    return groupEquipmentDisplayEntries(sorted, equipFilter.stackDuplicates, cpMap);
+  }, [cpMap, equipFilter, setFilter, state.inventory]);
 
-  const selected = filtered.find((i) => i.id === selectedId) ?? state.inventory.find((i) => i.id === selectedId) ?? filtered[0];
+  const selected =
+    state.inventory.find((i) => i.id === selectedId) ?? filteredEntries[0]?.item;
   const selectedStats = selected ? getItemEffectiveStats(selected) : null;
   const selectedSet = selected ? SET_MAP[selected.setId] : null;
   const salvageYield = selected ? getSalvageYield(selected, event) : null;
 
-  const stackedGems = useMemo(() => {
-    const map = new Map<string, { key: string; kind: typeof GEM_KINDS[number]; tier: number; stars: number; count: number; sampleId: string }>();
-    state.gems.forEach((gem) => {
-      const stars = gem.stars ?? 0;
-      const key = `${gem.kind}_${gem.tier}_${stars}`;
-      const ex = map.get(key);
-      if (ex) ex.count += 1;
-      else map.set(key, { key, kind: gem.kind, tier: gem.tier, stars, count: 1, sampleId: gem.id });
-    });
-    return Array.from(map.values()).sort(
-      (a, b) => b.tier - a.tier || b.stars - a.stars || GEM_KINDS.indexOf(a.kind) - GEM_KINDS.indexOf(b.kind),
-    );
-  }, [state.gems]);
+  const stackedGems = useMemo(() => filterAndSortGems(state.gems, gemFilter), [gemFilter, state.gems]);
 
   const totalConsumables =
     Object.values(state.potions).reduce((a, b) => a + (b ?? 0), 0) +
@@ -154,35 +161,22 @@ export const InventoryTab: React.FC = () => {
       {subTab === 'equipment' && (
         <div className="tab-enter grid flex-1 grid-cols-1 gap-2.5 md:grid-cols-[1fr_290px] lg:grid-cols-[1fr_340px] min-h-0 overflow-hidden">
           <section className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-amber-500/25 p-2.5 min-h-0">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="flex flex-wrap items-center gap-1">
-                {(['all', 'common', 'rare', 'epic', 'legendary', 'mythic'] as const).map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRarityFilter(r)}
-                    className={`rounded-lg border px-2 py-1 text-[9px] font-semibold uppercase ${
-                      rarityFilter === r
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                        : 'border-zinc-700/70 bg-black/50 text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {r === 'all' ? 'Semua' : r}
-                  </button>
-                ))}
-              </div>
+            <EquipmentFilterBar
+              value={equipFilter}
+              onChange={setEquipFilter}
+              totalCount={state.inventory.length}
+              equippedCount={equippedCount}
+              freeCount={freeCount}
+              allowPriceSort
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+              <span className="text-[10px] text-zinc-400">
+                Menampilkan <strong className="text-amber-200">{filteredEntries.length}</strong> slot ({state.inventory.length} total item)
+              </span>
               <div className="flex items-center gap-1.5">
                 <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortKey)}
-                  className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-[10px] text-zinc-200 outline-none"
-                >
-                  <option value="cp">Urut: CP</option>
-                  <option value="rarity">Urut: Rarity</option>
-                  <option value="stars">Urut: Bintang</option>
-                  <option value="set">Urut: Set</option>
-                </select>
-                <select
+                  aria-label="Filter Set Equipment"
                   value={setFilter}
                   onChange={(e) => setSetFilter(e.target.value as 'all' | SetId)}
                   className="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-[10px] text-zinc-200 outline-none"
@@ -195,30 +189,28 @@ export const InventoryTab: React.FC = () => {
                 <button
                   type="button"
                   onClick={handleAutoSalvage}
-                  className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-rose-500/45 bg-rose-950/45 px-2 text-[10px] font-semibold text-rose-200 hover:bg-rose-900/65"
+                  className="inline-flex min-h-[26px] items-center gap-1 rounded-lg border border-rose-500/45 bg-rose-950/45 px-2 text-[10px] font-semibold text-rose-200 hover:bg-rose-900/65"
                 >
                   <Trash2 className="h-3 w-3" /> Lebur C/R
                 </button>
               </div>
             </div>
 
-            {filtered.length > 0 ? (
+            {filteredEntries.length > 0 ? (
               <div className="flex-1 overflow-y-auto pr-1 min-h-0">
                 <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-                  {filtered.map((item) => {
-                    const cp = cpMap.get(item.id) ?? 0;
-                    return (
-                      <ItemSlotTile
-                        key={item.id}
-                        item={item}
-                        selected={selected?.id === item.id}
-                        onSelect={setSelectedId}
-                        powerScore={cp}
-                        badgeText={`CP ${cp.toLocaleString('id-ID')}`}
-                        badgeTone="amber"
-                      />
-                    );
-                  })}
+                  {filteredEntries.map((entry) => (
+                    <ItemSlotTile
+                      key={entry.item.id}
+                      item={entry.item}
+                      selected={selected?.id === entry.item.id || entry.stackedIds.includes(selected?.id ?? '')}
+                      onSelect={setSelectedId}
+                      powerScore={entry.cp}
+                      stackCount={entry.stackCount}
+                      badgeText={`CP ${entry.cp.toLocaleString('id-ID')}`}
+                      badgeTone="amber"
+                    />
+                  ))}
                 </div>
               </div>
             ) : (
@@ -421,6 +413,7 @@ export const InventoryTab: React.FC = () => {
               <Gem className="h-3.5 w-3.5" /> Buka Meja Socket &amp; Fuse
             </button>
           </div>
+          <GemFilterBar value={gemFilter} onChange={setGemFilter} />
           <div className="grid flex-1 grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-5 min-h-0 content-start">
             {stackedGems.map((st) => {
               const meta = GEM_META[st.kind];
@@ -492,58 +485,149 @@ export const InventoryTab: React.FC = () => {
               <FlaskConical className="h-3.5 w-3.5" /> Transmutasi Material
             </button>
           </div>
-          <div className="grid flex-1 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 min-h-0 content-start">
-            {MATERIALS.map((mat) => {
-              const qty = state.materials[mat.id] ?? 0;
-              const src = MATERIAL_SOURCES[mat.id];
-              const rMeta = RARITY_META[mat.rarity];
-              return (
-                <div
-                  key={mat.id}
-                  className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 transition-colors hover:border-amber-400/75 ${rMeta.bg} ${rMeta.border}`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => g.openItemInfo(mat.id)}
-                    className="flex items-start gap-3 text-left group"
-                  >
-                    <div className="relative h-14 w-14 shrink-0 rounded-xl border border-zinc-700/80 bg-black/70 p-1.5 group-hover:border-amber-400">
-                      <img src={mat.icon} alt={mat.name} className="h-full w-full object-contain" />
-                      <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-black/90 text-amber-300">
-                        <Info className="h-2.5 w-2.5" />
-                      </span>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-display text-xs font-bold text-[#f2ece1] group-hover:text-amber-200">{mat.name}</span>
-                        <span className="rounded-md bg-black/70 px-2 py-0.5 text-xs font-bold text-amber-300 border border-amber-500/30">
-                          ×{qty.toLocaleString('id-ID')}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-[10px] text-zinc-300 leading-snug">{mat.description}</p>
-                      <div className="mt-1 text-[9px] text-emerald-300/90">Sumber: {src.source}</div>
-                    </div>
-                  </button>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => g.openItemInfo(mat.id)}
-                      className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold text-amber-200"
-                    >
-                      <Info className="h-3.5 w-3.5 text-amber-300" /> Panduan Sumber
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => g.setActiveTab(src.targetTab)}
-                      className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
-                    >
-                      {src.targetTab === 'shop' ? <ShoppingBag className="h-3.5 w-3.5 text-amber-300" /> : <Compass className="h-3.5 w-3.5 text-emerald-300" />}
-                      {src.targetTab === 'shop' ? 'Beli di Toko' : 'Cari di Ekspedisi'}
-                    </button>
-                  </div>
+
+          <div className="flex flex-wrap items-center gap-1 shrink-0">
+            {BAG_CATEGORY_PILLS.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setBagCat(cat.id);
+                  if (cat.id === 'hero' || cat.id === 'consumable') setSubTab('consumables');
+                }}
+                className={`min-h-[24px] rounded-lg border px-2 text-[9px] font-bold transition-colors ${
+                  bagCat === cat.id
+                    ? 'border-amber-400 bg-amber-500/22 text-amber-200'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0">
+            {(bagCat === 'all' || bagCat === 'forging') && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
+                  Bahan Tempa &amp; Cetak Biru
                 </div>
-              );
-            })}
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {MATERIALS.filter((m) => FORGING_MAT_IDS.has(m.id)).map((mat) => {
+                    const qty = state.materials[mat.id] ?? 0;
+                    const src = MATERIAL_SOURCES[mat.id];
+                    const rMeta = RARITY_META[mat.rarity];
+                    return (
+                      <div
+                        key={mat.id}
+                        className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 transition-colors hover:border-amber-400/75 ${rMeta.bg} ${rMeta.border}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => g.openItemInfo(mat.id)}
+                          className="flex items-start gap-3 text-left group"
+                        >
+                          <div className="relative h-14 w-14 shrink-0 rounded-xl border border-zinc-700/80 bg-black/70 p-1.5 group-hover:border-amber-400">
+                            <img src={mat.icon} alt={mat.name} className="h-full w-full object-contain" />
+                            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-black/90 text-amber-300">
+                              <Info className="h-2.5 w-2.5" />
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-display text-xs font-bold text-[#f2ece1] group-hover:text-amber-200">{mat.name}</span>
+                              <span className="rounded-md bg-black/70 px-2 py-0.5 text-xs font-bold text-amber-300 border border-amber-500/30">
+                                ×{qty.toLocaleString('id-ID')}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[10px] text-zinc-300 leading-snug">{mat.description}</p>
+                            <div className="mt-1 text-[9px] text-emerald-300/90">Sumber: {src.source}</div>
+                          </div>
+                        </button>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => g.openItemInfo(mat.id)}
+                            className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold text-amber-200"
+                          >
+                            <Info className="h-3.5 w-3.5 text-amber-300" /> Panduan Sumber
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => g.setActiveTab(src.targetTab)}
+                            className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
+                          >
+                            {src.targetTab === 'shop' ? <ShoppingBag className="h-3.5 w-3.5 text-amber-300" /> : <Compass className="h-3.5 w-3.5 text-emerald-300" />}
+                            {src.targetTab === 'shop' ? 'Beli di Toko' : 'Cari di Ekspedisi'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(bagCat === 'all' || bagCat === 'enhance') && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-orange-300/90">
+                  Material Penguatan &amp; Ascension
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {MATERIALS.filter((m) => !FORGING_MAT_IDS.has(m.id)).map((mat) => {
+                    const qty = state.materials[mat.id] ?? 0;
+                    const src = MATERIAL_SOURCES[mat.id];
+                    const rMeta = RARITY_META[mat.rarity];
+                    return (
+                      <div
+                        key={mat.id}
+                        className={`flex flex-col justify-between gap-2 rounded-2xl border p-3 transition-colors hover:border-amber-400/75 ${rMeta.bg} ${rMeta.border}`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => g.openItemInfo(mat.id)}
+                          className="flex items-start gap-3 text-left group"
+                        >
+                          <div className="relative h-14 w-14 shrink-0 rounded-xl border border-zinc-700/80 bg-black/70 p-1.5 group-hover:border-amber-400">
+                            <img src={mat.icon} alt={mat.name} className="h-full w-full object-contain" />
+                            <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-amber-400/60 bg-black/90 text-amber-300">
+                              <Info className="h-2.5 w-2.5" />
+                            </span>
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-display text-xs font-bold text-[#f2ece1] group-hover:text-amber-200">{mat.name}</span>
+                              <span className="rounded-md bg-black/70 px-2 py-0.5 text-xs font-bold text-amber-300 border border-amber-500/30">
+                                ×{qty.toLocaleString('id-ID')}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[10px] text-zinc-300 leading-snug">{mat.description}</p>
+                            <div className="mt-1 text-[9px] text-emerald-300/90">Sumber: {src.source}</div>
+                          </div>
+                        </button>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => g.openItemInfo(mat.id)}
+                            className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold text-amber-200"
+                          >
+                            <Info className="h-3.5 w-3.5 text-amber-300" /> Panduan Sumber
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => g.setActiveTab(src.targetTab)}
+                            className="btn-murim-obsidian inline-flex min-h-[32px] items-center justify-center gap-1 rounded-lg text-[10px] font-bold"
+                          >
+                            {src.targetTab === 'shop' ? <ShoppingBag className="h-3.5 w-3.5 text-amber-300" /> : <Compass className="h-3.5 w-3.5 text-emerald-300" />}
+                            {src.targetTab === 'shop' ? 'Beli di Toko' : 'Cari di Ekspedisi'}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </section>
       )}
@@ -564,237 +648,323 @@ export const InventoryTab: React.FC = () => {
               <FlaskConical className="h-3.5 w-3.5" /> Buka Stasiun Alkimia
             </button>
           </div>
-          <div className="grid flex-1 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 min-h-0 content-start">
-            {/* Potions & Stabilizer */}
-            {POTIONS.map((p) => {
-              const owned = p.id === 'stabilizer' ? state.consumables.stabilizer ?? 0 : state.potions[p.id] ?? 0;
-              const remSec = p.kind === 'buff' ? Math.max(0, Math.ceil(((state.activeBuffs[p.id as BuffPotionId] ?? 0) - nowTs) / 1000)) : 0;
-              return (
-                <div key={p.id} className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/55 p-3" style={{ borderColor: `${p.color}55` }}>
-                  <div className="flex items-start gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => g.openItemInfo(p.id)}
-                      title="Ketuk untuk Panduan Sumber & Kegunaan"
-                      className="relative h-12 w-12 shrink-0 rounded-xl border bg-black/75 p-1 hover:border-amber-400"
-                      style={{ borderColor: `${p.color}66` }}
-                    >
-                      <img src={p.icon} alt={p.name} className="h-full w-full object-contain" />
-                      <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
-                        <Info className="h-2 w-2" />
-                      </span>
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="text-xs font-bold text-[#f2ece1] truncate">{p.name}</span>
-                        <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold" style={{ color: p.color }}>×{owned}</span>
-                      </div>
-                      <p className="mt-0.5 text-[10px] text-zinc-300 leading-snug">{p.effectLabel}</p>
-                      {remSec > 0 && (
-                        <div className="mt-1 text-[10px] font-bold text-emerald-300">
-                          Aktif: {formatDurationCompact(remSec)}
+
+          <div className="flex flex-wrap items-center gap-1 shrink-0">
+            {BAG_CATEGORY_PILLS.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setBagCat(cat.id);
+                  if (cat.id === 'forging') setSubTab('materials');
+                }}
+                className={`min-h-[24px] rounded-lg border px-2 text-[9px] font-bold transition-colors ${
+                  bagCat === cat.id
+                    ? 'border-purple-400 bg-purple-500/22 text-purple-200'
+                    : 'border-zinc-800 bg-black/50 text-zinc-400 hover:border-zinc-600 hover:text-zinc-200'
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex-1 space-y-3 overflow-y-auto pr-1 min-h-0">
+            {/* Group 1: Ramuan (Elixir & Pil Qi) */}
+            {(bagCat === 'all' || bagCat === 'consumable') && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-purple-300/90">
+                  Ramuan &amp; Elixir Alkimia
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {POTIONS.filter((p) => p.id !== 'stabilizer').map((p) => {
+                    const owned = state.potions[p.id as Exclude<typeof p.id, 'stabilizer'>] ?? 0;
+                    const remSec = p.kind === 'buff' ? Math.max(0, Math.ceil(((state.activeBuffs[p.id as BuffPotionId] ?? 0) - nowTs) / 1000)) : 0;
+                    return (
+                      <div key={p.id} className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/55 p-3" style={{ borderColor: `${p.color}55` }}>
+                        <div className="flex items-start gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => g.openItemInfo(p.id)}
+                            title="Ketuk untuk Panduan Sumber & Kegunaan"
+                            className="relative h-12 w-12 shrink-0 rounded-xl border bg-black/75 p-1 hover:border-amber-400"
+                            style={{ borderColor: `${p.color}66` }}
+                          >
+                            <img src={p.icon} alt={p.name} className="h-full w-full object-contain" />
+                            <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                              <Info className="h-2 w-2" />
+                            </span>
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-[#f2ece1] truncate">{p.name}</span>
+                              <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold" style={{ color: p.color }}>×{owned}</span>
+                            </div>
+                            <p className="mt-0.5 text-[10px] text-zinc-300 leading-snug">{p.effectLabel}</p>
+                            {remSec > 0 && (
+                              <div className="mt-1 text-[10px] font-bold text-emerald-300">
+                                Aktif: {formatDurationCompact(remSec)}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      )}
+                        {p.kind === 'buff' ? (
+                          <HoldRepeatButton
+                            disabled={owned <= 0}
+                            onAction={() => g.handleUsePotion(p.id as BuffPotionId, { silent: true })}
+                            className="btn-murim-gold min-h-[34px] w-full rounded-lg text-[10px] font-bold disabled:opacity-40"
+                          >
+                            Minum (Tahan)
+                          </HoldRepeatButton>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => g.setActiveTab('expedition')}
+                            className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold"
+                          >
+                            Otomatis di Raid
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Group 2: Penguatan (Stabilizer, Segel Bintang, Reforge Essence, Gulungan Pewarisan) */}
+            {(bagCat === 'all' || bagCat === 'enhance') && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-300/90">
+                  Item Penguatan, Ascension &amp; Reforge
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {POTIONS.filter((p) => p.id === 'stabilizer').map((p) => {
+                    const owned = state.consumables.stabilizer ?? 0;
+                    return (
+                      <div key={p.id} className="flex flex-col justify-between gap-2 rounded-2xl border bg-black/55 p-3" style={{ borderColor: `${p.color}55` }}>
+                        <div className="flex items-start gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => g.openItemInfo(p.id)}
+                            title="Ketuk untuk Panduan Sumber & Kegunaan"
+                            className="relative h-12 w-12 shrink-0 rounded-xl border bg-black/75 p-1 hover:border-amber-400"
+                            style={{ borderColor: `${p.color}66` }}
+                          >
+                            <img src={p.icon} alt={p.name} className="h-full w-full object-contain" />
+                            <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                              <Info className="h-2 w-2" />
+                            </span>
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-[#f2ece1] truncate">{p.name}</span>
+                              <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold" style={{ color: p.color }}>×{owned}</span>
+                            </div>
+                            <p className="mt-0.5 text-[10px] text-zinc-300 leading-snug">{p.effectLabel}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => (g.setForgeSubTab('enhance'), g.setActiveTab('forge'))}
+                          className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold"
+                        >
+                          Pakai di Penguatan
+                        </button>
+                      </div>
+                    );
+                  })}
+
+                  {/* Segel Pelindung Bintang */}
+                  <div className="flex flex-col justify-between gap-2 rounded-2xl border border-amber-400/55 bg-amber-950/25 p-3">
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => g.openItemInfo('star_seal')}
+                        title="Panduan Sumber & Kegunaan"
+                        className="rpg-slot relative h-12 w-12 shrink-0 rounded-xl border border-amber-400/70 p-1 hover:border-amber-300"
+                      >
+                        <img src={ITEM_ICONS.star_seal} alt="Segel Pelindung Bintang" className="icon-star-seal-tint h-full w-full object-contain" />
+                        <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                          <Info className="h-2 w-2" />
+                        </span>
+                      </button>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-amber-200">Segel Pelindung Bintang</span>
+                          <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-amber-300">
+                            ×{state.consumables.starSeal ?? 0}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-zinc-300">Melindungi item/batu T5 utama dari kehancuran saat gagal Ascension.</p>
+                      </div>
                     </div>
-                  </div>
-                  {p.kind === 'buff' ? (
-                    <HoldRepeatButton
-                      disabled={owned <= 0}
-                      onAction={() => g.handleUsePotion(p.id as BuffPotionId, { silent: true })}
-                      className="btn-murim-gold min-h-[34px] w-full rounded-lg text-[10px] font-bold disabled:opacity-40"
-                    >
-                      Minum (Tahan)
-                    </HoldRepeatButton>
-                  ) : (
                     <button
                       type="button"
-                      onClick={() => (p.id === 'stabilizer' ? (g.setForgeSubTab('enhance'), g.setActiveTab('forge')) : g.setActiveTab('expedition'))}
-                      className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold"
+                      onClick={() => (g.setForgeSubTab('ascension'), g.setActiveTab('forge'))}
+                      className="btn-murim-gold min-h-[32px] w-full rounded-lg text-[10px] font-bold"
                     >
-                      {p.id === 'stabilizer' ? 'Pakai di Penguatan' : 'Otomatis di Raid'}
+                      Pakai di Altar Ascension
                     </button>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Segel Pelindung Bintang (Star Protection Seal) */}
-            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-amber-400/55 bg-amber-950/25 p-3">
-              <div className="flex items-start gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => g.openItemInfo('star_seal')}
-                  title="Panduan Sumber & Kegunaan"
-                  className="rpg-slot relative h-12 w-12 shrink-0 rounded-xl border border-amber-400/70 p-1 hover:border-amber-300"
-                >
-                  <img src={ITEM_ICONS.star_seal} alt="Segel Pelindung Bintang" className="icon-star-seal-tint h-full w-full object-contain" />
-                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
-                    <Info className="h-2 w-2" />
-                  </span>
-                </button>
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-amber-200">Segel Pelindung Bintang</span>
-                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-amber-300">
-                      ×{state.consumables.starSeal ?? 0}
-                    </span>
                   </div>
-                  <p className="mt-0.5 text-[10px] text-zinc-300">Melindungi item/batu T5 utama dari kehancuran saat gagal Ascension.</p>
+
+                  {/* Reforge Essence */}
+                  <div className="flex flex-col justify-between gap-2 rounded-2xl border border-emerald-500/45 bg-black/55 p-3">
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => g.openItemInfo('reforge_essence')}
+                        title="Panduan Sumber & Kegunaan"
+                        className="relative h-12 w-12 shrink-0 rounded-xl border border-emerald-500/50 bg-black/75 p-1 hover:border-amber-400"
+                      >
+                        <img src={MATERIAL_MAP.jade_crystal.icon} alt="Reforge Essence" className="h-full w-full object-contain" />
+                        <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                          <Info className="h-2 w-2" />
+                        </span>
+                      </button>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-200">Reforge Essence</span>
+                          <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-emerald-300">
+                            ×{state.consumables.reforgeCrystal ?? 0}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-zinc-300">Acak ulang sub-stat equipment di meja Socket &amp; Reforge.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => (g.setForgeSubTab('socket'), g.setActiveTab('forge'))}
+                      className="btn-murim-jade min-h-[32px] w-full rounded-lg text-[10px] font-bold"
+                    >
+                      Buka Meja Reforge
+                    </button>
+                  </div>
+
+                  {/* Gulungan Pewarisan */}
+                  <div className="flex flex-col justify-between gap-2 rounded-2xl border border-indigo-500/45 bg-black/55 p-3">
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => g.openItemInfo('transfer_scroll')}
+                        title="Panduan Sumber & Kegunaan"
+                        className="relative h-12 w-12 shrink-0 rounded-xl border border-indigo-500/50 bg-black/75 p-1 hover:border-amber-400"
+                      >
+                        <img src={ITEM_ICONS.transfer_scroll} alt="Gulungan Pewarisan" className="h-full w-full object-contain" />
+                        <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                          <Info className="h-2 w-2" />
+                        </span>
+                      </button>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-indigo-200">Gulungan Pewarisan</span>
+                          <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-indigo-300">
+                            ×{state.transferScrolls ?? 0}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-zinc-300">Transfer Level +90 gratis tanpa Gold/Batu+ &amp; 0% gagal.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => (g.setForgeSubTab('enhance'), g.setActiveTab('forge'))}
+                      className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-indigo-200"
+                    >
+                      Buka Transfer Level
+                    </button>
+                  </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => (g.setForgeSubTab('ascension'), g.setActiveTab('forge'))}
-                className="btn-murim-gold min-h-[32px] w-full rounded-lg text-[10px] font-bold"
-              >
-                Pakai di Altar Ascension
-              </button>
-            </div>
+            )}
 
-            {/* Reforge Essence */}
-            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-emerald-500/45 bg-black/55 p-3">
-              <div className="flex items-start gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => g.openItemInfo('reforge_essence')}
-                  title="Panduan Sumber & Kegunaan"
-                  className="relative h-12 w-12 shrink-0 rounded-xl border border-emerald-500/50 bg-black/75 p-1 hover:border-amber-400"
-                >
-                  <img src={MATERIAL_MAP.jade_crystal.icon} alt="Reforge Essence" className="h-full w-full object-contain" />
-                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
-                    <Info className="h-2 w-2" />
-                  </span>
-                </button>
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-emerald-200">Reforge Essence</span>
-                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-emerald-300">
-                      ×{state.consumables.reforgeCrystal ?? 0}
-                    </span>
+            {/* Group 3: Progresi Hero (Kitab Jurus, Tiket Peti Relik, 12 Hero Shards) */}
+            {(bagCat === 'all' || bagCat === 'hero') && (
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300/90">
+                  Progresi Hero, Kitab Jurus &amp; Relik
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {/* Kitab Jurus Murim */}
+                  <div className="flex flex-col justify-between gap-2 rounded-2xl border border-sky-500/45 bg-black/55 p-3">
+                    <div className="flex items-start gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => g.openItemInfo('skill_book')}
+                        title="Panduan Sumber & Kegunaan"
+                        className="relative h-12 w-12 shrink-0 rounded-xl border border-sky-500/50 bg-black/75 p-1 hover:border-amber-400"
+                      >
+                        <img src={ITEM_ICONS.skill_book} alt="Kitab Jurus Murim" className="h-full w-full object-contain" />
+                        <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
+                          <Info className="h-2 w-2" />
+                        </span>
+                      </button>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-sky-200">Kitab Jurus Murim</span>
+                          <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-sky-300">
+                            ×{(state.skillBooks ?? 0).toLocaleString('id-ID')}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-zinc-300">Naikkan level Jurus S1–S3 Hero hingga Lv.10.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => g.setActiveTab('heroes')}
+                      className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-sky-200"
+                    >
+                      Upgrade Jurus Hero
+                    </button>
                   </div>
-                  <p className="mt-0.5 text-[10px] text-zinc-300">Acak ulang sub-stat equipment di meja Socket &amp; Reforge.</p>
+
+                  {/* Relic Chest Ticket */}
+                  <div className="flex flex-col justify-between gap-2 rounded-2xl border border-purple-500/50 bg-black/55 p-3">
+                    <div className="flex items-start gap-2.5">
+                      <div className="h-12 w-12 shrink-0 rounded-xl border border-purple-400/60 bg-black/75 p-1">
+                        <img src={ITEM_ICONS.relic_chest} alt="Tiket Relik" className="h-full w-full object-contain" />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-purple-200">Tiket Peti Relik</span>
+                          <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-purple-300">
+                            ×{state.relicChest.tickets}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[10px] text-zinc-300">Pity Jackpot: {state.relicChest.pity}/10 tarik.</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => g.setModal('relic', true)}
+                      className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-purple-200"
+                    >
+                      Buka Peti Relik
+                    </button>
+                  </div>
+
+                  {/* Hero Shards */}
+                  {HEROES.map((hero) => {
+                    const entry = state.heroAwakening[hero.id] ?? { stars: 1, shards: 0 };
+                    return (
+                      <div key={hero.id} className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-black/55 p-3">
+                        <img src={hero.portrait} alt={hero.name} className="h-11 w-11 shrink-0 rounded-xl border border-amber-400/50 object-cover bg-black" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-[#f2ece1] truncate">Shard {hero.name}</div>
+                          <div className="text-[10px] text-amber-300">★{entry.stars} · Milik: <strong>{entry.shards}</strong></div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => g.setActiveTab('heroes')}
+                          className="btn-murim-obsidian rounded-lg px-2 py-1 text-[9px] font-bold"
+                        >
+                          Awaken
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => (g.setForgeSubTab('socket'), g.setActiveTab('forge'))}
-                className="btn-murim-jade min-h-[32px] w-full rounded-lg text-[10px] font-bold"
-              >
-                Buka Meja Reforge
-              </button>
-            </div>
-
-            {/* Kitab Jurus Murim */}
-            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-sky-500/45 bg-black/55 p-3">
-              <div className="flex items-start gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => g.openItemInfo('skill_book')}
-                  title="Panduan Sumber & Kegunaan"
-                  className="relative h-12 w-12 shrink-0 rounded-xl border border-sky-500/50 bg-black/75 p-1 hover:border-amber-400"
-                >
-                  <img src={ITEM_ICONS.skill_book} alt="Kitab Jurus Murim" className="h-full w-full object-contain" />
-                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
-                    <Info className="h-2 w-2" />
-                  </span>
-                </button>
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-sky-200">Kitab Jurus Murim</span>
-                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-sky-300">
-                      ×{(state.skillBooks ?? 0).toLocaleString('id-ID')}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] text-zinc-300">Naikkan level Jurus S1–S3 Hero hingga Lv.10.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => g.setActiveTab('heroes')}
-                className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-sky-200"
-              >
-                Upgrade Jurus Hero
-              </button>
-            </div>
-
-            {/* Gulungan Pewarisan */}
-            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-indigo-500/45 bg-black/55 p-3">
-              <div className="flex items-start gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => g.openItemInfo('transfer_scroll')}
-                  title="Panduan Sumber & Kegunaan"
-                  className="relative h-12 w-12 shrink-0 rounded-xl border border-indigo-500/50 bg-black/75 p-1 hover:border-amber-400"
-                >
-                  <img src={ITEM_ICONS.transfer_scroll} alt="Gulungan Pewarisan" className="h-full w-full object-contain" />
-                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-black/90 text-amber-300 border border-amber-400/50">
-                    <Info className="h-2 w-2" />
-                  </span>
-                </button>
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-indigo-200">Gulungan Pewarisan</span>
-                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-indigo-300">
-                      ×{state.transferScrolls ?? 0}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] text-zinc-300">Transfer Level +90 gratis tanpa Gold/Batu+ &amp; 0% gagal.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => (g.setForgeSubTab('enhance'), g.setActiveTab('forge'))}
-                className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-indigo-200"
-              >
-                Buka Transfer Level
-              </button>
-            </div>
-
-            {/* Relic Chest Ticket */}
-            <div className="flex flex-col justify-between gap-2 rounded-2xl border border-purple-500/50 bg-black/55 p-3">
-              <div className="flex items-start gap-2.5">
-                <div className="h-12 w-12 shrink-0 rounded-xl border border-purple-400/60 bg-black/75 p-1">
-                  <img src={ITEM_ICONS.relic_chest} alt="Tiket Relik" className="h-full w-full object-contain" />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-purple-200">Tiket Peti Relik</span>
-                    <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-purple-300">
-                      ×{state.relicChest.tickets}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 text-[10px] text-zinc-300">Pity Jackpot: {state.relicChest.pity}/10 tarik.</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => g.setModal('relic', true)}
-                className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-purple-200"
-              >
-                Buka Peti Relik
-              </button>
-            </div>
-
-            {/* Hero Shards */}
-            {HEROES.map((hero) => {
-              const entry = state.heroAwakening[hero.id] ?? { stars: 1, shards: 0 };
-              return (
-                <div key={hero.id} className="flex items-center gap-2.5 rounded-2xl border border-amber-500/30 bg-black/55 p-3">
-                  <img src={hero.portrait} alt={hero.name} className="h-11 w-11 shrink-0 rounded-xl border border-amber-400/50 object-cover bg-black" />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-bold text-[#f2ece1] truncate">Shard {hero.name}</div>
-                    <div className="text-[10px] text-amber-300">★{entry.stars} · Milik: <strong>{entry.shards}</strong></div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => g.setActiveTab('heroes')}
-                    className="btn-murim-obsidian rounded-lg px-2 py-1 text-[9px] font-bold"
-                  >
-                    Awaken
-                  </button>
-                </div>
-              );
-            })}
+            )}
           </div>
         </section>
       )}

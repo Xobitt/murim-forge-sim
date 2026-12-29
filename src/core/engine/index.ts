@@ -7,3 +7,4 @@ export * from './progression';
 export * from './battleSim';
 export * from './combat';
 export * from './economy';
+export * from './itemFilters';

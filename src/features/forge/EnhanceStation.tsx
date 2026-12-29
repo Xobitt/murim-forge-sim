@@ -7,23 +7,25 @@ import {
   MATERIAL_MAP,
   RARITY_META,
   SLOT_LABELS,
+  buildEquipmentCpMap,
+  createEquipmentFilter,
+  filterAndSortEquipment,
   getEnhanceInfo,
   getEnhanceTransferPreview,
   getItemEffectiveStats,
   getItemMaxEnhance,
   getItemMaxSockets,
   getItemPowerScore,
+  groupEquipmentDisplayEntries,
+  type EquipmentFilterState,
 } from '../../core/engine';
 import type { CraftedItem, GameState, TransferEnhancePreview } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
+import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { ItemIcon, getEnhanceGlowClass } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
-import {
-  EquipmentFilterTabs,
-  OwnershipBadge,
-  type EquipOwnershipFilter,
-} from '../../components/EquipmentMeta';
+import { OwnershipBadge } from '../../components/EquipmentMeta';
 
 interface Props {
   state: GameState;
@@ -52,7 +54,7 @@ export const EnhanceStation: React.FC<Props> = ({
 }) => {
   const [stationMode, setStationMode] = useState<'enhance' | 'transfer'>('enhance');
   const [useStabilizer, setUseStabilizer] = useState(false);
-  const [ownerFilter, setOwnerFilter] = useState<EquipOwnershipFilter>('all');
+  const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [strikeKey, setStrikeKey] = useState(0);
   const [floatPop, setFloatPop] = useState<{ key: number; ok: boolean; text: string } | null>(null);
 
@@ -68,25 +70,18 @@ export const EnhanceStation: React.FC<Props> = ({
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
 
-  // [B9] Auto-reset ownerFilter when jumping directly to an equipped item (e.g. Hero Gear Inspector)
+  // [B9] Auto-reset status filter when jumping directly to an equipped item (e.g. Hero Gear Inspector)
   useEffect(() => {
-    if (!selectedItemId || ownerFilter !== 'free') return;
+    if (!selectedItemId || equipFilter.status !== 'free') return;
     const it = state.inventory.find((i) => i.id === selectedItemId);
-    if (it?.equippedBy) setOwnerFilter('all');
-  }, [ownerFilter, selectedItemId, state.inventory]);
+    if (it?.equippedBy) setEquipFilter((prev) => ({ ...prev, status: 'all' }));
+  }, [equipFilter.status, selectedItemId, state.inventory]);
 
-  const cpMap = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const it of state.inventory) m.set(it.id, getItemPowerScore(it));
-    return m;
-  }, [state.inventory]);
+  const cpMap = useMemo(() => buildEquipmentCpMap(state.inventory), [state.inventory]);
 
   const enhanceSortedItems = useMemo(
-    () =>
-      state.inventory
-        .filter((it) => (ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy))
-        .sort((a, b) => (b.equippedBy ? 1 : 0) - (a.equippedBy ? 1 : 0) || (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0)),
-    [cpMap, ownerFilter, state.inventory],
+    () => filterAndSortEquipment(state.inventory, equipFilter, { cpMap, prioritizeEquipped: true }),
+    [cpMap, equipFilter, state.inventory],
   );
 
   const donorItem: CraftedItem | undefined = useMemo(
@@ -98,25 +93,28 @@ export const EnhanceStation: React.FC<Props> = ({
     [state.inventory, targetItemId],
   );
 
-  // Smart single sidebar list adapts strictly to active transfer pedestal
-  const sidebarItems = useMemo(() => {
-    if (stationMode === 'enhance') return enhanceSortedItems;
-    const base = state.inventory.filter((it) =>
-      ownerFilter === 'all' ? true : ownerFilter === 'equipped' ? !!it.equippedBy : !it.equippedBy,
-    );
+  // Smart single sidebar list adapts strictly to active transfer pedestal while preserving unified filters
+  const sidebarEntries = useMemo(() => {
+    if (stationMode === 'enhance') {
+      return groupEquipmentDisplayEntries(enhanceSortedItems, equipFilter.stackDuplicates, cpMap);
+    }
     if (activeTransferSlot === 'donor') {
-      return base
-        .filter((it) => (it.enhanceLevel ?? 0) >= 1)
-        .sort((a, b) => (b.enhanceLevel ?? 0) - (a.enhanceLevel ?? 0) || (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0));
+      const donorPool = state.inventory.filter((it) => (it.enhanceLevel ?? 0) >= 1);
+      const sorted = filterAndSortEquipment(
+        donorPool,
+        { ...equipFilter, sortBy: equipFilter.sortBy === 'cp' ? 'enhance' : equipFilter.sortBy },
+        { cpMap },
+      );
+      return groupEquipmentDisplayEntries(sorted, false, cpMap);
     }
     if (!donorItem) return [];
-    return base
-      .filter((it) => it.slot === donorItem.slot && it.id !== donorItem.id)
-      .sort((a, b) => (b.tier ?? 1) - (a.tier ?? 1) || (cpMap.get(b.id) ?? 0) - (cpMap.get(a.id) ?? 0));
-  }, [activeTransferSlot, cpMap, donorItem, enhanceSortedItems, ownerFilter, state.inventory, stationMode]);
+    const targetPool = state.inventory.filter((it) => it.slot === donorItem.slot && it.id !== donorItem.id);
+    const sorted = filterAndSortEquipment(targetPool, { ...equipFilter, slot: 'all' }, { cpMap });
+    return groupEquipmentDisplayEntries(sorted, equipFilter.stackDuplicates, cpMap);
+  }, [activeTransferSlot, cpMap, donorItem, enhanceSortedItems, equipFilter, state.inventory, stationMode]);
 
   const selected: CraftedItem | undefined =
-    enhanceSortedItems.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
+    state.inventory.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
 
   const effectiveScroll = useScroll && (state.transferScrolls ?? 0) > 0;
   const activeTransferMode: 'transfer' | 'swap' =
@@ -282,21 +280,25 @@ export const EnhanceStation: React.FC<Props> = ({
                   ? `Pilih Penerima (${SLOT_LABELS[donorItem.slot]})`
                   : 'Pilih Donor Dulu'}
           </h3>
-          <span className="text-[9px] text-zinc-400 shrink-0">{sidebarItems.length}</span>
+          <span className="text-[9px] text-zinc-400 shrink-0">{sidebarEntries.length}</span>
         </div>
-        <EquipmentFilterTabs
-          value={ownerFilter}
-          onChange={setOwnerFilter}
+        <EquipmentFilterBar
+          compact
+          value={equipFilter}
+          onChange={setEquipFilter}
           totalCount={state.inventory.length}
           equippedCount={equippedCount}
           freeCount={freeCount}
+          hideSlotFilter={stationMode === 'transfer' && activeTransferSlot === 'target'}
+          hideStackToggle={stationMode === 'transfer' && activeTransferSlot === 'donor'}
         />
         <div className="flex-1 overflow-y-auto pr-0.5 min-h-0">
           <div className="grid grid-cols-4 gap-1.5 md:grid-cols-3">
-            {sidebarItems.map((it) => {
+            {sidebarEntries.map((entry) => {
+              const it = entry.item;
               const isSelected =
                 stationMode === 'enhance'
-                  ? selected?.id === it.id
+                  ? selected?.id === it.id || entry.stackedIds.includes(selected?.id ?? '')
                   : activeTransferSlot === 'donor'
                     ? donorItem?.id === it.id
                     : targetItem?.id === it.id;
@@ -306,11 +308,12 @@ export const EnhanceStation: React.FC<Props> = ({
                   item={it}
                   selected={isSelected}
                   onSelect={handleSidebarPickById}
-                  powerScore={cpMap.get(it.id)}
+                  powerScore={entry.cp}
+                  stackCount={entry.stackCount}
                 />
               );
             })}
-            {sidebarItems.length === 0 && (
+            {sidebarEntries.length === 0 && (
               <div className="col-span-full py-10 px-2 text-center text-[11px] text-zinc-500 leading-snug">
                 {stationMode === 'enhance'
                   ? 'Belum ada equipment.'
