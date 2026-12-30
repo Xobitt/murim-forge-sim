@@ -1,5 +1,5 @@
 import React from 'react';
-import { Lock } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import {
   GEM_META,
   HERO_MAP,
@@ -68,11 +68,21 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
         <button
           type="button"
           title={tooltip}
+          aria-pressed={Boolean(selected)}
           onClick={handlePress}
           className={`rpg-slot group relative flex aspect-square w-full flex-col items-center justify-center overflow-hidden rounded-xl border p-1 transition-[filter] duration-120 ${getRaritySlotClass(item.rarity)} ${
-            selected ? 'ring-2 ring-white/95 z-10' : 'hover:brightness-115'
+            selected ? 'rpg-slot-selected z-10' : 'hover:brightness-115'
           } ${dimmed ? 'opacity-50' : ''}`}
         >
+          {/* Top-center crisp selected marker (fits cleanly between Hero avatar & +N pill) */}
+          {selected && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-0.5 z-20 flex h-3.5 w-3.5 -translate-x-1/2 items-center justify-center rounded-full border border-white bg-amber-300 text-black shadow-sm"
+            >
+              <Check className="h-2.5 w-2.5 stroke-[3.5]" />
+            </span>
+          )}
           {/* Top-left: Equipped Hero mini avatar + Lock + micro Weapon-Class tag */}
           <div className="pointer-events-none absolute left-1 top-1 z-10 flex flex-col items-start gap-0.5">
             {(hero || item.locked) && (

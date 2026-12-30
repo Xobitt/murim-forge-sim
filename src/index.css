@@ -168,6 +168,20 @@
   border-bottom-right-radius: 5px;
 }
 
+/* Selected tile state (placed AFTER .rpg-rarity-* & drawn strictly INSET so contain:paint never clips it; 0 animation!) */
+.rpg-slot-selected {
+  border-width: 2px;
+  border-color: #fef08a;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.96),
+    inset 0 0 18px rgba(254, 240, 138, 0.42);
+  filter: brightness(1.16);
+}
+.rpg-slot-selected::before,
+.rpg-slot-selected::after {
+  border-color: #ffffff;
+}
+
 .rpg-slot-epic {
   box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.82), 0 0 10px -2px rgba(168, 85, 247, 0.48);
 }
