@@ -11,6 +11,7 @@ import {
   getHeroEquippedInnerArt,
   getInnerArtComputedValues,
   getInnerArtUpgradeCost,
+  groupInnerArtsPure,
 } from '../../core/engine';
 import type { GameState } from '../../core/types';
 
@@ -47,16 +48,19 @@ export const InnerArtSlotPanel: React.FC<Props> = ({
   const tierMeta = equipped ? INNER_ART_TIER_LABEL[equipped.tier] : null;
 
   const compatibleBooks = useMemo(() => {
-    return (state.innerArts ?? [])
-      .filter((a) => canHeroEquipInnerArt(heroId, a))
-      .sort((a, b) => {
-        if (a.equippedHeroId === heroId) return -1;
-        if (b.equippedHeroId === heroId) return 1;
-        if (b.tier !== a.tier) return b.tier - a.tier;
-        if (b.star !== a.star) return b.star - a.star;
-        return b.level - a.level;
-      });
+    return (state.innerArts ?? []).filter((a) => canHeroEquipInnerArt(heroId, a));
   }, [heroId, state.innerArts]);
+
+  const compatibleStacks = useMemo(() => {
+    const { stacks } = groupInnerArtsPure(compatibleBooks);
+    return stacks.sort((a, b) => {
+      if (a.equippedHeroId === heroId) return -1;
+      if (b.equippedHeroId === heroId) return 1;
+      if (b.tier !== a.tier) return b.tier - a.tier;
+      if (b.star !== a.star) return b.star - a.star;
+      return b.level - a.level;
+    });
+  }, [compatibleBooks, heroId]);
 
   if (!hero) return null;
   const roleDef = ROLE_MAP[hero.roleId];
@@ -237,11 +241,12 @@ export const InnerArtSlotPanel: React.FC<Props> = ({
                     }}
                     className="btn-murim-gold inline-flex min-h-[34px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold"
                   >
-                    <Sparkles className="h-3.5 w-3.5" /> Ekstraksi di Tempa → Socket &amp; Relik
+                    <Sparkles className="h-3.5 w-3.5" /> Kelola Kitab di Relik Tempa / Paviliun Gacha
                   </button>
                 </div>
               ) : (
-                compatibleBooks.map((book) => {
+                compatibleStacks.map((st) => {
+                  const book = st.representative;
                   const def = INNER_ART_MAP[book.bookId];
                   const val = getInnerArtComputedValues(book, heroId);
                   const tMeta = INNER_ART_TIER_LABEL[book.tier];
@@ -249,7 +254,7 @@ export const InnerArtSlotPanel: React.FC<Props> = ({
                   const otherOwner = book.equippedHeroId && !isCurrent ? HERO_MAP[book.equippedHeroId] : null;
                   return (
                     <div
-                      key={book.uid}
+                      key={st.key}
                       className={`flex flex-col gap-2 rounded-xl border bg-black/55 p-2.5 sm:flex-row sm:items-center sm:justify-between ${
                         isCurrent ? 'border-emerald-400 bg-emerald-950/20' : tMeta.borderCls
                       }`}
@@ -257,6 +262,11 @@ export const InnerArtSlotPanel: React.FC<Props> = ({
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="font-display text-xs font-bold text-[#f2ece1]">{def?.name}</span>
+                          {st.count > 1 && (
+                            <span className="rounded bg-amber-500 px-1.5 py-0.2 text-[8.5px] font-black text-black">
+                              ×{st.count.toLocaleString('id-ID')}
+                            </span>
+                          )}
                           <span className="rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.2 text-[8.5px] font-black" style={{ color: tMeta.color }}>
                             {tMeta.name}
                           </span>

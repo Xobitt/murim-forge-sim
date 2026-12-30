@@ -352,7 +352,7 @@ export function useShopAuctionActions({ stateRef, setState, pushToast, playRepea
     else if (live.kind === 'chest') {
       const rewardItem = rollBlackMarketChestItem(cur);
       nextInv = [rewardItem, ...nextInv];
-      chestMsg = `Peti Relik membuka: ${rewardItem.name} [${RARITY_META[rewardItem.rarity].label}]!`;
+      chestMsg = `Peti Suplai membuka: ${rewardItem.name} [${RARITY_META[rewardItem.rarity].label}]!`;
     }
 
     const updated: GameState = {

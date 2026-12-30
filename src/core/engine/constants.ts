@@ -946,7 +946,7 @@ export function createWelcomeMail(): InboxMail {
     id: 'mail_welcome_v21',
     title: 'Salam Pembuka Murim Forge v2.1',
     sender: 'Dewan Murim',
-    body: 'Nikmati Auto Hub, Ramuan Alkimia, Batu Roh, Hero Awakening & Peti Relik! Gunakan juga kode redeem MURIM2026.',
+    body: 'Nikmati Auto Hub, Ramuan Alkimia, Batu Roh, Hero Awakening & Peti Suplai Bengkel! Gunakan juga kode redeem MURIM2026.',
     createdAt: Date.now(),
     claimed: false,
     rewardGold: 300,
@@ -1076,7 +1076,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     sources: [
       { label: 'Daur Ulang Alkimia (5× Stabilizer → 1× Essence)', navTab: 'forge', forgeSubTab: 'alchemy' },
       { label: 'Kios Harian (-40%) & Toko Tukar (Koin Abyss)', navTab: 'shop' },
-      { label: 'Dungeon Neraka (45%), Boss Abyss (Lt.5/10) & Peti Relik', navTab: 'expedition' },
+      { label: 'Dungeon Neraka (45%), Boss Abyss (Lt.5/10) & Peti Suplai', navTab: 'expedition' },
     ],
   },
   star_seal: {
@@ -1134,7 +1134,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     description: 'Mata uang premium Murim yang bisa didapat gratis tiap hari/minggu dari Aktivitas Misi, serta lewat Paviliun Top-Up.',
     uses: [
       'Tukar Giok → Gold Instan (klik tombol + di samping Gold)',
-      'Belanja Toko Giok Abadi (Segel ★, Kitab Jurus, Tiket Relik, Shard)',
+      'Belanja Toko Giok Abadi (Segel ★, Kitab Jurus, Tiket Suplai, Shard)',
     ],
     sources: [
       { label: 'Aktivitas Harian (hingga 200 Giok/hari) & Mingguan (800 Giok/minggu)', navTab: 'home' },
@@ -1178,7 +1178,7 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     uses: ['Toko Tukar (Segel Bintang, Batu T3–T4, Sisik T4, Esensi T5)', 'Buka & Upgrade Pusaka Regu Endgame'],
     sources: [
       { label: 'Serang World Boss, 6 Milestone Damage & Peringkat Siklus', navTab: 'expedition' },
-      { label: 'Milestone Skor Raid Mingguan (Estafet 3 Regu)', navTab: 'expedition' },
+      { label: 'Milestone Skor Raid Mingguan (3 Fase · Regu Utama)', navTab: 'expedition' },
     ],
   },
   arena_coin: {
@@ -1187,12 +1187,12 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     icon: '/assets/icons/mat_phoenix_ingot.webp',
     category: 'currency',
     rarity: 'legendary',
-    description: 'Koin kehormatan duel 4v4 Hero-vs-Hero di Arena Murim dan Gaji Harian Liga.',
+    description: 'Koin kehormatan duel 6v6 Hero-vs-Hero di Arena Murim dan Gaji Harian Liga.',
     uses: [
       'Toko Tukar → Penukaran Koin Arena (Hero Shard, Segel ★, Gulungan, Kitab, Batu T3–T4)',
     ],
     sources: [
-      { label: 'Ekspedisi → Arena Murim 4v4 (Menang/Kalah tetap dapat Koin)', navTab: 'expedition' },
+      { label: 'Ekspedisi → Arena Murim 6v6 (Menang/Kalah tetap dapat Koin)', navTab: 'expedition' },
       { label: 'Klaim Gaji Harian Liga Arena (40–180 Koin/hari)', navTab: 'expedition' },
     ],
   },

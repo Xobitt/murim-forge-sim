@@ -63,7 +63,7 @@ export const CodexModal: React.FC<Props> = ({ state, onClaimEntry, onClaimAll, o
     : 100;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-2.5">
       <div className="obsidian-glass murim-ornate flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-amber-500/50 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between gap-2 border-b border-amber-500/25 px-4 py-2.5 shrink-0">
@@ -129,7 +129,7 @@ export const CodexModal: React.FC<Props> = ({ state, onClaimEntry, onClaimAll, o
           </div>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-bold">
             <span className="text-zinc-400 font-normal inline-flex items-center gap-1">
-              <Sparkles className="h-3 w-3 text-amber-400" /> Bonus Global 12 Hero:
+              <Sparkles className="h-3 w-3 text-amber-400" /> Bonus Global 18 Hero:
             </span>
             <span className="text-rose-300">+{summary.atkPct}% ATK</span>
             <span className="text-emerald-300">+{summary.hpPct}% HP</span>

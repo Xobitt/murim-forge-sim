@@ -57,8 +57,8 @@ import {
   getRoleCombatProfile,
 } from './roleStats';
 import { getCodexGlobalBonus, getHeroMeridianInfo, getHeroPillBonus, getSquadArtifact } from './progression';
-import { calcSectLegionBonus, getHeroSkillLevels } from './skills';
-import { evaluateSquadSynergiesPure, getSquadSlots } from './squads';
+import { getHeroSkillLevels } from './skills';
+import { evaluateSquadSynergiesPure, getSquadFrontHeroIds, getSquadSlots } from './squads';
 import { runBattleSimulation, type BattleWaveUnitSpec } from './battleSim';
 import { incrementQuestProgressPure } from './quests';
 
@@ -119,11 +119,12 @@ export interface CounterStatCombatResult {
 }
 
 /**
- * Evaluates 2+2 Squad Formation synergy / front-line exposure penalty for a party of Heroes:
- * - Exposed (0 front-line Tank/Fighter): +25% DMG taken penalty (0.85x effective CP).
- * - Blitz (3–4 DPS: Fighter/Assassin/Breaker & 0 Support/Controller): +25% CRIT DMG, -15% Raid Duration.
- * - Fortress (2+ Front-line & >=1 Support/Controller): +20% DMG Reduction, +25% Anti-Heal resistance.
- * - Balanced (>=1 Front + >=1 DPS + >=1 Support/Controller): +12% HP, +12% ATK, +10% DMG Reduction.
+ * Evaluates 6-Slot Squad Frontline Guard & Active Synergy Summary (v3.6.2 Single-Source Synergy):
+ * - Removes legacy 4-slot hidden buff stacking (Formasi Seimbang / Benteng Besi / Serbu Kilat).
+ * - All positive squad stats come cleanly from ONE door: `evaluateSquadSynergiesPure` (Harmoni Enam Jalan,
+ *   6 Non-Stacking Role Synergies, & 3 Great Murim Factions 2/4/6) inside `computeHeroStats`!
+ * - Preserves frontline tactical positioning check: 0 Frontline Tank/Fighter in slots 0..2 triggers
+ *   `Baris Belakang Terekspos` (+25% DMG taken penalty, 0.85× effective CP).
  */
 export function evaluateSquadFormation(
   heroIds: string[],
@@ -139,7 +140,7 @@ export function evaluateSquadFormation(
   heroes.forEach((h) => {
     const role = ROLE_MAP[h.roleId];
     if (!role) return;
-    // When explicit 4-slot placement is provided, a frontline Tank/Fighter ONLY counts as defending the front line if actually placed in slots 0..1!
+    // A frontline Tank/Fighter ONLY counts as defending the front line if actually placed in slots 0..2 (Depan 1–3)!
     const isEffectiveFront = frontSet
       ? frontSet.has(h.id) && role.position === 'front'
       : role.position === 'front';
@@ -167,7 +168,7 @@ export function evaluateSquadFormation(
       raidSpeedPct: 0,
       dmgTakenPenaltyPct: 0,
       cpMult: 1,
-      bonusLabel: 'Pilih Hero untuk mengaktifkan Formasi',
+      bonusLabel: 'Pilih Pendekar untuk mengaktifkan Sinergi 6-Slot',
     };
   }
 
@@ -193,76 +194,24 @@ export function evaluateSquadFormation(
     };
   }
 
-  if (dpsCount >= 3 && tacticalCount === 0) {
-    return {
-      id: 'blitz',
-      name: 'Formasi Serbu Kilat',
-      color: '#f97316',
-      isPenalty: false,
-      frontCount,
-      backCount,
-      dpsCount,
-      tacticalCount,
-      hpPct: 0,
-      atkPct: 0,
-      critDmgPct: 25,
-      dmgRedPct: 0,
-      antiHealResistPct: 0,
-      raidSpeedPct: 15,
-      dmgTakenPenaltyPct: 0,
-      cpMult: 1.09,
-      bonusLabel: '+25% CRIT DMG · -15% Durasi Raid',
-    };
-  }
-
-  if (frontCount >= 2 && tacticalCount >= 1) {
-    return {
-      id: 'fortress',
-      name: 'Formasi Benteng Besi',
-      color: '#38bdf8',
-      isPenalty: false,
-      frontCount,
-      backCount,
-      dpsCount,
-      tacticalCount,
-      hpPct: 0,
-      atkPct: 0,
-      critDmgPct: 0,
-      dmgRedPct: 20,
-      antiHealResistPct: 25,
-      raidSpeedPct: 0,
-      dmgTakenPenaltyPct: 0,
-      cpMult: 1.1,
-      bonusLabel: '+20% Reduksi DMG · +25% Tahan Anti-Heal',
-    };
-  }
-
-  if (frontCount >= 1 && dpsCount >= 1 && tacticalCount >= 1) {
-    return {
-      id: 'balanced',
-      name: 'Formasi Seimbang',
-      color: '#34d399',
-      isPenalty: false,
-      frontCount,
-      backCount,
-      dpsCount,
-      tacticalCount,
-      hpPct: 12,
-      atkPct: 12,
-      critDmgPct: 0,
-      dmgRedPct: 10,
-      antiHealResistPct: 0,
-      raidSpeedPct: 0,
-      dmgTakenPenaltyPct: 0,
-      cpMult: 1.12,
-      bonusLabel: '+12% HP · +12% ATK · +10% Reduksi DMG',
-    };
-  }
+  const syn = evaluateSquadSynergiesPure(heroIds);
+  const activeTags: string[] = [
+    ...syn.roleSynergies.map((r) => r.name),
+    ...syn.factionSynergies.map((f) => `${f.shortName} (${f.tier}/6)`),
+  ];
+  const primaryName =
+    syn.roleSynergies[0]?.name ??
+    (syn.factionSynergies[0] ? `${syn.factionSynergies[0].shortName} (${syn.factionSynergies[0].tier}/6)` : 'Garis Depan Aman');
+  const primaryColor = syn.roleSynergies[0]?.color ?? syn.factionSynergies[0]?.color ?? '#34d399';
+  const bonusLabel =
+    activeTags.length > 0
+      ? `Sinergi Aktif: ${activeTags.join(' · ')}`
+      : 'Garis Depan Aman · Susun 6 Role / 2+ Role Sama / 2-4-6 Faksi untuk Sinergi';
 
   return {
-    id: 'standard',
-    name: 'Formasi Standar',
-    color: '#a1a1aa',
+    id: activeTags.length > 0 ? 'balanced' : 'standard',
+    name: primaryName,
+    color: primaryColor,
     isPenalty: false,
     frontCount,
     backCount,
@@ -276,7 +225,7 @@ export function evaluateSquadFormation(
     raidSpeedPct: 0,
     dmgTakenPenaltyPct: 0,
     cpMult: 1,
-    bonusLabel: 'Susun Depan + DPS + Penopang untuk Formasi',
+    bonusLabel,
   };
 }
 
@@ -643,7 +592,6 @@ export function getHeroAwakeningInfo(state: GameState, heroId: string): {
 export interface HeroStatsSharedContext {
   itemById: Map<string, CraftedItem>;
   codexBonus: ReturnType<typeof getCodexGlobalBonus>;
-  legionBonus: ReturnType<typeof calcSectLegionBonus>;
   titleCpPct: number;
 }
 
@@ -651,7 +599,6 @@ export function createHeroStatsSharedContext(state: GameState): HeroStatsSharedC
   return {
     itemById: new Map(state.inventory.map((it) => [it.id, it])),
     codexBonus: getCodexGlobalBonus(state),
-    legionBonus: calcSectLegionBonus(state),
     titleCpPct: getActiveTitle(state)?.cpPct ?? 0,
   };
 }
@@ -808,19 +755,24 @@ export function computeHeroStats(
     setCounts[item.setId] = (setCounts[item.setId] ?? 0) + 1;
   });
 
-  // v3.5.10 Stone Seal Formations (active on any 3-socketed gear matching Pure or Hybrid recipe!)
+  // v3.6.2 100% Adaptive Stone Seal Formations (active on any 3-socketed gear matching Pure or Hybrid recipe!)
   const gemFormations = computeHeroGemFormationSummary(equippedItems);
   const gfStats = gemFormations.statTotals;
+  gearAtkPct += gfStats.atkPct ?? 0;
   gearPAtkPct += gfStats.pAtkPct ?? 0;
   gearMAtkPct += gfStats.mAtkPct ?? 0;
+  gearDefPct += gfStats.defPct ?? 0;
   gearPDefPct += gfStats.pDefPct ?? 0;
   gearMDefPct += gfStats.mDefPct ?? 0;
   gearHpPct += gfStats.hpPct ?? 0;
+  rawCrit += gfStats.crit ?? 0;
+  rawBlock += gfStats.blockPct ?? 0;
   rawSpd += gfStats.spd ?? 0;
   rawCritDmgBonus += gfStats.critDmg ?? 0;
   rawArmorPen += gfStats.armorPen ?? 0;
   rawLifesteal += gfStats.lifesteal ?? 0;
   rawHealingPower += gfStats.healingPowerPct ?? 0;
+  rawHealingReceived += gfStats.healingReceivedPct ?? 0;
   rawEffectAcc += gfStats.effectAccPct ?? 0;
   rawQiGain += gfStats.qiGainPct ?? 0;
   rawHpRegen += gfStats.hpRegenPct ?? 0;
@@ -1345,7 +1297,10 @@ export function buildExpedition(
   const dStats = getDungeonEffectiveStats(dungeon, effDiff);
 
   const squadStats = heroIds.map((hid) => computeHeroStats(state, hid));
-  const formation = evaluateSquadFormation(heroIds);
+  const matchedSq = (state.squads ?? []).find((s) => s.id === squadId) ?? state.squads?.[0];
+  const frontIds =
+    matchedSq && heroIds.every((id) => matchedSq.heroIds.includes(id)) ? getSquadFrontHeroIds(matchedSq) : undefined;
+  const formation = evaluateSquadFormation(heroIds, frontIds);
   const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
   const matchup = evaluateRoleMatchup(heroIds, waveEnemyIds);
   const teamCp = squadStats.reduce((sum, st) => sum + st.cp, 0);
@@ -1405,7 +1360,12 @@ export function resolveExpedition(state: GameState, exp: ActiveExpedition): Acti
   exp.heroIds.forEach((hid) => {
     heroStatsMap[hid] = computeHeroStats(state, hid);
   });
-  const formation = evaluateSquadFormation(exp.heroIds);
+  const matchedSqRes = (state.squads ?? []).find((s) => s.id === (exp.squadId ?? 1)) ?? state.squads?.[0];
+  const frontIdsRes =
+    matchedSqRes && exp.heroIds.every((id) => matchedSqRes.heroIds.includes(id))
+      ? getSquadFrontHeroIds(matchedSqRes)
+      : undefined;
+  const formation = evaluateSquadFormation(exp.heroIds, frontIdsRes);
   const waveEnemyIds = (dungeon.encounterWaves ?? []).flatMap((w) => w.enemies.map((e) => e.enemyId));
   const matchup = evaluateRoleMatchup(exp.heroIds, waveEnemyIds);
   const bossDef = ENEMY_MAP[dungeon.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
@@ -1807,7 +1767,10 @@ export function runAbyssBattle(
   heroIds.forEach((hid, idx) => {
     heroStatsMap[hid] = squadStats[idx];
   });
-  const formation = evaluateSquadFormation(heroIds);
+  const abyssSq = state.squads?.[0];
+  const abyssFrontIds =
+    abyssSq && heroIds.every((id) => abyssSq.heroIds.includes(id)) ? getSquadFrontHeroIds(abyssSq) : undefined;
+  const formation = evaluateSquadFormation(heroIds, abyssFrontIds);
   const matchup = evaluateRoleMatchup(heroIds, [
     encounter.leadEnemy.id,
     ...encounter.escorts.map((e) => e.enemy.id),
@@ -2230,7 +2193,10 @@ export function calcWorldBossDamage(
   heroIds.forEach((hid, idx) => {
     heroStatsMap[hid] = squadStats[idx];
   });
-  const formation = evaluateSquadFormation(heroIds);
+  const wbSq = state.squads?.[0];
+  const wbFrontIds =
+    wbSq && heroIds.every((id) => wbSq.heroIds.includes(id)) ? getSquadFrontHeroIds(wbSq) : undefined;
+  const formation = evaluateSquadFormation(heroIds, wbFrontIds);
   const matchup = evaluateRoleMatchup(heroIds, ['boss_tian_mo']);
   const enemyRes = getEnemyResistances({ kind: 'boss', cycleId: state.worldBoss.cycleId });
   const counter = evaluateSquadCounterStats(squadStats, enemyRes, formation);

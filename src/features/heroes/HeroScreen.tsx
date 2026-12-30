@@ -42,12 +42,12 @@ import {
   SUBSTAT_GRADE_META,
   WEAPON_CLASS_META,
   buildEquipmentCpMap,
-  calcSectLegionBonus,
   canHeroEquipItem,
   computeAllHeroStats,
   computeHeroStats,
   createEquipmentFilter,
   evaluateSquadFormation,
+  evaluateSquadSynergiesPure,
   filterAndSortEquipment,
   findHeroSquadAssignment,
   getAwakeningStatMultiplier,
@@ -152,6 +152,10 @@ export const HeroScreen: React.FC = () => {
     () => evaluateSquadFormation(squadHeroIds, squadFrontIds),
     [squadFrontIds, squadHeroIds],
   );
+  const squadSynergies = useMemo(
+    () => evaluateSquadSynergiesPure(squadHeroIds),
+    [squadHeroIds],
+  );
   const busyHeroIds = useMemo(
     () => new Set(state.expeditions.filter((e) => !e.completed).flatMap((e) => e.heroIds)),
     [state.expeditions],
@@ -186,7 +190,6 @@ export const HeroScreen: React.FC = () => {
   const heroSkillKit = SKILL_KIT_MAP[selectedHero.id];
   const heroSkillLevels = getHeroSkillLevels(state, selectedHero.id);
   const heroQiMeta = QI_ELEMENT_META[selectedHero.qiElement ?? 'bara'];
-  const sectLegion = useMemo(() => calcSectLegionBonus(state), [state]);
   const canAwaken = heroAwk.stars < MAX_HERO_STARS && heroAwk.shards >= heroAwk.costNext;
   const heroLoadout = state.heroLoadouts[selectedHero.id] ?? {};
   const equippedItemCount = SLOT_ORDER.filter((s) => !!heroLoadout[s]).length;
@@ -394,7 +397,47 @@ export const HeroScreen: React.FC = () => {
           </div>
         )}
 
-        {rosterView === 'squad' && <FormationBadge formation={squadFormation} showDetail />}
+        {rosterView === 'squad' && (
+          squadFormation.isPenalty ? (
+            <FormationBadge formation={squadFormation} showDetail />
+          ) : (
+            <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 px-2 py-1.5 space-y-1 text-[9px] shrink-0">
+              <div className="flex items-center justify-between gap-1 font-bold text-amber-200">
+                <span>Sinergi Regu 6-Slot</span>
+                <span className="text-[8.5px] text-emerald-300">
+                  Depan {squadFormation.frontCount} · Belakang {squadFormation.backCount}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {squadSynergies.roleSynergies.map((rs) => (
+                  <span
+                    key={rs.id}
+                    title={rs.effectLabel}
+                    className="rounded border px-1.5 py-0.2 text-[8px] font-bold"
+                    style={{ borderColor: `${rs.color}77`, color: rs.color, backgroundColor: `${rs.color}18` }}
+                  >
+                    {rs.name}
+                  </span>
+                ))}
+                {squadSynergies.factionSynergies.map((fs) => (
+                  <span
+                    key={fs.factionId}
+                    title={fs.effectLabel}
+                    className="rounded border px-1.5 py-0.2 text-[8px] font-bold"
+                    style={{ borderColor: `${fs.color}77`, color: fs.color, backgroundColor: `${fs.color}18` }}
+                  >
+                    {fs.shortName} {fs.tier}/6
+                  </span>
+                ))}
+                {squadSynergies.roleSynergies.length === 0 && squadSynergies.factionSynergies.length === 0 && (
+                  <span className="text-[8.5px] text-zinc-400">
+                    Pasang 6 Role berbeda atau 2/4/6 Faksi sama untuk mengaktifkan Sinergi.
+                  </span>
+                )}
+              </div>
+            </div>
+          )
+        )}
         <div className="flex-1 space-y-2 overflow-y-auto pr-0.5 min-h-0">
           {groupedSidebarHeroes.map((sec) => (
             <div key={sec.key} className="space-y-1.5">
@@ -701,7 +744,7 @@ export const HeroScreen: React.FC = () => {
             }}
           />
 
-          {/* Clean 4-Tab Sub-Panel Switcher: Awakening | Jurus (S1–S4) | Kultivasi & Pil | Pusaka & Sekte */}
+          {/* Clean 4-Tab Sub-Panel Switcher: Awakening | Jurus (S1–S4) | Kultivasi & Pil | Pusaka Regu */}
           <div className="grid grid-cols-4 gap-1">
             <button
               type="button"
@@ -749,7 +792,7 @@ export const HeroScreen: React.FC = () => {
               }`}
             >
               <Award className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">Pusaka &amp; Sekte</span>
+              <span className="truncate">Pusaka Regu</span>
             </button>
           </div>
 
@@ -820,43 +863,61 @@ export const HeroScreen: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   <StatPill
-                    label={heroRoleProfile.damagePath === 'physical' ? 'P.ATK ★' : 'P.ATK'}
+                    label={heroStats.damagePath === 'physical' ? 'P.ATK ★' : 'P.ATK (0 CP)'}
                     value={(heroStats.pAtk ?? heroStats.atk).toLocaleString('id-ID')}
-                    color="#fb923c"
-                    tip="Serangan Fisik (melawan P.DEF musuh) — jalur utama Pejuang, Pembunuh, Pelindung. Klik untuk detail."
+                    color={heroStats.damagePath === 'physical' ? '#fb923c' : '#71717a'}
+                    dimmed={heroStats.damagePath !== 'physical'}
+                    tip={
+                      heroStats.damagePath === 'physical'
+                        ? 'JALUR UTAMA HERO (Fisik): dipakai seluruh jurus serangan & dihitung penuh ke CP.'
+                        : 'NON-JALUR (0 CP): Hero ini memakai Jalur Qi (M.ATK). Angka P.ATK muncul karena gear adaptif, tetapi bernilai 0 CP & tidak dipakai jurus.'
+                    }
                     onClick={() => g.openStatGuide('pAtk', selectedHero.id)}
                   />
                   <StatPill
-                    label={heroRoleProfile.damagePath === 'magic' ? 'M.ATK ★' : 'M.ATK'}
+                    label={heroStats.damagePath === 'magic' ? 'M.ATK ★' : 'M.ATK (0 CP)'}
                     value={(heroStats.mAtk ?? heroStats.atk).toLocaleString('id-ID')}
-                    color="#38bdf8"
-                    tip="Serangan Qi / Magic (melawan M.DEF musuh) — jalur utama Penghancur, Pengendali, Tabib. Klik untuk detail."
+                    color={heroStats.damagePath === 'magic' ? '#38bdf8' : '#71717a'}
+                    dimmed={heroStats.damagePath !== 'magic'}
+                    tip={
+                      heroStats.damagePath === 'magic'
+                        ? 'JALUR UTAMA HERO (Qi/Magic): dipakai seluruh jurus serangan & dihitung penuh ke CP.'
+                        : 'NON-JALUR (0 CP): Hero ini memakai Jalur Fisik (P.ATK). Angka M.ATK muncul karena gear adaptif, tetapi bernilai 0 CP & tidak dipakai jurus.'
+                    }
                     onClick={() => g.openStatGuide('mAtk', selectedHero.id)}
                   />
                   <StatPill
                     label="CRIT"
                     value={`${heroStats.crit}%`}
+                    subTag={heroStats.crit > 100 ? 'Ef ≤100%' : undefined}
                     color="#fbbf24"
-                    tip="Raw CRIT tanpa cap mati — dikurangi Anti-Crit musuh terlebih dahulu (Efektif maks 100% di battle; kelebihan Pembunuh dikonversi ke Crit DMG)."
+                    tip="Raw CRIT (boleh >100%): dikurangi Anti-Crit musuh dulu, lalu peluang akhir dibatasi maks 100% di battle (kelebihan Pembunuh dikonversi ke Crit DMG)."
                     onClick={() => g.openStatGuide('crit', selectedHero.id)}
                   />
                   <StatPill
                     label="CRIT DMG"
                     value={`${heroStats.critDmg}%`}
                     color="#f97316"
-                    tip="Pengali damage kritis tanpa cap mati di battle. Klik untuk detail sumber."
+                    tip="Pengali damage kritis tanpa cap mati di battle (CP soft-cap 500%). Klik untuk detail sumber."
                     onClick={() => g.openStatGuide('critDmg', selectedHero.id)}
                   />
                   <StatPill label="Skill DMG" value={`+${heroStats.skillDmgPct}%`} color="#f43f5e" tip="Memperkuat damage Jurus Aktif (S2) & Ultimate (S3)." onClick={() => g.openStatGuide('skillDmgPct', selectedHero.id)} />
-                  <StatPill label="Penetrasi" value={`${heroStats.armorPen}%`} color="#fb923c" tip="Otomatis menembus P.DEF (Fisik) atau M.DEF (Qi) musuh (efektif maks 85%)." onClick={() => g.openStatGuide('armorPen', selectedHero.id)} />
-                  <StatPill label="Akurasi Efek" value={`+${heroStats.effectAccPct}%`} color="#2dd4bf" tip="Memperpanjang durasi Stun/Bind & Retak Zirah Pengendali." onClick={() => g.openStatGuide('effectAccPct', selectedHero.id)} />
-                  <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Menembus Hindaran (Evasion) musuh agar serangan tidak meleset." onClick={() => g.openStatGuide('acc', selectedHero.id)} />
-                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} color="#e879f9" tip={`Bonus Boss DMG saat melawan Boss.\n${heroStats.progressionTips?.artifact ?? ''}`} onClick={() => g.openStatGuide('bossDmg', selectedHero.id)} />
+                  <StatPill
+                    label="Penetrasi"
+                    value={`${heroStats.armorPen}%`}
+                    subTag={heroStats.armorPen > 85 ? 'Ef ≤85%' : undefined}
+                    color="#fb923c"
+                    tip="Raw Penetrasi (boleh >85%): menembus Zirah musuh dulu sebagai bantalan, lalu penetrasi DEF efektif maks 85% di battle."
+                    onClick={() => g.openStatGuide('armorPen', selectedHero.id)}
+                  />
+                  <StatPill label="Akurasi Efek" value={`+${heroStats.effectAccPct}%`} color="#2dd4bf" tip="Raw Akurasi Efek (boleh >100%): menembus ketahanan CC Boss & memperpanjang Stun/Bind serta Retak Zirah." onClick={() => g.openStatGuide('effectAccPct', selectedHero.id)} />
+                  <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Raw Akurasi (boleh >100%): dikurangi Hindaran musuh dulu agar peluang kena tetap 100%." onClick={() => g.openStatGuide('acc', selectedHero.id)} />
+                  <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} subTag="Non-CP" color="#e879f9" tip={`Stat Situasional (0 CP): bonus damage khusus melawan Boss (Dungeon, Abyss, Raid, World Boss).\n${heroStats.progressionTips?.artifact ?? ''}`} onClick={() => g.openStatGuide('bossDmg', selectedHero.id)} />
                   <StatPill
                     label="Final DMG"
                     value={`+${heroStats.finalDmgPct}%`}
                     color="#fde047"
-                    tip={`Pengali Akhir di battleSim.\n${heroStats.progressionTips?.codex ?? ''}\n${heroStats.progressionTips?.meridian ?? ''}`}
+                    tip={`Pengali Akhir di battleSim (termasuk ke CP).\n${heroStats.progressionTips?.codex ?? ''}\n${heroStats.progressionTips?.meridian ?? ''}`}
                     onClick={() => g.openStatGuide('pAtk', selectedHero.id)}
                   />
                 </div>
@@ -876,42 +937,46 @@ export const HeroScreen: React.FC = () => {
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                   <StatPill label="HP" value={heroStats.hp.toLocaleString('id-ID')} color="#34d399" tip={`Daya tahan nyawa total (Skala Role ×${heroRoleProfile.hpMult.toFixed(2)}).`} onClick={() => g.openStatGuide('hp', selectedHero.id)} />
-                  <StatPill label="P.DEF" value={(heroStats.pDef ?? heroStats.def).toLocaleString('id-ID')} color="#60a5fa" tip="Zirah Fisik — menahan serangan Fisik musuh (Tie Shan unggul +32% P.DEF)." onClick={() => g.openStatGuide('pDef', selectedHero.id)} />
-                  <StatPill label="M.DEF" value={(heroStats.mDef ?? heroStats.def).toLocaleString('id-ID')} color="#c084fc" tip="Ketahanan Qi / Magic — menahan serangan Qi musuh (Zhen Wu unggul +38% M.DEF)." onClick={() => g.openStatGuide('mDef', selectedHero.id)} />
+                  <StatPill label="P.DEF" value={(heroStats.pDef ?? heroStats.def).toLocaleString('id-ID')} color="#60a5fa" tip="Zirah Fisik — menahan serangan Fisik musuh (semua Pelindung punya P.DEF & M.DEF seimbang)." onClick={() => g.openStatGuide('pDef', selectedHero.id)} />
+                  <StatPill label="M.DEF" value={(heroStats.mDef ?? heroStats.def).toLocaleString('id-ID')} color="#c084fc" tip="Ketahanan Qi / Magic — menahan serangan Qi musuh (semua Pelindung punya P.DEF & M.DEF seimbang)." onClick={() => g.openStatGuide('mDef', selectedHero.id)} />
                   <StatPill
                     label="Reduksi"
                     value={`${heroStats.dmgRed}%`}
+                    subTag={heroStats.dmgRed > 75 ? 'Ef ≤75%' : undefined}
                     color="#22d3ee"
-                    tip="Raw Reduksi DMG — dikurangi Penetrasi Musuh dulu lalu efektif maks 75% di battle. Klik untuk detail."
+                    tip="Raw Reduksi DMG — dikurangi Penetrasi Musuh dulu, lalu HARD CAP efektif 75% di battle agar tidak kebal mutlak (bantalan sehat s/d ~115%)."
                     onClick={() => g.openStatGuide('dmgRed', selectedHero.id)}
                   />
                   <StatPill
                     label="Blokir"
                     value={`${heroStats.blockPct}%`}
+                    subTag={heroStats.blockPct > 65 ? 'Ef ≤65%' : undefined}
                     color="#38bdf8"
-                    tip="Raw Blokir — dikurangi Penetrasi Musuh lalu efektif maks 65% di battle (-35% dmg masuk)."
+                    tip="Raw Blokir — dikurangi 0,7× Penetrasi Musuh dulu, lalu HARD CAP efektif 65% di battle (-35% dmg masuk)."
                     onClick={() => g.openStatGuide('blockPct', selectedHero.id)}
                   />
                   <StatPill
                     label="Hindaran"
                     value={`${heroStats.eva}%`}
+                    subTag={heroStats.eva > 60 ? 'Ef ≤60%' : undefined}
                     color="#c084fc"
-                    tip="Raw Hindaran — dikurangi Akurasi Musuh dulu lalu efektif maks 60% di battle."
+                    tip="Raw Hindaran — dikurangi Akurasi Musuh dulu, lalu HARD CAP efektif 60% di battle."
                     onClick={() => g.openStatGuide('eva', selectedHero.id)}
                   />
                   <StatPill
                     label="Lifesteal"
                     value={`${heroStats.lifesteal}%`}
+                    subTag={heroStats.lifesteal > 25 ? 'Ef ≤25%' : undefined}
                     color="#f472b6"
-                    tip="Raw Lifesteal — dikurangi Anti-Heal Musuh dulu lalu efektif maks 25% di battle."
+                    tip="Raw Lifesteal — dikurangi Anti-Heal Musuh dulu, lalu HARD CAP efektif 25% di battle."
                     onClick={() => g.openStatGuide('lifesteal', selectedHero.id)}
                   />
                   <StatPill label="Healing+" value={`+${heroStats.healingPowerPct}%`} color="#10b981" tip="Memperkuat Heal Tabib & Perisai Overheal (hingga 35% Max HP)." onClick={() => g.openStatGuide('healingPowerPct', selectedHero.id)} />
                   <StatPill label="Heal Masuk" value={`+${heroStats.healingReceivedPct}%`} color="#34d399" tip="Pemulihan Diterima: memperbesar Heal & Perisai Overheal yang masuk sekaligus melawan Anti-Heal musuh." onClick={() => g.openStatGuide('healingReceivedPct', selectedHero.id)} />
-                  <StatPill label="Regen HP" value={`+${heroStats.hpRegenPct}%/d`} color="#4ade80" tip="Regen HP pasif per detik (% Max HP, efektif maks 6%/d) tanpa bergantung pada Lifesteal." onClick={() => g.openStatGuide('hpRegenPct', selectedHero.id)} />
-                  <StatPill label="Isi Qi+" value={`+${heroStats.qiGainPct}%`} color="#38bdf8" tip="Mempercepat pengisian Bar Qi untuk melepaskan Ultimate (S3)." onClick={() => g.openStatGuide('qiGainPct', selectedHero.id)} />
-                  <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan giliran serangan di battleSim." onClick={() => g.openStatGuide('spd', selectedHero.id)} />
-                  <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} color="#2dd4bf" tip="Meningkatkan peluang drop langka dari Dungeon." onClick={() => g.openStatGuide('builds', selectedHero.id)} />
+                  <StatPill label="Regen HP" value={`+${heroStats.hpRegenPct}%/d`} subTag={heroStats.hpRegenPct > 6 ? 'Ef ≤6%' : undefined} color="#4ade80" tip="Regen HP pasif per detik (% Max HP, efektif maks 6%/d) tanpa bergantung pada Lifesteal." onClick={() => g.openStatGuide('hpRegenPct', selectedHero.id)} />
+                  <StatPill label="Isi Qi+" value={`+${heroStats.qiGainPct}%`} subTag={heroStats.qiGainPct > 120 ? 'Ef ≤120%' : undefined} color="#38bdf8" tip="Mempercepat pengisian Bar Qi untuk melepaskan Ultimate (S3) — efektif maks +120% di battleSim." onClick={() => g.openStatGuide('qiGainPct', selectedHero.id)} />
+                  <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan giliran serangan di battleSim (interval tercepat 1,0 detik; kelebihan SPD >477 memberi bonus Crit DMG)." onClick={() => g.openStatGuide('spd', selectedHero.id)} />
+                  <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} subTag="Non-CP" color="#2dd4bf" tip="Stat Utilitas (0 CP): meningkatkan peluang drop langka dari Dungeon." onClick={() => g.openStatGuide('builds', selectedHero.id)} />
                 </div>
               </div>
             </div>
@@ -967,7 +1032,7 @@ export const HeroScreen: React.FC = () => {
                   </div>
                 ) : (
                   <div className="text-[9.5px] text-zinc-500">
-                    Pasang 3 Batu Roh pada gear T4–T5 di Socket &amp; Reforge untuk mengaktifkan Formasi Segel.
+                    Pasang 3 Batu Roh pada gear T4–T5 di <strong>Socket &amp; Relik</strong> untuk mengaktifkan Formasi Segel.
                   </div>
                 )}
               </div>
@@ -1409,12 +1474,11 @@ export const HeroScreen: React.FC = () => {
             />
           )}
 
-          {/* SUB-PANEL 4: PUSAKA REGU & FORMASI SEKTE (12 HERO) */}
+          {/* SUB-PANEL 4: PUSAKA REGU UTAMA */}
           {detailTab === 'artifact' && (
             <HeroArtifactLegionPanel
               state={state}
               activeSquadId={activeSquadId}
-              sectLegion={sectLegion}
               onUpgradeArtifact={g.handleUpgradeArtifact}
               onEquipArtifact={g.handleEquipSquadArtifact}
             />
@@ -1424,7 +1488,7 @@ export const HeroScreen: React.FC = () => {
 
       {/* Hero Gear Slot Modal: 2-Column Inspector + Forge Shortcuts when equipped, clean picker when empty */}
       {equipSlot && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3">
           <div
             className={`obsidian-glass murim-ornate flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-2xl border border-amber-500/50 p-3.5 shadow-2xl ${
               equippedSlotItem ? 'max-w-3xl' : 'max-w-lg'
@@ -1884,23 +1948,30 @@ const StatPill: React.FC<{
   value: string;
   color: string;
   tip?: string;
+  subTag?: string;
+  dimmed?: boolean;
   compact?: boolean;
   onClick?: () => void;
-}> = ({ label, value, color, tip, compact = false, onClick }) => (
+}> = ({ label, value, color, tip, subTag, dimmed = false, compact = false, onClick }) => (
   <button
     type="button"
     title={tip}
     onClick={onClick}
     className={`group rounded-xl border border-zinc-800 bg-black/55 flex items-center justify-between gap-1 text-left transition-colors hover:border-amber-400/65 hover:bg-amber-950/20 cursor-pointer ${
-      compact ? 'px-1.5 py-1 text-[9.5px]' : 'px-2 py-1.5 text-[10px]'
-    }`}
+      dimmed ? 'opacity-55' : ''
+    } ${compact ? 'px-1.5 py-1 text-[9.5px]' : 'px-2 py-1.5 text-[10px]'}`}
   >
     <span className="inline-flex items-center gap-0.5 text-zinc-400 font-semibold min-w-0">
       <span className="truncate">{label}</span>
       {!compact && <Info className="h-2.5 w-2.5 shrink-0 opacity-45 group-hover:opacity-100 text-amber-300" />}
     </span>
-    <strong className="shrink-0" style={{ color }}>
-      {value}
-    </strong>
+    <span className="inline-flex items-center gap-1 shrink-0">
+      {subTag && (
+        <span className="rounded bg-zinc-900 border border-zinc-700/80 px-1 py-0.2 text-[7.5px] font-bold text-zinc-400">
+          {subTag}
+        </span>
+      )}
+      <strong style={{ color }}>{value}</strong>
+    </span>
   </button>
 );

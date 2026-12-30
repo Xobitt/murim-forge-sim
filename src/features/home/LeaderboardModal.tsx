@@ -22,7 +22,7 @@ export const LeaderboardModal: React.FC<Props> = ({ state, playerTeamCp, onRenam
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
       <div className="obsidian-glass flex max-h-[88dvh] w-full max-w-xl flex-col rounded-2xl border border-amber-500/40 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-amber-500/25 px-4 py-3">
           <div className="flex items-center gap-2">

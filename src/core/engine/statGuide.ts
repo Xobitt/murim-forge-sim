@@ -91,29 +91,43 @@ export const ARCHITECTURE_CONTRACTS: ArchitectureContractGuide[] = [
     ctaLabel: 'Buka Reforge Potensi',
   },
   {
-    id: 'specific_gems',
-    badge: 'SPESIFIK BUILD',
-    title: '6 Batu Roh Bersih & 12 Formasi Segel',
+    id: 'adaptive_gems',
+    badge: 'ADAPTIF FUNGSI TEMPUR',
+    title: '6 Batu Roh & 12 Formasi Segel 100% Adaptif',
     color: '#c084fc',
-    summary: 'Lapisan min-maxing murni tanpa atribut induk mati: Ruby (Fisik), Sapphire (Qi), Onyx (Tempo/Pen), Jade (Benteng Fisik), Amethyst (Anti-Qi/Heal), Topaz (Kontrol/Qi).',
+    summary: 'Seluruh 6 Batu Roh memakai ATK% & DEF% Universal dan dibedakan murni lewat fungsi tempur (0 stat mati lintas jalur Fisik/Qi!).',
     bullets: [
-      'Rekomendasi Batu Roh kini sadar jalur Hero (contoh: Yue Ying Qi merekomendasikan Onyx + Sapphire, bukan Ruby).',
-      'Gear T4–T5 membuka 3 lubang socket untuk mengaktifkan 12 Formasi Segel Batu (6 Murni + 6 Hibrida Taktis).',
+      'Ruby (Burst/Crit), Sapphire (Skill/Penetrasi), Onyx (Tempo/SPD/Akurasi), Jade (Benteng/HP/DEF/Blokir), Amethyst (Tabib/Heal/DEF), Topaz (Qi/Kontrol/Regen).',
+      'Gear T4–T5 membuka 3 lubang socket untuk mengaktifkan 12 Formasi Segel Adaptif — termasuk Segel Pembantai (3× Ruby) yang memberi True DMG untuk Fisik & Qi!',
     ],
     navTab: 'forge',
     forgeSubTab: 'socket',
     ctaLabel: 'Pasang Batu Roh',
   },
+  {
+    id: 'cp_and_caps',
+    badge: 'CP ADIL & ANTI-STAT',
+    title: 'Aturan Stat Raw >100%, Hard Cap Efektif & Garis CP vs. Non-CP',
+    color: '#fbbf24',
+    summary: 'Layar Hero menampilkan Stat Mentah (Raw) agar pemain bisa menumpuk bantalan melawan Anti-Stat Boss, sementara mesin membatasi efek puncak agar tidak kebal mutlak.',
+    bullets: [
+      'Stat Bantalan Anti-Stat (Raw boleh >100%): CRIT (vs Anti-Crit, efektif ≤100%), Akurasi (vs Hindaran), Akurasi Efek (vs Ketahanan CC), Penetrasi (vs Zirah, DEF Pen efektif ≤85%).',
+      'Hard Cap Pertahanan & Utilitas: Reduksi DMG ≤75%, Blokir ≤65%, Hindaran ≤60%, Lifesteal ≤25%, Regen HP ≤6%/d, Isi Qi ≤120%.',
+      '0 CP (Non-CP): Jalur ATK tidak terpakai (M.ATK di Hero Fisik / P.ATK di Hero Qi), Boss DMG%, Drop+%, dan kelebihan stat di atas batas sehat tidak menciptakan CP palsu.',
+    ],
+    navTab: 'heroes',
+    ctaLabel: 'Cek Stat Pendekar',
+  },
 ];
 
 export const ROLE_SYNERGY_GUIDES: RoleSynergyGuide[] = [
-  { id: 'harmoni_enam_jalan', name: 'Harmoni Enam Jalan', req: '6 Role Berbeda (1-1-1-1-1-1)', color: '#fbbf24', effect: '+10% HP · +10% ATK · +10% DEF · +12% Isi Qi · +8% Final DMG' },
-  { id: 'benteng_ganda', name: 'Benteng Ganda', req: '2+ Pelindung', color: '#38bdf8', effect: '+12% DEF · +10% HP · +6% Reduksi DMG' },
-  { id: 'badai_qi', name: 'Badai Qi', req: '2+ Penghancur', color: '#fb7185', effect: '+10% Skill DMG · +10% Isi Qi · +12% DMG Reaksi Qi' },
-  { id: 'taring_kembar', name: 'Taring Kembar', req: '2+ Pembunuh', color: '#c084fc', effect: '+8% CRIT · +18% Crit DMG · +18 SPD' },
+  { id: 'harmoni_enam_jalan', name: 'Harmoni Enam Jalan', req: '6 Role Berbeda (1-1-1-1-1-1)', color: '#fbbf24', effect: '+10% HP · +10% ATK · +10% DEF · +8% Isi Qi · +6% Final DMG' },
+  { id: 'benteng_ganda', name: 'Benteng Ganda', req: '2+ Pelindung', color: '#38bdf8', effect: '+10% DEF · +8% HP · +6% Reduksi DMG' },
+  { id: 'badai_qi', name: 'Badai Qi', req: '2+ Penghancur', color: '#fb7185', effect: '+12% Skill DMG · +8% Isi Qi · +10% DMG Reaksi Qi' },
+  { id: 'taring_kembar', name: 'Taring Kembar', req: '2+ Pembunuh', color: '#c084fc', effect: '+8% CRIT · +16% Crit DMG · +12 SPD' },
   { id: 'barisan_baja', name: 'Barisan Baja', req: '2+ Pejuang', color: '#fb923c', effect: '+10% ATK · +4% Lifesteal · +8% Penetrasi Zirah' },
-  { id: 'berkah_abadi', name: 'Berkah Abadi', req: '2+ Tabib', color: '#34d399', effect: '+16% Healing Power · +10% Pemulihan Diterima' },
-  { id: 'jerat_takdir', name: 'Jerat Takdir', req: '2+ Pengendali', color: '#2dd4bf', effect: '+14% Akurasi Efek · +12% Final DMG ke target ber-Debuff' },
+  { id: 'berkah_abadi', name: 'Berkah Abadi', req: '2+ Tabib', color: '#34d399', effect: '+14% Healing Power · +10% Pemulihan Diterima' },
+  { id: 'jerat_takdir', name: 'Jerat Takdir', req: '2+ Pengendali', color: '#2dd4bf', effect: '+14% Akurasi Efek · +8% Final DMG ke target ber-Debuff' },
 ];
 
 export const COMBAT_MECHANIC_GLOSSARY: CombatMechanicGlossaryEntry[] = [
@@ -259,11 +273,11 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
       'Pada Role non-Pelindung, konversi Blokir diredam agar identitas Tank tetap murni.',
     ],
     weaponTip: 'Perisai & Pedang Berat (khusus Pelindung — Adaptif Fisik/Qi)',
-    gemTip: 'Batu Jade (HP% + P.DEF% + Blokir% + Pemulihan Diterima%) & Amethyst (M.DEF%)',
+    gemTip: 'Batu Jade (HP% + DEF% Universal + Blokir%) & Amethyst (DEF% Universal + Heal Masuk%)',
     sources: [
       { label: 'Tempa Perisai & Armor', detail: 'Stat induk VIT & DEF dasar pada Perisai & Zirah', navTab: 'forge', forgeSubTab: 'craft' },
       { label: 'Gacha Sub-Stat (Maks 2×)', detail: 'Incar hingga 2× VIT% / DEF% Universal / Pemulihan Diterima di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Socket Batu Jade', detail: 'Batu Jade T1–T5 memberi lonjakan HP%, P.DEF%, Blokir% & HealRecv%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Socket Batu Jade', detail: 'Batu Jade T1–T5 memberi lonjakan HP%, DEF% seimbang (P.DEF & M.DEF), dan Blokir%', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -278,11 +292,11 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
       'Skala paling efisien pada Pejuang (Tombak Naga) yang menyeimbangkan damage & sustain.',
     ],
     weaponTip: 'Tombak Naga (khusus Pejuang — Adaptif Fisik/Qi)',
-    gemTip: 'Batu Ruby (Jalur Fisik) / Batu Sapphire (Lei Gang Qi) + Onyx',
+    gemTip: 'Batu Ruby (ATK% + CritDMG%) / Sapphire (ATK% + SkillDMG + Pen) + Jade (HP/DEF)',
     sources: [
       { label: 'Tempa Tombak Naga', detail: 'Senjata eksklusif Pejuang Adaptif Fisik/Qi dengan STR & HP tinggi', navTab: 'forge', forgeSubTab: 'craft' },
       { label: 'Gacha Sub-Stat (STR% / ATK%)', detail: 'Roll STR% & ATK% Universal di Tab Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Socket Batu Roh', detail: 'Ruby (Fisik) / Sapphire (Qi) mendorong damage & CritDMG', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Socket Batu Roh Adaptif', detail: 'Ruby (Burst/Crit) atau Sapphire (Skill/Pen) 100% adaptif untuk Pejuang Fisik & Qi', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -297,11 +311,11 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
       'Pada Pelindung (Tank), bobot konversi AGI sengaja sangat kecil agar Tank tidak berubah jadi Evasion-Tank.',
     ],
     weaponTip: 'Belati Kembar (khusus Pembunuh — 1 Belati Adaptif untuk Vex Fisik & Yue Ying Qi!)',
-    gemTip: 'Batu Onyx (SPD + Penetrasi + Akurasi) + Ruby (Vex/Lin Ying) atau Sapphire (Yue Ying)',
+    gemTip: 'Batu Ruby (ATK% + CritDMG% + CRIT%) & Onyx (SPD + CRIT% + Penetrasi + Akurasi) — 100% Adaptif!',
     sources: [
       { label: 'Tempa Belati Kembar', detail: 'Senjata eksklusif Pembunuh Adaptif Fisik/Qi dengan AGI, CRIT & SPD tinggi', navTab: 'forge', forgeSubTab: 'craft' },
       { label: 'Gacha Sub-Stat (AGI% / ATK%)', detail: 'Incar AGI%, ATK% Universal, CRIT%, Crit DMG% & Penetrasi% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Socket Batu Onyx', detail: 'Batu Onyx memacu SPD, Penetrasi, Akurasi & Lifesteal', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Socket Ruby & Onyx', detail: 'Ruby + 2× Onyx (Segel Eksekutor) cocok untuk Vex, Lin Ying, maupun Yue Ying Qi!', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -317,11 +331,11 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
       'Sinergi kuat dengan 5 Reaksi Aliran Qi (Penghancur mendapat pengali reaksi ×1,32).',
     ],
     weaponTip: 'Tongkat Qi (Penghancur) · Suling Segel (Pengendali — Adaptif Fisik/Qi)',
-    gemTip: 'Batu Sapphire (M.ATK% + Skill DMG% + Isi Qi%) & Topaz (Akurasi Efek% + Isi Qi%)',
+    gemTip: 'Batu Sapphire (ATK% Universal + Skill DMG% + Penetrasi) & Topaz (Akurasi Efek% + Isi Qi%)',
     sources: [
       { label: 'Tempa Tongkat Qi / Suling', detail: 'Senjata eksklusif INT tinggi untuk Penghancur & Pengendali', navTab: 'forge', forgeSubTab: 'craft' },
       { label: 'Gacha Sub-Stat (INT% / ATK%)', detail: 'Incar INT%, ATK% Universal, Skill DMG%, Akurasi Efek% & Isi Qi% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Socket Sapphire & Topaz', detail: 'Sapphire (M.ATK/SkillDMG) & Topaz (Akurasi Efek/Isi Qi)', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Socket Sapphire & Topaz', detail: 'Sapphire (Skill/Pen) & Topaz (Akurasi Efek/Isi Qi) — 100% Adaptif Fisik/Qi', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -336,11 +350,11 @@ export const PRIMARY_ATTR_GUIDES: PrimaryAttrGuide[] = [
       'Ikut menambah HP dasar agar Tabib tetap aman dari AoE Boss jangka panjang.',
     ],
     weaponTip: 'Kipas Giok (khusus Tabib — Adaptif untuk Lyra/Hua Ling Qi & Bing Xin Fisik!)',
-    gemTip: 'Batu Amethyst (M.DEF% + Healing+% + HP%) + Topaz (Isi Qi% + HP%)',
+    gemTip: 'Batu Amethyst (DEF% Universal + Healing+% + Heal Masuk%) + Topaz (Isi Qi% + Regen)',
     sources: [
       { label: 'Tempa Kipas Giok', detail: 'Senjata eksklusif Tabib Adaptif dengan SPI, Healing+ & Isi Qi', navTab: 'forge', forgeSubTab: 'craft' },
       { label: 'Gacha Sub-Stat (SPI% / DEF%)', detail: 'Incar SPI%, Healing+%, DEF% Universal, Isi Qi% & Reduksi DMG% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Socket Amethyst & Topaz', detail: 'Kombinasi Amethyst (Heal/M.DEF) & Topaz (Isi Qi/HP)', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Socket Amethyst & Topaz', detail: 'Kombinasi Amethyst (Heal/DEF seimbang) & Topaz (Isi Qi/Regen)', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
 ];
@@ -351,14 +365,14 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'P.ATK (Serangan Fisik)',
     color: '#fb923c',
     category: 'core',
-    formula: 'Jalur utama Pejuang (STR), Pembunuh (AGI), & Pelindung (VIT). Menembus Zirah Fisik (P.DEF) musuh dengan tempo SPD & Basic Attack tajam.',
+    formula: 'Jalur utama 8 Pendekar Fisik (Kael, Tie Shan, Shen Lei, Long Di, Vex, Lin Ying, Bing Xin, Mei Zhu). Menembus P.DEF musuh. Pada Pendekar Qi bernilai 0 CP.',
     enemyCounter: 'P.DEF (Zirah Fisik) Musuh',
     effectiveCapLabel: 'Tanpa Batas',
-    overstackBenefit: 'Dominan melawan Boss Penghalang Qi (M.DEF tinggi, P.DEF rendah) dan duel panjang target tunggal.',
+    overstackBenefit: 'Dominan melawan Boss Penghalang Qi (M.DEF tinggi, P.DEF rendah). Semua Senjata, Reforge ATK%, & Batu Ruby/Sapphire otomatis mengalir ke P.ATK pada Hero Fisik!',
     priorityRoles: ['assassin', 'fighter', 'tank'],
     sources: [
-      { label: 'Belati, Tombak & Perisai', detail: '3 kelas senjata eksklusif jalur Fisik (+Cincin netral)', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Batu Ruby & Segel Pembantai', detail: 'Ruby menaikkan STR% + P.ATK% + CritDMG; 3× Ruby memicu True DMG Fisik', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: '6 Kelas Senjata Adaptif', detail: 'Semua senjata & ATK% Universal otomatis masuk ke P.ATK pada Hero Fisik', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Batu Ruby & Sapphire Adaptif', detail: 'Ruby (ATK% + CritDMG%) & Sapphire (ATK% + SkillDMG + Pen) 100% Adaptif', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -366,14 +380,14 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'M.ATK (Serangan Qi / Magic)',
     color: '#38bdf8',
     category: 'core',
-    formula: 'Jalur utama Penghancur (INT), Pengendali (INT), & Tabib (SPI). Menembus Ketahanan Qi (M.DEF) musuh dengan Ultimate & Reaksi Qi terbesar.',
+    formula: 'Jalur utama 10 Pendekar Qi (Aurelia, Mo Yan, Su Yan, Yue Ying, Lei Gang, Zhen Wu, Lyra, Hua Ling, Qing Yun, Xue Ling). Menembus M.DEF musuh. Pada Pendekar Fisik bernilai 0 CP.',
     enemyCounter: 'M.DEF (Ketahanan Qi) Musuh',
     effectiveCapLabel: 'Tanpa Batas',
-    overstackBenefit: 'Dominan melawan Boss Zirah Besi (P.DEF tinggi, M.DEF rendah) dan gelombang multi-musuh lewat AoE.',
+    overstackBenefit: 'Dominan melawan Boss Zirah Besi (P.DEF tinggi, M.DEF rendah). Semua Senjata, Reforge ATK%, & Batu Ruby/Sapphire otomatis mengalir ke M.ATK pada Hero Qi!',
     priorityRoles: ['breaker', 'controller', 'support'],
     sources: [
-      { label: 'Tongkat Qi, Suling & Kipas', detail: '3 kelas senjata eksklusif jalur Qi/Magic (+Cincin netral)', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Batu Sapphire & Segel Badai Qi', detail: 'Sapphire menaikkan INT% + M.ATK% + SkillDMG; 3× Sapphire +12% AoE/Reaksi', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: '6 Kelas Senjata Adaptif', detail: 'Semua senjata & ATK% Universal otomatis masuk ke M.ATK pada Hero Qi', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Batu Sapphire & Ruby Adaptif', detail: 'Sapphire (ATK% + SkillDMG) & Ruby (ATK% + CritDMG + True DMG 3× Ruby) 100% Adaptif', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -381,14 +395,14 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'P.DEF (Zirah Fisik)',
     color: '#34d399',
     category: 'core',
-    formula: 'Mitigasi standar RPG khusus menahan serangan Fisik musuh: P.DEF / (P.DEF + SkalaMusuh). Tie Shan unggul sebagai Benteng Anti-Fisik.',
+    formula: 'Mitigasi standar RPG menahan serangan Fisik musuh: P.DEF / (P.DEF + SkalaMusuh). Ketiga Pelindung (Kael, Tie Shan, Zhen Wu) memiliki P.DEF & M.DEF seimbang.',
     enemyCounter: 'Penetrasi Zirah Musuh Fisik',
     effectiveCapLabel: 'Diminishing alami (maks ~82% mitigasi)',
-    overstackBenefit: 'Helm, Zirah, Perisai & Batu Jade (3× Jade = Segel Dinding Besi) adalah sumber P.DEF utama.',
+    overstackBenefit: 'Helm, Zirah, Perisai, Reforge DEF% Universal, & Batu Jade/Amethyst menaikkan P.DEF & M.DEF sekaligus.',
     priorityRoles: ['tank', 'fighter'],
     sources: [
-      { label: 'Helm, Zirah & Perisai', detail: 'Slot utama P.DEF tinggi + Gacha sub-stat P.DEF%', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Batu Jade & Segel Dinding Besi', detail: 'Jade memberi VIT% + HP% + P.DEF% + Blokir%; 3× Jade +6% Mitigasi Fisik', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Helm, Zirah & Perisai', detail: 'Slot utama DEF tinggi + Gacha sub-stat DEF% Universal', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Batu Jade & Segel Dinding Besi', detail: 'Jade memberi HP% + DEF% Universal + Blokir%; 3× Jade = +5% Mitigasi Semua', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -396,14 +410,14 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'M.DEF (Ketahanan Qi)',
     color: '#c084fc',
     category: 'core',
-    formula: 'Mitigasi standar RPG khusus menahan serangan Qi/Magic musuh: M.DEF / (M.DEF + SkalaMusuh). Zhen Wu unggul sebagai Benteng Anti-Qi.',
+    formula: 'Mitigasi standar RPG menahan serangan Qi/Magic musuh: M.DEF / (M.DEF + SkalaMusuh). Ketiga Pelindung memiliki P.DEF & M.DEF seimbang.',
     enemyCounter: 'Penetrasi Qi Musuh Magic',
     effectiveCapLabel: 'Diminishing alami (maks ~82% mitigasi)',
-    overstackBenefit: 'Jimat, Kipas Giok & Batu Amethyst (3× Amethyst = Segel Roh Suci) melindungi regu dari Boss Qi!',
+    overstackBenefit: 'Jimat, Kipas Giok, Reforge DEF% Universal, & Batu Jade/Amethyst menjaga ketahanan Qi & Fisik secara seimbang!',
     priorityRoles: ['tank', 'support', 'controller'],
     sources: [
-      { label: 'Jimat & Kipas Giok', detail: 'Slot utama M.DEF tinggi + Gacha sub-stat M.DEF%', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Batu Amethyst & Segel Roh Suci', detail: 'Amethyst memberi SPI% + M.DEF% + Heal%; 3× Amethyst +5% Mitigasi Qi', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Jimat & Kipas Giok', detail: 'Slot utama M.DEF tinggi + Gacha sub-stat DEF% Universal', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Batu Amethyst & Segel Roh Suci', detail: 'Amethyst memberi DEF% Universal + Healing+%; 3× Amethyst = +10% Heal/Perisai +4% Mitigasi', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -413,11 +427,11 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     category: 'offense',
     formula: 'Menembus P.DEF, M.DEF, dan Reduksi DMG musuh 100% langsung ke Perisai & HP. Tidak muncul di Gacha Sub-Stat!',
     enemyCounter: 'Hanya ditahan oleh Perisai & HP Maksimum',
-    effectiveCapLabel: 'Terbatas hanya pada mekanik khusus & Segel Pembantai (maks +18%)',
-    overstackBenefit: 'Hadir pada Eksekusi Vex/Lin Ying (<40% HP), Pemecah Zirah Long Di, Pantulan Zhen Wu, & Formasi 3× Ruby.',
-    priorityRoles: ['assassin', 'fighter', 'tank'],
+    effectiveCapLabel: 'Terbatas pada mekanik khusus & Segel Pembantai 3× Ruby (maks +20% Adaptif)',
+    overstackBenefit: 'Hadir pada Eksekusi Vex/Lin Ying (<40% HP), Pemecah Zirah Long Di, Duri Tie Shan, & Formasi 3× Ruby (100% Adaptif untuk Hero Fisik maupun Qi!).',
+    priorityRoles: ['assassin', 'fighter', 'breaker'],
     sources: [
-      { label: 'Jurus Khusus & Segel 3× Ruby', detail: 'Pasang 3× Ruby di gear T4–T5 untuk Segel Pembantai (+5% True DMG Fisik)', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Jurus Khusus & Segel 3× Ruby', detail: 'Pasang 3× Ruby di gear T4–T5 untuk Segel Pembantai (+5% True DMG Adaptif Fisik/Qi)', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -485,24 +499,24 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'Penetrasi Zirah',
     color: '#fb7185',
     category: 'offense',
-    formula: 'Mengurangi Zirah (Reduksi DMG) musuh secara langsung; kelebihan di atas Zirah musuh memicu bonus Retak Zirah.',
+    formula: 'Penetrasi Mentah mengurangi Zirah musuh dulu sebagai bantalan; kelebihan di atas Zirah memicu bonus Retak Zirah (maks +25%), sementara penetrasi DEF efektif maks 85%.',
     enemyCounter: 'Zirah / Reduksi DMG Musuh (T5: 35%, Abyss: 45%)',
-    effectiveCapLabel: 'Efektif Maks 85% di battle',
-    overstackBenefit: 'Tetap tembus Zirah tebal Boss + memicu bonus Shatter saat menembus 0% Zirah.',
+    effectiveCapLabel: 'DEF Pen Efektif Maks 85% (Raw >85% tetap bantu bantalan Zirah)',
+    overstackBenefit: 'Menumpuk 100%–125% menembus Zirah tebal Boss & tetap memicu bonus Shatter maksimal.',
     priorityRoles: ['assassin', 'breaker', 'fighter'],
     sources: [
-      { label: 'Batu Onyx & Gacha Sub-Stat', detail: 'Onyx T2–T5 & roll Penetrasi pada Senjata/Cincin', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Batu Sapphire, Onyx & Sub-Stat', detail: 'Sapphire/Onyx T3–T5 & roll Penetrasi pada Senjata/Cincin', navTab: 'forge', forgeSubTab: 'socket' },
       { label: 'Set Celestial Dragon 6pc', detail: 'Bonus +14% Penetrasi & Boss DMG', navTab: 'forge', forgeSubTab: 'craft' },
     ],
   },
   {
     key: 'bossDmg',
-    name: 'Boss DMG',
+    name: 'Boss DMG (Non-CP)',
     color: '#f59e0b',
     category: 'offense',
-    formula: 'Bonus pengali damage khusus saat menghadapi Boss Dungeon, Boss Menara Abyss, Raid, dan World Boss Tian Mo.',
-    enemyCounter: 'Tidak berlaku pada kroco biasa',
-    effectiveCapLabel: 'Tanpa Cap Mati (sehat 40%–180%)',
+    formula: 'Bonus pengali damage situasional khusus melawan Boss Dungeon, Menara Abyss, Raid, dan World Boss (bernilai 0 CP agar CP Arena 6v6 tetap adil).',
+    enemyCounter: 'Tidak berlaku pada kroco biasa & Arena 6v6',
+    effectiveCapLabel: 'Tanpa Cap Mati · 0 CP (Situasional)',
     overstackBenefit: 'Sangat efektif untuk mengejar rekor 60 detik World Boss & Raid Mingguan.',
     priorityRoles: ['breaker', 'assassin', 'fighter'],
     sources: [
@@ -517,12 +531,12 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     category: 'defense',
     formula: 'Reduksi Efektif = clamp(Reduksi Mentah − Penetrasi Musuh, 0%, 75%).',
     enemyCounter: 'Penetrasi Musuh (T5: 30%, Abyss/Boss: s/d 40%+)',
-    effectiveCapLabel: 'Efektif Maks 75% di battle',
+    effectiveCapLabel: 'Hard Cap Efektif 75% di battle (anti-kebal mutlak)',
     overstackBenefit: 'Menumpuk Reduksi hingga 95%–115% pada Pelindung tetap bernilai penuh untuk menahan Boss dengan Penetrasi 30–40%!',
     priorityRoles: ['tank', 'support', 'fighter'],
     sources: [
       { label: 'Perisai & Zirah + Gacha', detail: 'Perisai T1–T5 & sub-stat Reduksi pada Armor/Helm/Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Formasi Benteng Besi & Pil Giok', detail: 'Formasi 2 Depan + Penopang memberi +20% Reduksi DMG', navTab: 'expedition' },
+      { label: 'Sinergi Benteng Ganda & Pil Giok', detail: 'Sinergi 2+ Pelindung (+6% Reduksi) & Pil Giok Permanen', navTab: 'heroes' },
     ],
   },
   {
@@ -635,11 +649,11 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     category: 'tactical',
     formula: 'Mengalikan seluruh pemulihan HP & kapasitas Perisai Overheal milik Tabib.',
     enemyCounter: 'Anti-Heal Musuh',
-    effectiveCapLabel: 'Tanpa Cap Mati (sehat 80%–240%)',
+    effectiveCapLabel: 'Tanpa Cap Mati (CP soft-cap 260%)',
     overstackBenefit: 'Memastikan Overheal Tabib rutin membentuk Perisai 35% Max HP untuk seluruh regu.',
     priorityRoles: ['support'],
     sources: [
-      { label: 'Kipas Giok & Batu Sapphire', detail: 'SPI tinggi + Sapphire mendorong Healing Power%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Kipas Giok & Batu Amethyst', detail: 'SPI tinggi + Amethyst mendorong Healing Power% & DEF Universal', navTab: 'forge', forgeSubTab: 'socket' },
       { label: 'Set Jade Sovereign 6pc', detail: 'Bonus +20% Healing Power', navTab: 'forge', forgeSubTab: 'craft' },
     ],
   },
@@ -648,13 +662,13 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'Akurasi Efek%',
     color: '#2dd4bf',
     category: 'tactical',
-    formula: 'Memperpanjang durasi Stun/Bind (+0,5d di ≥30%, +1,0d di ≥65%) & Retak Zirah (+2d di ≥35%).',
+    formula: 'Memperpanjang durasi Stun/Bind (+0,4d di ≥30%, +0,8d di ≥65%) & Retak Zirah (+2d di ≥35%).',
     enemyCounter: 'Ketahanan Kontrol Boss',
-    effectiveCapLabel: 'Breakpoint utama di 35% & 65%+',
+    effectiveCapLabel: 'Breakpoint utama 35% & 65%+ (Raw >100% tembus resist Boss)',
     overstackBenefit: 'Kunci bagi Pengendali untuk mengunci Boss dan membuka Burst Window +20% Final DMG.',
     priorityRoles: ['controller', 'breaker'],
     sources: [
-      { label: 'Suling Segel & Gacha Stat', detail: 'INT Pengendali + roll Akurasi Efek% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
+      { label: 'Suling Segel & Batu Topaz', detail: 'INT Pengendali + Topaz & roll Akurasi Efek% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
       { label: 'Set Void Phantom 6pc', detail: 'Bonus +22% Akurasi Efek', navTab: 'forge', forgeSubTab: 'craft' },
     ],
   },
@@ -664,12 +678,12 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     color: '#c084fc',
     category: 'tactical',
     formula: 'Mempercepat pengisian Bar Qi (0 → 100) tiap giliran agar Ultimate (S3) lebih cepat & sering aktif.',
-    enemyCounter: 'Tidak ada counter langsung',
-    effectiveCapLabel: 'Tanpa Cap Mati (sehat 20%–90%)',
-    overstackBenefit: 'Sangat vital untuk Tabib (Heal Ultimate), Penghancur & Pengendali.',
+    enemyCounter: 'Curi Qi (Qi Drain) & Silence Lawan',
+    effectiveCapLabel: 'Efektif Maks +120% di battleSim',
+    overstackBenefit: 'Sangat vital untuk Tabib (Heal Ultimate), Penghancur & Pengendali (sehat hingga 120%).',
     priorityRoles: ['support', 'breaker', 'controller'],
     sources: [
-      { label: 'Batu Sapphire & Gacha Isi Qi%', detail: 'Sapphire T3–T5 & roll Isi Qi% pada Cincin/Jimat', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Batu Topaz & Gacha Isi Qi%', detail: 'Topaz T1–T5 & roll Isi Qi% pada Cincin/Jimat', navTab: 'forge', forgeSubTab: 'socket' },
       { label: 'Pusaka Lonceng Giok', detail: 'Memberi +15 Qi & Perisai Tim tiap 14 detik', navTab: 'heroes' },
     ],
   },
@@ -684,7 +698,7 @@ export const ROLE_BUILD_GUIDES: RoleBuildGuide[] = [
     weaponClass: 'shieldblade',
     weaponName: 'Perisai & Pedang Berat (Adaptif Fisik/Qi)',
     recommendedSubStats: ['VIT% (maks 2×)', 'DEF% Universal', 'Reduksi% & Blokir%', 'HealRecv% & Regen HP'],
-    recommendedGems: ['2× Jade + Amethyst (Segel Keseimbangan)', '3× Jade (Anti-Fisik) / 3× Amethyst (Anti-Qi)'],
+    recommendedGems: ['3× Jade (Segel Dinding Besi — DEF/Blokir/Mitigasi)', '2× Jade + Amethyst (Segel Keseimbangan)'],
     coreStatsFocus: 'VIT · P.DEF & M.DEF Seimbang · Reduksi · HealRecv · Kitab Benteng/Duri',
     formationTip: 'Kael = Perisai Tim + AoE Guard; Tie Shan = Self-Heal + Duri (cocok bersama Bing Xin tanpa healer murni!); Zhen Wu (Qi) = Dispel Buff Boss & -ATK!',
   },
@@ -696,7 +710,7 @@ export const ROLE_BUILD_GUIDES: RoleBuildGuide[] = [
     weaponClass: 'twin_daggers',
     weaponName: 'Belati Kembar (Adaptif: Vex/Lin Ying Fisik · Yue Ying Qi)',
     recommendedSubStats: ['AGI%', 'ATK% Universal', 'CRIT% & Crit DMG%', 'Penetrasi Zirah%'],
-    recommendedGems: ['Vex/Lin Ying: Ruby + 2× Onyx (Eksekutor)', 'Yue Ying (Qi): Sapphire + 2× Onyx / 3× Sapphire'],
+    recommendedGems: ['Ruby + 2× Onyx (Segel Eksekutor — 100% Adaptif Fisik/Qi!)', '3× Ruby (Segel Pembantai True DMG Adaptif)'],
     coreStatsFocus: 'ATK Adaptif · AGI · SPD · CRIT 130%+ · Crit DMG · Penetrasi',
     formationTip: 'Vex = Eksekusi True DMG Boss; Lin Ying = Pemburu HP terendah & Kill-Reset; Yue Ying (Qi) = AoE Kipas + Shield Pierce menembus Perisai Boss!',
   },
@@ -708,7 +722,7 @@ export const ROLE_BUILD_GUIDES: RoleBuildGuide[] = [
     weaponClass: 'spirit_staff',
     weaponName: 'Tongkat Qi (M.ATK / INT / Skill DMG)',
     recommendedSubStats: ['INT%', 'ATK% Universal', 'Skill DMG% & Boss DMG%', 'Isi Qi% & Crit DMG%'],
-    recommendedGems: ['3× Sapphire (Segel Badai Qi)', '2× Sapphire + Topaz (Segel Aliran Deras)'],
+    recommendedGems: ['3× Sapphire (Segel Badai Qi — AoE & Reaksi)', '2× Sapphire + Topaz (Segel Aliran Deras) atau 3× Ruby (True DMG)'],
     coreStatsFocus: 'M.ATK · INT · Skill DMG% · Boss DMG% · Isi Qi% · Reaksi Qi ×1,32',
     formationTip: 'Mo Yan = Nuker Tunggal + Ignore M.DEF & Shield-Shatter; Aurelia = AoE Petir + +Qi/target; Su Yan = AoE Burn DoT + Detonate!',
   },
@@ -732,7 +746,7 @@ export const ROLE_BUILD_GUIDES: RoleBuildGuide[] = [
     weaponClass: 'dragon_glaive',
     weaponName: 'Tombak Naga (Adaptif: Shen Lei/Long Di Fisik · Lei Gang Qi)',
     recommendedSubStats: ['STR%', 'ATK% Universal', 'Lifesteal%', 'Penetrasi% / HP%'],
-    recommendedGems: ['Fisik: 3× Ruby (Segel Pembantai)', 'Lei Gang (Qi): Sapphire + Jade + Topaz'],
+    recommendedGems: ['3× Ruby (Segel Pembantai True DMG Adaptif)', 'Ruby + Jade + Topaz (Segel Pendekar Tangguh — 100% Adaptif!)'],
     coreStatsFocus: 'ATK Adaptif · STR · HP · Lifesteal · Penetrasi',
     formationTip: 'Shen Lei = Off-Tank Cleave + Perisai <50% HP; Long Di = Armor Crush + True %MaxHP Boss; Lei Gang (Qi) = AoE Berserk + Undying 3 detik!',
   },
@@ -744,7 +758,7 @@ export const ROLE_BUILD_GUIDES: RoleBuildGuide[] = [
     weaponClass: 'seal_flute',
     weaponName: 'Suling Segel (Adaptif: Qing Yun/Xue Ling Qi · Mei Zhu Fisik)',
     recommendedSubStats: ['INT%', 'ATK% Universal', 'Akurasi Efek%', 'SPD & Isi Qi%'],
-    recommendedGems: ['3× Topaz (Segel Pengendali Takdir)', 'Mei Zhu (Fisik): Onyx + 2× Topaz / Ruby'],
+    recommendedGems: ['3× Topaz (Segel Pengendali Takdir)', 'Sapphire + Topaz + Onyx (Segel Pemutus Mantra — 100% Adaptif!)'],
     coreStatsFocus: 'ATK Adaptif · INT · Akurasi Efek 65%+ · SPD · Isi Qi%',
     formationTip: 'Qing Yun = AoE Dual Shred (-P.DEF/-M.DEF) + Vulnerability; Xue Ling = AoE Freeze + Bonus Beku; Mei Zhu (Fisik) = Qi Drain + Silence penunda Ult Boss!',
   },
@@ -784,8 +798,8 @@ export const ROLE_IDEAL_SUBSTAT_PRIORITY: Record<HeroRoleId, SubStat['key'][]> =
 };
 
 const GEM_RECOMMENDED_ROLES: Record<GemKind, HeroRoleId[]> = {
-  ruby: ['assassin', 'fighter'],
-  sapphire: ['breaker', 'controller'],
+  ruby: ['assassin', 'fighter', 'breaker'],
+  sapphire: ['breaker', 'controller', 'fighter'],
   onyx: ['assassin', 'fighter', 'controller'],
   jade: ['tank', 'fighter'],
   amethyst: ['support', 'tank'],
@@ -908,55 +922,30 @@ export function getEquipmentRecommendationPure(
 }
 
 /**
- * Deterministic Path- & Role-aware Hero recommendation for each Spirit Gem color (v3.5.12a):
- * - Ruby → Physical Path Heroes (Vex, Lin Ying, Shen Lei, Long Di, Bing Xin, Mei Zhu)
- * - Sapphire → Qi Path Heroes (Aurelia, Mo Yan, Su Yan, Yue Ying, Lei Gang, Qing Yun)
- * - Onyx → Universal Tempo & Penetration (Pembunuh, Pejuang, Pengendali)
- * - Jade → Physical Fortress (Pelindung, Pejuang)
- * - Amethyst → Anti-Qi & Pemulihan (Tabib, Pelindung)
- * - Topaz → Kontrol, Baterai Qi & Sustain (Pengendali, Tabib, Penghancur)
+ * Deterministic Function-Based Adaptive Hero recommendation for each Spirit Gem color (v3.6.2):
+ * ALL 6 Spirit Gems use Universal ATK%/DEF% so Physical & Qi Heroes share them cleanly by combat role!
+ * - Ruby → Burst & Crit (Pembunuh, Pejuang, Penghancur — Fisik & Qi)
+ * - Sapphire → Skill & Penetrasi (Penghancur, Pengendali, Pejuang — Fisik & Qi)
+ * - Onyx → Tempo, CRIT & Akurasi (Pembunuh, Pejuang, Pengendali)
+ * - Jade → Benteng HP, DEF Seimbang & Blokir (Pelindung, Pejuang)
+ * - Amethyst → Tabib, DEF Seimbang & Sustain (Tabib, Pelindung)
+ * - Topaz → Kontrol, Baterai Qi & Regen (Pengendali, Tabib, Penghancur)
  */
 export function getGemRecommendationPure(
   kind: GemKind,
   heroes: HeroDef[] = HEROES,
 ): GemRecommendation {
-  if (kind === 'ruby') {
-    const physDps = heroes.filter((h) => h.damageType === 'physical' && h.roleId !== 'tank');
-    const heroNames = physDps.map((h) => h.name);
-    const preview = heroNames.slice(0, 4);
-    return {
-      kind,
-      roleIds: ['assassin', 'fighter'],
-      roleNames: ['Jalur Fisik'],
-      heroNames,
-      shortLabel: `Jalur Fisik (${preview.join(', ')}${heroNames.length > 4 ? ', ...' : ''})`,
-      detailLabel: `Jalur Fisik Murni • ${heroNames.join(', ')}`,
-    };
-  }
-  if (kind === 'sapphire') {
-    const qiDps = heroes.filter((h) => h.damageType === 'qi' && h.roleId !== 'tank');
-    const heroNames = qiDps.map((h) => h.name);
-    const preview = heroNames.slice(0, 4);
-    return {
-      kind,
-      roleIds: ['breaker', 'controller'],
-      roleNames: ['Jalur Qi'],
-      heroNames,
-      shortLabel: `Jalur Qi (${preview.join(', ')}${heroNames.length > 4 ? ', ...' : ''})`,
-      detailLabel: `Jalur Qi/Magic Murni • ${heroNames.join(', ')}`,
-    };
-  }
   const roleIds = GEM_RECOMMENDED_ROLES[kind] ?? ['fighter'];
   const roleNames = roleIds.map((r) => ROLE_MAP[r].name);
   const heroNames = roleIds.flatMap((r) => getHeroNamesForRole(r, heroes));
   const previewHeroes = roleIds.flatMap((r) => getHeroNamesForRole(r, heroes).slice(0, 2)).slice(0, 4);
-  const roleText = roleNames.join(' & ');
+  const roleText = roleNames.join(' · ');
   return {
     kind,
     roleIds,
     roleNames,
     heroNames,
-    shortLabel: `${roleText} (${previewHeroes.join(', ')}${heroNames.length > previewHeroes.length ? ', ...' : ''})`,
-    detailLabel: `${roleText} • ${heroNames.join(', ')}`,
+    shortLabel: `Adaptif · ${roleText} (${previewHeroes.join(', ')})`,
+    detailLabel: `100% Adaptif Fisik/Qi · ${roleText} • ${heroNames.join(', ')}`,
   };
 }

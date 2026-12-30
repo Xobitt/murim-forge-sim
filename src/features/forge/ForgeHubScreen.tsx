@@ -145,7 +145,9 @@ export const ForgeHubScreen: React.FC = () => {
             onTransmuteGems={g.handleTransmuteGems}
             onUpgradeInnerArt={g.handleUpgradeInnerArt}
             onFuseInnerArt={g.handleFuseInnerArt}
+            onFuseInnerArtBatch={g.handleFuseInnerArtBatch}
             onSalvageInnerArt={g.handleSalvageInnerArt}
+            onSalvageBulkInnerArts={g.handleSalvageBulkInnerArts}
             onExtractInnerArts={g.handleExtractInnerArts}
             onGoAscendGem={(gid) => g.openWorkshopForGem('ascension', gid)}
             onOpenGacha={() => g.setModal('gacha', true)}

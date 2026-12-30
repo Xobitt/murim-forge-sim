@@ -53,7 +53,7 @@ export const MaterialInfoModal: React.FC<Props> = ({ itemId, state, onNavigate, 
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3"
       onClick={onClose}
     >
       <div

@@ -366,7 +366,7 @@ export const AscensionAltar: React.FC<Props> = ({
         <button
           type="button"
           onClick={() => setDrama(null)}
-          className={`absolute left-1/2 top-3 z-40 w-[min(90vw,460px)] -translate-x-1/2 rounded-2xl border-2 px-4 py-2 text-center shadow-2xl backdrop-blur-md ${
+          className={`absolute left-1/2 top-3 z-40 w-[min(90vw,460px)] -translate-x-1/2 rounded-2xl border-2 px-4 py-2 text-center shadow-2xl ${
             drama.kind === 'shatter'
               ? 'border-rose-500 bg-rose-950/95 text-rose-100 shadow-[0_0_32px_rgba(244,63,94,0.75)]'
               : drama.kind === 'protected'
@@ -906,7 +906,7 @@ export const AscensionAltar: React.FC<Props> = ({
 
       {/* Square Grid Manual Fodder Picker Modal */}
       {fodderPickerOpen && mainItem && itemInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-3 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/82 p-3">
           <div className="obsidian-glass murim-ornate flex max-h-[82dvh] w-full max-w-lg flex-col rounded-2xl border border-amber-500/45 p-3.5 shadow-2xl">
             <div className="mb-2.5 flex items-center justify-between">
               <div>

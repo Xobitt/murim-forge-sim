@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Anvil,
   ArrowRight,
@@ -21,6 +21,8 @@ import { useTick } from '../../core/TickContext';
 import {
   ITEM_ICONS,
   POTION_MAP,
+  REDEEM_CODES,
+  computeHeroStats,
   formatDurationCompact,
   getActiveSeasonalEventCycle,
   getActiveTitle,
@@ -59,6 +61,25 @@ export const HomeScreen: React.FC = () => {
   const totalGachaTickets =
     (state.heroSeals ?? 0) + (state.innerArtScrolls ?? 0) + (state.relicKeys ?? 0);
   const activeSeasonal = getActiveSeasonalEventCycle(services.time.getDailyKey());
+  const mainSquadIds = state.squads?.[0]?.heroIds ?? [];
+  const mainSquadCp = useMemo(
+    () => mainSquadIds.reduce((sum, hid) => sum + computeHeroStats(state, hid).cp, 0),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      state.squads,
+      state.inventory,
+      state.heroLoadouts,
+      state.heroAwakening,
+      state.heroMeridians,
+      state.heroPillsConsumed,
+      state.innerArts,
+      state.artifacts,
+      state.sect,
+      state.codex,
+      state.activeTitleId,
+    ],
+  );
+  const redeemCodeCount = Object.keys(REDEEM_CODES).length;
 
   const menuCards = [
     {
@@ -106,7 +127,7 @@ export const HomeScreen: React.FC = () => {
     {
       id: 'inbox',
       title: 'Kotak Surat & Redeem',
-      sub: unreadMailCount > 0 ? `${unreadMailCount} surat belum diklaim` : '5 Kode Redeem aktif',
+      sub: unreadMailCount > 0 ? `${unreadMailCount} surat belum diklaim` : `${redeemCodeCount} Kode Redeem aktif`,
       icon: <Mail className="h-5 w-5" />,
       accent: 'text-sky-300 border-sky-500/40 bg-sky-950/35',
       badge: unreadMailCount > 0 ? unreadMailCount : undefined,
@@ -118,7 +139,7 @@ export const HomeScreen: React.FC = () => {
       sub: `${(state.jadeCurrency ?? 0).toLocaleString('id-ID')} Giok Abadi · Bebas`,
       icon: <Gem className="h-5 w-5" />,
       accent: 'text-emerald-300 border-emerald-400/50 bg-emerald-950/40',
-      badge: hasAvailableDailyTopUp ? '1×' : undefined,
+      badge: hasAvailableDailyTopUp ? 'Bundel' : undefined,
       onClick: () => setModal('topUp', true),
     },
     {
@@ -175,7 +196,12 @@ export const HomeScreen: React.FC = () => {
             {/* 4 Key Stat Pills */}
             <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 md:grid-cols-2">
               <SummaryStat icon={<Award className="h-3.5 w-3.5 text-emerald-300" />} label="Reputasi" value={`Lv.${repLv} (${state.reputation})`} />
-              <SummaryStat icon={<Swords className="h-3.5 w-3.5 text-amber-300" />} label="CP Regu" value={totalRosterCp.toLocaleString('id-ID')} />
+              <SummaryStat
+                icon={<Swords className="h-3.5 w-3.5 text-amber-300" />}
+                label={`CP Regu Utama (${mainSquadIds.length})`}
+                value={mainSquadCp.toLocaleString('id-ID')}
+                title={`CP Regu Utama (${mainSquadIds.length} Pendekar): ${mainSquadCp.toLocaleString('id-ID')} · Total CP 18 Pendekar: ${totalRosterCp.toLocaleString('id-ID')}`}
+              />
               <SummaryStat icon={<TowerControl className="h-3.5 w-3.5 text-purple-300" />} label="Menara Abyss" value={`Lt. ${state.abyssTower.highestFloor}`} />
               <SummaryStat icon={<Trophy className="h-3.5 w-3.5 text-sky-300" />} label="Total Tempa" value={`${state.stats.totalForged} item`} />
             </div>
@@ -339,8 +365,13 @@ export const HomeScreen: React.FC = () => {
   );
 };
 
-const SummaryStat: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({ icon, label, value }) => (
-  <div className="rounded-xl border border-zinc-800/80 bg-black/45 px-2.5 py-2">
+const SummaryStat: React.FC<{ icon: React.ReactNode; label: string; value: string; title?: string }> = ({
+  icon,
+  label,
+  value,
+  title,
+}) => (
+  <div title={title} className="rounded-xl border border-zinc-800/80 bg-black/45 px-2.5 py-2">
     <div className="flex items-center gap-1 text-[10px] text-zinc-400">
       {icon}
       <span>{label}</span>

@@ -132,10 +132,10 @@ describe('v3.5.12a Foundation: Fixed-vs-Adaptive Paths, Universal Armor/Reforge,
       expect(st.spiPct).toBeUndefined();
     }
 
-    // Gem recommendations follow Hero damageType (Qi Yue Ying appears on Sapphire, Physical Vex on Ruby!)
+    // v3.6.2 Function-Based Adaptive Gem Recommendations: Ruby (Burst/Crit) covers BOTH Physical Vex & Qi Yue Ying!
     expect(getGemRecommendationPure('ruby').heroNames).toContain('Vex');
-    expect(getGemRecommendationPure('ruby').heroNames).not.toContain('Yue Ying');
-    expect(getGemRecommendationPure('sapphire').heroNames).toContain('Yue Ying');
+    expect(getGemRecommendationPure('ruby').heroNames).toContain('Yue Ying');
+    expect(getGemRecommendationPure('sapphire').heroNames).toContain('Aurelia');
   });
 
   it('4. 6-Slot Role Synergies (Harmoni Enam Jalan + Non-Stacking Double Role), 3-Faction 2/4/6 Synergies, & Deduplicated ★4 Aura', () => {

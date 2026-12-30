@@ -308,7 +308,10 @@ function useGameController() {
   );
   const vipInfo = useMemo(() => services.billing.getVipInfo(state.vipPoints), [state.vipPoints]);
   const hasAvailableDailyTopUp = useMemo(
-    () => services.billing.getCatalog().some((p) => services.billing.canPurchaseToday(state, p.id)),
+    () =>
+      services.billing
+        .getCatalog()
+        .some((p) => Boolean(p.dailyLimited) && services.billing.canPurchaseToday(state, p.id)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [state.dailyTopUpClaims, state.topUpHistory],
   );

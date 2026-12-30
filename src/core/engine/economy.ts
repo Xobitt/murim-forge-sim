@@ -1721,7 +1721,7 @@ export function generateBlackMarketOffers(day: number): BlackMarketOffer[] {
     },
     {
       id: 'bm_chest',
-      label: 'Peti Relik Misteri (Epic+)',
+      label: 'Peti Suplai Misteri (Epic+)',
       desc: 'Berisi 1 equipment acak minimal Epic (peluang Legendary/Mythic).',
       icon: ITEM_ICONS.relic_chest,
       kind: 'chest',

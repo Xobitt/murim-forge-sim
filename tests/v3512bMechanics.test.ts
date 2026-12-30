@@ -314,7 +314,7 @@ describe('v3.5.12b Pillar 3 & Pillar 6: Data-Driven 18-Hero Mechanics, Boss/Kroc
 
   it('proves Su Yan Detonate Burn, Lei Gang Undying 3s, Lin Ying Kill-Reset & Kroco behaviors', () => {
     // 1) Su Yan Detonate Burn + Lin Ying Kill-Reset on Multi-Unit Kroco wave (incl. healer_minion & shield_minion!)
-    const waveSquad = ['kael', 'lei_gang', 'su_yan', 'lin_ying', 'aurelia', 'lyra'];
+    const waveSquad = ['kael', 'lei_gang', 'lin_ying', 'su_yan', 'aurelia', 'lyra'];
     const st = makeEndgameState(waveSquad, 5);
     const sm = buildStatsMap(st, waveSquad);
     const avgCp = Object.values(sm).reduce((s, h) => s + h.cp, 0) / 6;

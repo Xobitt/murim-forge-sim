@@ -219,7 +219,7 @@ describe('v3.5.12c Pillar 4 & 5: Adaptive Kitab Seni Dalam (Nei Gong T1-T5) & Up
   });
 
   it('exposes complete v3.5.12 StatGuide contracts, 6-slot synergies, & 10-entry combat mechanics glossary', () => {
-    expect(ARCHITECTURE_CONTRACTS).toHaveLength(4);
+    expect(ARCHITECTURE_CONTRACTS).toHaveLength(5);
     expect(ROLE_SYNERGY_GUIDES).toHaveLength(7);
     expect(COMBAT_MECHANIC_GLOSSARY.length).toBeGreaterThanOrEqual(10);
     const ids = new Set(COMBAT_MECHANIC_GLOSSARY.map((m) => m.id));

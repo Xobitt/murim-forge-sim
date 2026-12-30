@@ -26,7 +26,7 @@ export const InboxModal: React.FC<Props> = ({ state, onClaimMail, onClaimAllMail
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
       <div className="obsidian-glass flex max-h-[90dvh] w-full max-w-lg flex-col rounded-2xl border border-amber-500/40 shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between border-b border-amber-500/25 px-4 py-3">
           <div className="flex items-center gap-2">
@@ -114,7 +114,7 @@ export const InboxModal: React.FC<Props> = ({ state, onClaimMail, onClaimAllMail
                       </span>
                     ) : null}
                     {m.rewardStones ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardStones} Batu+</span> : null}
-                    {m.rewardTickets ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardTickets} Tiket Relik</span> : null}
+                    {m.rewardTickets ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardTickets} Tiket Suplai</span> : null}
                     {m.rewardStabilizer ? <span className="rounded bg-black/60 px-1.5 py-0.5">+{m.rewardStabilizer} Stabilizer</span> : null}
                     {m.rewardReforge ? (
                       <span className="rounded border border-cyan-400/50 bg-cyan-950/60 px-1.5 py-0.5 font-bold text-cyan-200">

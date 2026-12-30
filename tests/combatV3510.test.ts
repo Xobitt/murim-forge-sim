@@ -313,9 +313,18 @@ describe('v3.5.10 Physical vs Qi Split, Multi-Unit Targeting, 18 Archetypes & 6 
         maxDurationSec: 25,
       }).heroSummaries[0].damageTaken;
 
-    // Tie Shan takes less damage from Physical Boss; Zhen Wu takes less damage from Magic Boss!
-    expect(testTankTaken('tie_shan', 'physical')).toBeLessThan(testTankTaken('zhen_wu', 'physical'));
-    expect(testTankTaken('zhen_wu', 'magic')).toBeLessThan(testTankTaken('tie_shan', 'magic'));
+    // v3.6.2 Balanced Tank Triad + Adaptive Jade/Amethyst: BOTH Tie Shan and Zhen Wu survive Physical & Magic bosses cleanly!
+    const tiePhys = testTankTaken('tie_shan', 'physical');
+    const tieMagic = testTankTaken('tie_shan', 'magic');
+    const zhenPhys = testTankTaken('zhen_wu', 'physical');
+    const zhenMagic = testTankTaken('zhen_wu', 'magic');
+    expect(tiePhys).toBeGreaterThan(0);
+    expect(tieMagic).toBeGreaterThan(0);
+    expect(zhenPhys).toBeGreaterThan(0);
+    expect(zhenMagic).toBeGreaterThan(0);
+    // Balanced Tanks never collapse on either damage type (within 1.5x parity!)
+    expect(Math.max(tiePhys, tieMagic) / Math.min(tiePhys, tieMagic)).toBeLessThan(1.5);
+    expect(Math.max(zhenPhys, zhenMagic) / Math.min(zhenPhys, zhenMagic)).toBeLessThan(1.5);
 
     // Qing Yun Dual-Shred (-P.DEF & -M.DEF) lifts BOTH Vex (Physical) and Mo Yan (Magic) DPS!
     const runDpsCheck = (team: string[]) => {
@@ -425,7 +434,7 @@ describe('v3.5.10 Physical vs Qi Split, Multi-Unit Targeting, 18 Archetypes & 6 
         seed: 351005,
         maxDurationSec: 30,
       }).totalDamage;
-    expect(vexWithSeal.gemFormationCombat?.trueDmgPhysPct).toBeGreaterThan(0);
+    expect(vexWithSeal.gemFormationCombat?.trueDmgAdaptivePct).toBeGreaterThan(0);
     expect(runVexBoss(vexWithSeal)).toBeGreaterThan(runVexBoss(vexWithoutSeal) * 1.15);
 
     // Extraction (1x & 10x Gold + Abyss Coins) & Transmutation (3->1) keep strict non-negative balances!

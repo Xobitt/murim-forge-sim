@@ -814,7 +814,7 @@ export const ShopTab: React.FC<Props> = ({
           <div className="mb-2 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-bold text-emerald-300">Black Market — Pasar Gelap Murim</h3>
-              <p className="text-[10px] text-zinc-400">Segel Bintang, Stabilizer, Reforge Essence &amp; Peti Relik</p>
+              <p className="text-[10px] text-zinc-400">Stabilizer, Reforge Essence, Bahan Langka &amp; Peti Suplai Misteri</p>
             </div>
             <div className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1 text-xs font-bold text-emerald-200">
               <Clock className="h-3.5 w-3.5" />

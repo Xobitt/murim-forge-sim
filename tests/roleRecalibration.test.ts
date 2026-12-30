@@ -219,17 +219,17 @@ describe('v3.5.6: 5-Attribute VIT System, Raw-vs-Counter Combat Caps, Recalibrat
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
     expect(jadeT5.vitPct).toBeUndefined();
     expect(jadeT5.hpPct).toBe(10);
-    expect(jadeT5.pDefPct).toBe(11);
+    expect(jadeT5.defPct).toBe(11);
     expect(jadeT5.blockPct).toBe(5);
     const amethystT5 = getGemEffectiveStats('amethyst', 5, 0);
     expect(amethystT5.spiPct).toBeUndefined();
-    expect(amethystT5.mDefPct).toBe(11);
+    expect(amethystT5.defPct).toBe(11);
     expect(amethystT5.healingPowerPct).toBe(12);
     expect(amethystT5.healingReceivedPct).toBe(6);
     const rubyT5 = getGemEffectiveStats('ruby', 5, 0);
     expect(rubyT5.strPct).toBeUndefined();
-    expect(rubyT5.pAtkPct).toBe(13);
-    expect(rubyT5.critDmg).toBe(6);
+    expect(rubyT5.atkPct).toBe(13);
+    expect(rubyT5.critDmg).toBe(8);
   });
 
   it('v3.5.7: fixes Mythic shieldblade VIT, allows max 2x duplicate sub-stats with Role-aware Weapon/Ring pools, proves HealRecv/HPRegen, normalizes 6-Role CP, and calibrates all 5 combat modes', () => {

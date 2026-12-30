@@ -1,8 +1,7 @@
 import React from 'react';
-import { Award, CheckCircle2, Flame, FlaskConical, Lock, Shield, Sparkles } from 'lucide-react';
+import { Award, Flame, FlaskConical, Lock, Shield, Sparkles } from 'lucide-react';
 import {
   ARTIFACTS,
-  HERO_MAP,
   MATERIAL_MAP,
   MAX_ARTIFACT_LEVEL,
   MAX_MERIDIAN_NODE,
@@ -16,10 +15,9 @@ import {
   getMeridianUpgradeCost,
   getSquadArtifact,
 } from '../../core/engine';
-import type { ArtifactId, GameState, PermanentPillId, SectLegionBonus, SquadId } from '../../core/types';
+import type { ArtifactId, GameState, PermanentPillId, SquadId } from '../../core/types';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
 import { QuantityActionControl } from '../../components/QuantityActionControl';
-import { RoleBadge } from '../../components/EnemyPortrait';
 
 interface MeridianPillProps {
   state: GameState;
@@ -243,16 +241,14 @@ export const HeroMeridianPillPanel: React.FC<MeridianPillProps> = ({
 interface ArtifactLegionProps {
   state: GameState;
   activeSquadId: SquadId;
-  sectLegion: SectLegionBonus;
   onUpgradeArtifact: (artifactId: ArtifactId, payWith?: 'currency' | 'cores') => boolean;
   onEquipArtifact: (squadId: SquadId, artifactId: ArtifactId | null) => boolean;
 }
 
-/** Sub-Panel 4: Pusaka Regu (5 Squad Artifacts) + Formasi Sekte Global (12 Hero Legion) */
+/** Sub-Panel 4: Pusaka Regu Utama (5 Squad Artifacts — single 6-slot squad, zero legacy Legion ghost!) */
 export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
   state,
   activeSquadId,
-  sectLegion,
   onUpgradeArtifact,
   onEquipArtifact,
 }) => {
@@ -266,7 +262,7 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
           <div>
             <h3 className="font-display text-sm font-bold text-amber-200 flex items-center gap-1.5">
               <Award className="h-4 w-4 text-amber-400" />
-              Pusaka Regu {activeSquadId} (Aktif di Simulasi Pertarungan)
+              Pusaka Regu Utama (Aktif di Simulasi Pertarungan)
             </h3>
             <p className="text-[10px] text-zinc-400">
               Terpasang:{' '}
@@ -297,9 +293,6 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
             const lv = state.artifacts?.levels?.[art.id] ?? 0;
             const unlocked = lv > 0;
             const isEquippedHere = state.artifacts?.equippedBySquad?.[activeSquadId] === art.id;
-            const equippedOther = ([1, 2, 3] as SquadId[]).find(
-              (sid) => sid !== activeSquadId && state.artifacts?.equippedBySquad?.[sid] === art.id,
-            );
             const eff = getArtifactEffectiveStats(art.id, Math.max(1, lv));
             const cost = getArtifactUpgradeCost(art.id, lv);
             const curBal = cost.currency === 'abyssCoins' ? (state.abyssCoins ?? 0) : (state.bossMedals ?? 0);
@@ -375,10 +368,8 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
                         <span className="inline-flex items-center gap-0.5"><Lock className="h-2.5 w-2.5" /> Terkunci</span>
                       ) : isEquippedHere ? (
                         'Lepas'
-                      ) : equippedOther ? (
-                        `Pindah (R${equippedOther})`
                       ) : (
-                        `Pasang R${activeSquadId}`
+                        'Pasang'
                       )}
                     </button>
                     <button
@@ -412,68 +403,6 @@ export const HeroArtifactLegionPanel: React.FC<ArtifactLegionProps> = ({
                       {cost.isUnlock ? `Buka pakai ${cost.coreCost} Inti Pusaka` : `Naik pakai ${cost.coreCost} Inti Pusaka`}
                     </button>
                   )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Formasi Sekte Global (18 Hero Legion) */}
-      <div className="rounded-2xl border border-emerald-500/35 bg-black/55 p-3 space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="font-display text-xs sm:text-sm font-bold text-emerald-200">
-              Formasi Sekte Global — {sectLegion.totalHeroes} Hero ({sectLegion.activeHeroes}/{sectLegion.totalHeroes} Aktif)
-            </h3>
-            <p className="text-[10px] text-zinc-400">
-              Bonus permanen lintas seluruh Regu dari setiap Pendekar Awakening ★3 &amp; ★5+.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5 text-[9px] font-bold">
-            <span className="text-emerald-300">+{sectLegion.hpPct}% HP</span>
-            <span className="text-rose-300">+{sectLegion.atkPct}% ATK</span>
-            <span className="text-orange-300">+{sectLegion.critDmgPct}% CritDMG</span>
-            <span className="text-amber-300">+{sectLegion.finalDmgPct}% FinalDMG</span>
-            <span className="text-sky-300">+{sectLegion.qiGainPct}% Qi+</span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4">
-          {sectLegion.contributors.map((c) => {
-            const h = HERO_MAP[c.heroId];
-            return (
-              <div
-                key={c.heroId}
-                className={`flex items-center gap-2 rounded-xl border p-1.5 text-[9px] ${
-                  c.tier === 5
-                    ? 'border-amber-400/70 bg-amber-950/35'
-                    : c.tier === 3
-                      ? 'border-emerald-400/50 bg-emerald-950/25'
-                      : 'border-zinc-800 bg-black/50 opacity-75'
-                }`}
-              >
-                {h && (
-                  <img
-                    src={h.portrait}
-                    alt={c.name}
-                    className="h-8 w-8 shrink-0 rounded-lg border border-amber-400/40 object-cover object-top"
-                  />
-                )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="truncate font-bold text-[#f2ece1]">{c.name}</span>
-                    <span className="shrink-0 font-bold text-amber-300 inline-flex items-center gap-0.5">
-                      ★{c.stars}
-                      {c.tier > 0 && <CheckCircle2 className="h-2.5 w-2.5 text-emerald-400" />}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1">
-                    <RoleBadge roleId={c.roleId} compact />
-                  </div>
-                  <div className={`truncate font-semibold ${c.tier > 0 ? 'text-emerald-300' : 'text-zinc-500'}`}>
-                    {c.bonusLabel}
-                  </div>
                 </div>
               </div>
             );

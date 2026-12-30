@@ -14,6 +14,7 @@ import type {
 import { ENEMY_MAP, HEROES, getTodayKey, getWeekKey } from './constants';
 import { createSeededRng, runBattleSimulation } from './battleSim';
 import { computeHeroStats, evaluateRoleMatchup, evaluateSquadFormation } from './combat';
+import { getSquadFrontHeroIds } from './squads';
 import { GEM_KINDS, createGem } from './enhance';
 import { INNER_ARTS, createInnerArtInstance } from './innerArts';
 import { incrementQuestProgressPure } from './quests';
@@ -352,7 +353,7 @@ export function runDailyRaidPure(
     heroIds.forEach((hid) => {
       heroStatsMap[hid] = computeHeroStats(synced, hid);
     });
-    const formation = evaluateSquadFormation(heroIds);
+    const formation = evaluateSquadFormation(heroIds, getSquadFrontHeroIds(sq));
     const bossDef = ENEMY_MAP[room.bossEnemyId] ?? ENEMY_MAP.boss_crypt_iron;
     const matchup = evaluateRoleMatchup(heroIds, [room.bossEnemyId]);
 

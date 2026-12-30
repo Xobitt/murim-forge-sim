@@ -204,7 +204,7 @@ export const LiveOpsDrawer: React.FC<Props> = ({
                   <span className="font-black text-amber-300">{activePoints} / 100 Poin</span>
                   <span className="text-zinc-400">
                     {questScope === 'daily'
-                      ? 'Total: 200 Giok + 4 Tiket Relik'
+                      ? 'Total: 200 Giok + 4 Tiket Suplai'
                       : 'Total: 800 Giok + 13 Tiket + 2 Segel ★'}
                   </span>
                 </div>

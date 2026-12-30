@@ -11,7 +11,7 @@ export const ToastStack: React.FC = () => {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold shadow-2xl backdrop-blur-md transition-all ${
+          className={`rounded-xl border px-3 py-1.5 text-[11px] font-semibold shadow-2xl transition-all ${
             t.tone === 'jade'
               ? 'border-emerald-400/70 bg-emerald-950/92 text-emerald-100'
               : t.tone === 'crimson'

@@ -793,7 +793,7 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                 </div>
               ))}
               <div className="md:col-span-3 rounded-xl border border-emerald-500/35 bg-emerald-950/20 p-3 text-[10.5px] text-emerald-100">
-                <strong>Pemisahan Ekosistem (Anti-Kanibal):</strong> Ekstraksi di <em>Tempa → Socket &amp; Relik</em> (memakai Gold / Koin Abyss) dikhususkan untuk farming harian &amp; fusi <strong>T1–T3</strong>, sedangkan <strong>Paviliun Gacha</strong> adalah panggung utama <strong>Pendekar SSR/SR</strong>, <strong>Kitab &amp; Batu T3–T5</strong>, <strong>Wishlist 65%</strong>, <strong>Hard Pity</strong>, <strong>Inti Pusaka</strong>, dan <strong>Toko Pity Star Dust</strong>.
+                <strong>Pemisahan Ekosistem (Anti-Kanibal):</strong> <strong>Paviliun Gacha</strong> adalah panggung utama <strong>Pendekar SSR/SR</strong>, <strong>Kitab Seni Dalam &amp; Batu Roh T3–T5</strong>, <strong>Wishlist 65%</strong>, <strong>Hard Pity</strong>, <strong>Inti Pusaka</strong>, dan <strong>Toko Pity Star Dust</strong> — sementara jalur F2P harian datang dari <strong>Raid Harian</strong>, <strong>Peti Suplai Bengkel</strong> (khusus Tiket), <strong>Toko Sekte</strong>, dan <strong>Event Musiman</strong>.
               </div>
             </div>
           )}

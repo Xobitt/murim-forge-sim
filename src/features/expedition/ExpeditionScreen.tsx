@@ -169,7 +169,9 @@ export const ExpeditionTab: React.FC<Props> = ({
       state.squads,
       state.heroMeridians,
       state.heroPillsConsumed,
+      state.innerArts,
       state.artifacts,
+      state.sect,
       state.codex,
       state.clearedDungeons,
       state.abyssTower.highestFloor,
@@ -543,7 +545,7 @@ export const ExpeditionTab: React.FC<Props> = ({
             </Suspense>
           )}
           {mode === 'arena' && (
-            <Suspense fallback={<div className="p-4 text-center text-xs text-zinc-400">Memuat Arena Murim 4v4...</div>}>
+            <Suspense fallback={<div className="p-4 text-center text-xs text-zinc-400">Memuat Arena Murim 6v6...</div>}>
               <ArenaPanel allHeroStats={allHeroStats} onOpenReport={openBattleReport} />
             </Suspense>
           )}

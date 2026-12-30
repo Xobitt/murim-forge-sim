@@ -269,20 +269,20 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       it.equippedBy = 'vex';
       return it;
     });
-    // Socket a T5 Ruby + T5 Jade to verify v3.5.12a clean % Spirit Gems (ZERO dead STR%/VIT%/SPI%) & star scaling
+    // Socket a T5 Ruby + T5 Jade to verify v3.6.2 100% Adaptive Spirit Gems (ATK%/DEF% universal, 0 dead attrs) & star scaling
     gear[0].gems = [createGem('ruby', 5, 2), createGem('jade', 5, 0)];
     const rubyT5s2 = getGemEffectiveStats('ruby', 5, 2);
     expect(rubyT5s2.strPct).toBeUndefined();
-    expect(rubyT5s2.pAtkPct).toBe(Math.round(13 * 1.52)); // T5 P.ATK% 13% * (1 + 2*0.26)
-    expect(rubyT5s2.critDmg).toBe(Math.round(6 * 1.4)); // T5 CritDMG 6% * (1 + 2*0.20)
+    expect(rubyT5s2.atkPct).toBe(Math.round(13 * 1.52)); // T5 Adaptive ATK% 13% * (1 + 2*0.26)
+    expect(rubyT5s2.critDmg).toBe(Math.round(8 * 1.4)); // T5 CritDMG 8% * (1 + 2*0.20)
     const jadeT5 = getGemEffectiveStats('jade', 5, 0);
     expect(jadeT5.vitPct).toBeUndefined();
     expect(jadeT5.hpPct).toBe(10);
-    expect(jadeT5.pDefPct).toBe(11);
+    expect(jadeT5.defPct).toBe(11);
     expect(jadeT5.blockPct).toBe(5);
     const amethystT5 = getGemEffectiveStats('amethyst', 5, 0);
     expect(amethystT5.spiPct).toBeUndefined();
-    expect(amethystT5.mDefPct).toBe(11);
+    expect(amethystT5.defPct).toBe(11);
     expect(amethystT5.healingPowerPct).toBe(12);
     expect(amethystT5.healingReceivedPct).toBe(6);
 
@@ -449,27 +449,21 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       expect(['bara', 'embun', 'guntur', 'bayangan', 'langit']).toContain(h.qiElement);
     });
 
-    // Squad 1 (Kael tank, Vex assassin, Aurelia breaker, Lyra support) -> Formasi Seimbang
+    // v3.6.2 Single-Source 6-Slot Synergy: frontline present -> 0 legacy double-buff stacking (all buffs come from evaluateSquadSynergiesPure!)
     const balanced = evaluateSquadFormation(['kael', 'vex', 'aurelia', 'lyra']);
-    expect(balanced.id).toBe('balanced');
-    expect(balanced.hpPct).toBe(12);
-    expect(balanced.atkPct).toBe(12);
-    expect(balanced.dmgRedPct).toBe(10);
     expect(balanced.isPenalty).toBe(false);
+    expect(balanced.hpPct).toBe(0);
+    expect(balanced.atkPct).toBe(0);
+    expect(balanced.dmgRedPct).toBe(0);
+    expect(balanced.cpMult).toBe(1);
 
-    // Squad 2 (Tie Shan tank, Shen Lei fighter, Yue Ying assassin, Qing Yun controller) -> Formasi Benteng Besi
-    const fortress = evaluateSquadFormation(['tie_shan', 'shen_lei', 'yue_ying', 'qing_yun']);
-    expect(fortress.id).toBe('fortress');
-    expect(fortress.dmgRedPct).toBe(20);
-    expect(fortress.antiHealResistPct).toBe(25);
+    // 6-Role Harmoni Enam Jalan displays real active synergy name cleanly!
+    const harmoni = evaluateSquadFormation(['kael', 'shen_lei', 'vex', 'aurelia', 'qing_yun', 'lyra']);
+    expect(harmoni.name).toBe('Harmoni Enam Jalan');
+    expect(harmoni.isPenalty).toBe(false);
+    expect(harmoni.cpMult).toBe(1);
 
-    // 3+ DPS + 0 Support/Controller (Kael tank + Vex assassin + Aurelia breaker + Shen Lei fighter) -> Formasi Serbu Kilat
-    const blitz = evaluateSquadFormation(['kael', 'vex', 'aurelia', 'shen_lei']);
-    expect(blitz.id).toBe('blitz');
-    expect(blitz.critDmgPct).toBe(25);
-    expect(blitz.raidSpeedPct).toBe(15);
-
-    // 0 Front-line Tank/Fighter (Vex, Aurelia, Lyra, Mo Yan) -> Baris Belakang Terekspos penalty
+    // 0 Front-line Tank/Fighter (Vex, Aurelia, Lyra, Mo Yan) -> Baris Belakang Terekspos penalty still active!
     const exposed = evaluateSquadFormation(['vex', 'aurelia', 'lyra', 'mo_yan']);
     expect(exposed.id).toBe('exposed');
     expect(exposed.isPenalty).toBe(true);

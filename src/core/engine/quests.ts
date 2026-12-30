@@ -173,14 +173,14 @@ export function claimGoldExchangePure(
 
 export const DAILY_ACTIVITY_MILESTONES: ActivityMilestoneDef[] = [
   { threshold: 20, label: 'Gold (Rep) + 10 Batu+', goldScaleMult: 0.5, stones: 10 },
-  { threshold: 40, label: '25 Giok + 1 Tiket Relik', jade: 25, tickets: 1 },
+  { threshold: 40, label: '25 Giok + 1 Tiket Suplai', jade: 25, tickets: 1 },
   { threshold: 60, label: '35 Giok + 2 Kitab Jurus', jade: 35, skillBooks: 2 },
   { threshold: 80, label: '50 Giok + 2 Reforge Essence', jade: 50, reforge: 2 },
   { threshold: 100, label: '90 Giok + 1 Segel Pendekar + 3 Tiket + 1 Gulungan', jade: 90, heroSeals: 1, tickets: 3, transferScrolls: 1 },
 ];
 
 export const WEEKLY_ACTIVITY_MILESTONES: ActivityMilestoneDef[] = [
-  { threshold: 25, label: '100 Giok + 1 Segel Pendekar + 3 Tiket Relik', jade: 100, heroSeals: 1, tickets: 3 },
+  { threshold: 25, label: '100 Giok + 1 Segel Pendekar + 3 Tiket Suplai', jade: 100, heroSeals: 1, tickets: 3 },
   { threshold: 50, label: '150 Giok + 1 Gulungan Seni Dalam + 5 Kitab Jurus', jade: 150, innerArtScrolls: 1, skillBooks: 5 },
   { threshold: 75, label: '200 Giok + 1 Kunci Relik + 5 Reforge Essence', jade: 200, relicKeys: 1, reforge: 5 },
   {

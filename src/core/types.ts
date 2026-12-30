@@ -437,6 +437,9 @@ export type GemFormationId =
   | 'seal_spellbreaker';
 
 export interface GemFormationCombatBonus {
+  /** Adaptive True DMG % (applies to BOTH Physical & Qi paths — v3.6.2) */
+  trueDmgAdaptivePct?: number;
+  /** @deprecated Legacy alias kept for compatibility; battleSim honors both */
   trueDmgPhysPct?: number;
   aoeAndReactionPct?: number;
   singleAndBasicPct?: number;

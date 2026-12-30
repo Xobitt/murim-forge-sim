@@ -63,7 +63,9 @@ interface Props {
   ) => { ok: false; error: string } | { ok: true; summary: GemTransmuteSummary };
   onUpgradeInnerArt: (artUid: string, payWith?: 'dust' | 'books') => boolean;
   onFuseInnerArt: (targetUid: string, fodderUid: string) => boolean;
+  onFuseInnerArtBatch: (targetUid: string, count?: number | 'max') => boolean;
   onSalvageInnerArt: (artUid: string) => boolean;
+  onSalvageBulkInnerArts: (maxTier: 1 | 2 | 3) => boolean;
   onExtractInnerArts: (
     count: 1 | 10,
     focusRole: HeroRoleId | 'all',
@@ -100,7 +102,9 @@ export const SocketRelicStation: React.FC<Props> = ({
   onTransmuteGems,
   onUpgradeInnerArt,
   onFuseInnerArt,
+  onFuseInnerArtBatch,
   onSalvageInnerArt,
+  onSalvageBulkInnerArts,
   onExtractInnerArts,
   onGoAscendGem,
   onOpenGacha,
@@ -257,7 +261,9 @@ export const SocketRelicStation: React.FC<Props> = ({
           state={state}
           onUpgradeInnerArt={onUpgradeInnerArt}
           onFuseInnerArt={onFuseInnerArt}
+          onFuseInnerArtBatch={onFuseInnerArtBatch}
           onSalvageInnerArt={onSalvageInnerArt}
+          onSalvageBulkInnerArts={onSalvageBulkInnerArts}
           onExtractInnerArts={onExtractInnerArts}
           onOpenGacha={onOpenGacha}
         />

@@ -18,7 +18,7 @@ import { GEM_KINDS, GEM_META } from './enhance';
 // ============================================================================
 
 export const GEM_FORMATIONS: GemFormationDef[] = [
-  // --- 6 Pure Formations (3x Same Color) ---
+  // --- 6 Pure Formations (3x Same Color, 100% Adaptive Physical/Qi) ---
   {
     id: 'seal_slaughter',
     name: 'Segel Pembantai',
@@ -26,9 +26,9 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['ruby', 'ruby', 'ruby']],
     recipeLabel: '3× Ruby',
     color: '#fb7185',
-    effectLabel: 'P.ATK +6% · +5% True DMG Serangan Fisik',
-    statBonus: { pAtkPct: 6 },
-    combatBonus: { trueDmgPhysPct: 5 },
+    effectLabel: 'ATK +6% · +5% True DMG Adaptif (Fisik/Qi)',
+    statBonus: { atkPct: 6 },
+    combatBonus: { trueDmgAdaptivePct: 5 },
   },
   {
     id: 'seal_qi_storm',
@@ -37,8 +37,8 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['sapphire', 'sapphire', 'sapphire']],
     recipeLabel: '3× Sapphire',
     color: '#38bdf8',
-    effectLabel: 'M.ATK +6% · +12% DMG AoE & Reaksi Qi',
-    statBonus: { mAtkPct: 6 },
+    effectLabel: 'ATK +6% · +12% DMG AoE & Reaksi Qi',
+    statBonus: { atkPct: 6 },
     combatBonus: { aoeAndReactionPct: 12 },
   },
   {
@@ -59,9 +59,9 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['jade', 'jade', 'jade']],
     recipeLabel: '3× Jade',
     color: '#34d399',
-    effectLabel: 'P.DEF +8% · +6% Mitigasi Serangan Fisik',
-    statBonus: { pDefPct: 8 },
-    combatBonus: { physMitPct: 6 },
+    effectLabel: 'DEF +8% · Blokir +4% · +5% Mitigasi Semua',
+    statBonus: { defPct: 8, blockPct: 4 },
+    combatBonus: { allMitPct: 5 },
   },
   {
     id: 'seal_sacred_spirit',
@@ -70,9 +70,9 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['amethyst', 'amethyst', 'amethyst']],
     recipeLabel: '3× Amethyst',
     color: '#c084fc',
-    effectLabel: 'M.DEF +8% · +10% Heal/Perisai · +5% Mitigasi Qi',
-    statBonus: { mDefPct: 8, healingPowerPct: 8 },
-    combatBonus: { healShieldPct: 10, magicMitPct: 5 },
+    effectLabel: 'DEF +6% · Healing +8% · +10% Heal/Perisai · +4% Mitigasi',
+    statBonus: { defPct: 6, healingPowerPct: 8 },
+    combatBonus: { healShieldPct: 10, allMitPct: 4 },
   },
   {
     id: 'seal_fate_weaver',
@@ -86,7 +86,7 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     combatBonus: { ccDebuffAmpPct: 6 },
   },
 
-  // --- 6 Hybrid Tactical Formations (2+1 / 1+1+1) ---
+  // --- 6 Hybrid Tactical Formations (2+1 / 1+1+1, 100% Adaptive Physical/Qi) ---
   {
     id: 'seal_executor',
     name: 'Segel Eksekutor',
@@ -94,8 +94,8 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['ruby', 'onyx', 'onyx']],
     recipeLabel: 'Ruby + 2× Onyx',
     color: '#f43f5e',
-    effectLabel: 'P.ATK +5% · CRIT +4% · +10% Eksekusi (<40% HP)',
-    statBonus: { pAtkPct: 5, crit: 4 },
+    effectLabel: 'ATK +5% · CRIT +4% · +10% Eksekusi (<40% HP)',
+    statBonus: { atkPct: 5, crit: 4 },
     combatBonus: { executeDmgPct: 10 },
   },
   {
@@ -105,8 +105,8 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['sapphire', 'sapphire', 'topaz']],
     recipeLabel: '2× Sapphire + Topaz',
     color: '#0ea5e9',
-    effectLabel: 'M.ATK +5% · Isi Qi +5% · +8% Skill & Ultimate DMG',
-    statBonus: { mAtkPct: 5, qiGainPct: 5 },
+    effectLabel: 'ATK +5% · Isi Qi +5% · +8% Skill & Ultimate DMG',
+    statBonus: { atkPct: 5, qiGainPct: 5 },
     combatBonus: { skillUltDmgPct: 8 },
   },
   {
@@ -120,8 +120,8 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     ],
     recipeLabel: '2× Jade + Amethyst (atau +Topaz)',
     color: '#2dd4bf',
-    effectLabel: 'P.DEF +5% · M.DEF +5% · HP +4% · +4% Mitigasi Semua',
-    statBonus: { pDefPct: 5, mDefPct: 5, hpPct: 4 },
+    effectLabel: 'DEF +6% · HP +5% · Heal Masuk +5% · +4% Mitigasi Semua',
+    statBonus: { defPct: 6, hpPct: 5, healingReceivedPct: 5 },
     combatBonus: { allMitPct: 4 },
   },
   {
@@ -131,8 +131,8 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['ruby', 'jade', 'topaz']],
     recipeLabel: 'Ruby + Jade + Topaz',
     color: '#fb923c',
-    effectLabel: 'P.ATK +4% · HP +5% · Lifesteal +3% · Regen +0,4%/d',
-    statBonus: { pAtkPct: 4, hpPct: 5, lifesteal: 3, hpRegenPct: 0.4 },
+    effectLabel: 'ATK +4% · HP +5% · Lifesteal +3% · Regen +0,4%/d',
+    statBonus: { atkPct: 4, hpPct: 5, lifesteal: 3, hpRegenPct: 0.4 },
     combatBonus: {},
   },
   {
@@ -153,8 +153,8 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
     recipes: [['sapphire', 'topaz', 'onyx']],
     recipeLabel: 'Sapphire + Topaz + Onyx',
     color: '#eab308',
-    effectLabel: 'M.ATK +5% · Akurasi Efek +8% · Pen +6% · +8% vs Debuff',
-    statBonus: { mAtkPct: 5, effectAccPct: 8, armorPen: 6 },
+    effectLabel: 'ATK +5% · Akurasi Efek +8% · Pen +6% · +8% vs Debuff',
+    statBonus: { atkPct: 5, effectAccPct: 8, armorPen: 6 },
     combatBonus: { debuffedTargetDmgPct: 8 },
   },
 ];
@@ -273,10 +273,11 @@ export function computeHeroGemFormationSummary(equippedItems: CraftedItem[]): {
   }
 
   // Healthy caps on stacked combat formation procs so 6x identical seals stay strong without breaking combat!
+  if (combatTotals.trueDmgAdaptivePct) combatTotals.trueDmgAdaptivePct = Math.min(20, combatTotals.trueDmgAdaptivePct);
   if (combatTotals.trueDmgPhysPct) combatTotals.trueDmgPhysPct = Math.min(20, combatTotals.trueDmgPhysPct);
   if (combatTotals.physMitPct) combatTotals.physMitPct = Math.min(24, combatTotals.physMitPct);
   if (combatTotals.magicMitPct) combatTotals.magicMitPct = Math.min(24, combatTotals.magicMitPct);
-  if (combatTotals.allMitPct) combatTotals.allMitPct = Math.min(18, combatTotals.allMitPct);
+  if (combatTotals.allMitPct) combatTotals.allMitPct = Math.min(22, combatTotals.allMitPct);
   if (combatTotals.healAllyQiBonus) combatTotals.healAllyQiBonus = Math.min(16, combatTotals.healAllyQiBonus);
 
   const activeFormations = Array.from(counts.entries()).map(([id, count]) => {
@@ -357,7 +358,7 @@ export function extractSpiritGemsPure(
   const gemsGained: SpiritGem[] = [];
   let highestTier = 1;
   let hasGuaranteeHit = false;
-  const minGuaranteeTier = currency === 'abyssCoins' ? 4 : 3;
+  const minGuaranteeTier = 3;
 
   for (let i = 0; i < count; i++) {
     const isLastPity = count === 10 && i === count - 1 && !hasGuaranteeHit;

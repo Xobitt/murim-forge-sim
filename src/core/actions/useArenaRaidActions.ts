@@ -154,11 +154,11 @@ export function useArenaRaidActions({ stateRef, setState, pushToast }: ActionDep
     audioEngine.playGong('grand');
     services.worldFeed.broadcastEvent({
       tag: 'Boss',
-      text: `${res.state.workshopName} mencatat ${res.bestTotalDamage.toLocaleString('id-ID')} Total Skor Estafet 3 Regu di Raid Mingguan!`,
+      text: `${res.state.workshopName} mencatat ${res.bestTotalDamage.toLocaleString('id-ID')} Total Skor Raid Mingguan 3 Fase!`,
       color: '#c084fc',
     });
     pushToast(
-      `${res.isNewRecord ? 'REKOR BARU! ' : ''}Estafet 3 Regu: ${res.runTotalDamage.toLocaleString('id-ID')} DMG (Terbaik: ${res.bestTotalDamage.toLocaleString('id-ID')})!`,
+      `${res.isNewRecord ? 'REKOR BARU! ' : ''}Raid Mingguan 3 Fase: ${res.runTotalDamage.toLocaleString('id-ID')} DMG (Terbaik: ${res.bestTotalDamage.toLocaleString('id-ID')})!`,
       res.isNewRecord ? 'jade' : 'amber',
     );
     return true;

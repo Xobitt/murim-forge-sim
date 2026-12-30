@@ -8,7 +8,7 @@ export const OfflineRewardModal: React.FC = () => {
   if (!offlineReward) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4">
       <div className="obsidian-glass w-full max-w-sm rounded-2xl border border-emerald-400/50 p-5 text-center shadow-2xl">
         <h2 className="font-display text-lg font-bold text-emerald-300">Hadiah Idle Offline!</h2>
         <p className="mt-1 text-xs text-zinc-300">

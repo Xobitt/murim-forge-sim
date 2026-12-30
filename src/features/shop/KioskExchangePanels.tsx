@@ -407,7 +407,7 @@ export const ExchangeShopPanel: React.FC<ExchangeProps> = ({ state, onBuyExchang
       {/* Section 3: Arena Coins Exchange (Koin Arena Murim) */}
       <div className="space-y-2 border-t border-zinc-800 pt-2.5">
         <h4 className="font-display text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
-          <Swords className="h-3.5 w-3.5 text-amber-400" /> Penukaran Koin Arena (Duel 4v4)
+          <Swords className="h-3.5 w-3.5 text-amber-400" /> Penukaran Koin Arena (Duel 6v6)
         </h4>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {arenaItems.map((it) => {

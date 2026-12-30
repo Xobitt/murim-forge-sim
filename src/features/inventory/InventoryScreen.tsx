@@ -602,7 +602,7 @@ export const InventoryTab: React.FC = () => {
             })}
             {stackedGems.length === 0 && (
               <div className="col-span-full py-10 text-center text-xs text-zinc-500">
-                Belum ada Batu Roh di Tas. Dapatkan dari Dungeon atau Peti Relik!
+                Belum ada Batu Roh di Tas. Dapatkan dari Dungeon, Paviliun Gacha, atau Peti Suplai!
               </div>
             )}
           </div>
@@ -778,7 +778,7 @@ export const InventoryTab: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="font-display text-sm font-bold text-amber-200">Ramuan, Segel &amp; Item Konsumsi</h3>
-              <p className="text-[10px] text-zinc-400">Minum Elixir langsung (dukung tekan-tahan) atau kelola Tiket Relik &amp; Hero Shard.</p>
+              <p className="text-[10px] text-zinc-400">Minum Elixir langsung (dukung tekan-tahan) atau kelola Tiket Suplai &amp; Hero Shard.</p>
             </div>
             <button
               type="button"
@@ -1017,7 +1017,7 @@ export const InventoryTab: React.FC = () => {
               </div>
             )}
 
-            {/* Group 3: Progresi Hero (Kitab Jurus, Tiket Peti Relik, 12 Hero Shards) */}
+            {/* Group 3: Progresi Hero (Kitab Jurus, Tiket Peti Suplai, 12 Hero Shards) */}
             {(bagCat === 'all' || bagCat === 'hero') && (
               <div className="space-y-1.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300/90">
@@ -1065,7 +1065,7 @@ export const InventoryTab: React.FC = () => {
                       </div>
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-purple-200">Tiket Peti Relik</span>
+                          <span className="text-xs font-bold text-purple-200">Tiket Peti Suplai</span>
                           <span className="rounded bg-black/70 px-1.5 text-[10px] font-bold text-purple-300">
                             ×{state.relicChest.tickets}
                           </span>
@@ -1078,7 +1078,7 @@ export const InventoryTab: React.FC = () => {
                       onClick={() => g.setModal('relic', true)}
                       className="btn-murim-obsidian min-h-[32px] w-full rounded-lg text-[10px] font-bold text-purple-200"
                     >
-                      Buka Peti Relik
+                      Buka Peti Suplai
                     </button>
                   </div>
 

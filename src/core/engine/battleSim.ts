@@ -922,7 +922,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         hero.ultimatesCast += 1;
       } else {
         if (slotIdx === 1) hero.s2Cd = eff.cooldownSec;
-        const qiGainBonus = Math.min(120, Math.max(0, hero.stats.qiGainPct ?? 0)) / 100;
+        const qiGainBonus = Math.min(COMBAT_EFFECTIVE_CAPS.qiGainPct, Math.max(0, hero.stats.qiGainPct ?? 0)) / 100;
         const qiGain = Math.round(skill.qiGain * (1 + qiGainBonus));
         hero.qi = Math.min(100, hero.qi + qiGain);
       }
@@ -1539,13 +1539,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
         if (unit.skyMirrorShatterUntil >= t) {
           brokenEnemyRed = Math.max(0, brokenEnemyRed - 18);
         }
-        const effArmorPen = Math.min(
-          COMBAT_EFFECTIVE_CAPS.armorPen,
-          hero.stats.armorPen + (teamPenBuffUntil >= t ? teamPenBuffPct : 0),
-        );
-        const effEnemyRed = Math.max(0, brokenEnemyRed - effArmorPen);
+        // Raw Armor Penetration counters Enemy DMG Reduction FIRST (buffer vs Zirah), then effective Pen caps at 85%!
+        const rawArmorPen = Math.max(0, hero.stats.armorPen + (teamPenBuffUntil >= t ? teamPenBuffPct : 0));
+        const effArmorPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, rawArmorPen);
+        const effEnemyRed = Math.max(0, brokenEnemyRed - rawArmorPen);
         const shatterPct =
-          effArmorPen > brokenEnemyRed ? Math.min(25, (effArmorPen - brokenEnemyRed) * 0.3) : 0;
+          rawArmorPen > brokenEnemyRed ? Math.min(25, (Math.min(125, rawArmorPen) - brokenEnemyRed) * 0.3) : 0;
 
         let defPenBucket = 1.0;
         if (damageType !== 'true') {
@@ -1633,10 +1632,13 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           skillBucketBase * targetPatternMult * dmgPctBucket * critBucket * hitBucket * reactionBucket * finalDmgBucket;
         const normalDmg = Math.max(1, Math.round(preMitCore * defPenBucket) + reactionPulseDmg);
 
-        // Rare Non-Gacha True DMG slice + Capped %MaxHP True DMG (Long Di)
+        // Rare Non-Gacha True DMG slice + Capped %MaxHP True DMG (Long Di) — Segel Pembantai is 100% Adaptive (Physical & Qi!)
         const skillTruePct =
           skill.trueDmgPct && (skill.effect !== 'execute' || unitHpRatio <= 0.45) ? skill.trueDmgPct : 0;
-        const sealTruePct = damageType === 'physical' ? (hero.formationCombat.trueDmgPhysPct ?? 0) : 0;
+        const sealTruePct =
+          damageType !== 'true'
+            ? (hero.formationCombat.trueDmgAdaptivePct ?? hero.formationCombat.trueDmgPhysPct ?? 0)
+            : 0;
         const totalTruePct = Math.min(35, skillTruePct + sealTruePct);
         const trueDmgSlice = totalTruePct > 0 ? Math.max(1, Math.round(preMitCore * (totalTruePct / 100))) : 0;
         const maxHpTrueSlice =
@@ -2615,7 +2617,10 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         hero.ultimatesCast += 1;
       } else {
         if (slotIdx === 1) hero.s2Cd = eff.cooldownSec;
-        const qiBonus = Math.min(120, Math.max(0, (team.spec.qiGainBonusPct ?? 0) + (hero.stats.qiGainPct ?? 0)));
+        const qiBonus = Math.min(
+          COMBAT_EFFECTIVE_CAPS.qiGainPct,
+          Math.max(0, (team.spec.qiGainBonusPct ?? 0) + (hero.stats.qiGainPct ?? 0)),
+        );
         const qiGain = Math.round(skill.qiGain * (1 + qiBonus / 100));
         hero.qi = Math.min(100, hero.qi + qiGain);
       }
@@ -2939,11 +2944,9 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
           foe.armorBreakUntil >= t
             ? Math.max(0, Math.round((foe.stats.dmgRed + foeSealMit) * 0.7 - 10))
             : foe.stats.dmgRed + foeSealMit;
-        const effPen = Math.min(
-          COMBAT_EFFECTIVE_CAPS.armorPen,
-          hero.stats.armorPen + (team.teamPenBuffUntil >= t ? team.teamPenBuffPct : 0),
-        );
-        const effRed = Math.min(COMBAT_EFFECTIVE_CAPS.dmgRed, Math.max(0, targetRed - effPen * 0.4));
+        const rawPen = Math.max(0, hero.stats.armorPen + (team.teamPenBuffUntil >= t ? team.teamPenBuffPct : 0));
+        const effPen = Math.min(COMBAT_EFFECTIVE_CAPS.armorPen, rawPen);
+        const effRed = Math.min(COMBAT_EFFECTIVE_CAPS.dmgRed, Math.max(0, targetRed - rawPen * 0.4));
 
         let relevantFoeDef = damageType === 'magic' ? foe.stats.mDef : foe.stats.pDef;
         if (damageType === 'magic' && skill.ignoreMDefPct && skill.ignoreMDefPct > 0) {
@@ -2980,7 +2983,10 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         const normalPvp = Math.max(1, Math.round(preMitPvp * defPenBucket));
         const truePct = Math.min(
           30,
-          (skill.trueDmgPct ?? 0) + (damageType === 'physical' ? (hero.formationCombat.trueDmgPhysPct ?? 0) : 0),
+          (skill.trueDmgPct ?? 0) +
+            (damageType !== 'true'
+              ? (hero.formationCombat.trueDmgAdaptivePct ?? hero.formationCombat.trueDmgPhysPct ?? 0)
+              : 0),
         );
         // PvP 6v6 Guardrail: pvpCap Execute True DMG <= 22% target Max HP & True %MaxHP <= 4% target Max HP!
         const rawTrueSlice = truePct > 0 ? Math.max(1, Math.round(preMitPvp * (truePct / 100))) : 0;

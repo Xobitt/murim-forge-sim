@@ -37,6 +37,8 @@ const STAT_DISPLAY_ORDER: { key: keyof Stats; label: string; suffix: string }[] 
   { key: 'agiPct', label: 'AGI', suffix: '%' },
   { key: 'intPct', label: 'INT', suffix: '%' },
   { key: 'spiPct', label: 'SPI', suffix: '%' },
+  { key: 'atkPct', label: 'ATK Universal (Adaptif)', suffix: '%' },
+  { key: 'defPct', label: 'DEF Universal (P.DEF & M.DEF)', suffix: '%' },
   { key: 'pAtkPct', label: 'P.ATK', suffix: '%' },
   { key: 'mAtkPct', label: 'M.ATK', suffix: '%' },
   { key: 'pDefPct', label: 'P.DEF', suffix: '%' },

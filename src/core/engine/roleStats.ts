@@ -28,6 +28,7 @@ export const COMBAT_EFFECTIVE_CAPS = {
   armorPen: 85,
   acc: 200,
   hpRegenPct: 6,
+  qiGainPct: 120,
 } as const;
 
 /** Reference ceiling table (retained for backward compatibility & Arena rival synthesis) */
@@ -567,9 +568,14 @@ export function applyStatHardCaps(raw: RawHeroPctStats, roleId: HeroRoleId): Cap
 }
 
 /**
- * Normalized Role CP Formula (v3.5.6):
- * Weighs each Role's true combat stats fairly so Tank, Assassin, Breaker, Support, Fighter,
- * and Controller produce comparable CP on equal gear investment (eliminates Tank 2x DPS inflation).
+ * Scale-Invariant Normalized 6-Role CP Formula (v3.6.2):
+ * 1) Strict CP vs. Non-CP boundary:
+ *    - Off-path ATK (M.ATK on Physical / P.ATK on Qi) = 0 CP
+ *    - Situational & Utility stats (`bossDmg`, `rareDropPct`) = 0 CP
+ *    - Raw stats above anti-stat buffer ceiling contribute 0 fake CP (soft-capped!)
+ * 2) Fair Role Base Core normalized against each Role's `hpMult`/`defMult` (removes Support DEF double-count!)
+ * 3) Multiplicative Secondary Combat Efficiency factor so DPS scaling (`critDmg`, `skillDmgPct`, `armorPen`)
+ *    stays tightly aligned with Tank/Support/Controller from T1 +0 all the way to T5 +90 ★10!
  */
 export function computeRoleNormalizedCp(
   s: {
@@ -611,108 +617,94 @@ export function computeRoleNormalizedCp(
   const effMAtk = s.mAtk ?? s.atk;
   const effMainAtk = effPath === 'magic' ? effMAtk : effPAtk;
   const effDef = s.pDef !== undefined && s.mDef !== undefined ? Math.round((s.pDef + s.mDef) / 2) : s.def;
-  const critScore = Math.min(160, s.crit);
-  const critDmgScore = Math.min(450, Math.max(0, s.critDmg - 150));
-  const dmgRedScore = Math.min(120, s.dmgRed);
-  const blockScore = Math.min(100, s.blockPct);
-  const evaScore = Math.min(90, s.eva);
-  const penScore = Math.min(120, s.armorPen);
-  const lsScore = Math.min(45, s.lifesteal);
-  const accScore = Math.min(120, Math.max(0, s.acc - 100));
-  const healRecvScore = Math.min(120, s.healingReceivedPct ?? 0);
-  const regenScore = Math.min(12, s.hpRegenPct ?? 0);
 
-  let core = 0;
+  // Soft-capped secondary combat stats (effective cap + realistic anti-stat buffer; excess = 0 fake CP!)
+  // Notice: `bossDmg` & `rareDropPct` are strictly 0 CP (situational / utility).
+  const critCp = Math.min(145, Math.max(0, s.crit));
+  const critDmgCp = Math.min(350, Math.max(0, s.critDmg - 150));
+  const penCp = Math.min(120, Math.max(0, s.armorPen));
+  const dmgRedCp = Math.min(110, Math.max(0, s.dmgRed));
+  const blockCp = Math.min(95, Math.max(0, s.blockPct));
+  const evaCp = Math.min(85, Math.max(0, s.eva));
+  const lsCp = Math.min(45, Math.max(0, s.lifesteal));
+  const accCp = Math.min(60, Math.max(0, s.acc - 100));
+  const spdCp = Math.min(350, Math.max(0, s.spd - 100));
+  const skillDmgCp = Math.min(220, Math.max(0, s.skillDmgPct));
+  const healPowCp = Math.min(260, Math.max(0, s.healingPowerPct));
+  const healRecvCp = Math.min(100, Math.max(0, s.healingReceivedPct ?? 0));
+  const regenCp = Math.min(7, Math.max(0, s.hpRegenPct ?? 0));
+  const effAccCp = Math.min(150, Math.max(0, s.effectAccPct));
+  const qiGainCp = Math.min(COMBAT_EFFECTIVE_CAPS.qiGainPct, Math.max(0, s.qiGainPct));
+
+  let baseCore = 0;
+  let effBonus = 0;
+
   switch (roleId) {
     case 'tank':
-      core =
-        effMainAtk * 0.95 +
-        effDef * 0.77 +
-        s.hp * 0.128 +
-        s.vit * 0.6 +
-        dmgRedScore * 24 +
-        blockScore * 22 +
-        healRecvScore * 28 +
-        regenScore * 280 +
-        s.spd * 3.5 +
-        s.effectAccPct * 6 +
-        s.qiGainPct * 8;
+      baseCore = effMainAtk * 0.65 + effDef * 0.78 + s.hp * 0.105 + s.vit * 3.15;
+      effBonus =
+        dmgRedCp * 0.0028 +
+        blockCp * 0.0024 +
+        healRecvCp * 0.0018 +
+        regenCp * 0.014 +
+        qiGainCp * 0.001 +
+        spdCp * 0.0002;
       break;
     case 'assassin':
-      core =
-        effMainAtk * 3.15 +
-        effDef * 1.45 +
-        s.hp * 0.3 +
-        s.agi * 1.25 +
-        critScore * 24 +
-        critDmgScore * 14 +
-        penScore * 24 +
-        evaScore * 22 +
-        accScore * 10 +
-        s.spd * 7 +
-        s.bossDmg * 10;
+      baseCore = effMainAtk * 2.15 + effDef * 1.12 + s.hp * 0.175 + s.agi * 1.35;
+      effBonus =
+        critCp * 0.0021 +
+        critDmgCp * 0.001 +
+        penCp * 0.0017 +
+        evaCp * 0.0013 +
+        accCp * 0.001 +
+        spdCp * 0.0005;
       break;
     case 'breaker':
-      core =
-        effMainAtk * 2.66 +
-        effDef * 1.42 +
-        s.hp * 0.29 +
-        s.int * 1.08 +
-        s.skillDmgPct * 24 +
-        s.qiGainPct * 20 +
-        penScore * 20 +
-        critScore * 16 +
-        critDmgScore * 10 +
-        s.bossDmg * 12 +
-        accScore * 8 +
-        s.spd * 5;
+      baseCore = effMainAtk * 2.02 + effDef * 1.2 + s.hp * 0.19 + s.int * 2.25;
+      effBonus =
+        skillDmgCp * 0.0017 +
+        critCp * 0.0014 +
+        critDmgCp * 0.0009 +
+        penCp * 0.0017 +
+        qiGainCp * 0.0014 +
+        accCp * 0.0008 +
+        spdCp * 0.0003;
       break;
     case 'support':
-      core =
-        effMainAtk * 0.88 +
-        (s.mDef ?? effDef) * 1.48 +
-        effDef * 0.55 +
-        s.hp * 0.31 +
-        s.spi * 2.7 +
-        s.healingPowerPct * 56 +
-        healRecvScore * 24 +
-        regenScore * 200 +
-        s.qiGainPct * 36 +
-        dmgRedScore * 24 +
-        s.spd * 6 +
-        s.effectAccPct * 8;
+      baseCore = effMainAtk * 0.95 + effDef * 1.24 + s.hp * 0.202 + s.spi * 1.68;
+      effBonus =
+        healPowCp * 0.002 +
+        qiGainCp * 0.0019 +
+        dmgRedCp * 0.0018 +
+        healRecvCp * 0.0014 +
+        regenCp * 0.01 +
+        spdCp * 0.0004;
       break;
     case 'fighter':
-      core =
-        effMainAtk * 1.82 +
-        effDef * 1.32 +
-        s.hp * 0.22 +
-        s.str * 0.82 +
-        lsScore * 32 +
-        regenScore * 220 +
-        penScore * 20 +
-        critScore * 16 +
-        critDmgScore * 10 +
-        dmgRedScore * 16 +
-        s.bossDmg * 10 +
-        s.spd * 5;
+      baseCore = effMainAtk * 1.92 + effDef * 1.15 + s.hp * 0.162 + s.str * 1.12;
+      effBonus =
+        critCp * 0.0015 +
+        critDmgCp * 0.00085 +
+        penCp * 0.0018 +
+        lsCp * 0.0038 +
+        dmgRedCp * 0.0014 +
+        regenCp * 0.01 +
+        spdCp * 0.0003;
       break;
     case 'controller':
-      core =
-        effMainAtk * 2.82 +
-        effDef * 1.48 +
-        s.hp * 0.29 +
-        s.int * 2.22 +
-        s.effectAccPct * 44 +
-        accScore * 18 +
-        s.qiGainPct * 32 +
-        s.spd * 18 +
-        critScore * 14 +
-        penScore * 18 +
-        s.skillDmgPct * 24;
+      baseCore = effMainAtk * 1.92 + effDef * 0.98 + s.hp * 0.155 + s.int * 2.95;
+      effBonus =
+        effAccCp * 0.0029 +
+        qiGainCp * 0.0024 +
+        skillDmgCp * 0.0012 +
+        penCp * 0.0015 +
+        accCp * 0.0016 +
+        spdCp * 0.0007;
       break;
   }
-  return Math.round(core * (1 + multPct / 100));
+
+  return Math.round(baseCore * (1 + effBonus) * (1 + multPct / 100));
 }
 
 export const PRIMARY_ATTR_LABELS: Record<PrimaryAttrKey, string> = {

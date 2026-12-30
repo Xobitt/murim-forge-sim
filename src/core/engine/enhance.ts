@@ -33,10 +33,11 @@ export const GEM_META: Record<
     bg: 'rgba(244,63,94,0.18)',
     statLabel: (t) => getGemStatLabel('ruby', t, 0),
     stats: (t) => {
-      // v3.5.12a Clean Physical Pure Gem (ZERO dead STR%/AGI%): P.ATK% + CritDMG%
+      // v3.6.2 100% Adaptive Burst & Crit Gem (ATK% Universal + CritDMG% + T4+ CRIT%)
       const pctMap = [0, 2, 4, 7, 10, 13];
-      const s: Stats = { pAtkPct: pctMap[t] ?? t * 2 };
-      if (t >= 3) s.critDmg = t >= 5 ? 6 : t === 4 ? 4 : 2;
+      const cdMap = [0, 1, 2, 4, 6, 8];
+      const s: Stats = { atkPct: pctMap[t] ?? t * 2, critDmg: cdMap[t] ?? t };
+      if (t >= 4) s.crit = t >= 5 ? 3 : 2;
       return s;
     },
   },
@@ -47,10 +48,12 @@ export const GEM_META: Record<
     bg: 'rgba(56,189,248,0.18)',
     statLabel: (t) => getGemStatLabel('sapphire', t, 0),
     stats: (t) => {
-      // v3.5.12a Clean Qi/Magic Pure Gem (ZERO dead INT%): M.ATK% + Skill DMG%
+      // v3.6.2 100% Adaptive Skill & Penetration Gem (ATK% Universal + Skill DMG% + T3+ ArmorPen%)
       const pctMap = [0, 2, 4, 7, 10, 13];
       const skMap = [0, 1, 2, 4, 6, 8];
-      return { mAtkPct: pctMap[t] ?? t * 2, skillDmgPct: skMap[t] ?? t };
+      const s: Stats = { atkPct: pctMap[t] ?? t * 2, skillDmgPct: skMap[t] ?? t };
+      if (t >= 3) s.armorPen = t >= 5 ? 6 : t === 4 ? 4 : 2;
+      return s;
     },
   },
   onyx: {
@@ -60,13 +63,13 @@ export const GEM_META: Record<
     bg: 'rgba(148,163,184,0.2)',
     statLabel: (t) => getGemStatLabel('onyx', t, 0),
     stats: (t) => {
-      // v3.5.12a Universal Tempo & Penetration Gem (ZERO dead AGI%): SPD + CRIT% + ArmorPen%
+      // v3.6.2 100% Adaptive Tempo & Accuracy Gem (ATK% Universal + SPD + CRIT% + T3+ ArmorPen% + T4+ Acc%)
+      const atkMap = [0, 1, 2, 4, 6, 9];
       const spdMap = [0, 4, 8, 12, 16, 20];
       const critMap = [0, 1, 2, 4, 6, 8];
-      const s: Stats = { spd: spdMap[t] ?? t * 4, crit: critMap[t] ?? t };
-      if (t >= 3) {
-        s.armorPen = t >= 5 ? 8 : t === 4 ? 5 : 3;
-      }
+      const s: Stats = { atkPct: atkMap[t] ?? t, spd: spdMap[t] ?? t * 4, crit: critMap[t] ?? t };
+      if (t >= 3) s.armorPen = t >= 5 ? 8 : t === 4 ? 5 : 3;
+      if (t >= 4) s.acc = t >= 5 ? 7 : 4;
       return s;
     },
   },
@@ -77,13 +80,11 @@ export const GEM_META: Record<
     bg: 'rgba(16,185,129,0.18)',
     statLabel: (t) => getGemStatLabel('jade', t, 0),
     stats: (t) => {
-      // v3.5.12a Clean Physical Fortress Gem (ZERO dead VIT%): HP% + P.DEF% + Block%
+      // v3.6.2 100% Adaptive Balanced Fortress Gem (HP% + DEF% Universal + T3+ Block%)
       const hpMap = [0, 2, 4, 6, 8, 10];
       const defMap = [0, 2, 4, 6, 8, 11];
-      const s: Stats = { hpPct: hpMap[t] ?? t * 2, pDefPct: defMap[t] ?? t * 2 };
-      if (t >= 3) {
-        s.blockPct = t >= 5 ? 5 : t === 4 ? 3 : 2;
-      }
+      const s: Stats = { hpPct: hpMap[t] ?? t * 2, defPct: defMap[t] ?? t * 2 };
+      if (t >= 3) s.blockPct = t >= 5 ? 5 : t === 4 ? 3 : 2;
       return s;
     },
   },
@@ -94,13 +95,12 @@ export const GEM_META: Record<
     bg: 'rgba(192,132,252,0.2)',
     statLabel: (t) => getGemStatLabel('amethyst', t, 0),
     stats: (t) => {
-      // v3.5.12a Clean Anti-Qi & Healer Gem (ZERO dead SPI%): M.DEF% + HealingPower% + HealingReceived%
+      // v3.6.2 100% Adaptive Sustain & Healer Gem (DEF% Universal + HP% + HealingPower% + T3+ HealingReceived%)
       const defMap = [0, 2, 4, 6, 8, 11];
+      const hpMap = [0, 1, 2, 3, 5, 7];
       const healMap = [0, 2, 4, 6, 8, 12];
-      const s: Stats = { mDefPct: defMap[t] ?? t * 2, healingPowerPct: healMap[t] ?? t * 2 };
-      if (t >= 3) {
-        s.healingReceivedPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
-      }
+      const s: Stats = { defPct: defMap[t] ?? t * 2, hpPct: hpMap[t] ?? t, healingPowerPct: healMap[t] ?? t * 2 };
+      if (t >= 3) s.healingReceivedPct = t >= 5 ? 6 : t === 4 ? 4 : 2;
       return s;
     },
   },
@@ -111,10 +111,17 @@ export const GEM_META: Record<
     bg: 'rgba(251,191,36,0.2)',
     statLabel: (t) => getGemStatLabel('topaz', t, 0),
     stats: (t) => {
-      // v3.5.12a Controller, Qi Battery & Sustain Gem: EffectAcc% + QiGain% + Acc% + HPRegen%/s
+      // v3.6.2 100% Adaptive Controller, Qi Battery & Regen Gem (ATK% + HP% + EffectAcc% + QiGain% + T3+ Acc% & HPRegen%/s)
+      const atkMap = [0, 1, 2, 4, 6, 9];
+      const hpMap = [0, 1, 2, 4, 6, 8];
       const effMap = [0, 2, 4, 6, 8, 11];
       const qiMap = [0, 1, 2, 4, 6, 8];
-      const s: Stats = { effectAccPct: effMap[t] ?? t * 2, qiGainPct: qiMap[t] ?? t };
+      const s: Stats = {
+        atkPct: atkMap[t] ?? t,
+        hpPct: hpMap[t] ?? t,
+        effectAccPct: effMap[t] ?? t * 2,
+        qiGainPct: qiMap[t] ?? t,
+      };
       if (t >= 3) {
         s.acc = t >= 5 ? 8 : t === 4 ? 5 : 3;
         s.hpRegenPct = t >= 5 ? 0.6 : t === 4 ? 0.4 : 0.2;

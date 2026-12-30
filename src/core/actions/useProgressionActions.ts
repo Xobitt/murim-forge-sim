@@ -14,8 +14,10 @@ import {
   equipInnerArtPure,
   equipSquadArtifactPure,
   extractInnerArtsPure,
+  fuseInnerArtBatchPure,
   fuseInnerArtDuplicatePure,
   incrementQuestProgressPure,
+  salvageBulkInnerArtsPure,
   salvageInnerArtPure,
   unequipInnerArtPure,
   upgradeArtifactPure,
@@ -203,8 +205,8 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
       audioEngine.playGong('medium');
       pushToast(
         artifactId
-          ? `${ARTIFACT_MAP[artifactId].name} dipasang pada Regu ${squadId}!`
-          : `Pusaka dilepas dari Regu ${squadId}.`,
+          ? `${ARTIFACT_MAP[artifactId].name} dipasang pada Regu Utama!`
+          : `Pusaka dilepas dari Regu Utama.`,
         'jade',
       );
       return true;
@@ -283,6 +285,47 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     [pushToast, setState, stateRef],
   );
 
+  const handleFuseInnerArtBatch = useCallback(
+    (targetUid: string, count: number | 'max' = 1): boolean => {
+      const res = fuseInnerArtBatchPure(stateRef.current, targetUid, count);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      const def = INNER_ART_MAP[res.art.bookId];
+      pushToast(
+        res.promotedTiers > 0
+          ? `Fusi ×${res.fusionsDone} selesai! ${def?.name} promosi ke T${res.art.tier} ★${res.art.star} (-${res.goldSpent.toLocaleString('id-ID')}g)!`
+          : `Fusi ×${res.fusionsDone} selesai! ${def?.name} (T${res.art.tier}) naik ke ★${res.art.star} (-${res.goldSpent.toLocaleString('id-ID')}g)!`,
+        'amber',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleSalvageBulkInnerArts = useCallback(
+    (maxTier: 1 | 2 | 3): boolean => {
+      const res = salvageBulkInnerArtsPure(stateRef.current, maxTier);
+      if (!res.ok) {
+        pushToast(res.error, 'amber');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playCoins();
+      pushToast(
+        `Lebur massal ${res.salvagedCount.toLocaleString('id-ID')} kitab bebas (T1–T${maxTier}) → +${res.dustGained.toLocaleString('id-ID')} Debu Kitab & +${res.goldGained.toLocaleString('id-ID')}g!`,
+        'jade',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
   const handleSalvageInnerArt = useCallback(
     (artUid: string): boolean => {
       const res = salvageInnerArtPure(stateRef.current, artUid);
@@ -335,7 +378,9 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     handleUnequipInnerArt,
     handleUpgradeInnerArt,
     handleFuseInnerArt,
+    handleFuseInnerArtBatch,
     handleSalvageInnerArt,
+    handleSalvageBulkInnerArts,
     handleExtractInnerArts,
   };
 }

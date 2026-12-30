@@ -9,7 +9,7 @@ export const UpgradeModal: React.FC = () => {
   const { state, handleBuyUpgrade, setModal } = useGame();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/78 p-4">
       <div className="obsidian-glass w-full max-w-lg rounded-2xl border border-amber-500/40 p-4 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
           <div>
