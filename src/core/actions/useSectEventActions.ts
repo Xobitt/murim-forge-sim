@@ -148,7 +148,7 @@ export function useSectEventActions({ stateRef, setState, pushToast }: ActionDep
   );
 
   const handleBuySectShop = useCallback(
-    (itemId: string, choiceId?: string): boolean => {
+    (itemId: string, choiceId?: string, count = 1): boolean => {
       const now = services.time.getNowMs();
       const res = buySectShopItemPure(
         stateRef.current,
@@ -156,6 +156,7 @@ export function useSectEventActions({ stateRef, setState, pushToast }: ActionDep
         choiceId,
         services.time.getDailyKey(now),
         services.time.getWeeklyKey(now),
+        count,
       );
       if (!res.ok) {
         pushToast(res.error, 'crimson');
@@ -164,7 +165,10 @@ export function useSectEventActions({ stateRef, setState, pushToast }: ActionDep
       stateRef.current = res.state;
       setState(res.state);
       audioEngine.playCoins();
-      pushToast(`Toko Sekte: membeli ${res.rewardLabel}!`, 'jade');
+      pushToast(
+        `Toko Sekte: membeli ${res.rewardLabel} (${res.totalCost.toLocaleString('id-ID')} Koin Sekte)!`,
+        'jade',
+      );
       return true;
     },
     [pushToast, setState, stateRef],

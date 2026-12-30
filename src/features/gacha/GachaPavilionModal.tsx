@@ -23,12 +23,15 @@ import {
   INNER_ARTS,
   INNER_ART_MAP,
   ROLE_MAP,
+  STAR_DUST_SHOP_COUNTER_MAX_BATCH,
+  STAR_DUST_SHOP_INSTANCE_MAX_BATCH,
   STAR_DUST_SHOP_ITEMS,
   createDefaultGachaState,
   getEffectiveSsrRatePct,
   getGachaPullCostPure,
 } from '../../core/engine';
 import type { GachaBannerId, GachaBatchResult, GachaPullCount, GemKind } from '../../core/types';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 
 interface Props {
   onClose: () => void;
@@ -47,9 +50,10 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
   const [lastBatch, setLastBatch] = useState<GachaBatchResult | null>(null);
   const [revealing, setRevealing] = useState<boolean>(false);
 
-  // Toko Pity choice states
+  // Toko Pity choice states (independent dropdowns for T4 vs T5 Kitab)
   const [shopHeroChoice, setShopHeroChoice] = useState<string>('kael');
-  const [shopBookChoice, setShopBookChoice] = useState<string>(INNER_ARTS[0]?.id ?? 'ia_tank_aegis');
+  const [shopBookT4Choice, setShopBookT4Choice] = useState<string>(INNER_ARTS[0]?.id ?? 'ia_tank_aegis');
+  const [shopBookT5Choice, setShopBookT5Choice] = useState<string>(INNER_ARTS[0]?.id ?? 'ia_tank_aegis');
   const [shopGemChoice, setShopGemChoice] = useState<GemKind>('ruby');
 
   const banner = GACHA_BANNER_MAP[bannerId];
@@ -674,12 +678,22 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {STAR_DUST_SHOP_ITEMS.map((item) => {
-                  const canAfford = (state.starDust ?? 0) >= item.costStarDust;
+                  const isInstanceItem =
+                    item.kind === 'inner_art_t4' || item.kind === 'inner_art_t5' || item.kind === 'gem_t5';
+                  const batchCap = isInstanceItem
+                    ? STAR_DUST_SHOP_INSTANCE_MAX_BATCH
+                    : STAR_DUST_SHOP_COUNTER_MAX_BATCH;
+                  const maxQty = Math.min(
+                    batchCap,
+                    Math.floor(Math.max(0, state.starDust ?? 0) / Math.max(1, item.costStarDust)),
+                  );
                   const choiceId =
                     item.choiceType === 'hero'
                       ? shopHeroChoice
                       : item.choiceType === 'inner_art'
-                        ? shopBookChoice
+                        ? item.kind === 'inner_art_t5'
+                          ? shopBookT5Choice
+                          : shopBookT4Choice
                         : item.choiceType === 'gem'
                           ? shopGemChoice
                           : undefined;
@@ -702,11 +716,16 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                             className="h-10 w-10 shrink-0 rounded-lg border border-amber-500/40 bg-black/70 object-cover object-top"
                           />
                           <div className="min-w-0 flex-1">
-                            {item.badge && (
-                              <span className="inline-block rounded bg-amber-500/20 px-1.5 py-0.2 text-[8px] font-black text-amber-300">
-                                {item.badge}
+                            <div className="flex items-center justify-between gap-1">
+                              {item.badge && (
+                                <span className="inline-block rounded bg-amber-500/20 px-1.5 py-0.2 text-[8px] font-black text-amber-300">
+                                  {item.badge}
+                                </span>
+                              )}
+                              <span className="text-[8.5px] font-bold text-amber-200/85">
+                                {item.costStarDust} Dust/×
                               </span>
-                            )}
+                            </div>
                             <div className="text-[11px] font-bold text-[#f2ece1] leading-tight">{item.label}</div>
                           </div>
                         </div>
@@ -728,9 +747,13 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                         )}
                         {item.choiceType === 'inner_art' && (
                           <select
-                            aria-label="Pilih Kitab Toko Pity"
-                            value={shopBookChoice}
-                            onChange={(e) => setShopBookChoice(e.target.value)}
+                            aria-label={`Pilih Kitab ${item.kind === 'inner_art_t5' ? 'T5' : 'T4'} Toko Pity`}
+                            value={item.kind === 'inner_art_t5' ? shopBookT5Choice : shopBookT4Choice}
+                            onChange={(e) =>
+                              item.kind === 'inner_art_t5'
+                                ? setShopBookT5Choice(e.target.value)
+                                : setShopBookT4Choice(e.target.value)
+                            }
                             className="w-full rounded-lg border border-zinc-700 bg-[#0d0c12] px-2 py-1 text-[10px] font-bold text-purple-200"
                           >
                             {INNER_ARTS.map((b) => (
@@ -756,14 +779,20 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!canAfford}
-                        onClick={() => g.handleBuyStarDustShop(item.id, choiceId)}
-                        className="btn-murim-gold min-h-[32px] w-full rounded-lg text-[10px] font-bold text-black disabled:opacity-35"
-                      >
-                        Tukar ({item.costStarDust} Star Dust)
-                      </button>
+                      <QuantityActionControl
+                        compact
+                        presetMode="percent"
+                        maxQty={maxQty}
+                        maxCap={batchCap}
+                        ariaLabelPrefix={item.label}
+                        onExecute={(qty) => g.handleBuyStarDustShop(item.id, choiceId, qty)}
+                        formatActionLabel={(qty) => {
+                          const totalDust = qty * item.costStarDust;
+                          const totalGain = qty * item.qty;
+                          const gainNote = item.qty > 1 ? `+${totalGain.toLocaleString('id-ID')} · ` : `×${qty.toLocaleString('id-ID')} · `;
+                          return `Tukar (${gainNote}${totalDust.toLocaleString('id-ID')} Dust)`;
+                        }}
+                      />
                     </div>
                   );
                 })}

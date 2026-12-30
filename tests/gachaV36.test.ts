@@ -276,6 +276,32 @@ describe('v3.6a Paviliun Gacha Penuh, Workshop Extraction Alignment & v17→v18 
     expect(buyGem.state.gems[0].kind).toBe('amethyst');
     expect(buyGem.state.gems[0].tier).toBe(5);
 
+    // Bulk Star Dust purchases (O(1) counters + single-pass instance arrays + 500 instance cap)
+    const richDust = { ...buyGem.state, starDust: 200_000 };
+    const prevLin = richDust.heroAwakening.lin_ying.shards;
+    const bulkShards = buyStarDustShopPure(richDust, 'sd_hero_shard_15', 'lin_ying', 100);
+    expect(bulkShards.ok).toBe(true);
+    if (!bulkShards.ok) return;
+    expect(bulkShards.count).toBe(100);
+    expect(bulkShards.totalCost).toBe(6_000);
+    expect(bulkShards.state.heroAwakening.lin_ying.shards).toBe(prevLin + 1_500);
+    expect(bulkShards.state.starDust).toBe(194_000);
+
+    const bulkBooks = buyStarDustShopPure(bulkShards.state, 'sd_inner_art_t5', 'ia_ass_execute', 20);
+    expect(bulkBooks.ok).toBe(true);
+    if (!bulkBooks.ok) return;
+    expect(bulkBooks.count).toBe(20);
+    expect(bulkBooks.state.innerArts.length).toBe(bulkShards.state.innerArts.length + 20);
+
+    const bulkGems = buyStarDustShopPure(bulkBooks.state, 'sd_gem_t5', 'ruby', 25);
+    expect(bulkGems.ok).toBe(true);
+    if (!bulkGems.ok) return;
+    expect(bulkGems.count).toBe(25);
+    expect(bulkGems.state.gems.length).toBe(bulkBooks.state.gems.length + 25);
+
+    // Overspend rejected cleanly
+    expect(buyStarDustShopPure({ ...richDust, starDust: 500 }, 'sd_hero_shard_15', 'lin_ying', 10).ok).toBe(false);
+
     // Buy 5× Inti Pusaka & unlock/upgrade a Squad Artifact using cores directly!
     const buyCores = buyStarDustShopPure(buyGem.state, 'sd_artifact_core_5');
     expect(buyCores.ok).toBe(true);

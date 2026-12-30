@@ -104,8 +104,8 @@ export function useGachaActions({ stateRef, setState, pushToast }: ActionDeps) {
   }, [setState, stateRef]);
 
   const handleBuyStarDustShop = useCallback(
-    (shopItemId: string, choiceId?: string): boolean => {
-      const res = buyStarDustShopPure(stateRef.current, shopItemId, choiceId);
+    (shopItemId: string, choiceId?: string, count = 1): boolean => {
+      const res = buyStarDustShopPure(stateRef.current, shopItemId, choiceId, count);
       if (!res.ok) {
         pushToast(res.error, 'crimson');
         return false;
@@ -113,7 +113,10 @@ export function useGachaActions({ stateRef, setState, pushToast }: ActionDeps) {
       stateRef.current = res.state;
       setState(res.state);
       audioEngine.playGong('grand');
-      pushToast(`Toko Pity: berhasil menukar ${res.rewardLabel}!`, 'amber');
+      pushToast(
+        `Toko Pity: menukar ${res.rewardLabel} (${res.totalCost.toLocaleString('id-ID')} Star Dust)!`,
+        'amber',
+      );
       return true;
     },
     [pushToast, setState, stateRef],

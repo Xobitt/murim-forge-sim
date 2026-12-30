@@ -759,7 +759,17 @@ export function buySectShopItemPure(
   choiceId?: string,
   dailyKey = getTodayKey(),
   weeklyKey = getWeekKey(),
-): { ok: false; error: string } | { ok: true; state: GameState; item: SectShopItemDef; rewardLabel: string } {
+  count = 1,
+):
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      state: GameState;
+      item: SectShopItemDef;
+      count: number;
+      totalCost: number;
+      rewardLabel: string;
+    } {
   const synced = syncSectDailyProgressPure(state, undefined, dailyKey, weeklyKey);
   if (!synced.sect.joined) return { ok: false, error: 'Bergabung dengan Sekte untuk berbelanja di Toko Sekte.' };
   const item = SECT_SHOP_ITEMS.find((i) => i.id === itemId);
@@ -767,67 +777,91 @@ export function buySectShopItemPure(
 
   const claims = { ...(synced.sect.weeklyShopClaims ?? {}) };
   const used = claims[item.id] ?? 0;
-  if (used >= item.weeklyLimit) {
+  const remaining = Math.max(0, item.weeklyLimit - used);
+  if (remaining <= 0) {
     return { ok: false, error: `Stok mingguan ${item.label} habis (${used}/${item.weeklyLimit}).` };
   }
 
-  const haveCoins = Math.max(0, Math.floor(synced.sectCoins ?? 0));
-  if (haveCoins < item.costSectCoins) {
-    return { ok: false, error: `Koin Sekte tidak cukup (butuh ${item.costSectCoins}, milik ${haveCoins}).` };
+  const qty = Math.max(1, Math.floor(Number.isFinite(count) ? count : 1));
+  if (qty > remaining) {
+    return { ok: false, error: `Sisa stok mingguan ${item.label} hanya ${remaining}×.` };
   }
 
-  claims[item.id] = used + 1;
+  const totalCost = item.costSectCoins * qty;
+  const haveCoins = Math.max(0, Math.floor(synced.sectCoins ?? 0));
+  if (haveCoins < totalCost) {
+    return {
+      ok: false,
+      error: `Koin Sekte tidak cukup (butuh ${totalCost.toLocaleString('id-ID')}, milik ${haveCoins.toLocaleString('id-ID')}).`,
+    };
+  }
+
+  claims[item.id] = used + qty;
   let nextState: GameState = {
     ...synced,
-    sectCoins: haveCoins - item.costSectCoins,
+    sectCoins: haveCoins - totalCost,
     sect: {
       ...synced.sect,
       weeklyShopKey: weeklyKey,
       weeklyShopClaims: claims,
     },
   };
-  let rewardLabel = item.label;
+  let rewardLabel = qty > 1 ? `${qty}× ${item.label}` : item.label;
 
   switch (item.kind) {
-    case 'hero_seal':
-      nextState = { ...nextState, heroSeals: (nextState.heroSeals ?? 0) + item.qty };
+    case 'hero_seal': {
+      const total = item.qty * qty;
+      nextState = { ...nextState, heroSeals: (nextState.heroSeals ?? 0) + total };
+      rewardLabel = `${total}× Segel Pendekar`;
       break;
-    case 'inner_art_scroll':
-      nextState = { ...nextState, innerArtScrolls: (nextState.innerArtScrolls ?? 0) + item.qty };
+    }
+    case 'inner_art_scroll': {
+      const total = item.qty * qty;
+      nextState = { ...nextState, innerArtScrolls: (nextState.innerArtScrolls ?? 0) + total };
+      rewardLabel = `${total}× Gulungan Seni Dalam`;
       break;
-    case 'relic_key':
-      nextState = { ...nextState, relicKeys: (nextState.relicKeys ?? 0) + item.qty };
+    }
+    case 'relic_key': {
+      const total = item.qty * qty;
+      nextState = { ...nextState, relicKeys: (nextState.relicKeys ?? 0) + total };
+      rewardLabel = `${total}× Kunci Relik`;
       break;
+    }
     case 'hero_shard_10': {
       const hid = choiceId && HERO_MAP[choiceId] ? choiceId : HEROES[0].id;
+      const total = item.qty * qty;
       const cur = nextState.heroAwakening[hid] ?? { stars: 0, shards: 0 };
       nextState = {
         ...nextState,
-        heroAwakening: { ...nextState.heroAwakening, [hid]: { ...cur, shards: cur.shards + item.qty } },
+        heroAwakening: { ...nextState.heroAwakening, [hid]: { ...cur, shards: cur.shards + total } },
       };
-      rewardLabel = `${item.qty}× Pecahan Jiwa ${HERO_MAP[hid].name}`;
+      rewardLabel = `${total}× Pecahan Jiwa ${HERO_MAP[hid].name}`;
       break;
     }
     case 'inner_art_t4': {
       const bid = choiceId && INNER_ART_MAP[choiceId] ? choiceId : INNER_ARTS[0].id;
-      const inst = createInnerArtInstance(bid, 4, 0, 1, null);
-      nextState = { ...nextState, innerArts: [inst, ...(nextState.innerArts ?? [])] };
-      rewardLabel = `${INNER_ART_MAP[bid].name} (T4)`;
+      const added = Array.from({ length: qty }, () => createInnerArtInstance(bid, 4, 0, 1, null));
+      nextState = { ...nextState, innerArts: [...added, ...(nextState.innerArts ?? [])] };
+      rewardLabel = qty > 1 ? `${qty}× ${INNER_ART_MAP[bid].name} (T4)` : `${INNER_ART_MAP[bid].name} (T4)`;
       break;
     }
     case 'gem_t4': {
       const kind: GemKind = choiceId && GEM_KINDS.includes(choiceId as GemKind) ? (choiceId as GemKind) : 'ruby';
-      nextState = { ...nextState, gems: [createGem(kind, 4), ...nextState.gems] };
-      rewardLabel = `${GEM_META[kind].name} T4`;
+      const added = Array.from({ length: qty }, () => createGem(kind, 4));
+      nextState = { ...nextState, gems: [...added, ...nextState.gems] };
+      rewardLabel = qty > 1 ? `${qty}× ${GEM_META[kind].name} T4` : `${GEM_META[kind].name} T4`;
       break;
     }
-    case 'star_seal':
+    case 'star_seal': {
+      const total = item.qty * qty;
       nextState = {
         ...nextState,
-        consumables: { ...nextState.consumables, starSeal: (nextState.consumables.starSeal ?? 0) + item.qty },
+        consumables: { ...nextState.consumables, starSeal: (nextState.consumables.starSeal ?? 0) + total },
       };
+      rewardLabel = `${total}× Segel Pelindung Bintang`;
       break;
+    }
   }
 
-  return { ok: true, state: nextState, item, rewardLabel };
+  return { ok: true, state: nextState, item, count: qty, totalCost, rewardLabel };
 }

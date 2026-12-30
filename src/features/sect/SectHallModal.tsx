@@ -42,6 +42,7 @@ import {
 import { services } from '../../services';
 import type { BattleSimReport, GemKind, HeroFactionId, SectEmblemId } from '../../core/types';
 import { BattleReportModal } from '../../components/BattleReportModal';
+import { QuantityActionControl } from '../../components/QuantityActionControl';
 
 interface Props {
   onClose: () => void;
@@ -597,8 +598,12 @@ export const SectHallModal: React.FC<Props> = ({ onClose }) => {
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                     {SECT_SHOP_ITEMS.map((item) => {
                       const used = sect.weeklyShopClaims[item.id] ?? 0;
-                      const soldOut = used >= item.weeklyLimit;
-                      const canBuy = !soldOut && (state.sectCoins ?? 0) >= item.costSectCoins;
+                      const remaining = Math.max(0, item.weeklyLimit - used);
+                      const soldOut = remaining <= 0;
+                      const maxQty = Math.min(
+                        remaining,
+                        Math.floor(Math.max(0, state.sectCoins ?? 0) / Math.max(1, item.costSectCoins)),
+                      );
                       const choice =
                         item.choiceType === 'hero'
                           ? shopHero
@@ -681,14 +686,19 @@ export const SectHallModal: React.FC<Props> = ({ onClose }) => {
                             )}
                           </div>
 
-                          <button
-                            type="button"
-                            disabled={!canBuy}
-                            onClick={() => g.handleBuySectShop(item.id, choice)}
-                            className="btn-murim-gold min-h-[30px] w-full rounded-lg text-[10px] font-bold text-black disabled:opacity-35"
-                          >
-                            {soldOut ? 'Stok Habis' : `Beli (${item.costSectCoins} Koin)`}
-                          </button>
+                          <QuantityActionControl
+                            compact
+                            maxQty={maxQty}
+                            maxCap={Math.max(1, remaining)}
+                            disabled={soldOut}
+                            ariaLabelPrefix={item.label}
+                            onExecute={(qty) => g.handleBuySectShop(item.id, choice, qty)}
+                            formatActionLabel={(qty) =>
+                              soldOut
+                                ? 'Stok Habis'
+                                : `Beli ×${qty} (${(qty * item.costSectCoins).toLocaleString('id-ID')} Koin)`
+                            }
+                          />
                         </div>
                       );
                     })}

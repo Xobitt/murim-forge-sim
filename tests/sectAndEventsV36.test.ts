@@ -197,6 +197,15 @@ describe('v3.6b Murim Sect/Clan System & Rotating Seasonal Events', () => {
     if (!buyBookT4.ok) return;
     expect(buyBookT4.state.innerArts[0].bookId).toBe('ia_brk_shatter');
     expect(buyBookT4.state.innerArts[0].tier).toBe(4);
+
+    // Bulk Sect Shop purchase (2× Gulungan Seni Dalam in 1 atomic click, then blocked on exceeding weekly limit!)
+    const prevScrolls = buyBookT4.state.innerArtScrolls ?? 0;
+    const bulkScrolls = buySectShopItemPure(buyBookT4.state, 'ss_inner_scroll', undefined, dayKey, weekKey, 2);
+    expect(bulkScrolls.ok).toBe(true);
+    if (!bulkScrolls.ok) return;
+    expect(bulkScrolls.count).toBe(2);
+    expect(bulkScrolls.state.innerArtScrolls).toBe(prevScrolls + 2);
+    expect(buySectShopItemPure(bulkScrolls.state, 'ss_inner_scroll', undefined, dayKey, weekKey, 1).ok).toBe(false);
   });
 
   it('4. Rotating 3-Theme Seasonal Events, Auto-Tracked Event Missions, 6-Slot Tactical Stages, & Peak T5 Exchange Shop', () => {

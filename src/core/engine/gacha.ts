@@ -638,43 +638,61 @@ export function pullGachaPure(
   };
 }
 
+export const STAR_DUST_SHOP_INSTANCE_MAX_BATCH = 500;
+export const STAR_DUST_SHOP_COUNTER_MAX_BATCH = 99_999;
+
 /**
- * Pure Toko Pity (Star Dust) Exchange — deterministic targeted progression without RNG!
+ * Pure Toko Pity (Star Dust) Exchange — deterministic O(1) single or bulk targeted redemption without RNG!
  */
 export function buyStarDustShopPure(
   state: GameState,
   shopItemId: string,
   choiceId?: string,
-): { ok: false; error: string } | { ok: true; state: GameState; item: StarDustShopItemDef; rewardLabel: string } {
+  count = 1,
+):
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      state: GameState;
+      item: StarDustShopItemDef;
+      count: number;
+      totalCost: number;
+      rewardLabel: string;
+    } {
   const item = STAR_DUST_SHOP_MAP[shopItemId];
   if (!item) return { ok: false, error: 'Barang Toko Pity tidak ditemukan.' };
+  const isInstanceItem = item.kind === 'inner_art_t4' || item.kind === 'inner_art_t5' || item.kind === 'gem_t5';
+  const maxBatch = isInstanceItem ? STAR_DUST_SHOP_INSTANCE_MAX_BATCH : STAR_DUST_SHOP_COUNTER_MAX_BATCH;
+  const qty = Math.max(1, Math.min(maxBatch, Math.floor(Number.isFinite(count) ? count : 1)));
+  const totalCost = item.costStarDust * qty;
   const haveDust = Math.max(0, Math.floor(state.starDust ?? 0));
-  if (haveDust < item.costStarDust) {
+  if (haveDust < totalCost) {
     return {
       ok: false,
-      error: `Star Dust tidak cukup (butuh ${item.costStarDust}, milik ${haveDust}).`,
+      error: `Star Dust tidak cukup (butuh ${totalCost.toLocaleString('id-ID')}, milik ${haveDust.toLocaleString('id-ID')}).`,
     };
   }
 
   let nextState: GameState = {
     ...state,
-    starDust: haveDust - item.costStarDust,
+    starDust: haveDust - totalCost,
   };
-  let rewardLabel = item.label;
+  let rewardLabel = qty > 1 ? `${qty}× ${item.label}` : item.label;
 
   switch (item.kind) {
     case 'hero_shard_15': {
       const heroId = choiceId && HERO_MAP[choiceId] ? choiceId : HEROES[0].id;
       const hero = HERO_MAP[heroId];
+      const totalShards = item.qty * qty;
       const cur = nextState.heroAwakening[heroId] ?? { stars: 0, shards: 0 };
       nextState = {
         ...nextState,
         heroAwakening: {
           ...nextState.heroAwakening,
-          [heroId]: { ...cur, shards: cur.shards + item.qty },
+          [heroId]: { ...cur, shards: cur.shards + totalShards },
         },
       };
-      rewardLabel = `${item.qty}× Pecahan Jiwa ${hero.name}`;
+      rewardLabel = `${totalShards.toLocaleString('id-ID')}× Pecahan Jiwa ${hero.name}`;
       break;
     }
     case 'inner_art_t4':
@@ -682,45 +700,55 @@ export function buyStarDustShopPure(
       const tier: 4 | 5 = item.kind === 'inner_art_t5' ? 5 : 4;
       const bookId = choiceId && INNER_ART_MAP[choiceId] ? choiceId : INNER_ARTS[0].id;
       const def = INNER_ART_MAP[bookId];
-      const inst = createInnerArtInstance(bookId, tier, 0, 1, null);
+      const added: InnerArtInstance[] = new Array(qty);
+      for (let i = 0; i < qty; i++) {
+        added[i] = createInnerArtInstance(bookId, tier, 0, 1, null);
+      }
       nextState = {
         ...nextState,
-        innerArts: [inst, ...(nextState.innerArts ?? [])],
+        innerArts: [...added, ...(nextState.innerArts ?? [])],
       };
-      rewardLabel = `${def.name} (T${tier})`;
+      rewardLabel = qty > 1 ? `${qty}× ${def.name} (T${tier})` : `${def.name} (T${tier})`;
       break;
     }
     case 'gem_t5': {
       const kind: GemKind = choiceId && GEM_KINDS.includes(choiceId as GemKind) ? (choiceId as GemKind) : 'ruby';
-      const gem = createGem(kind, 5);
+      const added: SpiritGem[] = new Array(qty);
+      for (let i = 0; i < qty; i++) {
+        added[i] = createGem(kind, 5);
+      }
       nextState = {
         ...nextState,
-        gems: [gem, ...nextState.gems],
+        gems: [...added, ...nextState.gems],
       };
-      rewardLabel = `${GEM_META[kind].name} T5`;
+      rewardLabel = qty > 1 ? `${qty}× ${GEM_META[kind].name} T5` : `${GEM_META[kind].name} T5`;
       break;
     }
     case 'artifact_core_5': {
-      nextState = { ...nextState, artifactCores: (nextState.artifactCores ?? 0) + item.qty };
-      rewardLabel = `${item.qty}× Inti Pusaka`;
+      const total = item.qty * qty;
+      nextState = { ...nextState, artifactCores: (nextState.artifactCores ?? 0) + total };
+      rewardLabel = `${total.toLocaleString('id-ID')}× Inti Pusaka`;
       break;
     }
     case 'hero_seal_1': {
-      nextState = { ...nextState, heroSeals: (nextState.heroSeals ?? 0) + item.qty };
-      rewardLabel = `${item.qty}× Segel Pendekar`;
+      const total = item.qty * qty;
+      nextState = { ...nextState, heroSeals: (nextState.heroSeals ?? 0) + total };
+      rewardLabel = `${total.toLocaleString('id-ID')}× Segel Pendekar`;
       break;
     }
     case 'inner_art_scroll_1': {
-      nextState = { ...nextState, innerArtScrolls: (nextState.innerArtScrolls ?? 0) + item.qty };
-      rewardLabel = `${item.qty}× Gulungan Seni Dalam`;
+      const total = item.qty * qty;
+      nextState = { ...nextState, innerArtScrolls: (nextState.innerArtScrolls ?? 0) + total };
+      rewardLabel = `${total.toLocaleString('id-ID')}× Gulungan Seni Dalam`;
       break;
     }
     case 'relic_key_1': {
-      nextState = { ...nextState, relicKeys: (nextState.relicKeys ?? 0) + item.qty };
-      rewardLabel = `${item.qty}× Kunci Relik`;
+      const total = item.qty * qty;
+      nextState = { ...nextState, relicKeys: (nextState.relicKeys ?? 0) + total };
+      rewardLabel = `${total.toLocaleString('id-ID')}× Kunci Relik`;
       break;
     }
   }
 
-  return { ok: true, state: nextState, item, rewardLabel };
+  return { ok: true, state: nextState, item, count: qty, totalCost, rewardLabel };
 }
