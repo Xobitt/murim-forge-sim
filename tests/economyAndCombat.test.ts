@@ -973,18 +973,20 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
       relicChest: { tickets: 50, pity: 2, totalPulls: 0 },
     };
 
-    // 1. Buy 5,000 enhance stones atomically in O(1)
-    const matRes = buyBaseMaterialPure(rich, 'enhance_stone', 5000);
+    // 1. Buy 5,000 buyable iron_ore atomically in O(1); non-buyable enhance_stone & jade_crystal are rejected!
+    const matRes = buyBaseMaterialPure(rich, 'iron_ore', 5000);
     expect(matRes.ok).toBe(true);
     if (matRes.ok) {
       expect(matRes.qty).toBe(5000);
-      expect(matRes.totalCost).toBe(5000 * 45);
-      expect(matRes.state.materials.enhance_stone).toBe(5010);
+      expect(matRes.totalCost).toBe(5000 * 18);
+      expect(matRes.state.materials.iron_ore).toBe(5500);
       expect(matRes.state.gold).toBe(rich.gold - matRes.totalCost);
     }
+    expect(buyBaseMaterialPure(rich, 'enhance_stone', 1).ok).toBe(false);
+    expect(buyBaseMaterialPure(rich, 'jade_crystal', 1).ok).toBe(false);
 
     // Rejects when Gold insufficient
-    const matFail = buyBaseMaterialPure({ ...rich, gold: 100 }, 'enhance_stone', 5000);
+    const matFail = buyBaseMaterialPure({ ...rich, gold: 100 }, 'iron_ore', 5000);
     expect(matFail.ok).toBe(false);
 
     // 2. Buy 5,000 Qi Pills atomically in O(1)

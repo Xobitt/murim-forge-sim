@@ -71,6 +71,7 @@ import {
   scanCodexRetroactive,
 } from './progression';
 import { createStarterInnerArts } from './innerArts';
+import { ECONOMY_GUARDRAILS } from './economyConfig';
 import { V36_STARTER_PACK, createDefaultGachaState } from './gacha';
 import { createDefaultSectState } from './sect';
 import { createDefaultSeasonalEventState } from './seasonalEvents';
@@ -944,12 +945,18 @@ export function buyBaseMaterialPure(
   };
 }
 
-/** Atomic O(1) purchase of battle potions / elixirs / stabilizer with Gold */
+/** Atomic O(1) purchase of battle potions / elixirs with Gold (v3.6.1b: Stabilizer blocked from unlimited Gold buy!) */
 export function buyPotionWithGoldPure(
   state: GameState,
   potionId: PotionId,
   count: number,
 ): { ok: false; error: string } | { ok: true; state: GameState; qty: number; totalCost: number } {
+  if (potionId === 'stabilizer') {
+    return {
+      ok: false,
+      error: 'Batu Stabilizer tidak dijual bebas dengan Gold — racik di Alkimia, Kios Harian, atau Peti Suplai.',
+    };
+  }
   const def = POTION_MAP[potionId];
   if (!def) return { ok: false, error: 'Ramuan tidak ditemukan.' };
   const qty = Math.min(99_999, Math.floor(count));
@@ -961,22 +968,15 @@ export function buyPotionWithGoldPure(
       error: `Gold tidak cukup untuk ${qty}× ${def.shortName} (butuh ${totalCost.toLocaleString('id-ID')}g).`,
     };
   }
-  const nextState: GameState =
-    potionId === 'stabilizer'
-      ? {
-          ...state,
-          gold: state.gold - totalCost,
-          consumables: { ...state.consumables, stabilizer: (state.consumables.stabilizer ?? 0) + qty },
-        }
-      : {
-          ...state,
-          gold: state.gold - totalCost,
-          potions: { ...state.potions, [potionId]: (state.potions[potionId] ?? 0) + qty },
-        };
+  const nextState: GameState = {
+    ...state,
+    gold: state.gold - totalCost,
+    potions: { ...state.potions, [potionId]: (state.potions[potionId] ?? 0) + qty },
+  };
   return { ok: true, qty, totalCost, state: nextState };
 }
 
-/** Atomic O(1) batch consumption of buff Elixirs (adds count × durationSec accurately) */
+/** Atomic O(1) batch consumption of buff Elixirs with 24h anti-overflow stack cap (v3.6.1b) */
 export function useElixirBatchPure(
   state: GameState,
   potionId: BuffPotionId,
@@ -991,16 +991,26 @@ export function useElixirBatchPure(
   if (owned < qty) {
     return { ok: false, error: `Stok ${def.shortName} tidak cukup (butuh ${qty}, milik ${owned}).` };
   }
-  const addedSec = qty * def.durationSec;
+  const maxUntil = nowMs + ECONOMY_GUARDRAILS.maxElixirStackHours * 3600 * 1000;
   const baseUntil = Math.max(nowMs, state.activeBuffs[potionId] ?? 0);
-  const nextUntil = baseUntil + addedSec * 1000;
+  const remainingRoomSec = Math.floor((maxUntil - baseUntil) / 1000);
+  if (remainingRoomSec < def.durationSec) {
+    return {
+      ok: false,
+      error: `Durasi buff ${def.shortName} sudah mencapai batas maksimal ${ECONOMY_GUARDRAILS.maxElixirStackHours} jam!`,
+    };
+  }
+  const maxUsableByCap = Math.max(1, Math.floor(remainingRoomSec / def.durationSec));
+  const used = Math.min(qty, maxUsableByCap);
+  const addedSec = used * def.durationSec;
+  const nextUntil = Math.min(maxUntil, baseUntil + addedSec * 1000);
   return {
     ok: true,
-    used: qty,
+    used,
     addedSec,
     state: {
       ...state,
-      potions: { ...state.potions, [potionId]: owned - qty },
+      potions: { ...state.potions, [potionId]: owned - used },
       activeBuffs: { ...state.activeBuffs, [potionId]: nextUntil },
     },
   };
@@ -1068,7 +1078,7 @@ export const TRANSMUTE_RECIPES: TransmuteRecipeDef[] = [
     inputKind: 'material',
     inputId: 'jade_crystal',
     inputQty: 5,
-    goldCost: 350,
+    goldCost: 2000,
     outputKind: 'material',
     outputId: 'demon_core',
     outputQty: 1,
@@ -1083,7 +1093,7 @@ export const TRANSMUTE_RECIPES: TransmuteRecipeDef[] = [
     inputKind: 'material',
     inputId: 'jade_crystal',
     inputQty: 5,
-    goldCost: 420,
+    goldCost: 2200,
     outputKind: 'material',
     outputId: 'phoenix_ingot',
     outputQty: 1,
@@ -1098,7 +1108,7 @@ export const TRANSMUTE_RECIPES: TransmuteRecipeDef[] = [
     inputKind: 'material',
     inputId: 'demon_core',
     inputQty: 4,
-    goldCost: 850,
+    goldCost: 5000,
     outputKind: 'material',
     outputId: 'dragon_scale',
     outputQty: 1,
@@ -1113,7 +1123,7 @@ export const TRANSMUTE_RECIPES: TransmuteRecipeDef[] = [
     inputKind: 'material',
     inputId: 'dragon_scale',
     inputQty: 4,
-    goldCost: 2000,
+    goldCost: 10000,
     outputKind: 'material',
     outputId: 'celestial_essence',
     outputQty: 1,
@@ -1640,17 +1650,19 @@ export function getAchievementMetric(state: GameState, metric: AchievementDef['m
 
 export function generateBlackMarketOffers(day: number): BlackMarketOffer[] {
   const scale = 1 + Math.min(0.6, (day - 1) * 0.05);
+  // v3.6.1b: Segel Pelindung Bintang removed from 3-min Gold Black Market (stays rare in Boss Medals, Arena, Sect, Weekly, Abyss Lt.10+ & Jade Shop!)
   return [
     {
-      id: 'bm_star_seal',
-      label: 'Segel Pelindung Bintang',
-      desc: 'Melindungi item/batu utama agar tidak hancur saat gagal Ascension.',
-      icon: ITEM_ICONS.star_seal,
-      kind: 'star_seal',
-      qty: 1,
-      price: Math.round(980 * scale),
-      stock: 1,
-      badge: 'MITOS',
+      id: 'bm_stones',
+      label: 'Batu Penguatan Emas ×15',
+      desc: 'Stok cepat Batu Penguatan untuk menembus +15 hingga +90.',
+      icon: '/assets/icons/mat_enhance_stone.webp',
+      kind: 'material',
+      materialId: 'enhance_stone',
+      qty: 15,
+      price: Math.round(950 * scale),
+      stock: 2,
+      badge: 'SUPLAI',
     },
     {
       id: 'bm_stab',

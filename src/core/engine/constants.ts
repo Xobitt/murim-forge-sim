@@ -1058,9 +1058,9 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     description: 'Batu penyeimbang Qi yang menambah +20% peluang sukses penguatan tingkat tinggi (+10 s/d +90).',
     uses: ['Penguatan Equipment (+10..+90)', 'Daur Ulang Alkimia → Reforge Essence atau Batu+'],
     sources: [
-      { label: 'Racik di Stasiun Alkimia', navTab: 'forge', forgeSubTab: 'alchemy' },
+      { label: 'Racik di Stasiun Alkimia (tidak dijual bebas Gold)', navTab: 'forge', forgeSubTab: 'alchemy' },
       { label: 'Kios Harian (-35%) & Black Market', navTab: 'shop' },
-      { label: 'Peti Relik & Menara Abyss Lt.10+', navTab: 'expedition' },
+      { label: 'Peti Suplai Bengkel & Menara Abyss Lt.10+', navTab: 'expedition' },
     ],
   },
   reforge_essence: {
@@ -1088,9 +1088,9 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
     uses: ['Ascension Equipment ★0–★5 tanpa risiko hancur', 'Ascension Batu Roh T5 ★0–★5'],
     sources: [
       { label: 'Aktivitas Mingguan 100 Poin (+2 Segel/minggu)', navTab: 'home' },
-      { label: 'Toko Tukar (Lencana Boss) & Black Market', navTab: 'shop' },
+      { label: 'Toko Tukar (Lencana Boss / Koin Arena) & Toko Sekte', navTab: 'shop' },
       { label: 'Boss Menara Abyss (kelipatan 10) & World Boss', navTab: 'expedition' },
-      { label: 'Peti Relik Murim & Toko Giok Abadi', navTab: 'home' },
+      { label: 'Toko Giok Abadi', navTab: 'home' },
     ],
   },
   transfer_scroll: {
@@ -1141,15 +1141,15 @@ export const ITEM_INFO_CATALOG: Record<string, ItemInfoDef> = {
   },
   relic_ticket: {
     id: 'relic_ticket',
-    name: 'Tiket Peti Relik',
+    name: 'Tiket Suplai Bengkel',
     icon: ITEM_ICONS.relic_chest,
     category: 'currency',
-    rarity: 'legendary',
-    description: 'Tiket panggilan Peti Relik Murim untuk mendapatkan Batu Roh, Hero Shard, Segel Bintang, dan Kitab Jurus.',
-    uses: ['Panggil 1× / 10× / 100× / 1000× di Peti Relik Murim'],
+    rarity: 'epic',
+    description: 'Tiket khusus membuka Peti Suplai Bengkel berisi Reforge Essence, Kitab Jurus, Debu Kitab, Stabilizer, Batu T1–T2, & Bahan.',
+    uses: ['Buka 1× / 10× / 100× / 1000× di Peti Suplai Bengkel (100% khusus Tiket)'],
     sources: [
       { label: 'Aktivitas Harian (4 Tiket/hari) & Mingguan (13 Tiket/minggu)', navTab: 'home' },
-      { label: 'Drop Dungeon, Menara Abyss & Toko Giok Abadi', navTab: 'expedition' },
+      { label: 'Drop Dungeon, Menara Abyss & Kartu Bulanan', navTab: 'expedition' },
     ],
   },
   abyss_coin: {

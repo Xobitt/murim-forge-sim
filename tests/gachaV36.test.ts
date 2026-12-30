@@ -8,8 +8,11 @@ import {
   GACHA_BATCH_COUNTS,
   GACHA_HISTORY_LIMIT,
   HEROES,
+  MATERIAL_MAP,
   STAR_DUST_SHOP_ITEMS,
   V36_STARTER_PACK,
+  buyBaseMaterialPure,
+  buyPotionWithGoldPure,
   buyStarDustShopPure,
   claimAbyssMilestonePure,
   claimActivityMilestonePure,
@@ -18,6 +21,7 @@ import {
   createSeededRng,
   extractInnerArtsPure,
   extractSpiritGemsPure,
+  generateBlackMarketOffers,
   getEffectiveSsrRatePct,
   getGachaPullCostPure,
   getHeroUnifiedRarity,
@@ -30,7 +34,9 @@ import {
   setRelicFocusGemPure,
   toggleGachaSkipPure,
   upgradeArtifactPure,
+  useElixirBatchPure,
 } from '../src/core/engine';
+import { generateMarketListings } from '../src/services/local/auctionService';
 import { localBillingService } from '../src/services/local/billingService';
 import { migrateSaveData } from '../src/core/saveMigration';
 
@@ -434,6 +440,50 @@ describe('v3.6a Paviliun Gacha Penuh, Workshop Extraction Alignment & v17→v18 
     const publicDir = path.resolve(process.cwd(), 'public');
     for (const ex of EXCHANGE_SHOP_ITEMS) {
       expect(fs.existsSync(path.join(publicDir, ex.icon.replace(/^\//, ''))), ex.icon).toBe(true);
+    }
+  });
+
+  it('7. v3.6.1b Anti-Leak Economy Guardrails: Stabilizer Gold block, 24h Elixir cap, Materials Rarity, Black Market & NPC Auction hygiene', () => {
+    const rich = {
+      ...createInitialState(),
+      gold: 10_000_000,
+      reputation: 2000,
+      potions: { qi_pill: 5, dragon_elixir: 500, luck_elixir: 5, merchant_elixir: 5 },
+    };
+
+    // 1. Stabilizer & jade_crystal & enhance_stone blocked from unlimited Gold purchase!
+    expect(buyPotionWithGoldPure(rich, 'stabilizer', 1).ok).toBe(false);
+    expect(buyBaseMaterialPure(rich, 'jade_crystal', 1).ok).toBe(false);
+    expect(buyBaseMaterialPure(rich, 'enhance_stone', 1).ok).toBe(false);
+
+    // 2. Elixir buff stack capped strictly at 24h (288 bottles of 300s) — never 8,320 hours!
+    const nowMs = 1_700_000_000_000;
+    const capped = useElixirBatchPure(rich, 'dragon_elixir', 500, nowMs);
+    expect(capped.ok).toBe(true);
+    if (capped.ok) {
+      expect(capped.used).toBe(288);
+      expect(capped.addedSec).toBe(24 * 3600);
+      expect(capped.state.potions.dragon_elixir).toBe(500 - 288);
+      // Trying to drink more while already at 24h cap is cleanly rejected!
+      expect(useElixirBatchPure(capped.state, 'dragon_elixir', 1, nowMs).ok).toBe(false);
+    }
+
+    // 3. Unified Rarity alignment in materials.json
+    expect(MATERIAL_MAP.iron_ore.rarity).toBe('common');
+    expect(MATERIAL_MAP.jade_crystal.rarity).toBe('rare');
+    expect(MATERIAL_MAP.phoenix_ingot.rarity).toBe('epic');
+    expect(MATERIAL_MAP.dragon_scale.rarity).toBe('legendary');
+    expect(MATERIAL_MAP.celestial_essence.rarity).toBe('mythic');
+
+    // 4. Black Market 3-min Gold rotation NEVER sells Segel Pelindung Bintang
+    const bm = generateBlackMarketOffers(30);
+    expect(bm.some((o) => o.kind === 'star_seal')).toBe(false);
+
+    // 5. NPC Gold Auction House NEVER lists Hero Shards or T3–T5 Spirit Gems (keeps T4/T5 material bridge!)
+    for (let i = 0; i < 15; i++) {
+      const mkt = generateMarketListings(rich, 12, nowMs + i * 1000);
+      expect(mkt.some((m) => m.category === 'shard')).toBe(false);
+      expect(mkt.some((m) => m.gem && m.gem.tier >= 3)).toBe(false);
     }
   });
 });

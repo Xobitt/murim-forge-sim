@@ -2,7 +2,6 @@ import {
   BLUEPRINTS,
   GEM_KINDS,
   GEM_META,
-  HEROES,
   MATERIAL_MAP,
   POTIONS,
   createCraftedItem,
@@ -150,22 +149,21 @@ export function generateMarketListings(state: GameState, count = 10, now = Date.
         bids: [{ bidder: seller, amount: startPrice, at: now }],
       });
     } else if (roll < 0.65) {
-      // Spirit Gem T3-T5
+      // v3.6.1b: NPC Gold Auction strictly caps Spirit Gems to T1-T2 (T3-T5 live in Paviliun Gacha, Sect, Event & Endgame!)
       const kind = GEM_KINDS[randInt(0, GEM_KINDS.length - 1)];
-      const tier = Math.random() < 0.2 ? 5 : Math.random() < 0.5 ? 4 : 3;
-      const stars = tier === 5 && Math.random() < 0.25 ? 1 : 0;
-      const gem = createGem(kind, tier, stars);
+      const tier = Math.random() < 0.45 ? 2 : 1;
+      const gem = createGem(kind, tier, 0);
       const fair = estimateFairValue({ assetKind: 'gem', gem });
-      const startPrice = Math.round(fair * 0.8);
-      const buyoutPrice = Math.round(fair * 1.3);
+      const startPrice = Math.round(fair * 0.85);
+      const buyoutPrice = Math.round(fair * 1.35);
       out.push({
         id: `mkt_${now.toString(36)}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         seller,
         category: 'gem',
-        title: `Batu ${GEM_META[kind].name} T${tier}${stars > 0 ? ` ★${stars}` : ''}`,
-        subtitle: `Batu Roh langka dari ${seller}`,
+        title: `Batu ${GEM_META[kind].name} T${tier}`,
+        subtitle: `Batu Roh bahan fusi dari ${seller}`,
         icon: GEM_META[kind].icon,
-        rarity: tier === 5 ? 'mythic' : tier === 4 ? 'legendary' : 'epic',
+        rarity: tier === 2 ? 'rare' : 'common',
         gem,
         startPrice,
         currentBid: startPrice,
@@ -178,7 +176,7 @@ export function generateMarketListings(state: GameState, count = 10, now = Date.
         claimed: false,
         bids: [{ bidder: seller, amount: startPrice, at: now }],
       });
-    } else if (roll < 0.82) {
+    } else if (roll < 0.88) {
       // Rare Material Bundle (T3-T5)
       const matPool: MaterialId[] = t5Unlocked
         ? ['demon_core', 'phoenix_ingot', 'dragon_scale', 'celestial_essence', 'enhance_stone']
@@ -188,34 +186,8 @@ export function generateMarketListings(state: GameState, count = 10, now = Date.
       const mid = matPool[randInt(0, matPool.length - 1)];
       const qty = mid === 'enhance_stone' ? randInt(10, 22) : randInt(2, 5);
       out.push(makeMaterialListing(i, mid, qty));
-    } else if (roll < 0.91) {
-      // Hero Shard Bundle
-      const h = HEROES[randInt(0, HEROES.length - 1)];
-      const qty = randInt(3, 8);
-      const startPrice = qty * 220;
-      const buyoutPrice = qty * 360;
-      out.push({
-        id: `mkt_${now.toString(36)}_${i}_${Math.random().toString(36).slice(2, 6)}`,
-        seller,
-        category: 'shard',
-        title: `Shard ${h.name} ×${qty}`,
-        subtitle: `Untuk Awakening ${h.name} (Regu ${h.squadId ?? 1})`,
-        icon: h.portrait,
-        rarity: (h.squadId ?? 1) >= 3 ? 'mythic' : (h.squadId ?? 1) === 2 ? 'legendary' : 'epic',
-        shardBundle: { heroId: h.id, qty },
-        startPrice,
-        currentBid: startPrice,
-        buyoutPrice,
-        highestBidder: 'Belum ada penawar',
-        playerBidAmount: 0,
-        startedAt: now,
-        endsAt: now + durMs,
-        settled: false,
-        claimed: false,
-        bids: [{ bidder: seller, amount: startPrice, at: now }],
-      });
     } else {
-      // Elixir Bundle
+      // Elixir Bundle (v3.6.1b: Hero Shard SSR removed from NPC Gold Auction — exclusive to Gacha, Sect, Event & Exchange!)
       const pot = POTIONS.filter((p) => p.kind === 'buff')[randInt(0, 2)];
       const qty = randInt(2, 5);
       const startPrice = Math.round(pot.buyPrice * qty * 0.78);
