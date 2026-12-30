@@ -11,6 +11,7 @@ import {
   convertOverShardsPure,
   craftPermanentPillBatchPure,
   craftPermanentPillPure,
+  equipBestInnerArtPure,
   equipInnerArtPure,
   equipSquadArtifactPure,
   extractInnerArtsPure,
@@ -231,6 +232,26 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     [pushToast, setState, stateRef],
   );
 
+  const handleEquipBestInnerArt = useCallback(
+    (heroId: string, preferredBookId?: string): boolean => {
+      const res = equipBestInnerArtPure(stateRef.current, heroId, preferredBookId);
+      if (!res.ok) {
+        pushToast(res.error, 'amber');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      const def = INNER_ART_MAP[res.art.bookId];
+      pushToast(
+        `${HERO_MAP[heroId]?.name} otomatis memasang ${def?.name ?? 'Kitab'} T${res.art.tier} ★${res.art.star} Lv.${res.art.level}!`,
+        'jade',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
   const handleUnequipInnerArt = useCallback(
     (heroId: string): boolean => {
       const res = unequipInnerArtPure(stateRef.current, heroId);
@@ -375,6 +396,7 @@ export function useProgressionActions({ stateRef, setState, pushToast, playRepea
     handleUpgradeArtifact,
     handleEquipSquadArtifact,
     handleEquipInnerArt,
+    handleEquipBestInnerArt,
     handleUnequipInnerArt,
     handleUpgradeInnerArt,
     handleFuseInnerArt,

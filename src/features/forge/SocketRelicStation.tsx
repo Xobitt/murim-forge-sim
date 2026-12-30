@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Gem, Info, Sparkles, Star } from 'lucide-react';
+import { BookOpen, Check, Gem, Info, Sparkles, Star, Trash2, Wand2 } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_FORMATIONS,
   GEM_KINDS,
   GEM_META,
+  HERO_MAP,
   RARITY_META,
   SLOT_LABELS,
   buildEquipmentCpMap,
@@ -15,10 +16,12 @@ import {
   getEquipmentRecommendationPure,
   getGemStatLabel,
   getGemTransmuteGoldCost,
+  getHeroBuildProfile,
   getItemGemFormationHints,
   getItemMaxSockets,
   getItemPowerScore,
   groupEquipmentDisplayEntries,
+  previewGemFormationEquipPure,
   type EquipmentFilterState,
   type GemFilterState,
 } from '../../core/engine';
@@ -28,6 +31,7 @@ import type {
   CraftedItem,
   GameState,
   GemExtractionSummary,
+  GemFormationId,
   GemKind,
   GemTransmuteSummary,
   HeroRoleId,
@@ -48,6 +52,8 @@ interface Props {
   onSelectItemId: (id: string) => void;
   onSocketGem: (itemId: string, gemId: string) => void;
   onUnsocketGem: (itemId: string, gemId: string) => void;
+  onEquipGemFormation: (itemId: string, formationId: GemFormationId) => boolean;
+  onUnsocketAllGems: (itemId: string) => boolean;
   onBatchFuseGems: (kind: GemKind, tier: number, count: number | 'max') => BatchFuseGemResult;
   onAutoFuseAllGems: (maxTargetTier: 2 | 3 | 4 | 5) => AutoFuseGemsSummary;
   onExtractGems?: (
@@ -96,6 +102,8 @@ export const SocketRelicStation: React.FC<Props> = ({
   onSelectItemId,
   onSocketGem,
   onUnsocketGem,
+  onEquipGemFormation,
+  onUnsocketAllGems,
   onBatchFuseGems,
   onAutoFuseAllGems,
   onExtractGems: _onExtractGems,
@@ -114,7 +122,7 @@ export const SocketRelicStation: React.FC<Props> = ({
   const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
   const [drawerTab, setDrawerTab] = useState<'bag' | 'transmute'>('bag');
-  const [showSealRecipes, setShowSealRecipes] = useState<boolean>(false);
+  const [showSealRecipes, setShowSealRecipes] = useState<boolean>(true);
   const [transmuteSourceKind, setTransmuteSourceKind] = useState<GemKind>('ruby');
   const [transmuteTier, setTransmuteTier] = useState<1 | 2 | 3 | 4 | 5>(3);
   const [transmuteTargetKind, setTransmuteTargetKind] = useState<GemKind | 'random'>('amethyst');
@@ -155,6 +163,27 @@ export const SocketRelicStation: React.FC<Props> = ({
     () => (selected ? getEquipmentRecommendationPure(selected) : null),
     [selected],
   );
+  const ownerHero = selected?.equippedBy ? HERO_MAP[selected.equippedBy] : null;
+  const ownerPreferredSeals = useMemo(() => {
+    if (!ownerHero) return new Set<GemFormationId>();
+    const profile = getHeroBuildProfile(ownerHero.id);
+    return new Set<GemFormationId>(profile?.bestGemFormationIds ?? []);
+  }, [ownerHero]);
+
+  // 1-Click Recipe Previews across all 12 Named Formations (recommended Hero formations pinned first!)
+  const recipeCards = useMemo(() => {
+    if (!selected || maxSockets < 3) return [];
+    const list = GEM_FORMATIONS.map((fm) => ({
+      fm,
+      isRecommended: ownerPreferredSeals.has(fm.id),
+      preview: previewGemFormationEquipPure(selected, state.gems, fm.id),
+    }));
+    return list.sort((a, b) => {
+      if (a.isRecommended !== b.isRecommended) return a.isRecommended ? -1 : 1;
+      const rank = (s: string) => (s === 'upgrade' ? 3 : s === 'ready' ? 2 : s === 'already_best' ? 1 : 0);
+      return rank(b.preview.status) - rank(a.preview.status);
+    });
+  }, [maxSockets, ownerPreferredSeals, selected, state.gems]);
 
   const stackedGems = useMemo(() => filterAndSortGems(state.gems, gemFilter), [gemFilter, state.gems]);
 
@@ -429,14 +458,23 @@ export const SocketRelicStation: React.FC<Props> = ({
               </div>
 
               {maxSockets > 0 && (
-                <p className="text-[10px] text-zinc-400 text-center">
-                  Klik batu terpasang untuk melihat detail / melepas · Klik batu di Laci kanan untuk melihat detail &amp; memasang
-                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-zinc-400 text-center">
+                  <span>Klik batu untuk detail/lepas · Klik resep di bawah untuk pasang 3× batu Tier tertinggi!</span>
+                  {socketed.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onUnsocketAllGems(selected.id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-500/45 bg-rose-950/40 px-2 py-0.5 text-[9.5px] font-bold text-rose-200 hover:bg-rose-900/60"
+                    >
+                      <Trash2 className="h-3 w-3" /> Lepas Semua ({socketed.length})
+                    </button>
+                  )}
+                </div>
               )}
 
-              {/* Live 1/3 -> 2/3 -> 3/3 Stone Seal Formation Banner + 12-Recipe Drawer */}
+              {/* Live 1/3 -> 2/3 -> 3/3 Stone Seal Formation Banner + 1-Click 12-Recipe Drawer */}
               {maxSockets >= 3 && (
-                <div className="w-full max-w-lg space-y-1.5">
+                <div className="w-full max-w-xl space-y-1.5">
                   {sealState.active ? (
                     <div
                       className="rounded-xl border px-3 py-2 text-center space-y-0.5"
@@ -446,15 +484,20 @@ export const SocketRelicStation: React.FC<Props> = ({
                       }}
                     >
                       <div className="font-display text-xs font-black" style={{ color: sealState.active.color }}>
-                        ✦ FORMASI AKTIF: {sealState.active.name} ({sealState.active.recipeLabel})
+                        ✦ {sealState.active.kind === 'mixed' ? 'RESONANSI AKTIF' : 'FORMASI AKTIF'}: {sealState.active.name} ({sealState.active.recipeLabel})
                       </div>
                       <div className="text-[10.5px] font-semibold text-zinc-100">{sealState.active.effectLabel}</div>
+                      {sealState.active.kind === 'mixed' && (
+                        <div className="text-[9px] text-amber-200/90">
+                          Bonus campuran aktif! Klik salah satu dari 12 Resep Utama di bawah untuk bonus lebih kuat &amp; efek tempur khusus.
+                        </div>
+                      )}
                       <button
                         type="button"
                         onClick={() => setShowSealRecipes((v) => !v)}
                         className="pt-0.5 text-[9.5px] font-bold text-amber-300 hover:underline"
                       >
-                        {showSealRecipes ? 'Tutup Daftar 12 Resep' : 'Lihat Semua 12 Resep Formasi ▾'}
+                        {showSealRecipes ? 'Tutup 12 Resep Pasang Cepat ▴' : 'Buka 12 Resep Pasang Cepat ▾'}
                       </button>
                     </div>
                   ) : (
@@ -468,45 +511,105 @@ export const SocketRelicStation: React.FC<Props> = ({
                           onClick={() => setShowSealRecipes((v) => !v)}
                           className="text-[9.5px] font-bold text-amber-300 hover:underline"
                         >
-                          {showSealRecipes ? 'Tutup Resep' : 'Lihat 12 Resep ▾'}
+                          {showSealRecipes ? 'Tutup Resep ▴' : 'Buka 12 Resep ▾'}
                         </button>
                       </div>
                       {sealState.candidates.length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
-                          {sealState.candidates.slice(0, 4).map((c) => (
-                            <span
-                              key={c.formation.id}
-                              title={c.formation.effectLabel}
-                              className="rounded-md border border-zinc-700/80 bg-zinc-950/90 px-2 py-0.5 text-[9.5px] text-zinc-200"
-                            >
-                              <strong style={{ color: c.formation.color }}>{c.formation.name}</strong>: butuh{' '}
-                              {c.missingKinds.map((mk) => GEM_META[mk].name).join(' + ')}
-                            </span>
-                          ))}
-                        </div>
-                      ) : socketed.length === 3 ? (
-                        <div className="text-[10px] text-zinc-400">
-                          Kombinasi 3 batu belum membentuk Formasi Segel — buka 12 resep untuk melihat sinergi!
+                          {sealState.candidates.slice(0, 4).map((c) => {
+                            const p = previewGemFormationEquipPure(selected, state.gems, c.formation.id);
+                            return (
+                              <button
+                                key={c.formation.id}
+                                type="button"
+                                disabled={!p.canEquip}
+                                onClick={() => onEquipGemFormation(selected.id, c.formation.id)}
+                                title={
+                                  p.canEquip
+                                    ? `Klik 1× untuk langsung lengkapi ${c.formation.name} (${p.summaryLabel}) · ${c.formation.effectLabel}`
+                                    : `${c.formation.effectLabel} (${p.summaryLabel})`
+                                }
+                                className={`rounded-md border px-2 py-0.5 text-[9.5px] transition-colors ${
+                                  p.canEquip
+                                    ? 'border-emerald-400/60 bg-emerald-950/40 text-zinc-100 hover:border-amber-400 cursor-pointer'
+                                    : 'border-zinc-700/80 bg-zinc-950/90 text-zinc-400 opacity-70 cursor-not-allowed'
+                                }`}
+                              >
+                                <strong style={{ color: c.formation.color }}>{c.formation.name}</strong>: butuh{' '}
+                                {c.missingKinds.map((mk) => GEM_META[mk].name).join(' + ')}
+                                {p.canEquip && <span className="ml-1 font-black text-emerald-300">⚡ Pasang</span>}
+                              </button>
+                            );
+                          })}
                         </div>
                       ) : (
                         <div className="text-[10px] text-zinc-400">
-                          Pasang 3 batu sesuai resep (3 warna sama atau hibrida) untuk membuka bonus tempur!
+                          Klik salah satu dari 12 resep di bawah untuk <strong>langsung pasang 3 batu Tier/★ tertinggi</strong> (3 batu acak tetap mendapat Resonansi Qi Bebas!).
                         </div>
                       )}
                     </div>
                   )}
 
                   {showSealRecipes && (
-                    <div className="max-h-48 overflow-y-auto rounded-xl border border-purple-500/35 bg-black/80 p-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-[9.5px]">
-                      {GEM_FORMATIONS.map((fm) => (
-                        <div key={fm.id} className="rounded-lg border border-zinc-800 bg-zinc-950/85 p-2 space-y-0.5">
-                          <div className="flex items-center justify-between gap-1 font-bold">
-                            <span style={{ color: fm.color }}>✦ {fm.name}</span>
-                            <span className="text-zinc-400">{fm.recipeLabel}</span>
-                          </div>
-                          <div className="text-zinc-300 leading-snug">{fm.effectLabel}</div>
-                        </div>
-                      ))}
+                    <div className="max-h-56 overflow-y-auto rounded-xl border border-purple-500/35 bg-black/80 p-2.5 grid grid-cols-1 gap-1.5 sm:grid-cols-2 text-[9.5px]">
+                      {recipeCards.map(({ fm, isRecommended, preview }) => {
+                        const isBest = preview.status === 'already_best';
+                        const isUpgrade = preview.status === 'upgrade';
+                        const clickable = preview.canEquip;
+                        return (
+                          <button
+                            key={fm.id}
+                            type="button"
+                            disabled={!clickable}
+                            onClick={() => onEquipGemFormation(selected.id, fm.id)}
+                            className={`rounded-lg border p-2 text-left space-y-1 transition-colors ${
+                              isBest
+                                ? 'border-emerald-400/75 bg-emerald-950/35 cursor-default'
+                                : clickable
+                                  ? isRecommended
+                                    ? 'border-amber-400/70 bg-amber-950/25 hover:border-amber-300 hover:bg-amber-950/45 cursor-pointer'
+                                    : 'border-zinc-700/90 bg-zinc-950/90 hover:border-emerald-400/80 hover:bg-emerald-950/25 cursor-pointer'
+                                  : 'border-zinc-800/80 bg-zinc-950/55 opacity-55 cursor-not-allowed'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-1 font-bold">
+                              <span className="truncate" style={{ color: fm.color }}>
+                                ✦ {fm.name}
+                              </span>
+                              <span className="shrink-0 text-[8.5px] text-zinc-400">{fm.recipeLabel}</span>
+                            </div>
+                            <div className="text-[9px] text-zinc-300 leading-snug">{fm.effectLabel}</div>
+                            <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5">
+                              {isRecommended && ownerHero ? (
+                                <span className="rounded border border-amber-400/60 bg-amber-500/20 px-1 py-0.2 text-[8px] font-black text-amber-200">
+                                  ★ Cocok {ownerHero.name}
+                                </span>
+                              ) : (
+                                <span className="text-[8px] text-zinc-500">
+                                  {fm.kind === 'pure' ? 'Murni' : 'Hibrida'}
+                                </span>
+                              )}
+                              {isBest ? (
+                                <span className="inline-flex items-center gap-0.5 rounded border border-emerald-400/70 bg-emerald-950/80 px-1.5 py-0.2 text-[8px] font-black text-emerald-300">
+                                  <Check className="h-2.5 w-2.5" /> Aktif ({preview.summaryLabel})
+                                </span>
+                              ) : isUpgrade ? (
+                                <span className="inline-flex items-center gap-0.5 rounded border border-sky-400/80 bg-sky-950/80 px-1.5 py-0.2 text-[8px] font-black text-sky-200">
+                                  <Wand2 className="h-2.5 w-2.5" /> Upgrade ({preview.summaryLabel})
+                                </span>
+                              ) : clickable ? (
+                                <span className="inline-flex items-center gap-0.5 rounded border border-emerald-400/75 bg-emerald-500/20 px-1.5 py-0.2 text-[8px] font-black text-emerald-200">
+                                  <Wand2 className="h-2.5 w-2.5" /> Pasang ({preview.summaryLabel})
+                                </span>
+                              ) : (
+                                <span className="rounded border border-zinc-700 bg-black/70 px-1.5 py-0.2 text-[8px] font-bold text-zinc-400">
+                                  {preview.summaryLabel}
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

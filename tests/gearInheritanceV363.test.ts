@@ -1,19 +1,32 @@
 import { describe, expect, it } from 'vitest';
 import {
   BLUEPRINT_MAP,
+  GEM_FORMATIONS,
+  MIXED_GEM_RESONANCE,
+  TEAM_COMP_GUIDES,
+  applyMetaTeamCompPure,
   computeHeroStats,
-  createEquipmentFilter,
   createCraftedItem,
+  createEquipmentFilter,
   createGem,
   createInitialState,
+  createInnerArtInstance,
+  equipBestInnerArtPure,
+  equipGemFormationOnHeroPure,
+  equipGemFormationPure,
   equipWithInheritancePure,
   filterAndSortEquipment,
   getGearInheritancePreview,
+  getHeroEquippedInnerArt,
   getItemPowerScore,
+  getSquadFrontHeroIds,
   groupEquipmentDisplayEntries,
   hasInheritableProgress,
   inheritGearPure,
+  previewGemFormationEquipPure,
+  resolveItemGemFormation,
   shouldOfferEquipInheritance,
+  unsocketAllGemsPure,
 } from '../src/core/engine';
 
 describe('v3.6.3 Modular Non-Destructive Gear Inheritance & Quality Visibility', () => {
@@ -246,5 +259,111 @@ describe('v3.6.3 Modular Non-Destructive Gear Inheritance & Quality Visibility',
     expect(stacked).toHaveLength(1);
     expect(stacked[0].item.id).toBe(fresh99.id);
     expect(stacked[0].stackCount).toBe(2);
+  });
+
+  it('6. v3.6.3b Universal Resonansi Qi Bebas (0-zonk 3-gem mixes) + 1-Click Recipe Equip (Highest Tier->Star, Multi-Variant & 100% Gem Conservation)', () => {
+    // 12 named formations untouched; non-recipe 3-gem mix activates Resonansi Qi Bebas instead of null!
+    expect(GEM_FORMATIONS).toHaveLength(12);
+    const mixed3 = [createGem('ruby', 5, 0), createGem('ruby', 5, 0), createGem('sapphire', 5, 0)];
+    expect(resolveItemGemFormation(mixed3)?.id).toBe(MIXED_GEM_RESONANCE.id);
+    expect(resolveItemGemFormation(mixed3.slice(0, 2))).toBeNull();
+
+    const st = createInitialState();
+    const chest = createCraftedItem(BLUEPRINT_MAP.ps_armor, 98, 5, 'mythic');
+    // Item already wears 1× Ruby T5★4 + 1× Jade T3★0; Bag holds various Tiers/Stars!
+    chest.gems = [createGem('ruby', 5, 4), createGem('jade', 3, 0)];
+    st.inventory = [chest];
+    st.gems = [
+      createGem('ruby', 3, 0),
+      createGem('ruby', 5, 2),
+      createGem('ruby', 5, 5),
+      createGem('jade', 5, 3),
+      createGem('amethyst', 5, 4),
+      createGem('topaz', 5, 5),
+    ];
+    const totalGemsBefore = chest.gems.length + st.gems.length;
+
+    // 1-Click Segel Pembantai (3× Ruby): reuses item's Ruby T5★4 + picks Ruby T5★5 & Ruby T5★2 (ignoring T3★0), returns Jade T3★0 to bag!
+    const p1 = previewGemFormationEquipPure(chest, st.gems, 'seal_slaughter');
+    expect(p1.canEquip).toBe(true);
+    expect(p1.status).toBe('ready');
+    expect(p1.pickedGems.map((g) => `${g.tier}-${g.stars}`)).toEqual(['5-5', '5-4', '5-2']);
+
+    const eq1 = equipGemFormationPure(st, chest.id, 'seal_slaughter');
+    expect(eq1.ok).toBe(true);
+    if (!eq1.ok) return;
+    const chestAfter1 = eq1.state.inventory.find((i) => i.id === chest.id)!;
+    expect(chestAfter1.gems).toHaveLength(3);
+    expect(resolveItemGemFormation(chestAfter1.gems)?.id).toBe('seal_slaughter');
+    expect(chestAfter1.gems!.length + eq1.state.gems.length).toBe(totalGemsBefore);
+    expect(new Set([...chestAfter1.gems!, ...eq1.state.gems].map((g) => g.id)).size).toBe(totalGemsBefore);
+
+    // Already best check -> then adding a higher Ruby T5★5 into bag triggers 'upgrade' status!
+    expect(previewGemFormationEquipPure(chestAfter1, eq1.state.gems, 'seal_slaughter').status).toBe('already_best');
+    const bagWithBetter = [...eq1.state.gems, createGem('ruby', 5, 5)];
+    expect(previewGemFormationEquipPure(chestAfter1, bagWithBetter, 'seal_slaughter').status).toBe('upgrade');
+
+    // Multi-variant Segel Keseimbangan picks highest-scoring variant (Jade T5★3 + Amethyst T5★4 + Topaz T5★5)!
+    const eqEq = equipGemFormationPure(eq1.state, chest.id, 'seal_equilibrium');
+    expect(eqEq.ok).toBe(true);
+    if (!eqEq.ok) return;
+    const chestAfterEq = eqEq.state.inventory.find((i) => i.id === chest.id)!;
+    expect(resolveItemGemFormation(chestAfterEq.gems)?.id).toBe('seal_equilibrium');
+    expect(chestAfterEq.gems!.map((g) => g.kind).sort()).toEqual(['amethyst', 'jade', 'topaz']);
+    expect(chestAfterEq.gems!.length + eqEq.state.gems.length).toBe(totalGemsBefore);
+
+    // Unsocket All returns all 3 cleanly to bag
+    const uns = unsocketAllGemsPure(eqEq.state, chest.id);
+    expect(uns.ok).toBe(true);
+    if (!uns.ok) return;
+    expect(uns.removedCount).toBe(3);
+    expect(uns.state.gems.length).toBe(totalGemsBefore);
+  });
+
+  it('7. v3.6.3b 1-Click Hero-Wide Seal Equip, Best Inner Art Auto-Equip & Meta 6-Slot Team Comp Applier', () => {
+    const st = createInitialState();
+    const w = createCraftedItem(BLUEPRINT_MAP.ps_spirit_staff, 99, 5, 'mythic');
+    const a = createCraftedItem(BLUEPRINT_MAP.ps_armor, 99, 5, 'mythic');
+    const h = createCraftedItem(BLUEPRINT_MAP.ps_helm, 99, 5, 'mythic');
+    w.equippedBy = 'aurelia';
+    a.equippedBy = 'aurelia';
+    h.equippedBy = 'aurelia';
+    st.inventory = [w, a, h];
+    st.heroLoadouts.aurelia = { weapon: w.id, armor: a.id, helm: h.id };
+    // Provide exactly 7 Sapphires (enough for 2 full 3× Sapphire gears, 1 gear short!)
+    st.gems = Array.from({ length: 7 }, (_, i) => createGem('sapphire', i < 6 ? 5 : 4, i < 3 ? 4 : 1));
+
+    const heroRes = equipGemFormationOnHeroPure(st, 'aurelia', 'seal_qi_storm');
+    expect(heroRes.ok).toBe(true);
+    if (!heroRes.ok) return;
+    expect(heroRes.equippedCount).toBe(2);
+    expect(heroRes.totalEligibleSlots).toBe(3);
+    expect(heroRes.skippedShortageCount).toBe(1);
+    expect(heroRes.state.gems).toHaveLength(1); // 7 - 6 = 1 left!
+
+    // 1-Click Best Inner Art: prioritizes Tier first (T5 > T4), then preferredBookId (`ia_brk_shatter`), then Star/Level!
+    const t4Pref = createInnerArtInstance('ia_brk_shatter', 4, 5, 10, null);
+    const t5Other = createInnerArtInstance('ia_brk_burn', 5, 2, 1, null);
+    const t5Pref = createInnerArtInstance('ia_brk_shatter', 5, 1, 1, null);
+    const stArt = { ...heroRes.state, innerArts: [t4Pref, t5Other, t5Pref] };
+    const bestRes = equipBestInnerArtPure(stArt, 'aurelia', 'ia_brk_shatter');
+    expect(bestRes.ok).toBe(true);
+    if (!bestRes.ok) return;
+    expect(getHeroEquippedInnerArt(bestRes.state, 'aurelia')?.uid).toBe(t5Pref.uid);
+    // Calling again reports already best cleanly
+    expect(equipBestInnerArtPure(bestRes.state, 'aurelia', 'ia_brk_shatter').ok).toBe(false);
+
+    // 1-Click Meta Team Comp Applier places Frontline (tank/fighter) in slots 0..2 & Backline in 3..5, skips locked ★0!
+    const comp = TEAM_COMP_GUIDES[0];
+    const stTeam = createInitialState();
+    comp.heroIds.forEach((hid, idx) => {
+      stTeam.heroAwakening[hid] = { stars: idx < 5 ? 3 : 0, shards: 0 }; // 5 unlocked, 1 locked!
+    });
+    const teamRes = applyMetaTeamCompPure(stTeam, comp.heroIds, 1);
+    expect(teamRes.ok).toBe(true);
+    if (!teamRes.ok) return;
+    expect(teamRes.appliedCount).toBe(5);
+    expect(teamRes.missingHeroNames).toHaveLength(1);
+    expect(getSquadFrontHeroIds(teamRes.state.squads[0]).length).toBeGreaterThanOrEqual(1);
   });
 });

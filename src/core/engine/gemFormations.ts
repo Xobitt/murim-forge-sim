@@ -10,8 +10,8 @@ import type {
   SpiritGem,
   Stats,
 } from '../types';
-import { uid } from './constants';
-import { GEM_KINDS, GEM_META } from './enhance';
+import { SLOT_ORDER, uid } from './constants';
+import { GEM_KINDS, GEM_META, getItemMaxSockets } from './enhance';
 
 // ============================================================================
 // 1. 12 STONE SEAL FORMATIONS ("FORMASI SEGEL BATU") — ACTIVE WHEN 3 SLOTS FULL
@@ -159,9 +159,27 @@ export const GEM_FORMATIONS: GemFormationDef[] = [
   },
 ];
 
-export const GEM_FORMATION_MAP = Object.fromEntries(
-  GEM_FORMATIONS.map((f) => [f.id, f]),
-) as Record<GemFormationId, GemFormationDef>;
+/**
+ * Universal Mixed 3-Gem Fallback ("Resonansi Qi Bebas" — v3.6.3b):
+ * Active whenever 3 Spirit Gems are socketed in a combination outside the 12 named recipes,
+ * so creative mixes NEVER get "0 bonus" (~55% strength of named recipes; 12 named recipes stay clearly stronger!).
+ */
+export const MIXED_GEM_RESONANCE: GemFormationDef = {
+  id: 'seal_mixed_resonance',
+  name: 'Resonansi Qi Bebas',
+  kind: 'mixed',
+  recipes: [],
+  recipeLabel: '3 Batu Campuran',
+  color: '#94a3b8',
+  effectLabel: 'ATK +3% · HP +4% · DEF +4% · +3% Skill/Ult DMG · +2% Mitigasi Semua',
+  statBonus: { atkPct: 3, hpPct: 4, defPct: 4 },
+  combatBonus: { skillUltDmgPct: 3, allMitPct: 2 },
+};
+
+export const GEM_FORMATION_MAP: Record<GemFormationId, GemFormationDef> = {
+  ...(Object.fromEntries(GEM_FORMATIONS.map((f) => [f.id, f])) as Record<GemFormationId, GemFormationDef>),
+  seal_mixed_resonance: MIXED_GEM_RESONANCE,
+};
 
 function canonicalKey(kinds: GemKind[]): string {
   return [...kinds].sort().join('+');
@@ -174,11 +192,289 @@ for (const def of GEM_FORMATIONS) {
   }
 }
 
-/** Resolves the active Stone Seal Formation on an item (requires exactly 3 socketed gems) */
+/** Resolves the active Stone Seal Formation on an item (requires 3 socketed gems; falls back to Resonansi Qi Bebas for non-recipe mixes) */
 export function resolveItemGemFormation(gems?: SpiritGem[] | null): GemFormationDef | null {
   if (!gems || gems.length < 3) return null;
   const key = canonicalKey(gems.slice(0, 3).map((g) => g.kind));
-  return RECIPE_LOOKUP.get(key) ?? null;
+  return RECIPE_LOOKUP.get(key) ?? MIXED_GEM_RESONANCE;
+}
+
+export function getGemRankScore(g: Pick<SpiritGem, 'tier' | 'stars'>): number {
+  return g.tier * 100 + Math.max(0, Math.min(5, Math.floor(g.stars ?? 0))) * 10;
+}
+
+export type GemFormationEquipStatus = 'ready' | 'upgrade' | 'already_best' | 'missing' | 'no_3_sockets';
+
+export interface GemFormationEquipPreview {
+  formation: GemFormationDef;
+  canEquip: boolean;
+  status: GemFormationEquipStatus;
+  pickedGems: SpiritGem[];
+  missingKinds: GemKind[];
+  summaryLabel: string;
+}
+
+/**
+ * Pure 1-Click Gem Formation Preview:
+ * - Combines item's currently socketed gems + bag gems into 1 lossless pool.
+ * - Evaluates all recipe variants (e.g. Segel Keseimbangan's 3 variants) and picks the highest Tier -> Star set!
+ */
+export function previewGemFormationEquipPure(
+  item: CraftedItem | undefined | null,
+  bagGems: SpiritGem[],
+  formationId: GemFormationId,
+): GemFormationEquipPreview {
+  const def = GEM_FORMATION_MAP[formationId] ?? GEM_FORMATIONS[0];
+  if (!item || getItemMaxSockets(item.rarity, item.tier) < 3 || def.recipes.length === 0) {
+    return {
+      formation: def,
+      canEquip: false,
+      status: 'no_3_sockets',
+      pickedGems: [],
+      missingKinds: [],
+      summaryLabel: 'Butuh 3 Slot (T4–T5)',
+    };
+  }
+
+  const currentGems = item.gems ?? [];
+  // Pool = currently socketed on this item + bag gems, sorted strictly by Tier desc -> Stars desc -> socketed first (stability)
+  const socketedIds = new Set(currentGems.map((g) => g.id));
+  const pool = [...currentGems, ...bagGems].sort((a, b) => {
+    const diff = getGemRankScore(b) - getGemRankScore(a);
+    if (diff !== 0) return diff;
+    const aCur = socketedIds.has(a.id) ? 1 : 0;
+    const bCur = socketedIds.has(b.id) ? 1 : 0;
+    if (aCur !== bCur) return bCur - aCur;
+    return a.id.localeCompare(b.id);
+  });
+
+  let bestFullPick: SpiritGem[] | null = null;
+  let bestFullScore = -1;
+  let bestMissing: GemKind[] | null = null;
+
+  for (const recipe of def.recipes) {
+    const usedIds = new Set<string>();
+    const picked: SpiritGem[] = [];
+    const missing: GemKind[] = [];
+    for (const kind of recipe) {
+      const found = pool.find((g) => g.kind === kind && !usedIds.has(g.id));
+      if (found) {
+        usedIds.add(found.id);
+        picked.push(found);
+      } else {
+        missing.push(kind);
+      }
+    }
+    if (missing.length === 0) {
+      const score = picked.reduce((s, g) => s + getGemRankScore(g), 0);
+      if (score > bestFullScore) {
+        bestFullScore = score;
+        bestFullPick = picked;
+      }
+    } else if (!bestMissing || missing.length < bestMissing.length) {
+      bestMissing = missing;
+    }
+  }
+
+  if (!bestFullPick) {
+    const missing = bestMissing ?? [];
+    const counts: Partial<Record<GemKind, number>> = {};
+    for (const k of missing) counts[k] = (counts[k] ?? 0) + 1;
+    const label = (Object.entries(counts) as [GemKind, number][])
+      .map(([k, c]) => `${c}× ${GEM_META[k].name}`)
+      .join(' + ');
+    return {
+      formation: def,
+      canEquip: false,
+      status: 'missing',
+      pickedGems: [],
+      missingKinds: missing,
+      summaryLabel: `Kurang ${label}`,
+    };
+  }
+
+  const activeNow = resolveItemGemFormation(currentGems);
+  const currentScore = currentGems.slice(0, 3).reduce((s, g) => s + getGemRankScore(g), 0);
+  const allSameTierStar =
+    bestFullPick.every((g) => g.tier === bestFullPick![0].tier && (g.stars ?? 0) === (bestFullPick![0].stars ?? 0));
+  const summaryLabel = allSameTierStar
+    ? `3× T${bestFullPick[0].tier}${(bestFullPick[0].stars ?? 0) > 0 ? `★${bestFullPick[0].stars}` : ''}`
+    : bestFullPick
+        .map((g) => `T${g.tier}${(g.stars ?? 0) > 0 ? `★${g.stars}` : ''}`)
+        .join('·');
+
+  if (activeNow?.id === def.id) {
+    if (bestFullScore > currentScore) {
+      return {
+        formation: def,
+        canEquip: true,
+        status: 'upgrade',
+        pickedGems: bestFullPick,
+        missingKinds: [],
+        summaryLabel,
+      };
+    }
+    return {
+      formation: def,
+      canEquip: false,
+      status: 'already_best',
+      pickedGems: bestFullPick,
+      missingKinds: [],
+      summaryLabel,
+    };
+  }
+
+  return {
+    formation: def,
+    canEquip: true,
+    status: 'ready',
+    pickedGems: bestFullPick,
+    missingKinds: [],
+    summaryLabel,
+  };
+}
+
+/**
+ * Pure 1-Click Gem Formation Equip (Atomic · 0% Loss · Total Account Gems 100% Conserved):
+ * Equips the 3 highest Tier -> Star gems matching `formationId` onto `itemId`,
+ * returning any replaced gems safely to `state.gems`.
+ */
+export function equipGemFormationPure(
+  state: GameState,
+  itemId: string,
+  formationId: GemFormationId,
+):
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; formation: GemFormationDef; pickedGems: SpiritGem[]; status: 'ready' | 'upgrade' } {
+  const item = state.inventory.find((i) => i.id === itemId);
+  if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
+  const preview = previewGemFormationEquipPure(item, state.gems, formationId);
+  if (!preview.canEquip) {
+    if (preview.status === 'already_best') {
+      return { ok: false, error: `${preview.formation.name} sudah aktif dengan batu terbaik!` };
+    }
+    return { ok: false, error: `${preview.formation.name}: ${preview.summaryLabel}.` };
+  }
+
+  const pickedIds = new Set(preview.pickedGems.map((g) => g.id));
+  const oldItemGems = item.gems ?? [];
+  const returnedToBag = oldItemGems.filter((g) => !pickedIds.has(g.id));
+  const remainingBag = state.gems.filter((g) => !pickedIds.has(g.id));
+  const nextBag = [...returnedToBag, ...remainingBag];
+
+  return {
+    ok: true,
+    formation: preview.formation,
+    pickedGems: preview.pickedGems,
+    status: preview.status === 'upgrade' ? 'upgrade' : 'ready',
+    state: {
+      ...state,
+      gems: nextBag,
+      inventory: state.inventory.map((it) => (it.id === itemId ? { ...it, gems: preview.pickedGems } : it)),
+    },
+  };
+}
+
+/** Pure 1-Click Unsocket All Gems from an item back into `state.gems`. */
+export function unsocketAllGemsPure(
+  state: GameState,
+  itemId: string,
+): { ok: false; error: string } | { ok: true; state: GameState; removedCount: number } {
+  const item = state.inventory.find((i) => i.id === itemId);
+  if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
+  const oldGems = item.gems ?? [];
+  if (oldGems.length === 0) return { ok: false, error: 'Tidak ada Batu Roh terpasang di item ini.' };
+  return {
+    ok: true,
+    removedCount: oldGems.length,
+    state: {
+      ...state,
+      gems: [...oldGems, ...state.gems],
+      inventory: state.inventory.map((it) => (it.id === itemId ? { ...it, gems: [] } : it)),
+    },
+  };
+}
+
+/**
+ * Pure 1-Click Hero-Wide Gem Formation Equip:
+ * Applies `formationId` using highest Tier -> Star gems across all 3-socket equipped gears of `heroId`
+ * in deterministic `SLOT_ORDER` (weapon -> helm -> armor -> boots -> ring -> amulet).
+ */
+export function equipGemFormationOnHeroPure(
+  state: GameState,
+  heroId: string,
+  formationId: GemFormationId,
+):
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      state: GameState;
+      formation: GemFormationDef;
+      equippedCount: number;
+      alreadyBestCount: number;
+      totalEligibleSlots: number;
+      skippedShortageCount: number;
+    } {
+  const def = GEM_FORMATION_MAP[formationId];
+  if (!def || def.recipes.length === 0) {
+    return { ok: false, error: 'Resep Formasi Segel tidak valid.' };
+  }
+  const loadout = state.heroLoadouts[heroId] ?? {};
+  const eligibleIds: string[] = [];
+  for (const slot of SLOT_ORDER) {
+    const id = loadout[slot];
+    if (!id) continue;
+    const it = state.inventory.find((x) => x.id === id);
+    if (it && getItemMaxSockets(it.rarity, it.tier) >= 3) {
+      eligibleIds.push(it.id);
+    }
+  }
+  if (eligibleIds.length === 0) {
+    return { ok: false, error: 'Hero ini belum memakai equipment T4–T5 (3 slot socket).' };
+  }
+
+  let curState = state;
+  let equippedCount = 0;
+  let alreadyBestCount = 0;
+  let skippedShortageCount = 0;
+
+  for (const id of eligibleIds) {
+    const it = curState.inventory.find((x) => x.id === id);
+    if (!it) continue;
+    const prev = previewGemFormationEquipPure(it, curState.gems, formationId);
+    if (prev.status === 'already_best') {
+      alreadyBestCount += 1;
+      continue;
+    }
+    if (!prev.canEquip) {
+      skippedShortageCount += 1;
+      continue;
+    }
+    const res = equipGemFormationPure(curState, id, formationId);
+    if (res.ok) {
+      curState = res.state;
+      equippedCount += 1;
+    } else {
+      skippedShortageCount += 1;
+    }
+  }
+
+  if (equippedCount === 0) {
+    if (alreadyBestCount === eligibleIds.length) {
+      return { ok: false, error: `Seluruh ${alreadyBestCount} gear Hero sudah aktif ${def.name} dengan batu terbaik!` };
+    }
+    return { ok: false, error: `Stok Batu Roh di Tas tidak cukup untuk resep ${def.name} (${def.recipeLabel}).` };
+  }
+
+  return {
+    ok: true,
+    state: curState,
+    formation: def,
+    equippedCount,
+    alreadyBestCount,
+    totalEligibleSlots: eligibleIds.length,
+    skippedShortageCount,
+  };
 }
 
 export interface GemFormationHint {

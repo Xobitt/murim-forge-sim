@@ -247,6 +247,7 @@ export function App() {
               if (forgeSubTab) g.setForgeSubTab(forgeSubTab);
               g.setActiveTab(tab);
             }}
+            onApplyTeamComp={(heroIds, compName) => g.handleApplyMetaTeamComp(heroIds, compName, 1)}
             onClose={g.closeStatGuide}
           />
         )}

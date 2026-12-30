@@ -8,6 +8,8 @@ import {
   MAX_INNER_ART_LEVEL,
   ROLE_MAP,
   canHeroEquipInnerArt,
+  findBestInnerArtForHeroPure,
+  getHeroBuildProfile,
   getHeroEquippedInnerArt,
   getInnerArtComputedValues,
   getInnerArtUpgradeCost,
@@ -19,6 +21,7 @@ interface Props {
   state: GameState;
   heroId: string;
   onEquipInnerArt: (heroId: string, artUid: string) => boolean;
+  onEquipBestInnerArt: (heroId: string, preferredBookId?: string) => boolean;
   onUnequipInnerArt: (heroId: string) => boolean;
   onUpgradeInnerArt: (artUid: string, payWith?: 'dust' | 'books') => boolean;
   onOpenWorkshopRelic: () => void;
@@ -32,12 +35,18 @@ export const InnerArtSlotPanel: React.FC<Props> = ({
   state,
   heroId,
   onEquipInnerArt,
+  onEquipBestInnerArt,
   onUnequipInnerArt,
   onUpgradeInnerArt,
   onOpenWorkshopRelic,
 }) => {
   const [pickerOpen, setPickerOpen] = useState(false);
   const hero = HERO_MAP[heroId];
+  const preferredBookId = getHeroBuildProfile(heroId)?.bestInnerArtId;
+  const bestBookCheck = useMemo(
+    () => findBestInnerArtForHeroPure(state, heroId, preferredBookId),
+    [heroId, preferredBookId, state],
+  );
   const equipped = getHeroEquippedInnerArt(state, heroId);
   const equippedMeta = equipped ? INNER_ART_MAP[equipped.bookId] : null;
   const computed = useMemo(
@@ -80,6 +89,26 @@ export const InnerArtSlotPanel: React.FC<Props> = ({
           </span>
         </div>
         <div className="flex items-center gap-1.5">
+          {bestBookCheck.best && (
+            <button
+              type="button"
+              disabled={bestBookCheck.alreadyBest}
+              onClick={() => onEquipBestInnerArt(heroId, preferredBookId)}
+              title={
+                bestBookCheck.alreadyBest
+                  ? 'Sudah memakai Kitab Seni Dalam terbaik di tas'
+                  : `Pasang cepat 1-klik: ${INNER_ART_MAP[bestBookCheck.best.bookId]?.name ?? 'Kitab'} T${bestBookCheck.best.tier} ★${bestBookCheck.best.star}`
+              }
+              className={`inline-flex min-h-[26px] items-center gap-1 rounded-lg border px-2 text-[9.5px] font-bold transition-colors ${
+                bestBookCheck.alreadyBest
+                  ? 'border-emerald-500/45 bg-emerald-950/40 text-emerald-300 opacity-80 cursor-default'
+                  : 'border-amber-400/75 bg-amber-500/20 text-amber-200 hover:bg-amber-500/35 cursor-pointer'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              {bestBookCheck.alreadyBest ? '✓ Terbaik' : 'Auto-Pasang'}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setPickerOpen(true)}

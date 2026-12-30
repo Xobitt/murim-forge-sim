@@ -433,7 +433,8 @@ export type GemFormationId =
   | 'seal_equilibrium'
   | 'seal_warlord'
   | 'seal_immortal_healer'
-  | 'seal_spellbreaker';
+  | 'seal_spellbreaker'
+  | 'seal_mixed_resonance';
 
 export interface GemFormationCombatBonus {
   /** Adaptive True DMG % (applies to BOTH Physical & Qi paths — v3.6.2) */
@@ -456,7 +457,7 @@ export interface GemFormationCombatBonus {
 export interface GemFormationDef {
   id: GemFormationId;
   name: string;
-  kind: 'pure' | 'hybrid';
+  kind: 'pure' | 'hybrid' | 'mixed';
   recipes: [GemKind, GemKind, GemKind][];
   recipeLabel: string;
   color: string;

@@ -10,6 +10,7 @@ import {
   HERO_BUILD_PROFILES,
   HERO_MAP,
   INNER_ART_MAP,
+  MIXED_GEM_RESONANCE,
   PRIMARY_ATTR_GUIDES,
   ROLE_BUILD_GUIDES,
   ROLE_MAP,
@@ -30,6 +31,7 @@ interface Props {
   heroId?: string;
   state: GameState;
   onNavigate: (tab: TabId, forgeSubTab?: ForgeSubTab) => void;
+  onApplyTeamComp?: (heroIds: string[], compName: string) => boolean;
   onClose: () => void;
 }
 
@@ -75,7 +77,7 @@ function formatHeroStatValue(stats: HeroComputedStats, key: string): string | nu
   }
 }
 
-export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavigate, onClose }) => {
+export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavigate, onApplyTeamComp, onClose }) => {
   const initial = useMemo(() => resolveStatGuideTarget(statKey), [statKey]);
   const [tab, setTab] = useState<StatGuideTab>(initial.tab);
   const [selectedKey, setSelectedKey] = useState<string>(initial.highlightKey);
@@ -576,6 +578,10 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                     </div>
                   ))}
                 </div>
+                <div className="rounded-lg border border-slate-600/45 bg-slate-950/60 px-2.5 py-1.5 text-[9.5px] text-slate-200">
+                  <strong className="text-slate-100">✦ {MIXED_GEM_RESONANCE.name} (3 Batu Bebas di Luar 12 Resep):</strong>{' '}
+                  {MIXED_GEM_RESONANCE.effectLabel} — tidak pernah zonk 0 bonus! (12 Resep Utama di atas tetap ~1,7–2× lebih kuat dengan efek khusus).
+                </div>
               </div>
             </div>
           )}
@@ -597,7 +603,11 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                   <span className="text-[9px] text-zinc-400">Sesuaikan dengan mode Boss, Abyss, atau Arena</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-                  {TEAM_COMP_GUIDES.map((comp) => (
+                  {TEAM_COMP_GUIDES.map((comp) => {
+                    const unlockedCount = comp.heroIds.filter(
+                      (hid) => (state.heroAwakening?.[hid]?.stars ?? 0) >= 1,
+                    ).length;
+                    return (
                     <div
                       key={comp.id}
                       className="rounded-xl border border-zinc-800 bg-black/60 p-2.5 space-y-1.5"
@@ -616,10 +626,15 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                           const mh = HERO_MAP[hid];
                           if (!mh) return null;
                           const rMeta = ROLE_MAP[mh.roleId];
+                          const isUnlocked = (state.heroAwakening?.[hid]?.stars ?? 0) >= 1;
                           return (
                             <span
                               key={hid}
-                              className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-950/90 px-1.5 py-0.5 text-[9px] font-bold text-zinc-200"
+                              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[9px] font-bold ${
+                                isUnlocked
+                                  ? 'border-zinc-700/80 bg-zinc-950/90 text-zinc-200'
+                                  : 'border-zinc-800/70 bg-black/50 text-zinc-500 opacity-65'
+                              }`}
                             >
                               <img src={mh.portrait} alt={mh.name} className="h-3.5 w-3.5 rounded-full object-cover object-top" />
                               <span>{mh.name}</span>
@@ -632,8 +647,24 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                       </div>
                       <div className="text-[9px] font-semibold text-emerald-300">{comp.synergySummary}</div>
                       <p className="text-[9px] text-zinc-300 leading-snug">{comp.whyItWorks}</p>
+                      {onApplyTeamComp && (
+                        <div className="flex items-center justify-between gap-2 pt-1 border-t border-zinc-800/80">
+                          <span className="text-[8.5px] font-bold text-zinc-400">
+                            Pendekar dimiliki: <strong className={unlockedCount === 6 ? 'text-emerald-300' : 'text-amber-300'}>{unlockedCount}/6</strong>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={unlockedCount === 0}
+                            onClick={() => onApplyTeamComp(comp.heroIds, comp.name)}
+                            className="inline-flex min-h-[24px] items-center gap-1 rounded-lg border border-emerald-400/70 bg-emerald-500/20 px-2 text-[9px] font-bold text-emerald-200 hover:bg-emerald-500/35 disabled:opacity-40"
+                          >
+                            <Sparkles className="h-2.5 w-2.5" /> Terapkan ke Regu Utama
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
@@ -857,6 +888,10 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                       <div className="text-[9px] text-zinc-300 leading-snug">{fm.effectLabel}</div>
                     </div>
                   ))}
+                </div>
+                <div className="rounded-lg border border-slate-600/45 bg-slate-950/60 px-2.5 py-1.5 text-[9.5px] text-slate-200">
+                  <strong className="text-slate-100">✦ {MIXED_GEM_RESONANCE.name} (3 Batu Bebas di Luar 12 Resep):</strong>{' '}
+                  {MIXED_GEM_RESONANCE.effectLabel} — tidak pernah zonk 0 bonus! (12 Resep Utama di atas tetap ~1,7–2× lebih kuat dengan efek khusus).
                 </div>
               </div>
             </div>

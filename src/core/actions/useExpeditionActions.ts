@@ -10,6 +10,7 @@ import {
   WEAPON_CLASS_META,
   addForgePassXp,
   applyExpeditionClaimPure,
+  applyMetaTeamCompPure,
   applySquadPresetPure,
   autoEquipHeroPure,
   buildExpedition,
@@ -154,6 +155,26 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
           : `${res.preset.name} diterapkan ke Regu ${squadId}!`,
         'jade',
       );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleApplyMetaTeamComp = useCallback(
+    (heroIds: string[], compName: string, squadId: SquadId = 1): boolean => {
+      const res = applyMetaTeamCompPure(stateRef.current, heroIds, squadId);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('medium');
+      const missNote =
+        res.missingHeroNames.length > 0
+          ? ` (belum direkrut: ${res.missingHeroNames.join(', ')})`
+          : '';
+      pushToast(`Komposisi "${compName}" diterapkan (${res.appliedCount}/6 Pendekar)!${missNote}`, 'jade');
       return true;
     },
     [pushToast, setState, stateRef],
@@ -550,6 +571,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     handleSetSquadSlot,
     handleSaveSquadPreset,
     handleApplySquadPreset,
+    handleApplyMetaTeamComp,
     handleEquipItem,
     handleEquipWithInheritance,
     handleAutoEquipHero,

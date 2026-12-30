@@ -19,6 +19,8 @@ import {
   canAffordMaterials,
   createCraftedItem,
   enhanceItemPure,
+  equipGemFormationOnHeroPure,
+  equipGemFormationPure,
   executeAutoReforgeUntilTargetPure,
   executeGachaReforgePure,
   extractSpiritGemsPure,
@@ -34,6 +36,7 @@ import {
   salvageBulkItemsPure,
   transferEnhanceLevelPure,
   transmuteSpiritGemsPure,
+  unsocketAllGemsPure,
   type SalvageBulkOptions,
 } from '../engine';
 import { services } from '../../services';
@@ -50,6 +53,7 @@ import type {
   GearInheritanceOptions,
   GearInheritancePreview,
   GemExtractionSummary,
+  GemFormationId,
   GemKind,
   GemTransmuteSummary,
   MaterialId,
@@ -279,6 +283,66 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
       };
     });
   }, [setState]);
+
+  const handleEquipGemFormation = useCallback(
+    (itemId: string, formationId: GemFormationId): boolean => {
+      const res = equipGemFormationPure(stateRef.current, itemId, formationId);
+      if (!res.ok) {
+        pushToast(res.error, 'amber');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      const gemDesc = res.pickedGems
+        .map((g) => `T${g.tier}${(g.stars ?? 0) > 0 ? `★${g.stars}` : ''}`)
+        .join('·');
+      pushToast(
+        res.status === 'upgrade'
+          ? `Upgrade batu ${res.formation.name} (${gemDesc})!`
+          : `✦ ${res.formation.name} aktif (${gemDesc})!`,
+        'jade',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleUnsocketAllGems = useCallback(
+    (itemId: string): boolean => {
+      const res = unsocketAllGemsPure(stateRef.current, itemId);
+      if (!res.ok) {
+        pushToast(res.error, 'amber');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      pushToast(`${res.removedCount} Batu Roh dilepas ke Laci Batu.`, 'amber');
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
+
+  const handleEquipGemFormationOnHero = useCallback(
+    (heroId: string, formationId: GemFormationId): boolean => {
+      const res = equipGemFormationOnHeroPure(stateRef.current, heroId, formationId);
+      if (!res.ok) {
+        pushToast(res.error, 'amber');
+        return false;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      const shortageNote =
+        res.skippedShortageCount > 0 ? ` (${res.skippedShortageCount} gear stok batu kurang)` : '';
+      pushToast(
+        `✦ ${res.formation.name} terpasang pada ${res.equippedCount}/${res.totalEligibleSlots} gear!${shortageNote}`,
+        'jade',
+      );
+      return true;
+    },
+    [pushToast, setState, stateRef],
+  );
 
   const handleFuseGems = useCallback((kind: GemKind, tier: number): { ok: boolean; success: boolean; nextTier: number } => {
     const roll = Math.random() * 100;
@@ -631,6 +695,9 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleApplyReforge,
     handleSocketGem,
     handleUnsocketGem,
+    handleEquipGemFormation,
+    handleUnsocketAllGems,
+    handleEquipGemFormationOnHero,
     handleFuseGems,
     handleBatchFuseGems,
     handleAutoFuseAllGems,

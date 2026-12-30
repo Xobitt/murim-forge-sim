@@ -545,3 +545,71 @@ export function applySquadPresetPure(
 
   return { ok: true, state: next, preset, skippedCount };
 }
+
+/**
+ * Pure 1-Click Meta Team Composition Applier (v3.6.3b — from StatGuideModal TEAM_COMP_GUIDES):
+ * Places unlocked Heroes (★1+) from `heroIds` into Main Squad Slots 0..5 with ideal Front (tank/fighter -> 0..2)
+ * & Back (assassin/breaker/controller/support -> 3..5) positioning in 1 atomic state update.
+ */
+export function applyMetaTeamCompPure(
+  state: GameState,
+  heroIds: string[],
+  squadId: SquadId = 1,
+):
+  | { ok: false; error: string }
+  | { ok: true; state: GameState; appliedCount: number; missingHeroNames: string[] } {
+  const sq = state.squads.find((s) => s.id === squadId) ?? state.squads[0];
+  if (!sq || !sq.unlocked) return { ok: false, error: 'Regu Utama belum terbuka.' };
+
+  const unique = Array.from(new Set(heroIds)).filter((id) => Boolean(HERO_MAP[id]));
+  const unlockedIds: string[] = [];
+  const missingHeroNames: string[] = [];
+  for (const id of unique) {
+    const stars = state.heroAwakening?.[id]?.stars ?? 0;
+    if (stars >= 1) unlockedIds.push(id);
+    else missingHeroNames.push(HERO_MAP[id]?.name ?? id);
+  }
+  if (unlockedIds.length === 0) {
+    return { ok: false, error: 'Belum ada Pendekar dari komposisi ini yang direkrut (★1+).' };
+  }
+
+  // Place frontline roles into 0..2 and backline roles into 3..5 (spill gracefully if >3 in either group)
+  const slots: (string | null)[] = [null, null, null, null, null, null];
+  const frontCandidates = unlockedIds.filter((id) => {
+    const r = HERO_MAP[id]?.roleId;
+    return r === 'tank' || r === 'fighter';
+  });
+  const backCandidates = unlockedIds.filter((id) => !frontCandidates.includes(id));
+
+  let fIdx = 0;
+  let bIdx = 3;
+  for (const id of frontCandidates) {
+    if (fIdx < 3) slots[fIdx++] = id;
+    else if (bIdx < 6) slots[bIdx++] = id;
+  }
+  for (const id of backCandidates) {
+    if (bIdx < 6) slots[bIdx++] = id;
+    else if (fIdx < 3) slots[fIdx++] = id;
+  }
+  // Guarantee at least 1 Hero in Front (slot 0) if the team has 0 tanks/fighters unlocked
+  if (!slots[0] && !slots[1] && !slots[2]) {
+    const firstBack = slots.findIndex((s) => s !== null);
+    if (firstBack >= 3) {
+      slots[0] = slots[firstBack];
+      slots[firstBack] = null;
+    }
+  }
+
+  const nextSquads = state.squads.map((s) => (s.id === sq.id ? syncSquadFromSlots(s, slots) : s));
+  const sq1 = nextSquads[0];
+  return {
+    ok: true,
+    appliedCount: unlockedIds.length,
+    missingHeroNames,
+    state: {
+      ...state,
+      squads: nextSquads,
+      automation: sq1 ? { ...state.automation, autoRaidHeroIds: [...sq1.heroIds] } : state.automation,
+    },
+  };
+}

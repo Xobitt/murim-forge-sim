@@ -213,6 +213,59 @@ export function unequipInnerArtPure(
   };
 }
 
+function innerArtEquipScore(art: InnerArtInstance, preferredBookId?: string): number {
+  const prefBonus = preferredBookId && art.bookId === preferredBookId ? 650 : 0;
+  return art.tier * 10_000 + prefBonus + art.star * 250 + art.level * 15;
+}
+
+/**
+ * Finds the best available (unequipped or already worn by `heroId`) Inner Art for `heroId`.
+ * Prioritizes highest Tier first, then signature `preferredBookId` match, then Star & Level.
+ */
+export function findBestInnerArtForHeroPure(
+  state: GameState,
+  heroId: string,
+  preferredBookId?: string,
+): { best: InnerArtInstance | null; alreadyBest: boolean } {
+  const list = state.innerArts ?? [];
+  const current = list.find((a) => a.equippedHeroId === heroId) ?? null;
+  const candidates = list.filter(
+    (a) =>
+      canHeroEquipInnerArt(heroId, a) &&
+      (!a.equippedHeroId || a.equippedHeroId === heroId),
+  );
+  if (candidates.length === 0) return { best: null, alreadyBest: false };
+
+  let best = candidates[0];
+  let bestScore = innerArtEquipScore(best, preferredBookId);
+  for (let i = 1; i < candidates.length; i++) {
+    const sc = innerArtEquipScore(candidates[i], preferredBookId);
+    if (sc > bestScore || (sc === bestScore && candidates[i].uid === current?.uid)) {
+      best = candidates[i];
+      bestScore = sc;
+    }
+  }
+  const alreadyBest = Boolean(current && current.uid === best.uid);
+  return { best, alreadyBest };
+}
+
+/** Pure 1-Click Auto-Equip Best Inner Art for Hero Slot 7 */
+export function equipBestInnerArtPure(
+  state: GameState,
+  heroId: string,
+  preferredBookId?: string,
+): { ok: false; error: string } | { ok: true; state: GameState; art: InnerArtInstance } {
+  const { best, alreadyBest } = findBestInnerArtForHeroPure(state, heroId, preferredBookId);
+  if (!best) {
+    return { ok: false, error: 'Tidak ada Kitab Seni Dalam bebas yang cocok untuk Role Hero ini.' };
+  }
+  if (alreadyBest) {
+    const def = INNER_ART_MAP[best.bookId];
+    return { ok: false, error: `Sudah memakai kitab terbaik (${def?.name ?? 'Kitab'} T${best.tier} ★${best.star})!` };
+  }
+  return equipInnerArtPure(state, heroId, best.uid);
+}
+
 export function upgradeInnerArtLevelPure(
   state: GameState,
   artUid: string,

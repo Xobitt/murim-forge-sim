@@ -139,6 +139,8 @@ export const ForgeHubScreen: React.FC = () => {
             onSelectItemId={g.setForgeSelectedItemId}
             onSocketGem={g.handleSocketGem}
             onUnsocketGem={g.handleUnsocketGem}
+            onEquipGemFormation={g.handleEquipGemFormation}
+            onUnsocketAllGems={g.handleUnsocketAllGems}
             onBatchFuseGems={g.handleBatchFuseGems}
             onAutoFuseAllGems={g.handleAutoFuseAllGems}
             onExtractGems={g.handleExtractGems}

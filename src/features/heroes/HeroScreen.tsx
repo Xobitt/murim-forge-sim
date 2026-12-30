@@ -805,6 +805,7 @@ export const HeroScreen: React.FC = () => {
             state={state}
             heroId={selectedHero.id}
             onEquipInnerArt={g.handleEquipInnerArt}
+            onEquipBestInnerArt={g.handleEquipBestInnerArt}
             onUnequipInnerArt={g.handleUnequipInnerArt}
             onUpgradeInnerArt={g.handleUpgradeInnerArt}
             onOpenWorkshopRelic={() => {
@@ -1194,32 +1195,45 @@ export const HeroScreen: React.FC = () => {
                         <span className="font-bold" style={{ color: bestArt.color }}>
                           {bestArt.name}
                         </span>
-                        {hasBestArt && (
+                        {hasBestArt ? (
                           <span className="rounded border border-emerald-400/60 bg-emerald-950/50 px-1 py-0.2 text-[8px] font-black text-emerald-300">
                             ✓ Cocok
                           </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => g.handleEquipBestInnerArt(selectedHero.id, profile.bestInnerArtId)}
+                            className="rounded border border-amber-400/70 bg-amber-500/20 px-1.5 py-0.2 text-[8px] font-black text-amber-200 hover:bg-amber-500/35"
+                          >
+                            ⚡ Pasang
+                          </button>
                         )}
                       </div>
                     )}
                     <div className="text-[9px] text-zinc-300 space-y-0.5">
-                      <div className="text-[8.5px] font-bold uppercase text-zinc-400">Segel Batu Terbaik</div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[8.5px] font-bold uppercase text-zinc-400">Segel Batu Terbaik (Klik Pasang ke 6 Gear)</span>
+                      </div>
                       <div className="flex flex-wrap gap-1">
                         {profile.bestGemFormationIds.map((fid) => {
                           const fm = GEM_FORMATION_MAP[fid];
                           if (!fm) return null;
                           const isOn = activeFmIds.has(fid);
                           return (
-                            <span
+                            <button
                               key={fid}
-                              className="rounded border px-1.5 py-0.2 text-[8.5px] font-bold"
+                              type="button"
+                              onClick={() => g.handleEquipGemFormationOnHero(selectedHero.id, fid)}
+                              title={`Klik 1× pasang ${fm.name} (${fm.recipeLabel}) memakai batu Tier/★ tertinggi ke seluruh gear T4–T5 ${selectedHero.name}`}
+                              className="rounded border px-1.5 py-0.5 text-[8.5px] font-bold transition-colors hover:brightness-125 cursor-pointer"
                               style={{
-                                borderColor: isOn ? '#34d399' : `${fm.color}55`,
-                                backgroundColor: isOn ? 'rgba(16,185,129,0.2)' : `${fm.color}14`,
+                                borderColor: isOn ? '#34d399' : `${fm.color}77`,
+                                backgroundColor: isOn ? 'rgba(16,185,129,0.2)' : `${fm.color}18`,
                                 color: isOn ? '#a7f3d0' : fm.color,
                               }}
                             >
-                              {isOn ? '✓ ' : '✦ '}{fm.name} ({fm.recipeLabel})
-                            </span>
+                              {isOn ? '✓ ' : '⚡ '}{fm.name} ({fm.recipeLabel})
+                            </button>
                           );
                         })}
                       </div>
