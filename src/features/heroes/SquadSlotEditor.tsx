@@ -20,7 +20,6 @@ import {
   HERO_MAP,
   QI_ELEMENT_META,
   QI_REACTIONS,
-  ROLE_MAP,
   ROLES,
   SQUAD_PRESET_META,
   SQUAD_SLOT_LABELS,
@@ -40,6 +39,7 @@ import type {
   HeroDamageType,
   HeroDef,
   HeroFactionId,
+  HeroRarityTier,
   HeroRoleId,
   HeroTargetStyle,
   SquadId,
@@ -79,6 +79,34 @@ export const HeroStarBadge: React.FC<{ stars: number; compact?: boolean }> = ({ 
     </span>
   );
 };
+
+/** Clear visual SSR (radiant gold-crimson) vs SR (imperial violet) badge */
+export const HeroRarityBadge: React.FC<{ rarityTier?: HeroRarityTier; compact?: boolean }> = ({
+  rarityTier,
+  compact,
+}) => {
+  const isSSR = (rarityTier ?? 'SSR') === 'SSR';
+  return (
+    <span
+      title={isSSR ? 'Pendekar SSR (Stat Dasar 100%)' : 'Pendekar SR (Stat Dasar 95%)'}
+      className={`inline-flex shrink-0 items-center rounded border font-black tracking-wider ${
+        compact ? 'px-1 py-0.2 text-[7.5px]' : 'px-1.5 py-0.5 text-[8.5px]'
+      } ${
+        isSSR
+          ? 'border-amber-400/85 bg-gradient-to-r from-amber-500/30 via-orange-500/25 to-rose-500/30 text-amber-200'
+          : 'border-purple-400/75 bg-purple-950/75 text-purple-200'
+      }`}
+    >
+      {isSSR ? 'SSR' : 'SR'}
+    </span>
+  );
+};
+
+export function getHeroRarityFrameClass(rarityTier?: HeroRarityTier): string {
+  return (rarityTier ?? 'SSR') === 'SSR'
+    ? 'border-amber-400/85'
+    : 'border-purple-400/80';
+}
 
 export const HeroPathBadge: React.FC<{ damageType: HeroDamageType; compact?: boolean }> = ({
   damageType,
@@ -309,8 +337,19 @@ export const SquadSlotEditor: React.FC<Props> = ({
                       : 'border-purple-500/35 bg-black/55 hover:border-amber-500/50'
                 }`}
               >
-                <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-amber-400/60 bg-black">
+                <div
+                  className={`relative h-11 w-11 shrink-0 overflow-hidden rounded-lg border-2 bg-black ${getHeroRarityFrameClass(hero.rarityTier)}`}
+                >
                   <img src={hero.portrait} alt={hero.name} className="h-full w-full object-cover object-top" />
+                  <span
+                    className={`absolute left-0 top-0 rounded-br px-1 text-[6px] font-black tracking-wider ${
+                      (hero.rarityTier ?? 'SSR') === 'SSR'
+                        ? 'bg-amber-500 text-zinc-950'
+                        : 'bg-purple-600 text-white'
+                    }`}
+                  >
+                    {hero.rarityTier ?? 'SSR'}
+                  </span>
                   <span
                     className={`absolute inset-x-0 bottom-0 text-center text-[6px] font-black uppercase ${
                       isFront ? 'bg-sky-900/95 text-sky-200' : 'bg-purple-900/95 text-purple-200'
@@ -322,7 +361,10 @@ export const SquadSlotEditor: React.FC<Props> = ({
 
                 <div className="min-w-0 flex-1 leading-tight">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="truncate text-[10px] font-bold text-[#f2ece1]">{hero.name}</span>
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className="truncate text-[10px] font-bold text-[#f2ece1]">{hero.name}</span>
+                      <HeroRarityBadge rarityTier={hero.rarityTier} compact />
+                    </div>
                     <button
                       type="button"
                       aria-label={`Ganti slot ${SQUAD_SLOT_LABELS[idx]}`}
@@ -621,7 +663,6 @@ export const SquadSlotEditor: React.FC<Props> = ({
                       const assign = findHeroSquadAssignment(state.squads, h.id);
                       const isHere = assign?.squadId === activeSquad.id && assign?.slotIndex === editingSlot;
                       const disabled = awk.isLocked;
-                      const roleMeta = ROLE_MAP[h.roleId];
 
                       return (
                         <button
@@ -644,21 +685,32 @@ export const SquadSlotEditor: React.FC<Props> = ({
                           }`}
                         >
                           <div
-                            className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border bg-black"
-                            style={{ borderColor: `${roleMeta?.color ?? '#fbbf24'}88` }}
+                            className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 bg-black ${getHeroRarityFrameClass(h.rarityTier)}`}
                           >
                             <img
                               src={h.portrait}
                               alt={h.name}
                               className={`h-full w-full object-cover object-top ${awk.isLocked ? 'grayscale opacity-50' : ''}`}
                             />
+                            <span
+                              className={`absolute left-0 top-0 rounded-br px-1 text-[6.5px] font-black tracking-wider ${
+                                (h.rarityTier ?? 'SSR') === 'SSR'
+                                  ? 'bg-amber-500 text-zinc-950'
+                                  : 'bg-purple-600 text-white'
+                              }`}
+                            >
+                              {h.rarityTier ?? 'SSR'}
+                            </span>
                             <span className="absolute inset-x-0 bottom-0 bg-black/85 text-center text-[6.5px] font-bold text-zinc-200">
                               {TARGET_LABEL[h.targetStyle]}
                             </span>
                           </div>
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex items-center justify-between gap-1">
-                              <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{h.name}</span>
+                              <div className="flex items-center gap-1 min-w-0">
+                                <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{h.name}</span>
+                                <HeroRarityBadge rarityTier={h.rarityTier} compact />
+                              </div>
                               <span
                                 className={`shrink-0 rounded px-1 py-0.2 text-[8px] font-bold ${
                                   awk.isLocked

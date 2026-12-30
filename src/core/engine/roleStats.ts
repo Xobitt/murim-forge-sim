@@ -32,6 +32,62 @@ export const COMBAT_EFFECTIVE_CAPS = {
   qiGainPct: 120,
 } as const;
 
+/**
+ * Standardized Role Base-Stat Templates (v3.6.2d — Opsi 1B: SSR = 100%, SR = 95%).
+ * Use this exact template when adding new Heroes in v3.7+ so every Role stays mathematically balanced!
+ */
+export const ROLE_BASE_STAT_TEMPLATES: Record<
+  HeroRoleId,
+  { atk: number; def: number; hp: number; crit: number; spd: number }
+> = {
+  tank: { atk: 48, def: 76, hp: 560, crit: 7, spd: 88 },
+  fighter: { atk: 82, def: 56, hp: 485, crit: 16, spd: 108 },
+  assassin: { atk: 84, def: 34, hp: 325, crit: 24, spd: 130 },
+  breaker: { atk: 86, def: 42, hp: 375, crit: 20, spd: 114 },
+  controller: { atk: 80, def: 45, hp: 395, crit: 19, spd: 120 },
+  support: { atk: 62, def: 52, hp: 450, crit: 13, spd: 114 },
+};
+
+export const HERO_RARITY_BASE_MULT: Record<'SSR' | 'SR', number> = {
+  SSR: 1.0,
+  SR: 0.95,
+};
+
+/**
+ * Pure Overflow Conversion Valves (v3.6.2d — zero wasted stat above effective caps!):
+ * - Effect Accuracy > 120% ("Resonansi Segel"): +0.5% Skill DMG (max +60%) & +0.2% Armor Pen (max +24%) up to 240% raw.
+ * - Qi Gain > 120% ("Aliran Qi Berlebih"): +0.4% Healing Power (Support) or +0.4% Skill DMG (other Roles) up to 220% raw (max +40%).
+ */
+export function computeStatOverflowBonuses(
+  effectAccPct: number,
+  qiGainPct: number,
+  roleId: HeroRoleId,
+): {
+  effAccOverflow: number;
+  effAccToSkillDmg: number;
+  effAccToArmorPen: number;
+  qiGainOverflow: number;
+  qiGainToSkillDmg: number;
+  qiGainToHealingPower: number;
+} {
+  const effAccOverflow = Math.max(0, Math.min(120, Math.round(effectAccPct - COMBAT_EFFECTIVE_CAPS.effectAccPct)));
+  const effAccToSkillDmg = Math.round(effAccOverflow * 0.5);
+  const effAccToArmorPen = Math.round(effAccOverflow * 0.2);
+
+  const qiGainOverflow = Math.max(0, Math.min(100, Math.round(qiGainPct - COMBAT_EFFECTIVE_CAPS.qiGainPct)));
+  const qiGainToHealingPower = roleId === 'support' ? Math.round(qiGainOverflow * 0.4) : 0;
+  const qiGainToSkillDmg = roleId === 'support' ? 0 : Math.round(qiGainOverflow * 0.4);
+
+  return {
+    effAccOverflow,
+    effAccToSkillDmg,
+    effAccToArmorPen,
+    qiGainOverflow,
+    qiGainToSkillDmg,
+    qiGainToHealingPower,
+  };
+}
+
 /** Reference ceiling table (retained for backward compatibility & Arena rival synthesis) */
 export const STAT_HARD_CAPS = {
   crit: 100,
@@ -569,14 +625,13 @@ export function applyStatHardCaps(raw: RawHeroPctStats, roleId: HeroRoleId): Cap
 }
 
 /**
- * Scale-Invariant Normalized 6-Role CP Formula (v3.6.2):
- * 1) Strict CP vs. Non-CP boundary:
- *    - Off-path ATK (M.ATK on Physical / P.ATK on Qi) = 0 CP
- *    - Situational & Utility stats (`bossDmg`, `rareDropPct`) = 0 CP
- *    - Raw stats above anti-stat buffer ceiling contribute 0 fake CP (soft-capped!)
- * 2) Fair Role Base Core normalized against each Role's `hpMult`/`defMult` (removes Support DEF double-count!)
- * 3) Multiplicative Secondary Combat Efficiency factor so DPS scaling (`critDmg`, `skillDmgPct`, `armorPen`)
- *    stays tightly aligned with Tank/Support/Controller from T1 +0 all the way to T5 +90 ★10!
+ * Unified 1-Formula Role-Normalized CP Foundation (v3.6.2d):
+ * - ZERO per-role magic-number switch branches! Every existing Role (and any future v3.7+ Hero/Role)
+ *   uses the EXACT same core equation:
+ *     1) Normalize Role-scaled HP & DEF back to neutral 1.0× (`hp / hpMult`, `def / defMult`)
+ *     2) Read active-path ATK (off-path ATK = strictly 0 CP) + Role Primary Attribute (`profile.primaryAttr`)
+ *     3) Apply ONE uniform secondary efficiency table (Boss DMG & Rare Drop = strictly 0 CP!)
+ * - Equal gear across all 6 Roles yields tightly aligned CP automatically; better gear honestly yields higher CP.
  */
 export function computeRoleNormalizedCp(
   s: {
@@ -613,97 +668,54 @@ export function computeRoleNormalizedCp(
   multPct = 0,
   damagePath?: DamagePath,
 ): number {
-  const effPath = damagePath ?? getRoleCombatProfile(roleId).damagePath;
+  const profile = getRoleCombatProfile(roleId);
+  const effPath = damagePath ?? profile.damagePath;
   const effPAtk = s.pAtk ?? s.atk;
   const effMAtk = s.mAtk ?? s.atk;
   const effMainAtk = effPath === 'magic' ? effMAtk : effPAtk;
   const effDef = s.pDef !== undefined && s.mDef !== undefined ? Math.round((s.pDef + s.mDef) / 2) : s.def;
 
-  // Soft-capped secondary combat stats (effective cap + realistic anti-stat buffer; excess = 0 fake CP!)
-  // Notice: `bossDmg` & `rareDropPct` are strictly 0 CP (situational / utility).
+  // Normalize HP & DEF back to 1.0× neutral baseline so all 6 Roles share 1 identical foundation!
+  const normDef = effDef / Math.max(0.4, profile.defMult);
+  const normHp = s.hp / Math.max(0.4, profile.hpMult);
+  const primaryVal = s[profile.primaryAttr];
+
+  // Unified Core Foundation (identical weights across all 6 Roles & future Heroes)
+  const baseCore = effMainAtk * 1.64 + normDef * 1.02 + normHp * 0.105 + primaryVal * 2.15;
+
+  // Unified Secondary Combat Efficiency (soft-capped at realistic anti-stat buffer; Boss DMG & Rare Drop = 0 CP)
   const critCp = Math.min(145, Math.max(0, s.crit));
   const critDmgCp = Math.min(350, Math.max(0, s.critDmg - 150));
-  const penCp = Math.min(120, Math.max(0, s.armorPen));
+  const penCp = Math.min(125, Math.max(0, s.armorPen));
   const dmgRedCp = Math.min(110, Math.max(0, s.dmgRed));
   const blockCp = Math.min(95, Math.max(0, s.blockPct));
   const evaCp = Math.min(85, Math.max(0, s.eva));
   const lsCp = Math.min(45, Math.max(0, s.lifesteal));
   const accCp = Math.min(60, Math.max(0, s.acc - 100));
   const spdCp = Math.min(350, Math.max(0, s.spd - 100));
-  const skillDmgCp = Math.min(220, Math.max(0, s.skillDmgPct));
-  const healPowCp = Math.min(260, Math.max(0, s.healingPowerPct));
+  const skillDmgCp = Math.min(260, Math.max(0, s.skillDmgPct));
+  const healPowCp = Math.min(280, Math.max(0, s.healingPowerPct));
   const healRecvCp = Math.min(100, Math.max(0, s.healingReceivedPct ?? 0));
   const regenCp = Math.min(7, Math.max(0, s.hpRegenPct ?? 0));
   const effAccCp = Math.min(COMBAT_EFFECTIVE_CAPS.effectAccPct, Math.max(0, s.effectAccPct));
   const qiGainCp = Math.min(COMBAT_EFFECTIVE_CAPS.qiGainPct, Math.max(0, s.qiGainPct));
 
-  let baseCore = 0;
-  let effBonus = 0;
-
-  switch (roleId) {
-    case 'tank':
-      baseCore = effMainAtk * 0.65 + effDef * 0.78 + s.hp * 0.105 + s.vit * 3.15;
-      effBonus =
-        dmgRedCp * 0.0028 +
-        blockCp * 0.0024 +
-        healRecvCp * 0.0018 +
-        regenCp * 0.014 +
-        qiGainCp * 0.001 +
-        spdCp * 0.0002;
-      break;
-    case 'assassin':
-      baseCore = effMainAtk * 2.06 + effDef * 1.12 + s.hp * 0.172 + s.agi * 1.32;
-      effBonus =
-        critCp * 0.0021 +
-        critDmgCp * 0.001 +
-        penCp * 0.0017 +
-        evaCp * 0.0013 +
-        accCp * 0.001 +
-        spdCp * 0.0005;
-      break;
-    case 'breaker':
-      baseCore = effMainAtk * 2.02 + effDef * 1.2 + s.hp * 0.19 + s.int * 2.25;
-      effBonus =
-        skillDmgCp * 0.0017 +
-        critCp * 0.0014 +
-        critDmgCp * 0.0009 +
-        penCp * 0.0017 +
-        qiGainCp * 0.0014 +
-        accCp * 0.0008 +
-        spdCp * 0.0003;
-      break;
-    case 'support':
-      baseCore = effMainAtk * 1.02 + effDef * 1.29 + s.hp * 0.21 + s.spi * 1.75;
-      effBonus =
-        healPowCp * 0.002 +
-        qiGainCp * 0.0019 +
-        dmgRedCp * 0.0018 +
-        healRecvCp * 0.0014 +
-        regenCp * 0.01 +
-        spdCp * 0.0004;
-      break;
-    case 'fighter':
-      baseCore = effMainAtk * 2.0 + effDef * 1.06 + s.hp * 0.155 + s.str * 1.18;
-      effBonus =
-        critCp * 0.0015 +
-        critDmgCp * 0.00085 +
-        penCp * 0.0018 +
-        lsCp * 0.0036 +
-        dmgRedCp * 0.0014 +
-        regenCp * 0.01 +
-        spdCp * 0.0003;
-      break;
-    case 'controller':
-      baseCore = effMainAtk * 2.28 + effDef * 1.22 + s.hp * 0.195 + s.int * 2.98;
-      effBonus =
-        effAccCp * 0.0024 +
-        qiGainCp * 0.002 +
-        skillDmgCp * 0.0013 +
-        penCp * 0.0015 +
-        accCp * 0.0014 +
-        spdCp * 0.0006;
-      break;
-  }
+  const effBonus =
+    critCp * 0.00132 +
+    critDmgCp * 0.00068 +
+    penCp * 0.00125 +
+    dmgRedCp * 0.00125 +
+    blockCp * 0.00115 +
+    evaCp * 0.00125 +
+    lsCp * 0.0021 +
+    accCp * 0.00085 +
+    spdCp * 0.00046 +
+    skillDmgCp * 0.00105 +
+    healPowCp * 0.00128 +
+    healRecvCp * 0.001 +
+    regenCp * 0.009 +
+    effAccCp * 0.0021 +
+    qiGainCp * 0.00135;
 
   return Math.round(baseCore * (1 + effBonus) * (1 + multPct / 100));
 }

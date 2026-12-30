@@ -53,6 +53,7 @@ import {
   COMBAT_EFFECTIVE_CAPS,
   canHeroEquipItem,
   computeRoleNormalizedCp,
+  computeStatOverflowBonuses,
   getHeroDamagePath,
   getRoleCombatProfile,
 } from './roleStats';
@@ -907,7 +908,7 @@ export function computeHeroStats(
   const tankBalancedBias = hero.roleId === 'tank' ? 1.05 : 1.0;
   const heroPDefBias = tankBalancedBias;
   const heroMDefBias = tankBalancedBias;
-  const tieShanBlockBonus = heroId === 'tie_shan' ? 8 : 0;
+  const innateBlockBonus = hero.bonusBlockPct ?? 0;
 
   const pAtk = Math.round((rawPAtk * awkMult + attrPAtkBonus) * (1 + (atkPct + gearPAtkPct) / 100));
   const mAtk = Math.round((rawMAtk * awkMult + attrMAtkBonus) * (1 + (atkPct + gearMAtkPct) / 100));
@@ -978,25 +979,6 @@ export function computeHeroStats(
     150,
     Math.round(150 + rawCritDmgBonus + setCritDmg + awkSteps * awkCritDmgStep + (squadAura?.critDmgPct ?? 0) + redCritDmg),
   );
-  const armorPen = Math.max(
-    0,
-    Math.round(rawArmorPen + setArmorPen + awkSteps * 1.5 + (squadAura?.armorPenPct ?? 0) + redArmorPen),
-  );
-  const dmgRed = Math.max(0, Math.round(rawDmgRed + setDmgRed + (squadAura?.dmgRedPct ?? 0) + redDmgRed));
-  const acc = Math.max(100, Math.round(100 + rawAccBonus + awkSteps * 2));
-  const eva = Math.max(0, Math.round(rawEva + agiEvaBonus));
-  const lifesteal = Math.max(0, Math.round(rawLifesteal + (squadAura?.lifestealPct ?? 0) + redLifesteal));
-  const bossDmg = Math.max(0, Math.round(rawBossDmg + setBossDmg));
-  const skillDmgPct = Math.max(
-    0,
-    Math.round(rawSkillDmg + setSkillDmg + intSkillBonus + (squadAura?.skillDmgPct ?? 0) + redSkillDmg),
-  );
-  const healingPowerPct = Math.max(
-    0,
-    Math.round(rawHealingPower + setHealingPower + spiHealBonus + (squadAura?.healingPowerPct ?? 0) + redHealPow),
-  );
-  const healingReceivedPct = Math.max(0, Math.round(rawHealingReceived));
-  const hpRegenPct = Math.max(0, Math.round(rawHpRegen * 10) / 10);
   const effectAccPct = Math.max(
     0,
     Math.round(
@@ -1012,9 +994,53 @@ export function computeHeroStats(
     0,
     Math.round(rawQiGain + setQiGain + spiQiBonus + (squadAura?.qiGainPct ?? 0) + redQiGain),
   );
+  // v3.6.2d Stat Overflow Valves: excess EffectAcc (>120%) -> Skill DMG + Armor Pen; excess QiGain (>120%) -> Skill DMG / Healing+!
+  const overflow = computeStatOverflowBonuses(effectAccPct, qiGainPct, hero.roleId);
+
+  const armorPen = Math.max(
+    0,
+    Math.round(
+      rawArmorPen +
+        setArmorPen +
+        awkSteps * 1.5 +
+        (squadAura?.armorPenPct ?? 0) +
+        redArmorPen +
+        overflow.effAccToArmorPen,
+    ),
+  );
+  const dmgRed = Math.max(0, Math.round(rawDmgRed + setDmgRed + (squadAura?.dmgRedPct ?? 0) + redDmgRed));
+  const acc = Math.max(100, Math.round(100 + rawAccBonus + awkSteps * 2));
+  const eva = Math.max(0, Math.round(rawEva + agiEvaBonus));
+  const lifesteal = Math.max(0, Math.round(rawLifesteal + (squadAura?.lifestealPct ?? 0) + redLifesteal));
+  const bossDmg = Math.max(0, Math.round(rawBossDmg + setBossDmg));
+  const skillDmgPct = Math.max(
+    0,
+    Math.round(
+      rawSkillDmg +
+        setSkillDmg +
+        intSkillBonus +
+        (squadAura?.skillDmgPct ?? 0) +
+        redSkillDmg +
+        overflow.effAccToSkillDmg +
+        overflow.qiGainToSkillDmg,
+    ),
+  );
+  const healingPowerPct = Math.max(
+    0,
+    Math.round(
+      rawHealingPower +
+        setHealingPower +
+        spiHealBonus +
+        (squadAura?.healingPowerPct ?? 0) +
+        redHealPow +
+        overflow.qiGainToHealingPower,
+    ),
+  );
+  const healingReceivedPct = Math.max(0, Math.round(rawHealingReceived));
+  const hpRegenPct = Math.max(0, Math.round(rawHpRegen * 10) / 10);
   const blockPct = Math.max(
     0,
-    Math.round(rawBlock + vitBlockBonus + tieShanBlockBonus + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock),
+    Math.round(rawBlock + vitBlockBonus + innateBlockBonus + (hero.roleId === 'tank' ? awkSteps * 2 : 0) + redBlock),
   );
 
   const finalDmgPct = codexBonus.finalDmgPct + meridianInfo.bonus.finalDmgPct + (synStats?.finalDmgPct ?? 0) + setFinalDmg;

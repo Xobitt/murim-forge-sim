@@ -17,10 +17,10 @@
     "passiveAwk": { "kind": "raidSpeed", "base": 10, "step": 3 },
     "squadId": 1,
     "baseStats": {
-      "atk": 42,
-      "def": 68,
-      "hp": 520,
-      "crit": 6,
+      "atk": 48,
+      "def": 76,
+      "hp": 560,
+      "crit": 7,
       "spd": 88
     },
     "bio": "Veteran perang benteng besi yang memimpin barisan depan. Mengandalkan Perisai & Pedang Berat untuk melindungi seluruh sekutu dengan Perisai Tim dan meredam AoE musuh."
@@ -43,11 +43,11 @@
     "passiveAwk": { "kind": "rareDrop", "base": 12, "step": 4 },
     "squadId": 1,
     "baseStats": {
-      "atk": 76,
-      "def": 32,
-      "hp": 310,
-      "crit": 22,
-      "spd": 124
+      "atk": 85,
+      "def": 33,
+      "hp": 320,
+      "crit": 24,
+      "spd": 130
     },
     "bio": "Pembunuh bayaran berkecepatan kilat dari Ordo Gerhana. Spesialis target tunggal fisik yang mengeksekusi Boss sekarat dengan tusukan True DMG."
   },
@@ -70,11 +70,11 @@
     "passiveAwk": { "kind": "abyssCp", "base": 10, "step": 4 },
     "squadId": 1,
     "baseStats": {
-      "atk": 56,
-      "def": 46,
-      "hp": 410,
-      "crit": 12,
-      "spd": 106
+      "atk": 62,
+      "def": 52,
+      "hp": 455,
+      "crit": 13,
+      "spd": 112
     },
     "bio": "Tabib spiritual dengan Kipas Giok yang memulihkan seluruh regu secara instan dan mengubah kelebihan heal menjadi Perisai pelindung."
   },
@@ -96,11 +96,11 @@
     "passiveAwk": { "kind": "bossDmg", "base": 12, "step": 5 },
     "squadId": 1,
     "baseStats": {
-      "atk": 72,
+      "atk": 85,
       "def": 42,
-      "hp": 370,
-      "crit": 16,
-      "spd": 102
+      "hp": 375,
+      "crit": 20,
+      "spd": 114
     },
     "bio": "Penghancur Qi petir dari Sekte Naga Kaisar. Melepaskan badai Qi AoE yang meledakkan Reaksi Aliran Qi ke seluruh barisan musuh."
   },
@@ -123,10 +123,10 @@
     "squadId": 1,
     "baseStats": {
       "atk": 78,
-      "def": 54,
-      "hp": 465,
+      "def": 53,
+      "hp": 460,
       "crit": 15,
-      "spd": 104
+      "spd": 103
     },
     "bio": "Pejuang garis depan bersenjatakan Tombak Naga. Menyapu baris depan musuh dengan tebasan Cleave fisik sambil mempertahankan diri lewat Lifesteal."
   },
@@ -148,10 +148,10 @@
     "passiveAwk": { "kind": "rareDrop", "base": 14, "step": 5 },
     "squadId": 1,
     "baseStats": {
-      "atk": 84,
+      "atk": 83,
       "def": 34,
-      "hp": 325,
-      "crit": 25,
+      "hp": 330,
+      "crit": 24,
       "spd": 130
     },
     "bio": "Pembunuh aliran Qi embun dari Paviliun Giok Abadi. Menyalurkan Qi bulan ke Belati Kembar untuk serangan AoE cepat yang menembus perisai musuh."
@@ -174,10 +174,10 @@
     "passiveAwk": { "kind": "raidSpeed", "base": 12, "step": 3 },
     "squadId": 1,
     "baseStats": {
-      "atk": 68,
-      "def": 46,
-      "hp": 400,
-      "crit": 17,
+      "atk": 76,
+      "def": 43,
+      "hp": 375,
+      "crit": 18,
       "spd": 114
     },
     "bio": "Pengendali segel langit dari Sekte Naga Kaisar. Melantunkan Suling Segel AoE yang meretakkan P.DEF & M.DEF seluruh musuh untuk membuka jendela burst regu."
@@ -195,15 +195,16 @@
     "specialtyTag": "Self-Heal • Pantul Duri",
     "targetStyle": "cleave",
     "rarityTier": "SR",
+    "bonusBlockPct": 8,
     "modelKey": "hero_tie_shan_v1",
     "defaultSkinId": "tie_shan_default",
     "passiveAwk": { "kind": "abyssCp", "base": 12, "step": 4 },
     "squadId": 1,
     "baseStats": {
-      "atk": 50,
-      "def": 78,
-      "hp": 580,
-      "crit": 8,
+      "atk": 46,
+      "def": 72,
+      "hp": 532,
+      "crit": 7,
       "spd": 84
     },
     "bio": "Biksu penjaga Paviliun Giok Abadi dengan tubuh baja seimbang. Memulihkan dirinya sendiri saat memblokir dan memantulkan duri balasan ke penyerang."
@@ -226,11 +227,11 @@
     "passiveAwk": { "kind": "bossDmg", "base": 16, "step": 6 },
     "squadId": 1,
     "baseStats": {
-      "atk": 82,
-      "def": 44,
-      "hp": 390,
-      "crit": 21,
-      "spd": 118
+      "atk": 80,
+      "def": 45,
+      "hp": 395,
+      "crit": 19,
+      "spd": 120
     },
     "bio": "Penguasa melodi embun beku dari Paviliun Giok Abadi. Membekukan dan memperlambat seluruh gelombang musuh dalam satu tiupan Suling Segel."
   },
@@ -252,11 +253,11 @@
     "passiveAwk": { "kind": "raidSpeed", "base": 14, "step": 3 },
     "squadId": 1,
     "baseStats": {
-      "atk": 92,
-      "def": 42,
+      "atk": 88,
+      "def": 41,
       "hp": 370,
-      "crit": 24,
-      "spd": 120
+      "crit": 21,
+      "spd": 115
     },
     "bio": "Pendekar bayangan Ordo Gerhana yang memusatkan seluruh Qi ke satu titik. Nuker tunggal Qi terkuat untuk menghancurkan Boss berzirah fisik tebal."
   },
@@ -279,11 +280,11 @@
     "passiveAwk": { "kind": "rareDrop", "base": 16, "step": 5 },
     "squadId": 1,
     "baseStats": {
-      "atk": 66,
-      "def": 56,
-      "hp": 470,
-      "crit": 15,
-      "spd": 112
+      "atk": 60,
+      "def": 49,
+      "hp": 428,
+      "crit": 13,
+      "spd": 110
     },
     "bio": "Ahli taktik dan penopang agresif dari Ordo Gerhana. Menggunakan Kipas Giok berlapis bilah untuk menyuntikkan buff ATK, Crit DMG, dan Penetrasi ke seluruh regu."
   },
@@ -305,11 +306,11 @@
     "passiveAwk": { "kind": "abyssCp", "base": 15, "step": 5 },
     "squadId": 1,
     "baseStats": {
-      "atk": 88,
-      "def": 60,
-      "hp": 510,
-      "crit": 20,
-      "spd": 110
+      "atk": 83,
+      "def": 55,
+      "hp": 480,
+      "crit": 17,
+      "spd": 109
     },
     "bio": "Kaisar perang Paviliun Giok Abadi bersenjatakan Tombak Naga emas. Spesialis penghancur zirah tunggal yang merobek pertahanan Boss lewat True DMG."
   },
@@ -332,10 +333,10 @@
     "squadId": 1,
     "baseStats": {
       "atk": 48,
-      "def": 74,
-      "hp": 560,
+      "def": 76,
+      "hp": 555,
       "crit": 7,
-      "spd": 86
+      "spd": 90
     },
     "bio": "Patriark benteng Qi dari Ordo Gerhana dengan pertahanan Fisik & Qi seimbang. Melucuti buff musuh dan melemahkan daya hancur Boss di garis depan."
   },
@@ -357,11 +358,11 @@
     "passiveAwk": { "kind": "rareDrop", "base": 16, "step": 5 },
     "squadId": 1,
     "baseStats": {
-      "atk": 86,
+      "atk": 84,
       "def": 33,
       "hp": 320,
-      "crit": 26,
-      "spd": 134
+      "crit": 25,
+      "spd": 132
     },
     "bio": "Pembunuh kilat Sekte Naga Kaisar. Menyambar target tunggal dengan Belati Kembar berkecepatan ekstrem dan serangan kritis mematikan."
   },
@@ -383,11 +384,11 @@
     "passiveAwk": { "kind": "bossDmg", "base": 16, "step": 6 },
     "squadId": 1,
     "baseStats": {
-      "atk": 88,
+      "atk": 82,
       "def": 40,
-      "hp": 365,
+      "hp": 356,
       "crit": 19,
-      "spd": 110
+      "spd": 108
     },
     "bio": "Empu api Phoenix dari Paviliun Giok Abadi. Membakar seluruh gelombang musuh dengan Tongkat Qi berapi yang memicu ledakan DoT beruntun."
   },
@@ -411,8 +412,8 @@
     "squadId": 1,
     "baseStats": {
       "atk": 62,
-      "def": 52,
-      "hp": 450,
+      "def": 51,
+      "hp": 445,
       "crit": 13,
       "spd": 116
     },
@@ -436,11 +437,11 @@
     "passiveAwk": { "kind": "bossDmg", "base": 16, "step": 6 },
     "squadId": 1,
     "baseStats": {
-      "atk": 90,
+      "atk": 82,
       "def": 56,
-      "hp": 500,
-      "crit": 18,
-      "spd": 106
+      "hp": 490,
+      "crit": 16,
+      "spd": 107
     },
     "bio": "Pejuang aliran Qi petir dari Ordo Gerhana. Menyalurkan petir ke Tombak Naga untuk sapuan AoE ganas yang semakin kuat saat darahnya menipis."
   },
@@ -463,10 +464,10 @@
     "squadId": 1,
     "baseStats": {
       "atk": 76,
-      "def": 45,
-      "hp": 395,
+      "def": 42,
+      "hp": 375,
       "crit": 18,
-      "spd": 124
+      "spd": 118
     },
     "bio": "Pengendali jarum suling fisik dari Ordo Gerhana. Mengganggu Boss target tunggal dengan membungkam jurus (Silence) dan mencuri Qi lawan."
   }

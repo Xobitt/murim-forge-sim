@@ -165,11 +165,22 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
               <img
                 src={hero.portrait}
                 alt={hero.name}
-                className="h-9 w-9 shrink-0 rounded-lg border border-amber-400/60 object-cover object-top"
+                className={`h-9 w-9 shrink-0 rounded-lg border-2 object-cover object-top ${
+                  (hero.rarityTier ?? 'SSR') === 'SSR' ? 'border-amber-400/85' : 'border-purple-400/80'
+                }`}
               />
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-[#f2ece1]">
                   <span>{hero.name}</span>
+                  <span
+                    className={`rounded border px-1 py-0.2 text-[8px] font-black tracking-wider ${
+                      (hero.rarityTier ?? 'SSR') === 'SSR'
+                        ? 'border-amber-400/80 bg-amber-500/25 text-amber-200'
+                        : 'border-purple-400/75 bg-purple-950/75 text-purple-200'
+                    }`}
+                  >
+                    {hero.rarityTier ?? 'SSR'}
+                  </span>
                   <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[9px] text-amber-300 border border-amber-400/40">
                     {heroProfile.title}
                   </span>
@@ -654,11 +665,22 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
                             <img
                               src={hDef.portrait}
                               alt={hDef.name}
-                              className="h-9 w-9 shrink-0 rounded-lg border border-zinc-700 object-cover object-top"
+                              className={`h-9 w-9 shrink-0 rounded-lg border-2 object-cover object-top ${
+                                (hDef.rarityTier ?? 'SSR') === 'SSR' ? 'border-amber-400/85' : 'border-purple-400/80'
+                              }`}
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-1">
                                 <span className="font-display text-xs font-bold text-[#f2ece1]">{hDef.name}</span>
+                                <span
+                                  className={`rounded border px-1 py-0.2 text-[7.5px] font-black tracking-wider ${
+                                    (hDef.rarityTier ?? 'SSR') === 'SSR'
+                                      ? 'border-amber-400/80 bg-amber-500/25 text-amber-200'
+                                      : 'border-purple-400/75 bg-purple-950/75 text-purple-200'
+                                  }`}
+                                >
+                                  {hDef.rarityTier ?? 'SSR'}
+                                </span>
                                 <span
                                   className="rounded border px-1 py-0.2 text-[8px] font-bold"
                                   style={{ borderColor: `${rMeta.color}66`, color: rMeta.color, backgroundColor: `${rMeta.color}18` }}

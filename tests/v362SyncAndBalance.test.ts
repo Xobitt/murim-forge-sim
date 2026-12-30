@@ -8,13 +8,16 @@ import {
   HEROES,
   HERO_BUILD_PROFILES,
   HERO_MAP,
+  HERO_RARITY_BASE_MULT,
   INNER_ART_MAP,
+  ROLE_BASE_STAT_TEMPLATES,
   ROLE_COMBAT_PROFILES,
   ROLE_SYNERGY_GUIDES,
   SETS,
   TEAM_COMP_GUIDES,
   computeHeroStats,
   computeRoleNormalizedCp,
+  computeStatOverflowBonuses,
   createCraftedItem,
   createGem,
   createInitialState,
@@ -439,5 +442,85 @@ describe('v3.6.2 Pre-v3.7 Sync, Adaptive Gems, Fair CP, ArmorPen Order & Anti-La
     const sqCps = squad6.map((x) => ({ id: x.id, cp: computeHeroStats(sqSt, x.id).cp }));
     const cpVals = sqCps.map((c) => c.cp);
     expect(Math.max(...cpVals) / Math.min(...cpVals), JSON.stringify(sqCps)).toBeLessThan(1.2);
+  });
+
+  it('6. v3.6.2d Standardized Opsi 1B Hero Foundation (SSR=100%, SR=95%), Data-Driven bonusBlockPct, Unified CP & Overflow Valves', () => {
+    // 6A. Every single Hero adheres strictly to ROLE_BASE_STAT_TEMPLATES × HERO_RARITY_BASE_MULT (zero legacy Regu 1 < Regu 2/3 power-creep!)
+    const roleGroups = new Map<string, { ssr: number[]; sr: number[] }>();
+    for (const h of HEROES) {
+      const tpl = ROLE_BASE_STAT_TEMPLATES[h.roleId];
+      const mult = HERO_RARITY_BASE_MULT[h.rarityTier ?? 'SSR'];
+      expect(h.baseStats.atk).toBeGreaterThanOrEqual(Math.floor(tpl.atk * mult) - 2);
+      expect(h.baseStats.atk).toBeLessThanOrEqual(Math.ceil(tpl.atk * mult) + 2);
+      expect(h.baseStats.hp).toBeGreaterThanOrEqual(Math.floor(tpl.hp * mult) - 8);
+      expect(h.baseStats.hp).toBeLessThanOrEqual(Math.ceil(tpl.hp * mult) + 8);
+      const bucket = roleGroups.get(h.roleId) ?? { ssr: [], sr: [] };
+      const sum = h.baseStats.atk * 5 + h.baseStats.def * 5 + h.baseStats.hp;
+      if ((h.rarityTier ?? 'SSR') === 'SSR') bucket.ssr.push(sum);
+      else bucket.sr.push(sum);
+      roleGroups.set(h.roleId, bucket);
+    }
+    // Total 12 SSR & 6 SR across the 18 Heroes; within EVERY Role containing both, EVERY SSR strictly out-stats EVERY SR!
+    let totalSsr = 0;
+    let totalSr = 0;
+    for (const [roleId, b] of roleGroups.entries()) {
+      totalSsr += b.ssr.length;
+      totalSr += b.sr.length;
+      if (b.ssr.length > 0 && b.sr.length > 0) {
+        expect(Math.min(...b.ssr), `${roleId} SSR > SR`).toBeGreaterThan(Math.max(...b.sr));
+      }
+    }
+    expect(totalSsr).toBe(12);
+    expect(totalSr).toBe(6);
+
+    // 6B. Data-driven bonusBlockPct on Tie Shan (no hardcoded heroId in combat.ts)
+    expect(HERO_MAP.tie_shan.bonusBlockPct).toBe(8);
+    const bareSt = createInitialState();
+    bareSt.heroAwakening.kael = { stars: 1, shards: 0 };
+    bareSt.heroAwakening.tie_shan = { stars: 1, shards: 0 };
+    expect(computeHeroStats(bareSt, 'tie_shan').blockPct).toBe(
+      computeHeroStats(bareSt, 'kael').blockPct + 8,
+    );
+
+    // 6C. Overflow Conversion Valves: EffectAcc > 120% -> +Skill DMG & +Armor Pen (max at 240%); Qi Gain > 120% -> +Heal (Support) / +Skill DMG (others)
+    const ovCtrl = computeStatOverflowBonuses(200, 170, 'controller');
+    expect(ovCtrl.effAccOverflow).toBe(80);
+    expect(ovCtrl.effAccToSkillDmg).toBe(40);
+    expect(ovCtrl.effAccToArmorPen).toBe(16);
+    expect(ovCtrl.qiGainOverflow).toBe(50);
+    expect(ovCtrl.qiGainToSkillDmg).toBe(20);
+    expect(ovCtrl.qiGainToHealingPower).toBe(0);
+
+    const ovSup = computeStatOverflowBonuses(120, 220, 'support');
+    expect(ovSup.effAccOverflow).toBe(0);
+    expect(ovSup.qiGainOverflow).toBe(100);
+    expect(ovSup.qiGainToHealingPower).toBe(40);
+    expect(ovSup.qiGainToSkillDmg).toBe(0);
+
+    // Live computeHeroStats + CP proof: stacking EffectAcc > 120% on Qing Yun genuinely increases Skill DMG, Armor Pen, and CP!
+    const qSt = createInitialState();
+    qSt.heroAwakening.qing_yun = { stars: 10, shards: 0 };
+    const flute = createCraftedItem(BLUEPRINT_MAP.ps_seal_flute, 100, 5, 'mythic');
+    flute.enhanceLevel = 90;
+    flute.stars = 5;
+    flute.subStats = [];
+    flute.equippedBy = 'qing_yun';
+    qSt.inventory = [flute];
+    qSt.heroLoadouts.qing_yun = { weapon: flute.id };
+    qSt.innerArts = [createInnerArtInstance('ia_ctl_debuff', 5, 5, 1, 'qing_yun')];
+    const qyBefore = computeHeroStats(qSt, 'qing_yun');
+    expect(qyBefore.effectAccPct).toBeGreaterThanOrEqual(120);
+
+    // Add 3× Topaz T5 (+30% EffectAcc) + 2× SSS EffectAcc sub-stats (+28%) -> clearly triggers Resonansi Segel!
+    flute.gems = [createGem('topaz', 5, 0), createGem('topaz', 5, 0), createGem('topaz', 5, 0)];
+    flute.subStats = [
+      { key: 'effectAccPct', value: 14, locked: false },
+      { key: 'effectAccPct', value: 14, locked: false },
+    ];
+    const qyAfter = computeHeroStats(qSt, 'qing_yun');
+    expect(qyAfter.effectAccPct).toBeGreaterThan(qyBefore.effectAccPct + 40);
+    expect(qyAfter.skillDmgPct).toBeGreaterThan(qyBefore.skillDmgPct + 15);
+    expect(qyAfter.armorPen).toBeGreaterThan(qyBefore.armorPen + 5);
+    expect(qyAfter.cp).toBeGreaterThan(qyBefore.cp);
   });
 });

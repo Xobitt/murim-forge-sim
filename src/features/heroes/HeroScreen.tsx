@@ -48,6 +48,7 @@ import {
   canHeroEquipItem,
   computeAllHeroStats,
   computeHeroStats,
+  computeStatOverflowBonuses,
   createEquipmentFilter,
   evaluateSquadFormation,
   evaluateSquadSynergiesPure,
@@ -86,7 +87,14 @@ import {
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
 import { InnerArtSlotPanel } from './InnerArtSlotPanel';
-import { HeroFactionBadge, HeroPathBadge, HeroStarBadge, SquadSlotEditor } from './SquadSlotEditor';
+import {
+  HeroFactionBadge,
+  HeroPathBadge,
+  HeroRarityBadge,
+  HeroStarBadge,
+  SquadSlotEditor,
+  getHeroRarityFrameClass,
+} from './SquadSlotEditor';
 
 /** Dedicated Tab 3: Full management of 18 Heroes, 1 Main Squad × 6 Free Slots + 3 Presets, 6 gear slots & 10-Star Awakening */
 export const HeroScreen: React.FC = () => {
@@ -189,6 +197,11 @@ export const HeroScreen: React.FC = () => {
   const selectedHero = HERO_MAP[selectedHeroId] ?? squadHeroes[0] ?? HEROES[0];
   const selectedAssignment = findHeroSquadAssignment(squads, selectedHero.id);
   const heroStats = allHeroStats[selectedHero.id] ?? computeHeroStats(state, selectedHero.id);
+  const heroOverflow = computeStatOverflowBonuses(
+    heroStats.effectAccPct,
+    heroStats.qiGainPct,
+    selectedHero.roleId,
+  );
   const heroRoleProfile = getRoleCombatProfile(selectedHero.roleId);
   const reqWeaponMeta = WEAPON_CLASS_META[getHeroRequiredWeaponClass(selectedHero.id)];
   const heroAwk = getHeroAwakeningInfo(state, selectedHero.id);
@@ -477,12 +490,23 @@ export const HeroScreen: React.FC = () => {
                     {readyAwk && (
                       <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-amber-400" />
                     )}
-                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-amber-400/60 bg-black">
+                    <div
+                      className={`relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border-2 bg-black ${getHeroRarityFrameClass(hero.rarityTier)}`}
+                    >
                       <img
                         src={hero.portrait}
                         alt={hero.name}
                         className={`h-full w-full object-cover object-top ${awk.isLocked ? 'grayscale opacity-55' : ''}`}
                       />
+                      <span
+                        className={`absolute left-0 top-0 rounded-br px-1 text-[6.5px] font-black tracking-wider ${
+                          (hero.rarityTier ?? 'SSR') === 'SSR'
+                            ? 'bg-amber-500 text-zinc-950'
+                            : 'bg-purple-600 text-white'
+                        }`}
+                      >
+                        {hero.rarityTier ?? 'SSR'}
+                      </span>
                       {isBusy && (
                         <span className="absolute inset-x-0 bottom-0 bg-sky-600/90 text-center text-[7px] font-bold text-white">
                           RAID
@@ -496,7 +520,10 @@ export const HeroScreen: React.FC = () => {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="truncate font-display text-xs font-bold text-[#f2ece1]">{hero.name}</span>
+                          <HeroRarityBadge rarityTier={hero.rarityTier} compact />
+                        </div>
                         {rosterView === 'all' && (
                           <span className="shrink-0 rounded bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-400">
                             {awk.isLocked ? 'Terkunci' : assign ? `S${assign.slotIndex + 1}` : 'Cadangan'}
@@ -571,12 +598,23 @@ export const HeroScreen: React.FC = () => {
           <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[1.05fr_1fr]">
             {/* Portrait & Identity Card */}
             <div className="flex items-center gap-3 rounded-2xl border border-amber-500/30 bg-black/50 p-3">
-              <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-amber-400/75 bg-black shadow-[0_0_24px_rgba(245,158,11,0.28)] sm:h-28 sm:w-24">
+              <div
+                className={`relative h-24 w-20 shrink-0 overflow-hidden rounded-2xl border-2 bg-black sm:h-28 sm:w-24 ${getHeroRarityFrameClass(selectedHero.rarityTier)}`}
+              >
                 <img
                   src={selectedHero.portrait}
                   alt={selectedHero.name}
                   className="h-full w-full object-cover object-top"
                 />
+                <span
+                  className={`absolute left-0 top-0 rounded-br-lg px-1.5 py-0.5 text-[8.5px] font-black tracking-wider ${
+                    (selectedHero.rarityTier ?? 'SSR') === 'SSR'
+                      ? 'bg-amber-500 text-zinc-950'
+                      : 'bg-purple-600 text-white'
+                  }`}
+                >
+                  {selectedHero.rarityTier ?? 'SSR'}
+                </span>
                 {isSelectedBusy && (
                   <span className="absolute inset-x-0 bottom-0 bg-sky-600/90 py-0.5 text-center text-[8px] font-bold text-white">
                     SEDANG MISI
@@ -588,6 +626,7 @@ export const HeroScreen: React.FC = () => {
                   <h2 className="font-display text-base font-bold text-amber-200 sm:text-lg">
                     {selectedHero.name}
                   </h2>
+                  <HeroRarityBadge rarityTier={selectedHero.rarityTier} />
                   <RoleBadge roleId={selectedHero.roleId} showPosition />
                   <HeroPathBadge damageType={selectedHero.damageType} />
                   <HeroFactionBadge factionId={selectedHero.faction} />
@@ -918,9 +957,18 @@ export const HeroScreen: React.FC = () => {
                   <StatPill
                     label="Akurasi Efek"
                     value={`+${heroStats.effectAccPct}%`}
-                    subTag={heroStats.effectAccPct > 120 ? 'Ef ≤120%' : undefined}
+                    subTag={
+                      heroOverflow.effAccOverflow > 0
+                        ? `+${heroOverflow.effAccToSkillDmg}% Sk`
+                        : undefined
+                    }
+                    subTagTone={heroOverflow.effAccOverflow > 0 ? 'emerald' : 'neutral'}
                     color="#2dd4bf"
-                    tip="Akurasi Efek (efektif maks +120% dalam 4 tingkat: 30/60/90/120%): memperkuat daya & durasi Retak Zirah, Vulnerability, Freeze, Silence, & Curi Qi."
+                    tip={
+                      heroOverflow.effAccOverflow > 0
+                        ? `Akurasi Efek efektif maks +120% (4 tingkat: 30/60/90/120%) untuk daya & durasi Debuff/CC. Katup Resonansi Segel AKTIF (+${heroOverflow.effAccOverflow}% berlebih → +${heroOverflow.effAccToSkillDmg}% Skill DMG & +${heroOverflow.effAccToArmorPen}% Penetrasi Zirah, maks di +240%).`
+                        : 'Akurasi Efek (efektif maks +120% dalam 4 tingkat: 30/60/90/120%): memperkuat daya & durasi Retak Zirah, Vulnerability, Freeze, Silence, & Curi Qi. Kelebihan >120% otomatis dikonversi menjadi +Skill DMG & +Penetrasi!'
+                    }
                     onClick={() => g.openStatGuide('effectAccPct', selectedHero.id)}
                   />
                   <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Raw Akurasi (boleh >100%): dikurangi Hindaran musuh dulu agar peluang kena tetap 100%." onClick={() => g.openStatGuide('acc', selectedHero.id)} />
@@ -986,7 +1034,29 @@ export const HeroScreen: React.FC = () => {
                   <StatPill label="Healing+" value={`+${heroStats.healingPowerPct}%`} color="#10b981" tip="Memperkuat Heal Tabib & Perisai Overheal (hingga 35% Max HP)." onClick={() => g.openStatGuide('healingPowerPct', selectedHero.id)} />
                   <StatPill label="Heal Masuk" value={`+${heroStats.healingReceivedPct}%`} color="#34d399" tip="Pemulihan Diterima: memperbesar Heal & Perisai Overheal yang masuk sekaligus melawan Anti-Heal musuh." onClick={() => g.openStatGuide('healingReceivedPct', selectedHero.id)} />
                   <StatPill label="Regen HP" value={`+${heroStats.hpRegenPct}%/d`} subTag={heroStats.hpRegenPct > 6 ? 'Ef ≤6%' : undefined} color="#4ade80" tip="Regen HP pasif per detik (% Max HP, efektif maks 6%/d) tanpa bergantung pada Lifesteal." onClick={() => g.openStatGuide('hpRegenPct', selectedHero.id)} />
-                  <StatPill label="Isi Qi+" value={`+${heroStats.qiGainPct}%`} subTag={heroStats.qiGainPct > 120 ? 'Ef ≤120%' : undefined} color="#38bdf8" tip="Mempercepat pengisian Bar Qi untuk melepaskan Ultimate (S3) — efektif maks +120% di battleSim." onClick={() => g.openStatGuide('qiGainPct', selectedHero.id)} />
+                  <StatPill
+                    label="Isi Qi+"
+                    value={`+${heroStats.qiGainPct}%`}
+                    subTag={
+                      heroOverflow.qiGainOverflow > 0
+                        ? selectedHero.roleId === 'support'
+                          ? `+${heroOverflow.qiGainToHealingPower}% Hl`
+                          : `+${heroOverflow.qiGainToSkillDmg}% Sk`
+                        : undefined
+                    }
+                    subTagTone={heroOverflow.qiGainOverflow > 0 ? 'emerald' : 'neutral'}
+                    color="#38bdf8"
+                    tip={
+                      heroOverflow.qiGainOverflow > 0
+                        ? `Pengisian Bar Qi efektif maks +120% di battleSim. Katup Aliran Qi Berlebih AKTIF (+${heroOverflow.qiGainOverflow}% berlebih → ${
+                            selectedHero.roleId === 'support'
+                              ? `+${heroOverflow.qiGainToHealingPower}% Healing Power`
+                              : `+${heroOverflow.qiGainToSkillDmg}% Skill DMG`
+                          }, maks di +220%).`
+                        : 'Mempercepat pengisian Bar Qi untuk melepaskan Ultimate (S3) — efektif maks +120% di battleSim; kelebihan >120% otomatis dikonversi menjadi +Healing Power (Tabib) atau +Skill DMG (Role lain).'
+                    }
+                    onClick={() => g.openStatGuide('qiGainPct', selectedHero.id)}
+                  />
                   <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan giliran serangan di battleSim (interval tercepat 1,0 detik; kelebihan SPD >477 memberi bonus Crit DMG)." onClick={() => g.openStatGuide('spd', selectedHero.id)} />
                   <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} subTag="Non-CP" color="#2dd4bf" tip="Stat Utilitas (0 CP): meningkatkan peluang drop langka dari Dungeon." onClick={() => g.openStatGuide('builds', selectedHero.id)} />
                 </div>
@@ -2065,10 +2135,11 @@ const StatPill: React.FC<{
   color: string;
   tip?: string;
   subTag?: string;
+  subTagTone?: 'neutral' | 'emerald';
   dimmed?: boolean;
   compact?: boolean;
   onClick?: () => void;
-}> = ({ label, value, color, tip, subTag, dimmed = false, compact = false, onClick }) => (
+}> = ({ label, value, color, tip, subTag, subTagTone = 'neutral', dimmed = false, compact = false, onClick }) => (
   <button
     type="button"
     title={tip}
@@ -2083,7 +2154,13 @@ const StatPill: React.FC<{
     </span>
     <span className="inline-flex items-center gap-1 shrink-0">
       {subTag && (
-        <span className="rounded bg-zinc-900 border border-zinc-700/80 px-1 py-0.2 text-[7.5px] font-bold text-zinc-400">
+        <span
+          className={`rounded border px-1 py-0.2 text-[7.5px] font-bold ${
+            subTagTone === 'emerald'
+              ? 'bg-emerald-950/80 border-emerald-400/60 text-emerald-300'
+              : 'bg-zinc-900 border-zinc-700/80 text-zinc-400'
+          }`}
+        >
           {subTag}
         </span>
       )}

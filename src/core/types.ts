@@ -1325,6 +1325,7 @@ export interface HeroDef {
   targetStyle: HeroTargetStyle;
   supportStyle?: HeroSupportStyle;
   rarityTier?: HeroRarityTier;
+  bonusBlockPct?: number;
   modelKey?: string;
   defaultSkinId?: string;
   passiveAwk?: HeroPassiveAwkDef;
