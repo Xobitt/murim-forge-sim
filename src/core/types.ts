@@ -689,6 +689,57 @@ export interface TransferEnhancePreview {
   gemsReturnedToBag: number;
 }
 
+export interface GearInheritanceOptions {
+  donorId: string;
+  targetId: string;
+  transferLevel?: boolean;
+  transferGems?: boolean;
+  transferSubStats?: boolean;
+  transferStars?: boolean;
+  /** 'swap' preserves both items' levels (recommended); 'transfer' resets donor to +0 */
+  levelMode?: 'swap' | 'transfer';
+  useScroll?: boolean;
+}
+
+export interface GearInheritancePreview {
+  valid: boolean;
+  error?: string;
+  sameTierRarity: boolean;
+  sameWeaponClass: boolean;
+  canTransferLevel: boolean;
+  canTransferGems: boolean;
+  canTransferSubStats: boolean;
+  canTransferStars: boolean;
+  transferLevel: boolean;
+  transferGems: boolean;
+  transferSubStats: boolean;
+  transferStars: boolean;
+  levelMode: 'swap' | 'transfer';
+  donorOldLevel: number;
+  targetOldLevel: number;
+  donorNewLevel: number;
+  targetNewLevel: number;
+  donorOldStars: number;
+  targetOldStars: number;
+  donorNewStars: number;
+  targetNewStars: number;
+  donorNewCap: number;
+  targetNewCap: number;
+  refundedStones: number;
+  starCapWarning?: string;
+  gemsMovedToTarget: number;
+  gemsMovedToDonor: number;
+  gemsReturnedToBag: number;
+  freeGemsOnly: boolean;
+  scrollCost: number;
+  goldCost: number;
+  stoneCost: number;
+  donorCpBefore: number;
+  donorCpAfter: number;
+  targetCpBefore: number;
+  targetCpAfter: number;
+}
+
 export interface SectOrderDef {
   id: string;
   sectName: string;

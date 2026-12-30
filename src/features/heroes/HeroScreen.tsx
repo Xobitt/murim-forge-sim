@@ -72,7 +72,10 @@ import {
   getSquadFrontHeroIds,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  shouldOfferEquipInheritance,
+  type EquipInheritanceSuggestion,
   type EquipmentFilterState,
+  type EquipmentSortBy,
 } from '../../core/engine';
 import type { CraftedItem, HeroDamageType, HeroDef, HeroFactionId, HeroRoleId, QiReactionId, RarityId, SlotId, SquadId } from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
@@ -86,6 +89,7 @@ import {
 } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
+import { EquipInheritModal } from './EquipInheritModal';
 import { InnerArtSlotPanel } from './InnerArtSlotPanel';
 import {
   HeroFactionBadge,
@@ -110,6 +114,14 @@ export const HeroScreen: React.FC = () => {
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
   const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'meridian' | 'artifact'>('gear');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
+  const [pendingEquipInherit, setPendingEquipInherit] = useState<{
+    heroId: string;
+    heroName: string;
+    slot: SlotId;
+    donorItem: CraftedItem;
+    candidateItem: CraftedItem;
+    suggestion: EquipInheritanceSuggestion;
+  } | null>(null);
 
   useEffect(() => {
     if (!equipSlot) return;
@@ -254,10 +266,23 @@ export const HeroScreen: React.FC = () => {
   const handleQuickEquip = useCallback(
     (itemId: string) => {
       if (!equipSlot) return;
+      const candidate = state.inventory.find((i) => i.id === itemId);
+      const suggestion = shouldOfferEquipInheritance(equippedSlotItem, candidate);
+      if (equippedSlotItem && candidate && suggestion) {
+        setPendingEquipInherit({
+          heroId: selectedHero.id,
+          heroName: selectedHero.name,
+          slot: equipSlot,
+          donorItem: equippedSlotItem,
+          candidateItem: candidate,
+          suggestion,
+        });
+        return;
+      }
       g.handleEquipItem(selectedHero.id, equipSlot, itemId);
       setEquipSlot(null);
     },
-    [equipSlot, g, selectedHero.id],
+    [equipSlot, equippedSlotItem, g, selectedHero.id, selectedHero.name, state.inventory],
   );
 
   return (
@@ -1739,6 +1764,15 @@ export const HeroScreen: React.FC = () => {
                           <span className="font-bold" style={{ color: RARITY_META[equippedSlotItem.rarity].color }}>
                             {RARITY_META[equippedSlotItem.rarity].label}
                           </span>
+                          <span
+                            className={`rounded border px-1 text-[8px] font-black ${
+                              equippedSlotItem.qualityScore >= 95
+                                ? 'border-amber-400/75 bg-amber-950/75 text-amber-200'
+                                : 'border-emerald-500/60 bg-emerald-950/60 text-emerald-200'
+                            }`}
+                          >
+                            Q{Math.round(equippedSlotItem.qualityScore ?? 0)}%
+                          </span>
                           <span className="text-zinc-500">·</span>
                           <span className="text-zinc-300">{SET_MAP[equippedSlotItem.setId]?.name}</span>
                           <span className="text-zinc-500">·</span>
@@ -2006,11 +2040,12 @@ export const HeroScreen: React.FC = () => {
                       aria-label="Urutkan Ganti Gear"
                       value={gearFilter.sortBy}
                       onChange={(e) =>
-                        setGearFilter((f) => ({ ...f, sortBy: e.target.value as 'cp' | 'enhance' | 'stars' }))
+                        setGearFilter((f) => ({ ...f, sortBy: e.target.value as EquipmentSortBy }))
                       }
                       className="rounded-md border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
                     >
                       <option value="cp">Urut: Selisih CP</option>
+                      <option value="quality">Urut: Kualitas</option>
                       <option value="enhance">Urut: Level+</option>
                       <option value="stars">Urut: Bintang</option>
                     </select>
@@ -2079,11 +2114,12 @@ export const HeroScreen: React.FC = () => {
                     aria-label="Urutkan Pasang Gear"
                     value={gearFilter.sortBy}
                     onChange={(e) =>
-                      setGearFilter((f) => ({ ...f, sortBy: e.target.value as 'cp' | 'enhance' | 'stars' }))
+                      setGearFilter((f) => ({ ...f, sortBy: e.target.value as EquipmentSortBy }))
                     }
                     className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
                   >
                     <option value="cp">Urut: CP</option>
+                    <option value="quality">Urut: Kualitas</option>
                     <option value="enhance">Urut: Level+</option>
                     <option value="stars">Urut: Bintang</option>
                   </select>
@@ -2124,6 +2160,39 @@ export const HeroScreen: React.FC = () => {
             )}
           </div>
         </div>
+      )}
+
+      {/* 1-Click Hero Screen Gear Inheritance Shortcut Modal (v3.6.3) */}
+      {pendingEquipInherit && (
+        <EquipInheritModal
+          state={state}
+          heroName={pendingEquipInherit.heroName}
+          donorItem={pendingEquipInherit.donorItem}
+          candidateItem={pendingEquipInherit.candidateItem}
+          suggestion={pendingEquipInherit.suggestion}
+          onConfirmInherit={(opts) => {
+            const res = g.handleEquipWithInheritance(
+              pendingEquipInherit.heroId,
+              pendingEquipInherit.slot,
+              pendingEquipInherit.candidateItem.id,
+              opts,
+            );
+            if (res.ok) {
+              setPendingEquipInherit(null);
+              setEquipSlot(null);
+            }
+          }}
+          onEquipPlain={() => {
+            g.handleEquipItem(
+              pendingEquipInherit.heroId,
+              pendingEquipInherit.slot,
+              pendingEquipInherit.candidateItem.id,
+            );
+            setPendingEquipInherit(null);
+            setEquipSlot(null);
+          }}
+          onClose={() => setPendingEquipInherit(null)}
+        />
       )}
     </div>
   );

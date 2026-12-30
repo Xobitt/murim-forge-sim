@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, ArrowRight, Coins, Flame, Gem, Plus, ShieldCheck, Sparkles, Star, X } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Coins, Flame, Sparkles, Star } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
   GEM_META,
@@ -8,18 +8,23 @@ import {
   RARITY_META,
   SLOT_LABELS,
   buildEquipmentCpMap,
+  canInheritBaseMatch,
   createEquipmentFilter,
   filterAndSortEquipment,
   getEnhanceInfo,
-  getEnhanceTransferPreview,
   getItemEffectiveStats,
   getItemMaxEnhance,
-  getItemMaxSockets,
   getItemPowerScore,
   groupEquipmentDisplayEntries,
+  hasInheritableProgress,
   type EquipmentFilterState,
 } from '../../core/engine';
-import type { CraftedItem, GameState, TransferEnhancePreview } from '../../core/types';
+import type {
+  CraftedItem,
+  GameState,
+  GearInheritanceOptions,
+  GearInheritancePreview,
+} from '../../core/types';
 import { AmbientParticles } from '../../components/AmbientParticles';
 import { EquipmentFilterBar } from '../../components/EquipmentFilterBar';
 import { HoldRepeatButton } from '../../components/HoldRepeatButton';
@@ -31,19 +36,16 @@ import {
 } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
 import { OwnershipBadge } from '../../components/EquipmentMeta';
+import { GearInheritancePanel } from './GearInheritancePanel';
 
 interface Props {
   state: GameState;
   selectedItemId: string | null;
   onSelectItemId: (id: string) => void;
   onEnhance: (itemId: string, useStabilizer: boolean) => { success: boolean; level: number; milestone: boolean } | null;
-  onTransferEnhance: (opts: {
-    donorId: string;
-    targetId: string;
-    mode?: 'transfer' | 'swap';
-    moveGems?: boolean;
-    useScroll?: boolean;
-  }) => { ok: false; error: string } | { ok: true; preview: TransferEnhancePreview };
+  onInheritGear: (
+    opts: GearInheritanceOptions,
+  ) => { ok: false; error: string } | { ok: true; preview: GearInheritancePreview };
   onGoAscension: (itemId: string) => void;
   onToast: (msg: string, tone?: 'amber' | 'jade' | 'crimson') => void;
 }
@@ -53,7 +55,7 @@ export const EnhanceStation: React.FC<Props> = ({
   selectedItemId,
   onSelectItemId,
   onEnhance,
-  onTransferEnhance,
+  onInheritGear,
   onGoAscension,
   onToast,
 }) => {
@@ -63,14 +65,10 @@ export const EnhanceStation: React.FC<Props> = ({
   const [strikeKey, setStrikeKey] = useState(0);
   const [floatPop, setFloatPop] = useState<{ key: number; ok: boolean; text: string } | null>(null);
 
-  // 2-Pedestal Empty-Start Transfer Level state
+  // 2-Pedestal Empty-Start Gear Inheritance state
   const [donorItemId, setDonorItemId] = useState<string | null>(null);
   const [targetItemId, setTargetItemId] = useState<string | null>(null);
   const [activeTransferSlot, setActiveTransferSlot] = useState<'donor' | 'target'>('donor');
-  const [transferMode, setTransferMode] = useState<'transfer' | 'swap'>('transfer');
-  const [moveGems, setMoveGems] = useState(true);
-  const [useScroll, setUseScroll] = useState(true);
-  const [lastTransferNote, setLastTransferNote] = useState<string | null>(null);
 
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
   const freeCount = state.inventory.length - equippedCount;
@@ -105,86 +103,30 @@ export const EnhanceStation: React.FC<Props> = ({
     [state.inventory, targetItemId],
   );
 
-  // Smart single sidebar list adapts strictly to active transfer pedestal while preserving unified filters
+  // Smart single sidebar list adapts strictly to active inheritance pedestal while preserving unified filters
   const sidebarEntries = useMemo(() => {
     if (stationMode === 'enhance') {
       return groupEquipmentDisplayEntries(enhanceSortedItems, equipFilter.stackDuplicates, cpMap);
     }
     if (activeTransferSlot === 'donor') {
-      const donorPool = state.inventory.filter((it) => (it.enhanceLevel ?? 0) >= 1);
-      const sorted = filterAndSortEquipment(
-        donorPool,
-        { ...equipFilter, sortBy: equipFilter.sortBy === 'cp' ? 'enhance' : equipFilter.sortBy },
-        { cpMap },
-      );
+      const donorPool = state.inventory.filter((it) => hasInheritableProgress(it));
+      const sorted = filterAndSortEquipment(donorPool, equipFilter, { cpMap, prioritizeEquipped: true });
       return groupEquipmentDisplayEntries(sorted, false, cpMap);
     }
     if (!donorItem) return [];
-    const targetPool = state.inventory.filter((it) => it.slot === donorItem.slot && it.id !== donorItem.id);
-    const sorted = filterAndSortEquipment(targetPool, { ...equipFilter, slot: 'all' }, { cpMap });
+    const targetPool = state.inventory.filter((it) => canInheritBaseMatch(donorItem, it));
+    const sorted = filterAndSortEquipment(targetPool, { ...equipFilter, slot: 'all', weaponClass: 'all' }, { cpMap });
     return groupEquipmentDisplayEntries(sorted, equipFilter.stackDuplicates, cpMap);
   }, [activeTransferSlot, cpMap, donorItem, enhanceSortedItems, equipFilter, state.inventory, stationMode]);
 
   const selected: CraftedItem | undefined =
     enhanceSortedItems.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
 
-  const effectiveScroll = useScroll && (state.transferScrolls ?? 0) > 0;
-  const activeTransferMode: 'transfer' | 'swap' =
-    donorItem && targetItem && targetItem.enhanceLevel > 0 ? transferMode : 'transfer';
-  const transferPreview = useMemo(
-    () =>
-      donorItem && targetItem
-        ? getEnhanceTransferPreview(donorItem, targetItem, {
-            mode: activeTransferMode,
-            moveGems,
-            useScroll: effectiveScroll,
-          })
-        : null,
-    [activeTransferMode, donorItem, effectiveScroll, moveGems, targetItem],
-  );
-
-  // Estimated CP before -> after for both pedestals once filled (including moved/swapped Spirit Gems)
-  const donorCpBefore = donorItem ? getItemPowerScore(donorItem) : 0;
-  const targetCpBefore = targetItem ? getItemPowerScore(targetItem) : 0;
-  const { donorCpAfter, targetCpAfter } = useMemo(() => {
-    if (!donorItem || !targetItem || !transferPreview?.valid) {
-      return { donorCpAfter: donorCpBefore, targetCpAfter: targetCpBefore };
-    }
-    let donorNewGems = donorItem.gems ?? [];
-    let targetNewGems = targetItem.gems ?? [];
-    if (moveGems) {
-      const donorCap = getItemMaxSockets(donorItem.rarity, donorItem.tier);
-      const targetCap = getItemMaxSockets(targetItem.rarity, targetItem.tier);
-      if (activeTransferMode === 'swap') {
-        donorNewGems = (targetItem.gems ?? []).slice(0, donorCap);
-        targetNewGems = (donorItem.gems ?? []).slice(0, targetCap);
-      } else {
-        const freeSlots = Math.max(0, targetCap - targetNewGems.length);
-        const moved = donorNewGems.slice(0, freeSlots);
-        donorNewGems = [];
-        targetNewGems = [...targetNewGems, ...moved];
-      }
-    }
-    return {
-      donorCpAfter: getItemPowerScore({
-        ...donorItem,
-        enhanceLevel: transferPreview.donorNewLevel,
-        gems: donorNewGems,
-      }),
-      targetCpAfter: getItemPowerScore({
-        ...targetItem,
-        enhanceLevel: transferPreview.targetNewLevel,
-        gems: targetNewGems,
-      }),
-    };
-  }, [activeTransferMode, donorCpBefore, donorItem, moveGems, targetCpBefore, targetItem, transferPreview]);
-
   const enterTransferMode = () => {
     setStationMode('transfer');
     setDonorItemId(null);
     setTargetItemId(null);
     setActiveTransferSlot('donor');
-    setLastTransferNote(null);
   };
 
   const pickContextRef = useRef({ stationMode, activeTransferSlot, targetItem, inventory: state.inventory, onSelectItemId });
@@ -201,7 +143,7 @@ export const EnhanceStation: React.FC<Props> = ({
     if (!it) return;
     if (ctx.activeTransferSlot === 'donor') {
       setDonorItemId(it.id);
-      if (ctx.targetItem && (ctx.targetItem.slot !== it.slot || ctx.targetItem.id === it.id)) {
+      if (ctx.targetItem && !canInheritBaseMatch(it, ctx.targetItem)) {
         setTargetItemId(null);
       }
       setActiveTransferSlot('target');
@@ -287,7 +229,7 @@ export const EnhanceStation: React.FC<Props> = ({
             {stationMode === 'enhance'
               ? 'Pilih Equipment'
               : activeTransferSlot === 'donor'
-                ? 'Pilih Donor (+1+)'
+                ? 'Pilih Donor (Asal)'
                 : donorItem
                   ? `Pilih Penerima (${SLOT_LABELS[donorItem.slot]})`
                   : 'Pilih Donor Dulu'}
@@ -330,10 +272,10 @@ export const EnhanceStation: React.FC<Props> = ({
                 {stationMode === 'enhance'
                   ? 'Belum ada equipment.'
                   : activeTransferSlot === 'donor'
-                    ? 'Belum ada equipment berlevel +1 ke atas untuk dijadikan Donor.'
+                    ? 'Belum ada equipment berprogres untuk dijadikan Donor.'
                     : !donorItem
-                      ? 'Ketuk Slot Donor di kiri panggung dan pilih equipment +1+ terlebih dahulu.'
-                      : `Tidak ada ${SLOT_LABELS[donorItem.slot]} lain untuk dijadikan Penerima.`}
+                      ? 'Ketuk Slot Donor di kiri panggung lalu pilih equipment asal terlebih dahulu.'
+                      : `Tidak ada ${SLOT_LABELS[donorItem.slot]} cocok lain untuk dijadikan Penerima.`}
               </div>
             )}
           </div>
@@ -369,7 +311,7 @@ export const EnhanceStation: React.FC<Props> = ({
               }`}
             >
               <ArrowLeftRight className="h-3.5 w-3.5" />
-              <span>Transfer Level</span>
+              <span>Pewarisan Gear</span>
               <span className="rounded bg-black/75 border border-sky-400/40 px-1.5 text-[9px] text-sky-200">
                 {state.transferScrolls ?? 0} Gulungan
               </span>
@@ -377,323 +319,29 @@ export const EnhanceStation: React.FC<Props> = ({
           </div>
 
         {stationMode === 'transfer' ? (
-          <div className="flex flex-1 flex-col justify-start gap-2.5">
-            {lastTransferNote && (
-              <div className="rounded-xl border border-emerald-400/60 bg-emerald-950/60 px-3 py-1.5 text-center text-[11px] font-bold text-emerald-100">
-                {lastTransferNote}
-              </div>
-            )}
-
-            <div className="rounded-2xl border border-sky-500/35 bg-black/55 p-3 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="font-display text-sm font-bold text-sky-200">
-                    Altar Pewarisan Level (Non-Destruktif · 0% Gagal)
-                  </h3>
-                  <p className="text-[10px] text-zinc-400">
-                    Donor <strong>TIDAK hancur</strong>! Ketuk slot di bawah lalu pilih item dari daftar kiri. Kelebihan cap bintang di-refund 80% Batu+.
-                  </p>
-                </div>
-                {donorItem && targetItem && targetItem.enhanceLevel > 0 && (
-                  <div className="inline-flex rounded-lg border border-zinc-700 bg-black/70 p-0.5 text-[9px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setTransferMode('transfer')}
-                      className={`rounded-md px-2 py-1 ${activeTransferMode === 'transfer' ? 'bg-sky-500 text-black' : 'text-zinc-400'}`}
-                    >
-                      Transfer
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTransferMode('swap')}
-                      className={`rounded-md px-2 py-1 ${activeTransferMode === 'swap' ? 'bg-amber-400 text-black' : 'text-zinc-400'}`}
-                    >
-                      Tukar Level
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* 2 Interactive Empty-Start Pedestals + Center Swap Button */}
-              <div className="grid grid-cols-[1fr_auto_1fr] items-stretch gap-2">
-                {/* Left Pedestal: DONOR */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setActiveTransferSlot('donor')}
-                  onKeyDown={(e) => e.key === 'Enter' && setActiveTransferSlot('donor')}
-                  className={`relative flex min-h-[118px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2.5 text-center transition-all ${
-                    activeTransferSlot === 'donor'
-                      ? 'border-amber-400 bg-amber-950/35 shadow-[0_0_18px_rgba(251,191,36,0.28)]'
-                      : 'border-zinc-700/80 bg-black/60 hover:border-amber-400/60'
-                  }`}
-                >
-                  {donorItem && (
-                    <button
-                      type="button"
-                      aria-label="Kosongkan Donor"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDonorItemId(null);
-                        setTargetItemId(null);
-                        setActiveTransferSlot('donor');
-                      }}
-                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-700 bg-black/85 text-zinc-300 hover:border-rose-400 hover:text-rose-300"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-
-                  {donorItem ? (
-                    <>
-                      <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[8px] font-black uppercase text-amber-300">
-                        Donor (Utuh)
-                      </span>
-                      <div className={`rpg-slot relative flex h-14 w-14 items-center justify-center rounded-xl border-2 p-1.5 ${RARITY_META[donorItem.rarity].border}`}>
-                        <ItemIcon icon={donorItem.icon} tint={donorItem.tint} alt={donorItem.name} className="h-full w-full" />
-                        <span className="absolute right-0.5 top-0.5 rounded bg-black/95 px-1 text-[8px] font-black text-amber-300">
-                          +{donorItem.enhanceLevel}
-                        </span>
-                      </div>
-                      <div className="w-full truncate text-[11px] font-bold text-[#f2ece1]">{donorItem.name}</div>
-                      <div className="text-[9px] text-zinc-400">
-                        {SLOT_LABELS[donorItem.slot]} · ★{donorItem.stars ?? 0} · CP {donorCpBefore.toLocaleString('id-ID')}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-dashed border-amber-400/65 bg-amber-950/30 text-amber-300">
-                        <Plus className="h-5 w-5" />
-                      </div>
-                      <div className="text-[11px] font-bold text-amber-200">+ Pilih Donor (+1 ke atas)</div>
-                      <div className="text-[9px] text-zinc-400">Ketuk lalu pilih item di daftar kiri</div>
-                    </>
-                  )}
-                </div>
-
-                {/* Center Direction / Swap Control */}
-                <div className="flex flex-col items-center justify-center gap-1.5">
-                  {donorItem && targetItem ? (
-                    <button
-                      type="button"
-                      onClick={handleSwapPedestals}
-                      title="Tukar posisi Donor & Penerima"
-                      className="btn-murim-obsidian flex h-10 w-10 items-center justify-center rounded-full border border-sky-400/70 text-sky-200 hover:border-amber-400"
-                    >
-                      <ArrowLeftRight className="h-4 w-4" />
-                    </button>
-                  ) : (
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full border border-zinc-800 bg-black/60 text-zinc-500">
-                      <ArrowRight className="h-4 w-4" />
-                    </div>
-                  )}
-                  <span className="text-[8px] font-bold uppercase text-sky-300">
-                    {donorItem && targetItem ? '⇄ Tukar' : 'Wariskan'}
-                  </span>
-                </div>
-
-                {/* Right Pedestal: TARGET / PENERIMA */}
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setActiveTransferSlot('target')}
-                  onKeyDown={(e) => e.key === 'Enter' && setActiveTransferSlot('target')}
-                  className={`relative flex min-h-[118px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2.5 text-center transition-all ${
-                    activeTransferSlot === 'target'
-                      ? 'border-emerald-400 bg-emerald-950/35 shadow-[0_0_18px_rgba(52,211,153,0.28)]'
-                      : 'border-zinc-700/80 bg-black/60 hover:border-emerald-400/60'
-                  }`}
-                >
-                  {targetItem && (
-                    <button
-                      type="button"
-                      aria-label="Kosongkan Penerima"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setTargetItemId(null);
-                        setActiveTransferSlot('target');
-                      }}
-                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full border border-zinc-700 bg-black/85 text-zinc-300 hover:border-rose-400 hover:text-rose-300"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-
-                  {targetItem ? (
-                    <>
-                      <span className="rounded bg-emerald-500/20 px-1.5 py-0.2 text-[8px] font-black uppercase text-emerald-300">
-                        Penerima ({SLOT_LABELS[targetItem.slot]})
-                      </span>
-                      <div className={`rpg-slot relative flex h-14 w-14 items-center justify-center rounded-xl border-2 p-1.5 ${RARITY_META[targetItem.rarity].border}`}>
-                        <ItemIcon icon={targetItem.icon} tint={targetItem.tint} alt={targetItem.name} className="h-full w-full" />
-                        <span className="absolute right-0.5 top-0.5 rounded bg-black/95 px-1 text-[8px] font-black text-emerald-300">
-                          +{targetItem.enhanceLevel}
-                        </span>
-                      </div>
-                      <div className="w-full truncate text-[11px] font-bold text-[#f2ece1]">{targetItem.name}</div>
-                      <div className="text-[9px] text-zinc-400">
-                        Cap +{getItemMaxEnhance(targetItem.stars ?? 0)} · ★{targetItem.stars ?? 0} · CP {targetCpBefore.toLocaleString('id-ID')}
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-dashed border-emerald-400/65 bg-emerald-950/30 text-emerald-300">
-                        <Plus className="h-5 w-5" />
-                      </div>
-                      <div className="text-[11px] font-bold text-emerald-200">
-                        + Pilih Penerima {donorItem ? `(${SLOT_LABELS[donorItem.slot]})` : '(Slot Sama)'}
-                      </div>
-                      <div className="text-[9px] text-zinc-400">
-                        {donorItem ? 'Pilih dari daftar kiri' : 'Isi Slot Donor terlebih dahulu'}
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              {/* Before -> After Preview & Controls (Active ONLY when both pedestals are filled) */}
-              {donorItem && targetItem ? (
-                <div className="space-y-2 border-t border-zinc-800/90 pt-2.5">
-                  {transferPreview?.valid ? (
-                    <>
-                      {/* Before -> After Level & Estimated CP Delta for both items */}
-                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                        <div className="rounded-xl border border-amber-500/30 bg-black/60 px-2.5 py-2 text-[10px]">
-                          <div className="font-bold text-amber-300 truncate">{donorItem.name} (Donor)</div>
-                          <div className="mt-0.5 flex items-center justify-between text-zinc-300">
-                            <span>Level: +{transferPreview.donorOldLevel} → <strong className="text-sky-300">+{transferPreview.donorNewLevel}</strong></span>
-                            <span className="font-bold text-zinc-300">
-                              CP {donorCpBefore.toLocaleString('id-ID')} →{' '}
-                              <span className={donorCpAfter >= donorCpBefore ? 'text-emerald-300' : 'text-amber-300'}>
-                                {donorCpAfter.toLocaleString('id-ID')}
-                              </span>
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="rounded-xl border border-emerald-500/35 bg-black/60 px-2.5 py-2 text-[10px]">
-                          <div className="font-bold text-emerald-300 truncate">{targetItem.name} (Penerima)</div>
-                          <div className="mt-0.5 flex items-center justify-between text-zinc-300">
-                            <span>Level: +{transferPreview.targetOldLevel} → <strong className="text-emerald-300">+{transferPreview.targetNewLevel}</strong></span>
-                            <span className="font-bold text-zinc-300">
-                              CP {targetCpBefore.toLocaleString('id-ID')} →{' '}
-                              <span className={targetCpAfter >= targetCpBefore ? 'text-emerald-300' : 'text-rose-300'}>
-                                {targetCpAfter.toLocaleString('id-ID')}
-                              </span>
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Refund 80% Cap Overflow Banner */}
-                      {transferPreview.refundedStones > 0 && (
-                        <div className="flex items-start gap-2 rounded-xl border border-amber-400/60 bg-amber-950/45 px-3 py-1.5 text-[10px] text-amber-100">
-                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
-                          <span>
-                            Level Donor melebihi batas bintang Penerima (+{transferPreview.targetCap}). Selisih level dikembalikan{' '}
-                            <strong className="text-emerald-300">+{transferPreview.refundedStones} Batu Penguatan (Refund 80%)</strong> ke Tas!
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Options: Move Spirit Gems & Use Transfer Scroll vs Gold */}
-                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-black/55 px-2.5 py-1.5 text-[10px] text-zinc-200">
-                          <span className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              checked={moveGems}
-                              onChange={(e) => setMoveGems(e.target.checked)}
-                              className="h-3.5 w-3.5 accent-emerald-400"
-                            />
-                            <Gem className="h-3.5 w-3.5 text-emerald-300" />
-                            <span>Ikut Pindahkan Batu Roh ({donorItem.gems?.length ?? 0})</span>
-                          </span>
-                        </label>
-
-                        <label className="flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-sky-500/40 bg-black/55 px-2.5 py-1.5 text-[10px] text-zinc-200">
-                          <span className="inline-flex items-center gap-1.5">
-                            <input
-                              type="checkbox"
-                              checked={effectiveScroll}
-                              disabled={(state.transferScrolls ?? 0) <= 0}
-                              onChange={(e) => setUseScroll(e.target.checked)}
-                              className="h-3.5 w-3.5 accent-sky-400"
-                            />
-                            <img src={ITEM_ICONS.transfer_scroll} alt="Gulungan" className="h-4 w-4 object-contain" />
-                            <span>Pakai 1× Gulungan Pewarisan</span>
-                          </span>
-                          <strong className={(state.transferScrolls ?? 0) > 0 ? 'text-sky-300' : 'text-zinc-500'}>
-                            {state.transferScrolls ?? 0}
-                          </strong>
-                        </label>
-                      </div>
-
-                      {/* Cost & Execute */}
-                      <div className="flex items-center justify-between rounded-xl border border-zinc-800 bg-black/60 px-3 py-1.5 text-[11px]">
-                        <span className="text-zinc-400">Biaya Pewarisan:</span>
-                        {effectiveScroll ? (
-                          <strong className="text-sky-300">1× Gulungan Pewarisan (Gratis Gold &amp; Batu+)</strong>
-                        ) : (
-                          <span className="inline-flex items-center gap-2 font-bold">
-                            <span className={state.gold >= transferPreview.goldCost ? 'text-amber-300' : 'text-rose-400'}>
-                              {transferPreview.goldCost.toLocaleString('id-ID')}g
-                            </span>
-                            <span className={(state.materials.enhance_stone ?? 0) >= transferPreview.stoneCost ? 'text-zinc-200' : 'text-rose-400'}>
-                              +{transferPreview.stoneCost} Batu+
-                            </span>
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        disabled={
-                          !effectiveScroll &&
-                          (state.gold < transferPreview.goldCost ||
-                            (state.materials.enhance_stone ?? 0) < transferPreview.stoneCost)
-                        }
-                        onClick={() => {
-                          const res = onTransferEnhance({
-                            donorId: donorItem.id,
-                            targetId: targetItem.id,
-                            mode: activeTransferMode,
-                            moveGems,
-                            useScroll: effectiveScroll,
-                          });
-                          if (res.ok) {
-                            setLastTransferNote(
-                              `${donorItem.name} (+${res.preview.donorOldLevel} → +${res.preview.donorNewLevel}) · ${targetItem.name} (+${res.preview.targetOldLevel} → +${res.preview.targetNewLevel})${
-                                res.preview.refundedStones > 0 ? ` · Refund +${res.preview.refundedStones} Batu+` : ''
-                              }`,
-                            );
-                            setDonorItemId(null);
-                            setTargetItemId(null);
-                            setActiveTransferSlot('donor');
-                          }
-                        }}
-                        className="btn-murim-jade inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl font-display text-xs sm:text-sm font-bold disabled:opacity-40"
-                      >
-                        <ArrowLeftRight className="h-4 w-4" />
-                        <span>
-                          {activeTransferMode === 'swap' ? 'Tukar' : 'Transfer'} Level (+{transferPreview.donorOldLevel} → +{transferPreview.targetNewLevel})
-                        </span>
-                      </button>
-                    </>
-                  ) : (
-                    <div className="rounded-xl border border-rose-500/45 bg-rose-950/35 px-3 py-2 text-center text-[11px] font-semibold text-rose-200">
-                      {transferPreview?.error ?? 'Donor harus memiliki level +1 ke atas (atau tekan ⇄ Tukar).'}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-xl border border-dashed border-zinc-800 bg-black/40 px-3 py-4 text-center text-[11px] text-zinc-400">
-                  Isi kedua altar (<strong className="text-amber-300">Donor</strong> &amp;{' '}
-                  <strong className="text-emerald-300">Penerima</strong>) untuk melihat pratinjau perubahan Level, estimasi CP, dan refund 80% Batu Penguatan.
-                </div>
-              )}
-            </div>
-          </div>
+          <GearInheritancePanel
+            state={state}
+            donorItem={donorItem}
+            targetItem={targetItem}
+            activeSlot={activeTransferSlot}
+            onSelectActiveSlot={setActiveTransferSlot}
+            onClearDonor={() => {
+              setDonorItemId(null);
+              setTargetItemId(null);
+              setActiveTransferSlot('donor');
+            }}
+            onClearTarget={() => {
+              setTargetItemId(null);
+              setActiveTransferSlot('target');
+            }}
+            onSwapPedestals={handleSwapPedestals}
+            onInheritGear={onInheritGear}
+            onCompleteReset={() => {
+              setDonorItemId(null);
+              setTargetItemId(null);
+              setActiveTransferSlot('donor');
+            }}
+          />
         ) : selected && info && currentStats ? (
           <>
             {/* Centerpiece Stage */}
@@ -711,7 +359,10 @@ export const EnhanceStation: React.FC<Props> = ({
               </div>
               <div className="text-[10px] text-zinc-400">
                 <span style={{ color: RARITY_META[selected.rarity].color }}>{RARITY_META[selected.rarity].label}</span>
-                {' · '}{SLOT_LABELS[selected.slot]} · T{selected.tier}
+                {' · '}{SLOT_LABELS[selected.slot]} · T{selected.tier} ·{' '}
+                <strong className={selected.qualityScore >= 95 ? 'text-amber-300' : 'text-emerald-300'}>
+                  Kualitas {Math.round(selected.qualityScore ?? 0)}%
+                </strong>
               </div>
 
               {/* Rotating Aura Ring + Item Pedestal + Floating Feedback */}

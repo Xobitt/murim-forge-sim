@@ -102,7 +102,7 @@ export const ForgeHubScreen: React.FC = () => {
             selectedItemId={g.forgeSelectedItemId}
             onSelectItemId={g.setForgeSelectedItemId}
             onEnhance={g.handleEnhance}
-            onTransferEnhance={g.handleTransferEnhance}
+            onInheritGear={g.handleInheritGear}
             onGoAscension={(id) => g.openWorkshopForItem('ascension', id)}
             onToast={g.pushToast}
           />

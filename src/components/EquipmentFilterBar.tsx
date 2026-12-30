@@ -256,6 +256,7 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
             className={selectCls}
           >
             <option value="cp">Urut: CP</option>
+            <option value="quality">Urut: Kualitas</option>
             <option value="enhance">Urut: +Lv</option>
             <option value="stars">Urut: ★</option>
             <option value="rarity">Urut: Rarity</option>

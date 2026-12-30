@@ -29,6 +29,7 @@ import {
   getItemMaxSockets,
   getSalvageYield,
   incrementQuestProgressPure,
+  inheritGearPure,
   salvageAutoPure,
   salvageBulkItemsPure,
   transferEnhanceLevelPure,
@@ -46,6 +47,8 @@ import type {
   BlueprintDef,
   CraftedItem,
   GameState,
+  GearInheritanceOptions,
+  GearInheritancePreview,
   GemExtractionSummary,
   GemKind,
   GemTransmuteSummary,
@@ -495,6 +498,38 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     setState(stateRef.current);
   }, [setState, stateRef]);
 
+  const handleInheritGear = useCallback(
+    (
+      opts: GearInheritanceOptions,
+    ): { ok: false; error: string } | { ok: true; preview: GearInheritancePreview } => {
+      const res = inheritGearPure(stateRef.current, opts);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      audioEngine.playGong('grand');
+      const parts: string[] = [];
+      if (res.preview.transferStars) parts.push(`★${res.preview.targetNewStars}`);
+      if (res.preview.transferLevel) parts.push(`+${res.preview.targetNewLevel}`);
+      if (res.preview.transferGems) parts.push(`Batu Roh`);
+      if (res.preview.transferSubStats) parts.push(`Sub-Stat`);
+      const refundNote =
+        res.preview.refundedStones > 0 ? ` (+${res.preview.refundedStones} Batu+ refund 80%)` : '';
+      const bagNote =
+        res.preview.gemsReturnedToBag > 0
+          ? ` · ${res.preview.gemsReturnedToBag} Batu kembali ke Laci`
+          : '';
+      pushToast(
+        `Pewarisan Gear berhasil (${parts.join(' · ')})!${refundNote}${bagNote}`,
+        'jade',
+      );
+      return { ok: true, preview: res.preview };
+    },
+    [pushToast, setState, stateRef],
+  );
+
   const handleTransferEnhance = useCallback(
     (opts: {
       donorId: string;
@@ -586,6 +621,7 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
     handleCompleteForge,
     handleToggleLock,
     handleEnhance,
+    handleInheritGear,
     handleTransferEnhance,
     handleAscendItem,
     handleToggleSubStatLock,

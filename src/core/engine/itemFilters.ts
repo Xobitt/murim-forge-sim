@@ -3,7 +3,7 @@ import { GEM_KINDS, getItemPowerScore } from './enhance';
 import { getItemWeaponClass } from './roleStats';
 
 export type EquipmentStatusFilter = 'all' | 'equipped' | 'free';
-export type EquipmentSortBy = 'cp' | 'enhance' | 'stars' | 'rarity' | 'tier' | 'price';
+export type EquipmentSortBy = 'cp' | 'quality' | 'enhance' | 'stars' | 'rarity' | 'tier' | 'price';
 
 export interface EquipmentFilterState {
   status: EquipmentStatusFilter;
@@ -154,6 +154,9 @@ export function filterAndSortEquipment(
     const cpB = cpMap.get(b.id) ?? 0;
     let primary = 0;
     switch (filter.sortBy) {
+      case 'quality':
+        primary = (b.qualityScore ?? 0) - (a.qualityScore ?? 0);
+        break;
       case 'enhance':
         primary = (b.enhanceLevel ?? 0) - (a.enhanceLevel ?? 0);
         break;
@@ -240,7 +243,9 @@ export function groupEquipmentDisplayEntries(
     } else {
       existing.stackCount += 1;
       existing.stackedIds.push(item.id);
-      if (cp > existing.cp) {
+      const qCur = item.qualityScore ?? 0;
+      const qBest = existing.item.qualityScore ?? 0;
+      if (qCur > qBest || (qCur === qBest && cp > existing.cp)) {
         existing.item = item;
         existing.cp = cp;
       }

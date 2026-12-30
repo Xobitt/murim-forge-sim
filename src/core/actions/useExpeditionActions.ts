@@ -21,6 +21,7 @@ import {
   claimAllAbyssMilestonesPure,
   claimAllWorldBossMilestonesPure,
   claimWorldBossMilestonePure,
+  equipWithInheritancePure,
   getHeroAwakeningInfo,
   getHeroRequiredWeaponClass,
   incrementQuestProgressPure,
@@ -30,7 +31,16 @@ import {
   upgradeHeroSkillPure,
 } from '../engine';
 import { services } from '../../services';
-import type { DungeonDifficulty, GameState, SlotId, SquadId, SquadPresetId, SquadState } from '../types';
+import type {
+  DungeonDifficulty,
+  GameState,
+  GearInheritanceOptions,
+  GearInheritancePreview,
+  SlotId,
+  SquadId,
+  SquadPresetId,
+  SquadState,
+} from '../types';
 import type { ActionDeps } from './types';
 
 function consumeOrRestockQiPill(prev: GameState): {
@@ -185,6 +195,38 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
       };
     });
   }, [pushToast, setState, stateRef]);
+
+  const handleEquipWithInheritance = useCallback(
+    (
+      heroId: string,
+      slot: SlotId,
+      candidateId: string,
+      inheritOpts?: Omit<GearInheritanceOptions, 'donorId' | 'targetId'> | null,
+    ): { ok: false; error: string } | { ok: true; preview: GearInheritancePreview | null } => {
+      const res = equipWithInheritancePure(stateRef.current, heroId, slot, candidateId, inheritOpts);
+      if (!res.ok) {
+        pushToast(res.error, 'crimson');
+        return res;
+      }
+      stateRef.current = res.state;
+      setState(res.state);
+      if (res.preview) {
+        audioEngine.playGong('grand');
+        const parts: string[] = [];
+        if (res.preview.transferStars) parts.push(`★${res.preview.targetNewStars}`);
+        if (res.preview.transferLevel) parts.push(`+${res.preview.targetNewLevel}`);
+        if (res.preview.transferGems) parts.push('Batu Roh');
+        if (res.preview.transferSubStats) parts.push('Sub-Stat');
+        const bagNote =
+          res.preview.gemsReturnedToBag > 0
+            ? ` · ${res.preview.gemsReturnedToBag} Batu masuk Laci`
+            : '';
+        pushToast(`Dipasang & diwariskan (${parts.join(' · ')})!${bagNote}`, 'jade');
+      }
+      return { ok: true, preview: res.preview };
+    },
+    [pushToast, setState, stateRef],
+  );
 
   const handleAutoEquipHero = useCallback((heroId: string) => {
     setState((prev) => autoEquipHeroPure(prev, heroId));
@@ -509,6 +551,7 @@ export function useExpeditionActions({ stateRef, setState, pushToast, playRepeat
     handleSaveSquadPreset,
     handleApplySquadPreset,
     handleEquipItem,
+    handleEquipWithInheritance,
     handleAutoEquipHero,
     handleUnequipAllHero,
     handleAwakenHero,

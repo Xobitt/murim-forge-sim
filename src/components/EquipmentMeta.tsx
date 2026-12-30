@@ -92,6 +92,20 @@ export const EquipmentBadgeRow: React.FC<{ item: CraftedItem }> = ({ item }) => 
       >
         {rMeta.label}
       </span>
+      {(item.qualityScore ?? 0) > 0 && (
+        <span
+          title={`Kualitas Tempa ${Math.round(item.qualityScore)}% (mempengaruhi stat dasar equipment)`}
+          className={`rounded border px-1 py-0.2 text-[8px] font-black ${
+            item.qualityScore >= 95
+              ? 'border-amber-400/75 bg-amber-950/75 text-amber-200'
+              : item.qualityScore >= 85
+                ? 'border-emerald-500/65 bg-emerald-950/65 text-emerald-200'
+                : 'border-zinc-700 bg-zinc-900/80 text-zinc-300'
+          }`}
+        >
+          Q{Math.round(item.qualityScore)}%
+        </span>
+      )}
       <OwnershipBadge item={item} compact />
       {item.locked && (
         <span className="inline-flex items-center gap-0.5 rounded border border-amber-400/50 bg-amber-950/60 px-1 py-0.2 font-bold text-amber-300">

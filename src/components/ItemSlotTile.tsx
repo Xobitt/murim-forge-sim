@@ -56,7 +56,9 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
     const wMeta = wClass ? WEAPON_CLASS_META[wClass] : null;
     const stackSuffix = stackCount > 1 ? ` (×${stackCount})` : '';
     const wSuffix = wMeta ? ` · ${wMeta.name} (${wMeta.roleLabel})` : '';
-    const tooltip = `[T${item.tier} ${rMeta.label}] ${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''}${stackSuffix}${wSuffix} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
+    const qPct = Math.round(item.qualityScore ?? 0);
+    const qSuffix = qPct > 0 ? ` · Kualitas ${qPct}%` : '';
+    const tooltip = `[T${item.tier} ${rMeta.label}] ${item.name}${item.enhanceLevel > 0 ? ` +${item.enhanceLevel}` : ''}${stars > 0 ? ` ★${stars}` : ''}${qSuffix}${stackSuffix}${wSuffix} · CP ${cp.toLocaleString('id-ID')}${hero ? ` · Dipakai: ${hero.name}` : ' · Bebas'}`;
 
     const handlePress = () => {
       if (onSelect) onSelect(item.id);
@@ -111,18 +113,33 @@ export const ItemSlotTile: React.FC<Props> = React.memo(
             )}
           </div>
 
-          {/* Top-right: Independent 6-tier +N Enhance pill OR ×N duplicate stack pill */}
-          {item.enhanceLevel > 0 ? (
-            <span
-              className={`pointer-events-none absolute right-1 top-1 z-10 rounded border px-1 py-0 text-[8.5px] font-black leading-tight ${getEnhanceBadgeClass(item.enhanceLevel)}`}
-            >
-              +{item.enhanceLevel}
-            </span>
-          ) : stackCount > 1 ? (
-            <span className="pointer-events-none absolute right-1 top-1 z-10 rounded border border-amber-400/65 bg-black/92 px-1 py-0 text-[8.5px] font-black leading-tight text-amber-200">
-              ×{stackCount}
-            </span>
-          ) : null}
+          {/* Top-right: Independent 6-tier +N Enhance pill OR ×N duplicate stack pill + micro Quality Q% */}
+          <div className="pointer-events-none absolute right-1 top-1 z-10 flex flex-col items-end gap-0.5">
+            {item.enhanceLevel > 0 ? (
+              <span
+                className={`rounded border px-1 py-0 text-[8.5px] font-black leading-tight ${getEnhanceBadgeClass(item.enhanceLevel)}`}
+              >
+                +{item.enhanceLevel}
+              </span>
+            ) : stackCount > 1 ? (
+              <span className="rounded border border-amber-400/65 bg-black/92 px-1 py-0 text-[8.5px] font-black leading-tight text-amber-200">
+                ×{stackCount}
+              </span>
+            ) : null}
+            {qPct > 0 && (
+              <span
+                className={`rounded border bg-black/88 px-0.5 py-0 text-[6.5px] font-black leading-tight ${
+                  qPct >= 95
+                    ? 'border-amber-400/75 text-amber-300'
+                    : qPct >= 85
+                      ? 'border-emerald-500/60 text-emerald-300'
+                      : 'border-zinc-700/80 text-zinc-400'
+                }`}
+              >
+                Q{qPct}
+              </span>
+            )}
+          </div>
 
           {/* Center Item Icon (zero per-tile CSS drop-shadow filter pass) */}
           <ItemIcon
