@@ -35,12 +35,14 @@ import type {
 } from '../../core/types';
 import { ItemIcon, getTierBadgeClass } from '../../components/ItemCard';
 import { OwnershipBadge } from '../../components/EquipmentMeta';
+import { GearComparePanel } from '../../components/GearComparePanel';
 
 interface Props {
   state: GameState;
   donorItem: CraftedItem | undefined;
   targetItem: CraftedItem | undefined;
   activeSlot: 'donor' | 'target';
+  matchHeroId?: string;
   onSelectActiveSlot: (slot: 'donor' | 'target') => void;
   onClearDonor: () => void;
   onClearTarget: () => void;
@@ -66,6 +68,7 @@ export const GearInheritancePanel: React.FC<Props> = ({
   donorItem,
   targetItem,
   activeSlot,
+  matchHeroId,
   onSelectActiveSlot,
   onClearDonor,
   onClearTarget,
@@ -398,6 +401,38 @@ export const GearInheritancePanel: React.FC<Props> = ({
         {/* 4 Modular Layer Checkboxes + Transparent Before -> After Preview */}
         {donorItem && targetItem && preview ? (
           <div className="space-y-2.5 border-t border-zinc-800/90 pt-2.5">
+            {/* Direction Guard Banner when Donor (+0 ★0) is weaker than Recipient (+90 ★5) */}
+            {((donorItem.enhanceLevel ?? 0) < (targetItem.enhanceLevel ?? 0) ||
+              ((donorItem.enhanceLevel ?? 0) === (targetItem.enhanceLevel ?? 0) &&
+                (donorItem.stars ?? 0) < (targetItem.stars ?? 0))) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/65 bg-amber-950/45 px-3 py-1.5 text-[10px] text-amber-100">
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-300" />
+                  <span>
+                    Perhatian: <strong>Penerima (+{targetItem.enhanceLevel} ★{targetItem.stars ?? 0})</strong> lebih tinggi dari{' '}
+                    <strong>Donor (+{donorItem.enhanceLevel} ★{donorItem.stars ?? 0})</strong>!
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={onSwapPedestals}
+                  className="rounded-lg border border-amber-300/75 bg-amber-500/25 px-2 py-0.5 text-[9.5px] font-black text-amber-100 hover:bg-amber-500/40"
+                >
+                  ⇄ Balik Arah
+                </button>
+              </div>
+            )}
+
+            {/* 3-Block Side-by-Side Comparison (Base Stats vs Sub-Stats vs Gems) */}
+            <GearComparePanel
+              leftItem={donorItem}
+              rightItem={targetItem}
+              leftLabel="Donor"
+              rightLabel="Penerima"
+              heroId={targetItem.equippedBy ?? donorItem.equippedBy ?? matchHeroId ?? null}
+              compact
+            />
+
             {/* 4 Layer Cards */}
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
               {/* Layer 1: Enhance Level */}

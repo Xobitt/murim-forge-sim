@@ -72,6 +72,7 @@ import {
   getSquadFrontHeroIds,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  scoreItemForHeroPure,
   shouldOfferEquipInheritance,
   type EquipInheritanceSuggestion,
   type EquipmentFilterState,
@@ -88,6 +89,7 @@ import {
   getTierBadgeClass,
 } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
+import { GearComparePanel } from '../../components/GearComparePanel';
 import { HeroArtifactLegionPanel, HeroMeridianPillPanel } from './HeroProgressionPanels';
 import { EquipInheritModal } from './EquipInheritModal';
 import { InnerArtSlotPanel } from './InnerArtSlotPanel';
@@ -114,6 +116,7 @@ export const HeroScreen: React.FC = () => {
   const [selectedHeroId, setSelectedHeroId] = useState<string>('kael');
   const [detailTab, setDetailTab] = useState<'gear' | 'skills' | 'meridian' | 'artifact'>('gear');
   const [equipSlot, setEquipSlot] = useState<SlotId | null>(null);
+  const [inspectedCandidateId, setInspectedCandidateId] = useState<string | null>(null);
   const [pendingEquipInherit, setPendingEquipInherit] = useState<{
     heroId: string;
     heroName: string;
@@ -124,13 +127,14 @@ export const HeroScreen: React.FC = () => {
   } | null>(null);
 
   useEffect(() => {
+    setInspectedCandidateId(null);
     if (!equipSlot) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setEquipSlot(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [equipSlot]);
+  }, [equipSlot, selectedHeroId]);
 
   const squads = state.squads ?? [];
   const activeSquad = squads[0];
@@ -259,9 +263,26 @@ export const HeroScreen: React.FC = () => {
     const pool = state.inventory.filter(
       (it) => it.slot === equipSlot && !it.equippedBy && canHeroEquipItem(selectedHero.id, it),
     );
-    const sorted = filterAndSortEquipment(pool, { ...gearFilter, slot: 'all', status: 'all' }, { cpMap });
-    return groupEquipmentDisplayEntries(sorted, gearFilter.stackDuplicates, cpMap);
+    const sorted = filterAndSortEquipment(
+      pool,
+      { ...gearFilter, slot: 'all', status: 'all', matchHeroId: selectedHero.id },
+      { cpMap, matchHeroId: selectedHero.id },
+    );
+    return groupEquipmentDisplayEntries(sorted, gearFilter.stackDuplicates, cpMap, selectedHero.id);
   }, [cpMap, equipSlot, gearFilter, selectedHero.id, state.inventory]);
+
+  const candidateMatchMap = useMemo(() => {
+    const m = new Map<string, ReturnType<typeof scoreItemForHeroPure>>();
+    for (const e of slotCandidateEntries) {
+      m.set(e.item.id, scoreItemForHeroPure(e.item, selectedHero.id));
+    }
+    return m;
+  }, [selectedHero.id, slotCandidateEntries]);
+
+  const inspectedCandidate: CraftedItem | null = useMemo(() => {
+    if (!inspectedCandidateId) return null;
+    return slotCandidateEntries.find((e) => e.item.id === inspectedCandidateId)?.item ?? null;
+  }, [inspectedCandidateId, slotCandidateEntries]);
 
   const handleQuickEquip = useCallback(
     (itemId: string) => {
@@ -283,6 +304,22 @@ export const HeroScreen: React.FC = () => {
       setEquipSlot(null);
     },
     [equipSlot, equippedSlotItem, g, selectedHero.id, selectedHero.name, state.inventory],
+  );
+
+  const handleCandidateClick = useCallback(
+    (itemId: string) => {
+      if (equippedSlotItem) {
+        // Click once to compare side-by-side; click again on already-selected item to equip/inherit immediately!
+        if (inspectedCandidateId === itemId) {
+          handleQuickEquip(itemId);
+        } else {
+          setInspectedCandidateId(itemId);
+        }
+        return;
+      }
+      handleQuickEquip(itemId);
+    },
+    [equippedSlotItem, handleQuickEquip, inspectedCandidateId],
   );
 
   return (
@@ -2059,25 +2096,43 @@ export const HeroScreen: React.FC = () => {
                       className="rounded-md border border-zinc-700 bg-zinc-950 px-1 py-0.5 text-[9px] text-zinc-200 outline-none"
                     >
                       <option value="cp">Urut: Selisih CP</option>
+                      <option value="heroMatch">★ Urut: Cocok {selectedHero.name}</option>
                       <option value="quality">Urut: Kualitas</option>
                       <option value="enhance">Urut: Level+</option>
                       <option value="stars">Urut: Bintang</option>
                     </select>
                   </div>
-                  <div className="flex-1 overflow-y-auto pr-1 min-h-0">
+                  <div className="mb-1 text-[9px] text-zinc-400 shrink-0">
+                    Klik 1× item untuk <strong>bandingkan Stat Dasar &amp; Sub-Stat</strong> · Klik 2× atau tekan tombol di bawah untuk Pasang/Wariskan.
+                  </div>
+                  <div className="flex-1 overflow-y-auto pr-1 min-h-0 space-y-2">
                     {slotCandidateEntries.length > 0 ? (
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                         {slotCandidateEntries.map((entry) => {
                           const delta = entry.cp - equippedSlotCp;
+                          const hm = candidateMatchMap.get(entry.item.id);
+                          const badge =
+                            gearFilter.sortBy === 'heroMatch' && hm?.compatible
+                              ? hm.shortBadge
+                              : delta >= 0
+                                ? `+${delta.toLocaleString('id-ID')}`
+                                : delta.toLocaleString('id-ID');
                           return (
                             <ItemSlotTile
                               key={entry.item.id}
                               item={entry.item}
-                              onSelect={handleQuickEquip}
+                              selected={inspectedCandidate?.id === entry.item.id}
+                              onSelect={handleCandidateClick}
                               powerScore={entry.cp}
                               stackCount={entry.stackCount}
-                              badgeText={delta >= 0 ? `+${delta.toLocaleString('id-ID')}` : delta.toLocaleString('id-ID')}
-                              badgeTone={delta >= 0 ? 'emerald' : 'amber'}
+                              badgeText={badge}
+                              badgeTone={
+                                gearFilter.sortBy === 'heroMatch'
+                                  ? (hm && hm.matchedLines >= 3 ? 'emerald' : 'amber')
+                                  : delta >= 0
+                                    ? 'emerald'
+                                    : 'amber'
+                              }
                             />
                           );
                         })}
@@ -2085,6 +2140,32 @@ export const HeroScreen: React.FC = () => {
                     ) : (
                       <div className="py-10 text-center text-xs text-zinc-500">
                         Tidak ada {SLOT_LABELS[equipSlot]} bebas cocok di Tas.
+                      </div>
+                    )}
+
+                    {/* Instant Side-by-Side Comparison when user clicks a candidate item */}
+                    {inspectedCandidate && (
+                      <div className="space-y-1.5 pt-1 border-t border-zinc-800">
+                        <GearComparePanel
+                          leftItem={equippedSlotItem}
+                          rightItem={inspectedCandidate}
+                          leftLabel="Terpasang"
+                          rightLabel="Kandidat"
+                          heroId={selectedHero.id}
+                          compact
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleQuickEquip(inspectedCandidate.id)}
+                          className="btn-murim-jade inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-xl font-display text-xs font-bold"
+                        >
+                          <Wand2 className="h-3.5 w-3.5" />
+                          <span>
+                            {shouldOfferEquipInheritance(equippedSlotItem, inspectedCandidate)
+                              ? 'Pakai & Wariskan Progres Gear Ini'
+                              : 'Pasang Gear Ini'}
+                          </span>
+                        </button>
                       </div>
                     )}
                   </div>
@@ -2133,6 +2214,7 @@ export const HeroScreen: React.FC = () => {
                     className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-1 text-[10px] text-zinc-200 outline-none"
                   >
                     <option value="cp">Urut: CP</option>
+                    <option value="heroMatch">★ Urut: Cocok {selectedHero.name}</option>
                     <option value="quality">Urut: Kualitas</option>
                     <option value="enhance">Urut: Level+</option>
                     <option value="stars">Urut: Bintang</option>
@@ -2152,17 +2234,26 @@ export const HeroScreen: React.FC = () => {
                 <div className="flex-1 overflow-y-auto pr-1 min-h-0">
                   {slotCandidateEntries.length > 0 ? (
                     <div className="grid grid-cols-4 gap-2 sm:grid-cols-5">
-                      {slotCandidateEntries.map((entry) => (
-                        <ItemSlotTile
-                          key={entry.item.id}
-                          item={entry.item}
-                          onSelect={handleQuickEquip}
-                          powerScore={entry.cp}
-                          stackCount={entry.stackCount}
-                          badgeText={`CP ${entry.cp.toLocaleString('id-ID')}`}
-                          badgeTone="amber"
-                        />
-                      ))}
+                      {slotCandidateEntries.map((entry) => {
+                        const hm = candidateMatchMap.get(entry.item.id);
+                        return (
+                          <ItemSlotTile
+                            key={entry.item.id}
+                            item={entry.item}
+                            onSelect={handleQuickEquip}
+                            powerScore={entry.cp}
+                            stackCount={entry.stackCount}
+                            badgeText={
+                              gearFilter.sortBy === 'heroMatch' && hm?.compatible
+                                ? hm.shortBadge
+                                : `CP ${entry.cp.toLocaleString('id-ID')}`
+                            }
+                            badgeTone={
+                              gearFilter.sortBy === 'heroMatch' && hm && hm.matchedLines >= 3 ? 'emerald' : 'amber'
+                            }
+                          />
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="py-10 text-center text-xs text-zinc-500">

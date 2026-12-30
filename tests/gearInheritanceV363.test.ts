@@ -5,6 +5,7 @@ import {
   MIXED_GEM_RESONANCE,
   TEAM_COMP_GUIDES,
   applyMetaTeamCompPure,
+  compareTwoItemsPure,
   computeHeroStats,
   createCraftedItem,
   createEquipmentFilter,
@@ -19,12 +20,14 @@ import {
   getGearInheritancePreview,
   getHeroEquippedInnerArt,
   getItemPowerScore,
+  getScaledBaseStatsOnly,
   getSquadFrontHeroIds,
   groupEquipmentDisplayEntries,
   hasInheritableProgress,
   inheritGearPure,
   previewGemFormationEquipPure,
   resolveItemGemFormation,
+  scoreItemForHeroPure,
   shouldOfferEquipInheritance,
   unsocketAllGemsPure,
 } from '../src/core/engine';
@@ -215,12 +218,15 @@ describe('v3.6.3 Modular Non-Destructive Gear Inheritance & Quality Visibility',
     equipped84.enhanceLevel = 90;
     equipped84.equippedBy = 'kael';
     equipped84.gems = [createGem('jade', 5, 0), createGem('jade', 5, 0), createGem('jade', 5, 0)];
+    equipped84.subStats = equipped84.subStats.map((s) => ({ ...s, grade: 'SSS' }));
     const fresh99 = createCraftedItem(BLUEPRINT_MAP.ps_armor, 99, 5, 'mythic');
     fresh99.stars = 0;
     fresh99.enhanceLevel = 0;
+    fresh99.subStats = fresh99.subStats.map((s) => ({ ...s, grade: 'B' }));
     const plain80 = createCraftedItem(BLUEPRINT_MAP.ps_armor, 80, 5, 'mythic');
     plain80.stars = 0;
     plain80.enhanceLevel = 0;
+    plain80.subStats = plain80.subStats.map((s) => ({ ...s, grade: 'B' }));
     st.inventory = [equipped84, plain80, fresh99];
     st.heroLoadouts.kael = { armor: equipped84.id };
     const cpBefore = computeHeroStats(st, 'kael').cp;
@@ -365,5 +371,77 @@ describe('v3.6.3 Modular Non-Destructive Gear Inheritance & Quality Visibility',
     expect(teamRes.appliedCount).toBe(5);
     expect(teamRes.missingHeroNames).toHaveLength(1);
     expect(getSquadFrontHeroIds(teamRes.state.squads[0]).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('8. v3.6.3c Pure Scaled Base Stats Separation, Side-by-Side Comparison & Smart Hero Matcher (49 Mythic Sorting)', () => {
+    // 8A. getScaledBaseStatsOnly strictly excludes Sub-Stats and Spirit Gems!
+    const chestLongDi = createCraftedItem(BLUEPRINT_MAP.ps_armor, 100, 5, 'mythic');
+    chestLongDi.stars = 5;
+    chestLongDi.enhanceLevel = 90;
+    chestLongDi.gems = [createGem('ruby', 5, 4), createGem('ruby', 5, 4), createGem('ruby', 5, 4)];
+    chestLongDi.subStats = [
+      { key: 'defPct', label: 'DEF', value: 15, suffix: '%', grade: 'SSS', locked: false },
+      { key: 'hpPct', label: 'HP', value: 15, suffix: '%', grade: 'SSS', locked: false },
+      { key: 'vitPct', label: 'VIT', value: 14, suffix: '%', grade: 'SSS', locked: false },
+      { key: 'dmgRed', label: 'Reduksi DMG', value: 10, suffix: '%', grade: 'SSS', locked: false },
+    ];
+    const chestLyra = createCraftedItem(BLUEPRINT_MAP.ps_armor, 100, 5, 'mythic');
+    chestLyra.stars = 5;
+    chestLyra.enhanceLevel = 90;
+    chestLyra.gems = [createGem('amethyst', 5, 4), createGem('amethyst', 5, 4), createGem('topaz', 5, 4)];
+
+    const baseLongDi = getScaledBaseStatsOnly(chestLongDi);
+    const baseLyra = getScaledBaseStatsOnly(chestLyra);
+    // Pure baseStats are 100% IDENTICAL — Ruby's ATK%/CRIT/CritDMG NEVER leak into baseStats!
+    expect(baseLongDi.atkPct).toBeUndefined();
+    expect(baseLongDi.crit).toBeUndefined();
+    expect(baseLongDi.def).toBe(baseLyra.def);
+    expect(baseLongDi.hp).toBe(baseLyra.hp);
+    expect(baseLongDi.dmgRed).toBe(baseLyra.dmgRed);
+
+    // 8B. compareTwoItemsPure flags identical Q100 baseStats, compares Q84 vs Q100 deltas, & catches inverted Donor->Target!
+    const cmpSame = compareTwoItemsPure(chestLongDi, chestLyra, 'lyra');
+    expect(cmpSame.baseStatsIdentical).toBe(true);
+    expect(cmpSame.leftSealName).toBe('Segel Pembantai');
+    expect(cmpSame.rightSealName).toBe('Segel Tabib Abadi');
+
+    const fresh84 = createCraftedItem(BLUEPRINT_MAP.ps_armor, 84, 5, 'mythic');
+    const cmpDiff = compareTwoItemsPure(fresh84, chestLongDi, 'kael');
+    expect(cmpDiff.baseStatsIdentical).toBe(false);
+    expect(cmpDiff.qualityDelta).toBe(16);
+    expect(cmpDiff.donorWeakerThanTarget).toBe(true);
+
+    // 8C. Smart Hero Matcher lifts the 4/4 SSS Long Di Dragon Glaive to #1 out of 49 identical T5 Mythic Q100 Glaives!
+    const glaives = Array.from({ length: 48 }, () => {
+      const g = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 100, 5, 'mythic');
+      g.subStats = [
+        { key: 'acc', label: 'Akurasi', value: 6, suffix: '%', grade: 'B', locked: false },
+        { key: 'defPct', label: 'DEF', value: 6, suffix: '%', grade: 'B', locked: false },
+        { key: 'hpPct', label: 'HP', value: 6, suffix: '%', grade: 'A', locked: false },
+        { key: 'dmgRed', label: 'Reduksi DMG', value: 4, suffix: '%', grade: 'B', locked: false },
+      ];
+      return g;
+    });
+    const godRollLongDi = createCraftedItem(BLUEPRINT_MAP.ps_weapon, 100, 5, 'mythic');
+    godRollLongDi.subStats = [
+      { key: 'atkPct', label: 'ATK', value: 15, suffix: '%', grade: 'SSS', locked: false },
+      { key: 'strPct', label: 'STR', value: 14, suffix: '%', grade: 'SSS', locked: false },
+      { key: 'armorPen', label: 'Penetrasi', value: 14, suffix: '%', grade: 'SSS', locked: false },
+      { key: 'critDmg', label: 'Crit DMG', value: 28, suffix: '%', grade: 'SSS', locked: false },
+    ];
+    const all49 = [...glaives, godRollLongDi];
+    const sorted = filterAndSortEquipment(
+      all49,
+      createEquipmentFilter({ sortBy: 'heroMatch', matchHeroId: 'long_di' }),
+    );
+    expect(sorted[0].id).toBe(godRollLongDi.id);
+    const topScore = scoreItemForHeroPure(godRollLongDi, 'long_di');
+    expect(topScore.compatible).toBe(true);
+    expect(topScore.matchedLines).toBe(4);
+    expect(topScore.highGradeMatches).toBe(4);
+    expect(topScore.shortBadge).toBe('4/4★');
+    // Incompatible weapon check (Dragon Glaive on Kael Tank)
+    expect(scoreItemForHeroPure(godRollLongDi, 'kael').compatible).toBe(false);
+    expect(scoreItemForHeroPure(godRollLongDi, 'kael').matchScore).toBe(-1);
   });
 });

@@ -2,6 +2,8 @@ import React from 'react';
 import { Layers, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_EQUIPMENT_FILTER,
+  HEROES,
+  ROLE_MAP,
   WEAPON_CLASS_META,
   WEAPON_CLASS_ORDER,
   isEquipmentFilterActive,
@@ -24,6 +26,7 @@ interface Props {
   hideSlotFilter?: boolean;
   hideStarFilter?: boolean;
   hideStackToggle?: boolean;
+  hideHeroMatcher?: boolean;
   allowPriceSort?: boolean;
 }
 
@@ -50,6 +53,7 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
     hideSlotFilter = false,
     hideStarFilter = false,
     hideStackToggle = false,
+    hideHeroMatcher = false,
     allowPriceSort = false,
   }) => {
     const active = isEquipmentFilterActive(value, baseline);
@@ -194,6 +198,33 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
           </div>
         )}
 
+        {/* Row 2c: Smart Hero Matcher Selector (v3.6.3c — ranks 50+ identical items by Hero Sub-Stat priority!) */}
+        {!hideHeroMatcher && (
+          <div className="flex min-w-0 items-center gap-1">
+            <select
+              aria-label="Cocokkan Equipment untuk Hero"
+              value={value.matchHeroId ?? ''}
+              onChange={(e) => {
+                const hid = e.target.value;
+                patch({
+                  matchHeroId: hid,
+                  sortBy: hid ? 'heroMatch' : value.sortBy === 'heroMatch' ? 'cp' : value.sortBy,
+                });
+              }}
+              className={`${selectCls} ${
+                value.matchHeroId ? 'border-amber-400/75 text-amber-200 bg-amber-950/35' : ''
+              }`}
+            >
+              <option value="">★ Cocokkan Hero: Off</option>
+              {HEROES.map((h) => (
+                <option key={h.id} value={h.id}>
+                  ★ Cocok: {h.name} ({ROLE_MAP[h.roleId]?.name ?? h.role})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Row 3: Rarity | Tier | Stars | SortBy (2x2 grid in compact mode for crisp readable selects) */}
         <div className={`grid gap-1 min-w-0 ${selectCols}`}>
           <select
@@ -256,6 +287,7 @@ export const EquipmentFilterBar: React.FC<Props> = React.memo(
             className={selectCls}
           >
             <option value="cp">Urut: CP</option>
+            {value.matchHeroId && <option value="heroMatch">Urut: Cocok Hero</option>}
             <option value="quality">Urut: Kualitas</option>
             <option value="enhance">Urut: +Lv</option>
             <option value="stars">Urut: ★</option>

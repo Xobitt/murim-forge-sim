@@ -8,6 +8,7 @@ import {
   Info,
   Lock,
   Package,
+  Scale,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -19,6 +20,7 @@ import { audioEngine } from '../../core/audio';
 import { useGame } from '../../core/GameContext';
 import { useTick } from '../../core/TickContext';
 import {
+  ALL_EQUIPMENT_STAT_META,
   EVENT_MAP,
   GEM_META,
   HEROES,
@@ -28,11 +30,13 @@ import {
   MATERIALS,
   POTIONS,
   RARITY_META,
+  ROLE_MAP,
   SET_MAP,
   SETS,
   SLOT_LABELS,
   SUBSTAT_GRADE_META,
   buildEquipmentCpMap,
+  canHeroEquipItem,
   createEquipmentFilter,
   createGemFilter,
   filterAndSortEquipment,
@@ -47,6 +51,7 @@ import {
   getSalvageYield,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  scoreItemForHeroPure,
   SUBSTAT_POOL_MAP,
   type EquipmentFilterState,
   type GemFilterState,
@@ -63,6 +68,7 @@ import {
   getTierBadgeClass,
 } from '../../components/ItemCard';
 import { ItemSlotTile } from '../../components/ItemSlotTile';
+import { GearComparePanel } from '../../components/GearComparePanel';
 
 const BAG_CATEGORY_PILLS: { id: MaterialBagCategory; label: string }[] = [
   { id: 'all', label: 'Semua' },
@@ -98,6 +104,8 @@ export const InventoryTab: React.FC = () => {
   const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
   const [bagCat, setBagCat] = useState<MaterialBagCategory>('all');
   const [selectedId, setSelectedId] = useState<string | null>(state.inventory[0]?.id ?? null);
+  const [compareHeroId, setCompareHeroId] = useState<string>('');
+  const [showCompare, setShowCompare] = useState<boolean>(false);
 
   const event = EVENT_MAP[state.eventId];
   const equippedCount = useMemo(() => state.inventory.filter((i) => !!i.equippedBy).length, [state.inventory]);
@@ -109,14 +117,51 @@ export const InventoryTab: React.FC = () => {
     const bySet =
       setFilter === 'all' ? state.inventory : state.inventory.filter((it) => it.setId === setFilter);
     const sorted = filterAndSortEquipment(bySet, equipFilter, { cpMap });
-    return groupEquipmentDisplayEntries(sorted, equipFilter.stackDuplicates, cpMap);
+    return groupEquipmentDisplayEntries(
+      sorted,
+      equipFilter.stackDuplicates,
+      cpMap,
+      equipFilter.matchHeroId || undefined,
+    );
   }, [cpMap, equipFilter, setFilter, state.inventory]);
+
+  const invHeroMatchMap = useMemo(() => {
+    const hid = equipFilter.matchHeroId;
+    if (!hid) return null;
+    const m = new Map<string, ReturnType<typeof scoreItemForHeroPure>>();
+    for (const e of filteredEntries) {
+      m.set(e.item.id, scoreItemForHeroPure(e.item, hid));
+    }
+    return m;
+  }, [equipFilter.matchHeroId, filteredEntries]);
 
   const selected =
     state.inventory.find((i) => i.id === selectedId) ?? filteredEntries[0]?.item;
   const selectedStats = selected ? getItemEffectiveStats(selected) : null;
   const selectedSet = selected ? SET_MAP[selected.setId] : null;
   const salvageYield = selected ? getSalvageYield(selected, event) : null;
+
+  const compatibleCompareHeroes = useMemo(() => {
+    if (!selected) return [];
+    return HEROES.filter((h) => canHeroEquipItem(h.id, selected));
+  }, [selected]);
+
+  const activeCompareHeroId = useMemo(() => {
+    if (!selected || compatibleCompareHeroes.length === 0) return '';
+    if (compareHeroId && compatibleCompareHeroes.some((h) => h.id === compareHeroId)) return compareHeroId;
+    if (equipFilter.matchHeroId && compatibleCompareHeroes.some((h) => h.id === equipFilter.matchHeroId)) {
+      return equipFilter.matchHeroId;
+    }
+    const wearing = compatibleCompareHeroes.find((h) => Boolean(state.heroLoadouts[h.id]?.[selected.slot]));
+    return wearing?.id ?? compatibleCompareHeroes[0].id;
+  }, [compareHeroId, compatibleCompareHeroes, equipFilter.matchHeroId, selected, state.heroLoadouts]);
+
+  const compareHeroEquippedItem = useMemo(() => {
+    if (!selected || !activeCompareHeroId) return null;
+    const eqId = state.heroLoadouts[activeCompareHeroId]?.[selected.slot];
+    if (!eqId || eqId === selected.id) return null;
+    return state.inventory.find((i) => i.id === eqId) ?? null;
+  }, [activeCompareHeroId, selected, state.heroLoadouts, state.inventory]);
 
   const stackedGems = useMemo(() => filterAndSortGems(state.gems, gemFilter), [gemFilter, state.gems]);
 
@@ -271,18 +316,26 @@ export const InventoryTab: React.FC = () => {
             {filteredEntries.length > 0 ? (
               <div className="flex-1 overflow-y-auto pr-1 min-h-0">
                 <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7">
-                  {filteredEntries.map((entry) => (
-                    <ItemSlotTile
-                      key={entry.item.id}
-                      item={entry.item}
-                      selected={selected?.id === entry.item.id || entry.stackedIds.includes(selected?.id ?? '')}
-                      onSelect={setSelectedId}
-                      powerScore={entry.cp}
-                      stackCount={entry.stackCount}
-                      badgeText={`CP ${entry.cp.toLocaleString('id-ID')}`}
-                      badgeTone="amber"
-                    />
-                  ))}
+                  {filteredEntries.map((entry) => {
+                    const hm = invHeroMatchMap?.get(entry.item.id);
+                    return (
+                      <ItemSlotTile
+                        key={entry.item.id}
+                        item={entry.item}
+                        selected={selected?.id === entry.item.id || entry.stackedIds.includes(selected?.id ?? '')}
+                        onSelect={setSelectedId}
+                        powerScore={entry.cp}
+                        stackCount={entry.stackCount}
+                        badgeText={
+                          hm && hm.compatible
+                            ? hm.shortBadge
+                            : `CP ${entry.cp.toLocaleString('id-ID')}`
+                        }
+                        badgeTone={hm && hm.compatible && hm.matchedLines >= 3 ? 'emerald' : 'amber'}
+                        dimmed={Boolean(hm && !hm.compatible)}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             ) : (
@@ -320,6 +373,15 @@ export const InventoryTab: React.FC = () => {
                           T{selected.tier}
                         </span>
                         <span className="font-bold" style={{ color: RARITY_META[selected.rarity].color }}>{RARITY_META[selected.rarity].label}</span>
+                        <span
+                          className={`rounded border px-1 text-[8px] font-black ${
+                            selected.qualityScore >= 95
+                              ? 'border-amber-400/75 bg-amber-950/75 text-amber-200'
+                              : 'border-emerald-500/60 bg-emerald-950/60 text-emerald-200'
+                          }`}
+                        >
+                          Q{Math.round(selected.qualityScore ?? 0)}%
+                        </span>
                         <span>· {SLOT_LABELS[selected.slot]}</span>
                         {(selected.stars ?? 0) > 0 && (
                           <span className={selected.stars >= 4 ? 'text-rose-300 font-bold' : 'text-amber-300 font-bold'}>
@@ -386,30 +448,76 @@ export const InventoryTab: React.FC = () => {
                   );
                 })()}
 
-                {/* Stats */}
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/50 p-2 text-[11px]">
-                  {selectedStats.pAtk > 0 && <StatRow label="P.ATK" value={`+${selectedStats.pAtk}`} />}
-                  {selectedStats.mAtk > 0 && <StatRow label="M.ATK" value={`+${selectedStats.mAtk}`} />}
-                  {selectedStats.pAtkPct > 0 && <StatRow label="P.ATK %" value={`+${selectedStats.pAtkPct}%`} accent />}
-                  {selectedStats.mAtkPct > 0 && <StatRow label="M.ATK %" value={`+${selectedStats.mAtkPct}%`} accent />}
-                  {selectedStats.atkPct > 0 && <StatRow label="ATK %" value={`+${selectedStats.atkPct}%`} accent />}
-                  {selectedStats.pDef > 0 && <StatRow label="P.DEF" value={`+${selectedStats.pDef}`} />}
-                  {selectedStats.mDef > 0 && <StatRow label="M.DEF" value={`+${selectedStats.mDef}`} />}
-                  {selectedStats.pDefPct > 0 && <StatRow label="P.DEF %" value={`+${selectedStats.pDefPct}%`} />}
-                  {selectedStats.mDefPct > 0 && <StatRow label="M.DEF %" value={`+${selectedStats.mDefPct}%`} />}
-                  {selectedStats.defPct > 0 && <StatRow label="DEF %" value={`+${selectedStats.defPct}%`} />}
-                  {selectedStats.hp > 0 && <StatRow label="HP" value={`+${selectedStats.hp}`} />}
-                  {selectedStats.hpPct > 0 && <StatRow label="HP %" value={`+${selectedStats.hpPct}%`} />}
-                  {selectedStats.crit > 0 && <StatRow label="CRIT" value={`+${selectedStats.crit}%`} />}
-                  {selectedStats.critDmg > 0 && <StatRow label="Crit DMG" value={`+${selectedStats.critDmg}%`} accent />}
-                  {selectedStats.armorPen > 0 && <StatRow label="Penetrasi" value={`+${selectedStats.armorPen}%`} accent />}
-                  {selectedStats.dmgRed > 0 && <StatRow label="Reduksi" value={`+${selectedStats.dmgRed}%`} />}
-                  {selectedStats.acc > 0 && <StatRow label="Akurasi" value={`+${selectedStats.acc}%`} />}
-                  {selectedStats.eva > 0 && <StatRow label="Hindaran" value={`+${selectedStats.eva}%`} />}
-                  {selectedStats.spd > 0 && <StatRow label="SPD" value={`+${selectedStats.spd}`} />}
-                  {selectedStats.bossDmg > 0 && <StatRow label="Boss" value={`+${selectedStats.bossDmg}%`} accent />}
-                  {selectedStats.lifesteal > 0 && <StatRow label="Steal" value={`+${selectedStats.lifesteal}%`} accent />}
+                {/* Complete Effective Stats (ALL 26 RPG Stats — zero hidden!) */}
+                <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-black/50 p-2 text-[10.5px]">
+                  {ALL_EQUIPMENT_STAT_META.filter(({ key }) => (selectedStats[key] ?? 0) > 0).map(
+                    ({ key, label, suffix }) => (
+                      <StatRow
+                        key={key}
+                        label={label}
+                        value={`+${(selectedStats[key] ?? 0).toLocaleString('id-ID')}${suffix}`}
+                        accent={
+                          key === 'atkPct' ||
+                          key === 'critDmg' ||
+                          key === 'armorPen' ||
+                          key === 'skillDmgPct' ||
+                          key === 'healingPowerPct' ||
+                          key === 'lifesteal' ||
+                          key === 'bossDmg'
+                        }
+                      />
+                    ),
+                  )}
                 </div>
+
+                {/* Compare With Hero's Equipped Gear (v3.6.3c) */}
+                {compatibleCompareHeroes.length > 0 && (
+                  <div className="rounded-xl border border-sky-500/35 bg-sky-950/15 p-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setShowCompare((v) => !v)}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-sky-200 hover:text-sky-100"
+                      >
+                        <Scale className="h-3.5 w-3.5 text-sky-300" />
+                        <span>{showCompare ? 'Tutup Perbandingan Gear ▴' : 'Bandingkan dgn Gear Hero ▾'}</span>
+                      </button>
+                      <select
+                        aria-label="Pilih Hero Pembanding"
+                        value={activeCompareHeroId}
+                        onChange={(e) => {
+                          setCompareHeroId(e.target.value);
+                          setShowCompare(true);
+                        }}
+                        className="rounded-md border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 text-[9px] font-semibold text-zinc-200 outline-none"
+                      >
+                        {compatibleCompareHeroes.map((h) => (
+                          <option key={h.id} value={h.id}>
+                            {h.name} ({ROLE_MAP[h.roleId]?.name ?? h.role})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    {showCompare && activeCompareHeroId && (
+                      compareHeroEquippedItem ? (
+                        <GearComparePanel
+                          leftItem={compareHeroEquippedItem}
+                          rightItem={selected}
+                          leftLabel={`Dipakai ${HEROES.find((h) => h.id === activeCompareHeroId)?.name ?? 'Hero'}`}
+                          rightLabel="Item Tas Ini"
+                          heroId={activeCompareHeroId}
+                          compact
+                        />
+                      ) : (
+                        <div className="rounded-lg border border-zinc-800 bg-black/55 px-2.5 py-1.5 text-[9.5px] text-zinc-300">
+                          {selected.equippedBy === activeCompareHeroId
+                            ? 'Item ini sudah terpasang pada Hero tersebut.'
+                            : `${HEROES.find((h) => h.id === activeCompareHeroId)?.name ?? 'Hero'} belum memakai ${SLOT_LABELS[selected.slot]} — skor cocok: ${scoreItemForHeroPure(selected, activeCompareHeroId).verdictLabel}.`}
+                        </div>
+                      )
+                    )}
+                  </div>
+                )}
 
                 {/* Gacha Potential Sub-Stats (B–SSS) */}
                 {(selected.subStats?.length ?? 0) > 0 && (

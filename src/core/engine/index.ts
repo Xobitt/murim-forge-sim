@@ -2,6 +2,7 @@ export * from './constants';
 export * from './economyConfig';
 export * from './roleStats';
 export * from './enhance';
+export * from './gearCompare';
 export * from './gearInheritance';
 export * from './gemFormations';
 export * from './crafting';

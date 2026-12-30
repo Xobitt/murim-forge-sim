@@ -1,14 +1,17 @@
 import type { CraftedItem, Customer, GemKind, RarityId, SlotId, SpiritGem, WeaponClass } from '../types';
 import { GEM_KINDS, getItemPowerScore } from './enhance';
+import { scoreItemForHeroPure } from './gearCompare';
 import { getItemWeaponClass } from './roleStats';
 
 export type EquipmentStatusFilter = 'all' | 'equipped' | 'free';
-export type EquipmentSortBy = 'cp' | 'quality' | 'enhance' | 'stars' | 'rarity' | 'tier' | 'price';
+export type EquipmentSortBy = 'cp' | 'heroMatch' | 'quality' | 'enhance' | 'stars' | 'rarity' | 'tier' | 'price';
 
 export interface EquipmentFilterState {
   status: EquipmentStatusFilter;
   slot: 'all' | SlotId;
   weaponClass?: 'all' | WeaponClass;
+  /** Optional Hero ID for Smart Hero Matcher sorting & compatibility scoring (v3.6.3c) */
+  matchHeroId?: string;
   rarity: 'all' | RarityId;
   tier: 'all' | 1 | 2 | 3 | 4 | 5;
   stars: 'all' | 0 | 1 | 2 | 3 | 4 | 5;
@@ -55,6 +58,7 @@ export const DEFAULT_EQUIPMENT_FILTER: EquipmentFilterState = {
   status: 'all',
   slot: 'all',
   weaponClass: 'all',
+  matchHeroId: '',
   rarity: 'all',
   tier: 'all',
   stars: 'all',
@@ -74,6 +78,7 @@ export function isEquipmentFilterActive(
     filter.status !== baseline.status ||
     filter.slot !== baseline.slot ||
     (filter.weaponClass ?? 'all') !== (baseline.weaponClass ?? 'all') ||
+    (filter.matchHeroId ?? '') !== (baseline.matchHeroId ?? '') ||
     filter.rarity !== baseline.rarity ||
     filter.tier !== baseline.tier ||
     filter.stars !== baseline.stars ||
@@ -118,11 +123,13 @@ export function filterAndSortEquipment(
     cpMap?: Map<string, number>;
     priceFn?: (item: CraftedItem) => number;
     prioritizeEquipped?: boolean;
+    matchHeroId?: string;
   },
 ): CraftedItem[] {
   const cpMap = ctx?.cpMap ?? buildEquipmentCpMap(items);
   const priceFn = ctx?.priceFn;
   const prioritizeEquipped = Boolean(ctx?.prioritizeEquipped);
+  const activeHeroId = ctx?.matchHeroId || filter.matchHeroId || '';
 
   const filtered = items.filter((it) => {
     if (filter.status === 'equipped' && !it.equippedBy) return false;
@@ -144,6 +151,12 @@ export function filterAndSortEquipment(
   if (priceCache && priceFn) {
     for (const it of filtered) priceCache.set(it.id, priceFn(it));
   }
+  const heroScoreCache =
+    activeHeroId && filter.sortBy === 'heroMatch'
+      ? new Map<string, number>(
+          filtered.map((it) => [it.id, scoreItemForHeroPure(it, activeHeroId).matchScore]),
+        )
+      : null;
 
   return filtered.sort((a, b) => {
     if (prioritizeEquipped) {
@@ -154,6 +167,13 @@ export function filterAndSortEquipment(
     const cpB = cpMap.get(b.id) ?? 0;
     let primary = 0;
     switch (filter.sortBy) {
+      case 'heroMatch':
+        if (heroScoreCache) {
+          primary = (heroScoreCache.get(b.id) ?? 0) - (heroScoreCache.get(a.id) ?? 0);
+        } else {
+          primary = cpB - cpA;
+        }
+        break;
       case 'quality':
         primary = (b.qualityScore ?? 0) - (a.qualityScore ?? 0);
         break;
@@ -208,6 +228,7 @@ export function groupEquipmentDisplayEntries(
   sortedItems: CraftedItem[],
   stackDuplicates: boolean,
   cpMap?: Map<string, number>,
+  matchHeroId?: string,
 ): EquipmentDisplayEntry[] {
   const scores = cpMap ?? buildEquipmentCpMap(sortedItems);
   if (!stackDuplicates) {
@@ -221,6 +242,15 @@ export function groupEquipmentDisplayEntries(
 
   const out: EquipmentDisplayEntry[] = [];
   const stackByKey = new Map<string, EquipmentDisplayEntry>();
+  const matchCache = matchHeroId ? new Map<string, number>() : null;
+  const getMatch = (it: CraftedItem): number => {
+    if (!matchCache || !matchHeroId) return 0;
+    const cached = matchCache.get(it.id);
+    if (cached !== undefined) return cached;
+    const sc = scoreItemForHeroPure(it, matchHeroId).matchScore;
+    matchCache.set(it.id, sc);
+    return sc;
+  };
 
   for (const item of sortedItems) {
     const cp = scores.get(item.id) ?? getItemPowerScore(item);
@@ -243,9 +273,14 @@ export function groupEquipmentDisplayEntries(
     } else {
       existing.stackCount += 1;
       existing.stackedIds.push(item.id);
+      const mCur = getMatch(item);
+      const mBest = getMatch(existing.item);
       const qCur = item.qualityScore ?? 0;
       const qBest = existing.item.qualityScore ?? 0;
-      if (qCur > qBest || (qCur === qBest && cp > existing.cp)) {
+      if (
+        mCur > mBest ||
+        (mCur === mBest && (qCur > qBest || (qCur === qBest && cp > existing.cp)))
+      ) {
         existing.item = item;
         existing.cp = cp;
       }

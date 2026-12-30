@@ -1,22 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeftRight, ArrowRight, Coins, Flame, Sparkles, Star } from 'lucide-react';
+import { ArrowLeftRight, ArrowRight, Coins, Flame, Lock, Sparkles, Star } from 'lucide-react';
 import { audioEngine } from '../../core/audio';
 import {
+  ALL_EQUIPMENT_STAT_META,
   GEM_META,
   ITEM_ICONS,
   MATERIAL_MAP,
   RARITY_META,
   SLOT_LABELS,
+  SUBSTAT_GRADE_META,
   buildEquipmentCpMap,
   canInheritBaseMatch,
   createEquipmentFilter,
   filterAndSortEquipment,
   getEnhanceInfo,
-  getItemEffectiveStats,
+  getGemStatLabel,
   getItemMaxEnhance,
   getItemPowerScore,
+  getScaledBaseStatsOnly,
   groupEquipmentDisplayEntries,
   hasInheritableProgress,
+  resolveItemGemFormation,
+  scoreItemForHeroPure,
   type EquipmentFilterState,
 } from '../../core/engine';
 import type {
@@ -105,19 +110,30 @@ export const EnhanceStation: React.FC<Props> = ({
 
   // Smart single sidebar list adapts strictly to active inheritance pedestal while preserving unified filters
   const sidebarEntries = useMemo(() => {
+    const heroId = equipFilter.matchHeroId || undefined;
     if (stationMode === 'enhance') {
-      return groupEquipmentDisplayEntries(enhanceSortedItems, equipFilter.stackDuplicates, cpMap);
+      return groupEquipmentDisplayEntries(enhanceSortedItems, equipFilter.stackDuplicates, cpMap, heroId);
     }
     if (activeTransferSlot === 'donor') {
       const donorPool = state.inventory.filter((it) => hasInheritableProgress(it));
       const sorted = filterAndSortEquipment(donorPool, equipFilter, { cpMap, prioritizeEquipped: true });
-      return groupEquipmentDisplayEntries(sorted, false, cpMap);
+      return groupEquipmentDisplayEntries(sorted, false, cpMap, heroId);
     }
     if (!donorItem) return [];
     const targetPool = state.inventory.filter((it) => canInheritBaseMatch(donorItem, it));
     const sorted = filterAndSortEquipment(targetPool, { ...equipFilter, slot: 'all', weaponClass: 'all' }, { cpMap });
-    return groupEquipmentDisplayEntries(sorted, equipFilter.stackDuplicates, cpMap);
+    return groupEquipmentDisplayEntries(sorted, equipFilter.stackDuplicates, cpMap, heroId);
   }, [activeTransferSlot, cpMap, donorItem, enhanceSortedItems, equipFilter, state.inventory, stationMode]);
+
+  const heroMatchMap = useMemo(() => {
+    const hid = equipFilter.matchHeroId;
+    if (!hid) return null;
+    const m = new Map<string, ReturnType<typeof scoreItemForHeroPure>>();
+    for (const e of sidebarEntries) {
+      m.set(e.item.id, scoreItemForHeroPure(e.item, hid));
+    }
+    return m;
+  }, [equipFilter.matchHeroId, sidebarEntries]);
 
   const selected: CraftedItem | undefined =
     enhanceSortedItems.find((i) => i.id === selectedItemId) ?? enhanceSortedItems[0];
@@ -163,15 +179,25 @@ export const EnhanceStation: React.FC<Props> = ({
   const canUseStab = !!selected && selected.enhanceLevel >= 9 && (state.consumables.stabilizer ?? 0) > 0;
   const info = selected ? getEnhanceInfo(selected, useStabilizer && canUseStab) : null;
 
-  const currentStats = selected ? getItemEffectiveStats(selected) : null;
+  const currentBaseStats = selected ? getScaledBaseStatsOnly(selected) : null;
   const currentCp = selected ? getItemPowerScore(selected) : 0;
   const previewItem: CraftedItem | null =
     selected && selected.enhanceLevel < maxEnhance
       ? { ...selected, enhanceLevel: selected.enhanceLevel + 1 }
       : null;
-  const nextStats = previewItem ? getItemEffectiveStats(previewItem) : null;
+  const nextBaseStats = previewItem ? getScaledBaseStatsOnly(previewItem) : null;
   const nextCp = previewItem ? getItemPowerScore(previewItem) : currentCp;
   const cpDelta = nextCp - currentCp;
+  const selectedSeal = selected ? resolveItemGemFormation(selected.gems) : null;
+  const selectedFocusHeroId = equipFilter.matchHeroId || selected?.equippedBy || '';
+  const selectedHeroMatch = useMemo(
+    () => (selected && selectedFocusHeroId ? scoreItemForHeroPure(selected, selectedFocusHeroId) : null),
+    [selected, selectedFocusHeroId],
+  );
+  const selectedMatchedSet = useMemo(
+    () => new Set(selectedHeroMatch?.matchedLineIndices ?? []),
+    [selectedHeroMatch],
+  );
 
   const bracketStart =
     selected && selected.enhanceLevel >= maxEnhance
@@ -256,6 +282,7 @@ export const EnhanceStation: React.FC<Props> = ({
                   : activeTransferSlot === 'donor'
                     ? donorItem?.id === it.id
                     : targetItem?.id === it.id;
+              const hm = heroMatchMap?.get(it.id);
               return (
                 <ItemSlotTile
                   key={it.id}
@@ -264,6 +291,9 @@ export const EnhanceStation: React.FC<Props> = ({
                   onSelect={handleSidebarPickById}
                   powerScore={entry.cp}
                   stackCount={entry.stackCount}
+                  badgeText={hm && hm.compatible ? hm.shortBadge : undefined}
+                  badgeTone={hm && hm.matchedLines >= 3 ? 'emerald' : 'amber'}
+                  dimmed={Boolean(hm && !hm.compatible)}
                 />
               );
             })}
@@ -336,13 +366,14 @@ export const EnhanceStation: React.FC<Props> = ({
             }}
             onSwapPedestals={handleSwapPedestals}
             onInheritGear={onInheritGear}
+            matchHeroId={equipFilter.matchHeroId || undefined}
             onCompleteReset={() => {
               setDonorItemId(null);
               setTargetItemId(null);
               setActiveTransferSlot('donor');
             }}
           />
-        ) : selected && info && currentStats ? (
+        ) : selected && info && currentBaseStats ? (
           <>
             {/* Centerpiece Stage */}
             <div className="relative z-10 flex flex-col items-center gap-1.5 text-center">
@@ -408,7 +439,7 @@ export const EnhanceStation: React.FC<Props> = ({
 
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-display font-bold text-amber-300">CP {currentCp.toLocaleString('id-ID')}</span>
-                {nextStats && (
+                {nextBaseStats && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-950/65 border border-emerald-500/40 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
                     <ArrowRight className="h-3 w-3" /> {nextCp.toLocaleString('id-ID')} (+{cpDelta})
                   </span>
@@ -454,52 +485,106 @@ export const EnhanceStation: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Before -> After Stat Chips (All 15 Active RPG Stats) */}
-            <div className="relative z-10 grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {(
-                [
-                  { k: 'atk', label: 'ATK', suf: '' },
-                  { k: 'atkPct', label: 'ATK %', suf: '%' },
-                  { k: 'def', label: 'DEF', suf: '' },
-                  { k: 'defPct', label: 'DEF %', suf: '%' },
-                  { k: 'hp', label: 'HP', suf: '' },
-                  { k: 'hpPct', label: 'HP %', suf: '%' },
-                  { k: 'crit', label: 'CRIT', suf: '%' },
-                  { k: 'critDmg', label: 'CRIT DMG', suf: '%' },
-                  { k: 'armorPen', label: 'Penetrasi', suf: '%' },
-                  { k: 'acc', label: 'Akurasi', suf: '%' },
-                  { k: 'dmgRed', label: 'Reduksi', suf: '%' },
-                  { k: 'eva', label: 'Hindaran', suf: '%' },
-                  { k: 'lifesteal', label: 'Lifesteal', suf: '%' },
-                  { k: 'bossDmg', label: 'Boss DMG', suf: '%' },
-                  { k: 'spd', label: 'SPD', suf: '' },
-                ] as const
-              )
-                .filter(({ k }) => currentStats[k] > 0 || (nextStats !== null && nextStats[k] > 0))
-                .map(({ k, label, suf }) => {
-                  const cur = currentStats[k];
-                  const nxt = nextStats ? nextStats[k] : cur;
+            {/* Block 1: Pure Scaled Base Stats (grows with +Enhance & ★Stars — ALL 26 RPG Stats!) */}
+            <div className="relative z-10 space-y-1.5">
+              <div className="flex items-center justify-between text-[9.5px] font-bold uppercase tracking-wider text-amber-200/90">
+                <span>Stat Dasar Gear (Naik saat +Penguatan &amp; ★Bintang)</span>
+                <span className="text-[8.5px] font-normal normal-case text-zinc-400">
+                  Blueprint T{selected.tier} × {RARITY_META[selected.rarity].label} × Q{Math.round(selected.qualityScore ?? 0)}%
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                {ALL_EQUIPMENT_STAT_META.filter(
+                  ({ key }) => (currentBaseStats[key] ?? 0) > 0 || (nextBaseStats?.[key] ?? 0) > 0,
+                ).map(({ key, label, suffix }) => {
+                  const cur = currentBaseStats[key] ?? 0;
+                  const nxt = nextBaseStats ? (nextBaseStats[key] ?? cur) : cur;
                   const diff = nxt - cur;
                   return (
-                    <div key={k} className="flex items-center justify-between rounded-lg bg-black/55 border border-zinc-800/85 px-2.5 py-1 text-[10px]">
-                      <span className="text-zinc-400 font-semibold">{label}</span>
+                    <div
+                      key={key}
+                      className="flex items-center justify-between rounded-lg bg-black/55 border border-amber-500/25 px-2.5 py-1 text-[10px]"
+                    >
+                      <span className="text-zinc-300 font-semibold">{label}</span>
                       <span className="font-bold text-zinc-100">
-                        {cur.toLocaleString('id-ID')}{suf}
-                        {diff > 0 && <span className="ml-1 text-emerald-300">→ {nxt.toLocaleString('id-ID')}{suf}</span>}
+                        {cur.toLocaleString('id-ID')}{suffix}
+                        {diff > 0 && (
+                          <span className="ml-1 text-emerald-300">→ {nxt.toLocaleString('id-ID')}{suffix}</span>
+                        )}
                       </span>
                     </div>
                   );
                 })}
+              </div>
             </div>
 
+            {/* Block 2: 4 Sub-Stat Potential Lines (B–SSS, separate from Base Stats!) */}
+            {(selected.subStats?.length ?? 0) > 0 && (
+              <div className="relative z-10 space-y-1">
+                <div className="flex items-center justify-between text-[9.5px] font-bold uppercase tracking-wider text-purple-300">
+                  <span>Potensi Sub-Stat ({selected.subStats.length} Baris · Tetap saat +Penguatan)</span>
+                  {selectedHeroMatch && selectedHeroMatch.compatible && (
+                    <span className="rounded border border-amber-400/50 bg-amber-950/50 px-1.5 py-0.2 text-[8.5px] font-bold normal-case text-amber-200">
+                      {selectedHeroMatch.heroName}: {selectedHeroMatch.verdictLabel}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                  {selected.subStats.map((s, idx) => {
+                    const gr = s.grade ?? 'B';
+                    const meta = SUBSTAT_GRADE_META[gr];
+                    const isHeroHit = selectedMatchedSet.has(idx);
+                    return (
+                      <div
+                        key={`${s.key}_${idx}`}
+                        className={`flex items-center justify-between gap-1 rounded-lg border px-2 py-1 text-[10px] ${
+                          isHeroHit
+                            ? 'border-amber-400/45 bg-amber-950/20 text-zinc-100'
+                            : 'border-zinc-800 bg-black/55 text-zinc-300'
+                        }`}
+                      >
+                        <span className="inline-flex items-center gap-1 min-w-0">
+                          <span className={`rounded border px-1 text-[7.5px] font-black ${meta.badgeCls}`}>
+                            {meta.label}
+                          </span>
+                          <span className="truncate font-semibold">{s.label}</span>
+                          {isHeroHit && <Star className="h-2.5 w-2.5 shrink-0 fill-amber-400 text-amber-400" />}
+                        </span>
+                        <span className="inline-flex items-center gap-1 shrink-0 font-bold" style={{ color: meta.color }}>
+                          +{s.value}{s.suffix}
+                          {s.locked && <Lock className="h-2.5 w-2.5 text-amber-300" />}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Block 3: Socketed Spirit Gems & Active Stone Seal */}
             {(selected.gems?.length ?? 0) > 0 && (
-              <div className="relative z-10 flex flex-wrap items-center justify-center gap-1 text-[9px] text-zinc-400">
-                {selected.gems!.map((g) => (
-                  <span key={g.id} className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-black/60 px-1.5 py-0.5 text-zinc-200">
-                    <img src={GEM_META[g.kind].icon} alt={g.kind} className="h-3 w-3 object-contain" />
-                    {GEM_META[g.kind].name} T{g.tier}{(g.stars ?? 0) > 0 ? `★${g.stars}` : ''}
-                  </span>
-                ))}
+              <div className="relative z-10 space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[9.5px] font-bold uppercase tracking-wider text-emerald-300">
+                  <span>Batu Roh Terpasang ({selected.gems!.length})</span>
+                  {selectedSeal && (
+                    <span className="normal-case font-bold" style={{ color: selectedSeal.color }}>
+                      ✦ {selectedSeal.name} ({selectedSeal.effectLabel})
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-1 text-[9px] text-zinc-300">
+                  {selected.gems!.map((g) => (
+                    <span
+                      key={g.id}
+                      title={getGemStatLabel(g.kind, g.tier, g.stars)}
+                      className="inline-flex items-center gap-1 rounded-md border border-zinc-700 bg-black/60 px-1.5 py-0.5 text-zinc-200"
+                    >
+                      <img src={GEM_META[g.kind].icon} alt={g.kind} className="h-3 w-3 object-contain" />
+                      <strong>{GEM_META[g.kind].name} T{g.tier}{(g.stars ?? 0) > 0 ? `★${g.stars}` : ''}</strong>
+                      <span className="text-zinc-400">({getGemStatLabel(g.kind, g.tier, g.stars)})</span>
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
 
