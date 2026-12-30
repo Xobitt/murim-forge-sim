@@ -939,6 +939,7 @@ export const REDEEM_CODES: Record<
   JADEBLADE: { label: '450g + 5 Kristal Giok + 1 Api Naga', gold: 450, mats: { jade_crystal: 5 }, potions: { dragon_elixir: 1 } },
   BLACKSMITH: { label: '400g + 6 Batu+ + 2 Tiket Suplai', gold: 400, stones: 6, tickets: 2 },
   TESTGIOK10M: { label: '10.000.000 Giok Abadi (Uji Coba)', gold: 0, jade: 10_000_000 },
+  TESTGIOK20M: { label: '20.000.000 Giok Abadi (Uji Coba)', gold: 0, jade: 20_000_000 },
 };
 
 export function createWelcomeMail(): InboxMail {
