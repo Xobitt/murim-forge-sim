@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { audioEngine } from '../audio';
 import {
   GACHA_BANNER_MAP,
+  GACHA_NO_RATEUP_JADE_COST,
   buyStarDustShopPure,
   incrementQuestProgressPure,
   pullGachaPure,
@@ -66,7 +67,9 @@ export function useGachaActions({ stateRef, setState, pushToast }: ActionDeps) {
       stateRef.current = res.state;
       setState(res.state);
       pushToast(
-        `Wishlist ${GACHA_BANNER_MAP[bannerId].shortName} diperbarui (${res.wishlist.length}/3)!`,
+        res.wishlist.length === 0
+          ? `Mode Tanpa Wishlist aktif — Harga hemat ${GACHA_NO_RATEUP_JADE_COST} Giok/tarikan (acak merata)!`
+          : `Wishlist ${GACHA_BANNER_MAP[bannerId].shortName} diperbarui (${res.wishlist.length}/3 · 65% Rate-Up · 160 Giok/tarikan)!`,
         'jade',
       );
       return true;
@@ -75,7 +78,7 @@ export function useGachaActions({ stateRef, setState, pushToast }: ActionDeps) {
   );
 
   const handleSetRelicFocusGem = useCallback(
-    (kind: GemKind): boolean => {
+    (kind: GemKind | 'all'): boolean => {
       const res = setRelicFocusGemPure(stateRef.current, kind);
       if (!res.ok) {
         pushToast(res.error, 'crimson');
@@ -83,7 +86,12 @@ export function useGachaActions({ stateRef, setState, pushToast }: ActionDeps) {
       }
       stateRef.current = res.state;
       setState(res.state);
-      pushToast(`Fokus warna Batu Roh diubah ke ${kind.toUpperCase()} (65% Rate-Up)!`, 'jade');
+      pushToast(
+        kind === 'all'
+          ? `Mode Tanpa Fokus aktif (6 warna acak merata) — Harga hemat ${GACHA_NO_RATEUP_JADE_COST} Giok/tarikan!`
+          : `Fokus warna Batu Roh diubah ke ${kind.toUpperCase()} (65% Rate-Up · 160 Giok/tarikan)!`,
+        'jade',
+      );
       return true;
     },
     [pushToast, setState, stateRef],

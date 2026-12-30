@@ -29,6 +29,8 @@ interface GachaBannersJsonShape {
 const GACHA_CFG = gachaBannersData as GachaBannersJsonShape;
 
 export const GACHA_JADE_COST_PER_PULL = GACHA_CFG.jadeCostPerPull;
+/** Discounted Jade cost per pull when pulling WITHOUT Wishlist / Focus Color Rate-Up (135 vs 160 Giok, ~15% cheaper!) */
+export const GACHA_NO_RATEUP_JADE_COST = 135;
 export const GACHA_HISTORY_LIMIT = GACHA_CFG.historyLimit;
 export const GACHA_BANNERS: GachaBannerDef[] = GACHA_CFG.banners;
 export const GACHA_BANNER_MAP: Record<GachaBannerId, GachaBannerDef> = Object.fromEntries(
@@ -85,26 +87,52 @@ export function getGachaBannerTicketBalance(state: GameState, bannerId: GachaBan
   return Math.max(0, Math.floor(state[def.ticketKey] ?? 0));
 }
 
+/** Returns true if Wishlist (Banner 1/2) or Focus Color (Banner 3) 65% Rate-Up is currently active */
+export function isGachaRateUpActivePure(state: GameState, bannerId: GachaBannerId): boolean {
+  const gacha = state.gacha ?? createDefaultGachaState();
+  const progress = gacha.banners[bannerId] ?? createDefaultGachaState().banners[bannerId];
+  if (bannerId === 'relic') {
+    return (progress.focusGemKind ?? 'ruby') !== 'all';
+  }
+  return (progress.wishlist?.length ?? 0) > 0;
+}
+
 export function getGachaPullCostPure(
   state: GameState,
   bannerId: GachaBannerId,
   count: GachaPullCount,
 ): {
   banner: GachaBannerDef;
+  rateUpActive: boolean;
+  jadePerPull: number;
   ticketsHave: number;
   jadeHave: number;
   ticketsToUse: number;
   jadeToUse: number;
+  savedJade: number;
   affordable: boolean;
 } {
   const banner = GACHA_BANNER_MAP[bannerId];
+  const rateUpActive = isGachaRateUpActivePure(state, bannerId);
+  const jadePerPull = rateUpActive ? banner.jadeCostPerPull : GACHA_NO_RATEUP_JADE_COST;
   const ticketsHave = getGachaBannerTicketBalance(state, bannerId);
   const jadeHave = Math.max(0, Math.floor(state.jadeCurrency ?? 0));
   const ticketsToUse = Math.min(ticketsHave, count);
   const remainingPulls = count - ticketsToUse;
-  const jadeToUse = remainingPulls * banner.jadeCostPerPull;
+  const jadeToUse = remainingPulls * jadePerPull;
+  const savedJade = remainingPulls * Math.max(0, banner.jadeCostPerPull - jadePerPull);
   const affordable = jadeHave >= jadeToUse;
-  return { banner, ticketsHave, jadeHave, ticketsToUse, jadeToUse, affordable };
+  return {
+    banner,
+    rateUpActive,
+    jadePerPull,
+    ticketsHave,
+    jadeHave,
+    ticketsToUse,
+    jadeToUse,
+    savedJade,
+    affordable,
+  };
 }
 
 export function toggleGachaSkipPure(state: GameState): GameState {
@@ -153,9 +181,9 @@ export function setGachaWishlistPure(
 
 export function setRelicFocusGemPure(
   state: GameState,
-  kind: GemKind,
-): { ok: false; error: string } | { ok: true; state: GameState; focusGemKind: GemKind } {
-  if (!GEM_KINDS.includes(kind)) {
+  kind: GemKind | 'all',
+): { ok: false; error: string } | { ok: true; state: GameState; focusGemKind: GemKind | 'all' } {
+  if (kind !== 'all' && !GEM_KINDS.includes(kind)) {
     return { ok: false, error: 'Jenis Batu Roh tidak valid.' };
   }
   const gacha = state.gacha ?? createDefaultGachaState();
@@ -220,7 +248,7 @@ export function pullGachaPure(
   let pity = Math.max(0, Math.floor(prevProgress.pity ?? 0));
   let totalPulls = Math.max(0, Math.floor(prevProgress.totalPulls ?? 0));
   const wishlist = prevProgress.wishlist ?? [];
-  const focusGemKind: GemKind = prevProgress.focusGemKind ?? 'ruby';
+  const focusGemKind: GemKind | 'all' = prevProgress.focusGemKind ?? 'ruby';
 
   // Mutable copies applied atomically at the end
   const nextAwk = { ...state.heroAwakening };
@@ -453,6 +481,9 @@ export function pullGachaPure(
       // Banner 3: Relik Roh & Pusaka (6 Spirit Gems T3-T5 + Inti Pusaka)
       const rateUpProb = cost.banner.wishlistRateUpPct / 100;
       const pickGemKind = (): { kind: GemKind; hitFocus: boolean } => {
+        if (focusGemKind === 'all') {
+          return { kind: pickFrom(GEM_KINDS, rng), hitFocus: false };
+        }
         if (rng() < rateUpProb) return { kind: focusGemKind, hitFocus: true };
         const picked = pickFrom(GEM_KINDS, rng);
         return { kind: picked, hitFocus: picked === focusGemKind };

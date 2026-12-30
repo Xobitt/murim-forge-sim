@@ -15,6 +15,7 @@ import {
   GACHA_BANNERS,
   GACHA_BANNER_MAP,
   GACHA_BATCH_COUNTS,
+  GACHA_NO_RATEUP_JADE_COST,
   GEM_KINDS,
   GEM_META,
   HEROES,
@@ -331,27 +332,66 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                   <p className="text-[9.5px] text-zinc-400">{banner.guarantee10Label}</p>
                 </div>
 
-                {/* Wishlist / Focus Color Box */}
+                {/* Wishlist / Focus Color Box (Supports Discounted No-Rate-Up Mode!) */}
                 <div className="rounded-xl border border-amber-500/30 bg-black/50 p-2.5 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="text-[10.5px] font-bold text-amber-200">
-                      {bannerId === 'relic'
-                        ? `Fokus Warna Batu Roh (${banner.wishlistRateUpPct}% Rate-Up)`
-                        : `Wishlist Incaran (${progress.wishlist.length}/${banner.wishlistMax} · ${banner.wishlistRateUpPct}% Rate-Up)`}
+                    <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-bold">
+                      <span className={pullCosts[1].rateUpActive ? 'text-amber-200' : 'text-emerald-300'}>
+                        {bannerId === 'relic'
+                          ? pullCosts[1].rateUpActive
+                            ? `Fokus Warna Batu Roh (${banner.wishlistRateUpPct}% Rate-Up · ${banner.jadeCostPerPull} Giok/tarik)`
+                            : `Mode Acak Tanpa Fokus (6 Warna Merata · ${GACHA_NO_RATEUP_JADE_COST} Giok/tarik)`
+                          : pullCosts[1].rateUpActive
+                            ? `Wishlist Incaran (${progress.wishlist.length}/${banner.wishlistMax} · ${banner.wishlistRateUpPct}% Rate-Up · ${banner.jadeCostPerPull} Giok/tarik)`
+                            : `Mode Acak Tanpa Wishlist (Semua Pool Merata · ${GACHA_NO_RATEUP_JADE_COST} Giok/tarik)`}
+                      </span>
+                      {!pullCosts[1].rateUpActive && (
+                        <span className="rounded border border-emerald-400/60 bg-emerald-950/60 px-1.5 py-0.2 text-[8.5px] font-black text-emerald-200">
+                          HEMAT -25 Giok/tarik
+                        </span>
+                      )}
                     </div>
                     {bannerId !== 'relic' && (
-                      <button
-                        type="button"
-                        onClick={() => setPickerOpen((v) => !v)}
-                        className="btn-murim-obsidian rounded-lg px-2.5 py-1 text-[10px] font-bold text-amber-200"
-                      >
-                        {pickerOpen ? 'Selesai Pilih' : 'Ubah Wishlist'}
-                      </button>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            g.handleSetGachaWishlist(bannerId, []);
+                            setPickerOpen(false);
+                          }}
+                          className={`rounded-lg border px-2 py-1 text-[9.5px] font-bold transition-colors ${
+                            progress.wishlist.length === 0
+                              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                              : 'border-zinc-700 bg-black/60 text-zinc-300 hover:border-emerald-400/60 hover:text-emerald-200'
+                          }`}
+                        >
+                          Tanpa Wishlist ({GACHA_NO_RATEUP_JADE_COST} Giok)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPickerOpen((v) => !v)}
+                          className="btn-murim-obsidian rounded-lg px-2.5 py-1 text-[10px] font-bold text-amber-200"
+                        >
+                          {pickerOpen ? 'Selesai Pilih' : 'Ubah Wishlist'}
+                        </button>
+                      </div>
                     )}
                   </div>
 
                   {bannerId === 'relic' ? (
-                    <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 lg:grid-cols-7">
+                      <button
+                        type="button"
+                        onClick={() => g.handleSetRelicFocusGem('all')}
+                        className={`flex items-center justify-center gap-1 rounded-lg border px-2 py-1.5 text-[10px] font-bold ${
+                          (progress.focusGemKind ?? 'ruby') === 'all'
+                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+                            : 'border-zinc-800 bg-black/60 text-zinc-300 hover:border-emerald-500/60'
+                        }`}
+                      >
+                        <Sparkles className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                        <span className="truncate">Acak ({GACHA_NO_RATEUP_JADE_COST})</span>
+                      </button>
                       {GEM_KINDS.map((kind) => {
                         const meta = GEM_META[kind];
                         const active = (progress.focusGemKind ?? 'ruby') === kind;
@@ -377,8 +417,8 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                       {/* Selected Wishlist Chips */}
                       <div className="flex flex-wrap gap-1.5">
                         {progress.wishlist.length === 0 ? (
-                          <span className="text-[10px] text-zinc-500">
-                            Belum ada pilihan Wishlist (rate merata untuk semua pool).
+                          <span className="text-[10px] text-emerald-300/90 font-semibold">
+                            Mode Hemat Aktif ({GACHA_NO_RATEUP_JADE_COST} Giok/tarikan) — tanpa 65% Rate-Up, semua pool berpeluang merata (Soft/Hard Pity tetap utuh).
                           </span>
                         ) : (
                           progress.wishlist.map((wid) => {
@@ -783,7 +823,11 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                     {b.name}
                   </h4>
                   <div className="space-y-1 text-zinc-300">
-                    <div>• Biaya: <strong>1 {b.ticketName}</strong> atau <strong>{b.jadeCostPerPull} Giok Abadi</strong></div>
+                    <div>
+                      • Biaya: <strong>1 {b.ticketName}</strong> atau{' '}
+                      <strong>{b.jadeCostPerPull} Giok</strong> (Rate-Up 65%) ·{' '}
+                      <strong className="text-emerald-300">{GACHA_NO_RATEUP_JADE_COST} Giok</strong> (Tanpa Wishlist/Fokus)
+                    </div>
                     <div>• Rate Puncak Dasar: <strong className="text-rose-300">{b.baseSsrRatePct}%</strong></div>
                     <div>• Rate Menengah (SR/T4): <strong className="text-amber-300">{b.baseSrRatePct}%</strong></div>
                     <div>• {b.pityLabel}</div>

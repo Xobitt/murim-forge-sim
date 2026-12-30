@@ -216,10 +216,35 @@ describe('v3.6a Paviliun Gacha Penuh, Workshop Extraction Alignment & v17→v18 
     expect(pullGachaPure(broke, 'hero', 1).ok).toBe(false);
     expect(pullGachaPure(broke, 'hero', 10).ok).toBe(false);
 
-    // Focus gem & Skip toggle
+    // Focus gem & Skip toggle + Discounted No-Rate-Up Mode (135 Giok/pull vs 160 Giok/pull!)
     const focusRes = setRelicFocusGemPure(st, 'amethyst');
     expect(focusRes.ok).toBe(true);
     if (focusRes.ok) expect(focusRes.state.gacha.banners.relic.focusGemKind).toBe('amethyst');
+    const noFocusRes = setRelicFocusGemPure(st, 'all');
+    expect(noFocusRes.ok).toBe(true);
+    if (noFocusRes.ok) {
+      const noFocusSt = { ...noFocusRes.state, relicKeys: 0, jadeCurrency: 20_000 };
+      const c10 = getGachaPullCostPure(noFocusSt, 'relic', 10);
+      const c100 = getGachaPullCostPure(noFocusSt, 'relic', 100);
+      expect(c10.rateUpActive).toBe(false);
+      expect(c10.jadePerPull).toBe(135);
+      expect(c10.jadeToUse).toBe(1_350);
+      expect(c100.jadeToUse).toBe(13_500);
+      expect(c100.savedJade).toBe(2_500);
+      const pulledNoFocus = pullGachaPure(noFocusSt, 'relic', 10, 9999);
+      expect(pulledNoFocus.ok).toBe(true);
+      if (pulledNoFocus.ok) {
+        expect(pulledNoFocus.state.jadeCurrency).toBe(20_000 - 1_350);
+        expect(pulledNoFocus.batch.results.every((r) => !r.isWishlistHit)).toBe(true);
+      }
+    }
+    const emptyWl = setGachaWishlistPure({ ...st, heroSeals: 0, jadeCurrency: 5_000 }, 'hero', []);
+    expect(emptyWl.ok).toBe(true);
+    if (emptyWl.ok) {
+      const cHero10 = getGachaPullCostPure(emptyWl.state, 'hero', 10);
+      expect(cHero10.rateUpActive).toBe(false);
+      expect(cHero10.jadeToUse).toBe(1_350);
+    }
     const toggled = toggleGachaSkipPure(st);
     expect(toggled.gacha.skipAnimation).toBe(true);
   });

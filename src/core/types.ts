@@ -2187,7 +2187,7 @@ export interface GachaBannerProgress {
   pity: number;
   totalPulls: number;
   wishlist: string[];
-  focusGemKind?: GemKind;
+  focusGemKind?: GemKind | 'all';
 }
 
 export interface GachaPullItemResult {
