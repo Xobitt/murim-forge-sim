@@ -923,6 +923,7 @@ export const REDEEM_CODES: Record<
   {
     label: string;
     gold: number;
+    jade?: number;
     stones?: number;
     tickets?: number;
     stabilizer?: number;
@@ -932,11 +933,12 @@ export const REDEEM_CODES: Record<
     potions?: Partial<Record<Exclude<PotionId, 'stabilizer'>, number>>;
   }
 > = {
-  MURIM2026: { label: '500g + 3 Tiket Relik + 2 Pil Qi', gold: 500, tickets: 3, potions: { qi_pill: 2 } },
+  MURIM2026: { label: '500g + 3 Tiket Suplai + 2 Pil Qi', gold: 500, tickets: 3, potions: { qi_pill: 2 } },
   ASURA888: { label: '888g + 2 Inti Iblis + 1 Phoenix', gold: 888, mats: { demon_core: 2, phoenix_ingot: 1 } },
   FORGEVIP: { label: '600g + 2 Stabilizer + 2 Reforge + 1 Segel Bintang', gold: 600, stabilizer: 2, reforge: 2, starSeal: 1 },
   JADEBLADE: { label: '450g + 5 Kristal Giok + 1 Api Naga', gold: 450, mats: { jade_crystal: 5 }, potions: { dragon_elixir: 1 } },
-  BLACKSMITH: { label: '400g + 6 Batu+ + 2 Tiket Relik', gold: 400, stones: 6, tickets: 2 },
+  BLACKSMITH: { label: '400g + 6 Batu+ + 2 Tiket Suplai', gold: 400, stones: 6, tickets: 2 },
+  TESTGIOK10M: { label: '10.000.000 Giok Abadi (Uji Coba)', gold: 0, jade: 10_000_000 },
 };
 
 export function createWelcomeMail(): InboxMail {

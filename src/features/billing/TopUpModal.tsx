@@ -253,7 +253,7 @@ export const TopUpModal: React.FC = () => {
 
       {/* Play Store-style Simulated Transaction Confirmation Modal */}
       {confirmProd && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4">
           <div className="obsidian-glass murim-ornate w-full max-w-sm rounded-2xl border border-emerald-400/60 p-4 shadow-2xl space-y-3">
             <div className="flex items-center gap-2 text-emerald-300">
               <ShieldCheck className="h-5 w-5" />
@@ -267,8 +267,10 @@ export const TopUpModal: React.FC = () => {
                 <strong className="text-emerald-300">{confirmProd.priceLabel} → GRATIS (Simulasi)</strong>
               </div>
               <div className="flex items-center justify-between text-[10px] text-amber-300">
-                <span className="inline-flex items-center gap-1"><Clock className="h-3 w-3" /> Batas Harian</span>
-                <span>1× per hari (Reset 00:00)</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock className="h-3 w-3" /> {confirmProd.dailyLimited ? 'Batas Harian' : 'Batas Pembelian'}
+                </span>
+                <span>{confirmProd.dailyLimited ? '1× per hari (Reset 00:00)' : 'Tanpa Batas'}</span>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">

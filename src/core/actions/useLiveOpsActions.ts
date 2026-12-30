@@ -391,6 +391,7 @@ export function useLiveOpsActions({ stateRef, setState, pushToast, playRepeatSfx
       return {
         ...prev,
         gold: prev.gold + reward.gold,
+        jadeCurrency: (prev.jadeCurrency ?? 0) + (reward.jade ?? 0),
         materials: nextMats,
         potions: nextPotions,
         consumables: {
