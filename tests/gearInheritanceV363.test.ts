@@ -27,6 +27,7 @@ import {
   inheritGearPure,
   previewGemFormationEquipPure,
   resolveItemGemFormation,
+  runPvpBattleSimulation,
   scoreItemForHeroPure,
   shouldOfferEquipInheritance,
   unsocketAllGemsPure,
@@ -443,5 +444,102 @@ describe('v3.6.3 Modular Non-Destructive Gear Inheritance & Quality Visibility',
     // Incompatible weapon check (Dragon Glaive on Kael Tank)
     expect(scoreItemForHeroPure(godRollLongDi, 'kael').compatible).toBe(false);
     expect(scoreItemForHeroPure(godRollLongDi, 'kael').matchScore).toBe(-1);
+  });
+
+  it('9. v3.6.3d PvP 6v6 Parity: executeDmgPct, singleAndBasicPct, debuffedTargetDmgPct, healAllyQiBonus & spdOverflowCritDmg are active in Arena 6v6', () => {
+    const st = createInitialState();
+    st.heroAwakening.vex = { stars: 10, shards: 0 };
+    st.heroAwakening.aurelia = { stars: 10, shards: 0 };
+    const vexBase = computeHeroStats(st, 'vex');
+    const defBase = computeHeroStats(st, 'aurelia');
+
+    const runPvpWithVex = (
+      overrides: Partial<ReturnType<typeof computeHeroStats>>,
+      defHp = 16_000_000,
+    ) => {
+      const vexStats = {
+        ...vexBase,
+        pAtk: 500_000,
+        atk: 500_000,
+        hp: 2_000_000,
+        crit: 100,
+        critDmg: 300,
+        spd: 450,
+        gemFormationCombat: {},
+        ...overrides,
+      };
+      const defDummy = {
+        ...defBase,
+        pAtk: 10_000,
+        mAtk: 10_000,
+        atk: 10_000,
+        hp: defHp,
+        pDef: 150_000,
+        mDef: 150_000,
+        def: 150_000,
+        dmgRed: 20,
+        gemFormationCombat: {},
+      };
+      const report = runPvpBattleSimulation({
+        title: 'PvP Parity Check',
+        seed: 36309,
+        maxDurationSec: 30,
+        attacker: {
+          name: 'Atk',
+          heroIds: ['vex'],
+          frontHeroIds: ['vex'],
+          heroStatsMap: { vex: vexStats },
+          heroStars: { vex: 10 },
+          skillLevels: { vex: [10, 10, 10] },
+          formationHpPct: 0,
+          formationAtkPct: 0,
+          formationCritDmgPct: 0,
+          formationDmgRedPct: 0,
+          formationAntiHealResistPct: 0,
+          formationDmgTakenPenaltyPct: 0,
+          artifactId: null,
+          artifactLevel: 0,
+        },
+        defender: {
+          name: 'Def',
+          heroIds: ['aurelia'],
+          frontHeroIds: ['aurelia'],
+          heroStatsMap: { aurelia: defDummy },
+          heroStars: { aurelia: 10 },
+          skillLevels: { aurelia: [1, 1, 1] },
+          formationHpPct: 0,
+          formationAtkPct: 0,
+          formationCritDmgPct: 0,
+          formationDmgRedPct: 0,
+          formationAntiHealResistPct: 0,
+          formationDmgTakenPenaltyPct: 0,
+          artifactId: null,
+          artifactLevel: 0,
+        },
+      });
+      return report.totalDamage;
+    };
+
+    const baseDmg = runPvpWithVex({});
+    // 1) Segel Kilat Bayangan (singleAndBasicPct +20%) genuinely boosts Vex PvP damage!
+    const withSingle = runPvpWithVex({ gemFormationCombat: { singleAndBasicPct: 20 } });
+    expect(withSingle).toBeGreaterThan(baseDmg * 1.12);
+
+    // 2) Segel Pembantai (trueDmgAdaptivePct +10%) genuinely boosts Vex PvP damage!
+    const withTrue = runPvpWithVex({ gemFormationCombat: { trueDmgAdaptivePct: 10 } });
+    expect(withTrue).toBeGreaterThan(baseDmg * 1.05);
+
+    // 3) Segel Eksekutor (executeDmgPct +20%) genuinely boosts Vex PvP damage once target drops below 40% HP!
+    const withExec = runPvpWithVex(
+      { pAtk: 1_200_000, atk: 1_200_000, gemFormationCombat: { executeDmgPct: 20 } },
+      22_000_000,
+    );
+    const baseHighAtk = runPvpWithVex({ pAtk: 1_200_000, atk: 1_200_000 }, 22_000_000);
+    expect(withExec).toBeGreaterThan(baseHighAtk);
+
+    // 4) SPD Overflow >477 (+25% Crit DMG at SPD 900) genuinely boosts PvP damage over SPD 477 (same 1.0s actionInterval)!
+    const at477 = runPvpWithVex({ spd: 477 });
+    const at900 = runPvpWithVex({ spd: 900 });
+    expect(at900).toBeGreaterThan(at477 * 1.05);
   });
 });

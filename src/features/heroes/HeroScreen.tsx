@@ -218,6 +218,12 @@ export const HeroScreen: React.FC = () => {
     heroStats.qiGainPct,
     selectedHero.roleId,
   );
+  const assassinCritOverflowCd =
+    selectedHero.roleId === 'assassin' && heroStats.crit > 100
+      ? Math.min(50, Math.round((heroStats.crit - 100) * 0.5))
+      : 0;
+  const spdOverflowCd =
+    heroStats.spd > 477 ? Math.min(25, Math.round((heroStats.spd - 477) * 0.08)) : 0;
   const heroRoleProfile = getRoleCombatProfile(selectedHero.roleId);
   const reqWeaponMeta = WEAPON_CLASS_META[getHeroRequiredWeaponClass(selectedHero.id)];
   const heroAwk = getHeroAwakeningInfo(state, selectedHero.id);
@@ -996,9 +1002,20 @@ export const HeroScreen: React.FC = () => {
                   <StatPill
                     label="CRIT"
                     value={`${heroStats.crit}%`}
-                    subTag={heroStats.crit > 100 ? 'Ef ≤100%' : undefined}
+                    subTag={
+                      assassinCritOverflowCd > 0
+                        ? `+${assassinCritOverflowCd}% CD`
+                        : heroStats.crit > 100
+                          ? 'Ef ≤100%'
+                          : undefined
+                    }
+                    subTagTone={assassinCritOverflowCd > 0 ? 'emerald' : 'neutral'}
                     color="#fbbf24"
-                    tip="Raw CRIT (boleh >100%): dikurangi Anti-Crit musuh dulu, lalu peluang akhir dibatasi maks 100% di battle (kelebihan Pembunuh dikonversi ke Crit DMG)."
+                    tip={
+                      assassinCritOverflowCd > 0
+                        ? `Raw CRIT ${heroStats.crit}% (peluang akhir maks 100% setelah potong Anti-Crit musuh). Pasif Pembunuh AKTIF: kelebihan CRIT dikonversi menjadi +${assassinCritOverflowCd}% Crit DMG di pertarungan (maks +50% di kelebihan +100% CRIT bersih)!`
+                        : 'Raw CRIT (boleh >100%): dikurangi Anti-Crit musuh dulu, lalu peluang akhir dibatasi maks 100% di battle (kelebihan Pembunuh dikonversi ke Crit DMG).'
+                    }
                     onClick={() => g.openStatGuide('crit', selectedHero.id)}
                   />
                   <StatPill
@@ -1120,10 +1137,198 @@ export const HeroScreen: React.FC = () => {
                     }
                     onClick={() => g.openStatGuide('qiGainPct', selectedHero.id)}
                   />
-                  <StatPill label="SPD" value={heroStats.spd.toLocaleString('id-ID')} color="#a78bfa" tip="Kecepatan giliran serangan di battleSim (interval tercepat 1,0 detik; kelebihan SPD >477 memberi bonus Crit DMG)." onClick={() => g.openStatGuide('spd', selectedHero.id)} />
+                  <StatPill
+                    label="SPD"
+                    value={heroStats.spd.toLocaleString('id-ID')}
+                    subTag={spdOverflowCd > 0 ? `+${spdOverflowCd}% CD` : undefined}
+                    subTagTone={spdOverflowCd > 0 ? 'emerald' : 'neutral'}
+                    color="#a78bfa"
+                    tip={
+                      spdOverflowCd > 0
+                        ? `Kecepatan giliran serangan tercepat (interval 1,0d). Katup Overflow SPD >477 AKTIF: memberi +${spdOverflowCd}% Crit DMG di pertarungan (maks +25% di SPD 790)!`
+                        : 'Kecepatan giliran serangan di battleSim (interval tercepat 1,0 detik; kelebihan SPD >477 memberi bonus Crit DMG hingga +25%).'
+                    }
+                    onClick={() => g.openStatGuide('spd', selectedHero.id)}
+                  />
                   <StatPill label="Drop+" value={`+${heroStats.rareDropPct}%`} subTag="Non-CP" color="#2dd4bf" tip="Stat Utilitas (0 CP): meningkatkan peluang drop langka dari Dungeon." onClick={() => g.openStatGuide('builds', selectedHero.id)} />
                 </div>
               </div>
+
+              {/* Special Combat Modifiers (Active in PvE & PvP 6v6 — Stone Seals, Squad Synergy, Inner Art, & Battle Overflows!) */}
+              {(() => {
+                const gf = heroStats.gemFormationCombat ?? {};
+                const sqC = selectedAssignment ? squadSynergies.combatBonus : null;
+                const trueDmg = gf.trueDmgAdaptivePct ?? gf.trueDmgPhysPct ?? 0;
+                const execSealSyn = (gf.executeDmgPct ?? 0) + (sqC?.executeDmgPct ?? 0);
+                const singleBasic = gf.singleAndBasicPct ?? 0;
+                const aoeReact = gf.aoeAndReactionPct ?? 0;
+                const skillUlt = gf.skillUltDmgPct ?? 0;
+                const vsDebuff = (gf.debuffedTargetDmgPct ?? 0) + (sqC?.debuffedTargetDmgPct ?? 0);
+                const reactSyn = sqC?.reactionDmgPct ?? 0;
+                const allMit = gf.allMitPct ?? 0;
+                const healShield = gf.healShieldPct ?? 0;
+                const ccAmp = gf.ccDebuffAmpPct ?? 0;
+                const healQi = gf.healAllyQiBonus ?? 0;
+                const startShield = sqC?.startShieldPct ?? 0;
+                const roleExec =
+                  heroRoleProfile.executeThreshold > 0 ? heroRoleProfile.executeBonusPct : 0;
+
+                const specialPills: {
+                  label: string;
+                  value: string;
+                  subTag?: string;
+                  color: string;
+                  tip: string;
+                }[] = [];
+
+                if (trueDmg > 0) {
+                  specialPills.push({
+                    label: 'True DMG',
+                    value: `+${trueDmg}%`,
+                    subTag: trueDmg >= 20 ? 'Maks 20%' : 'Cap 20%',
+                    color: '#fb7185',
+                    tip: 'True DMG Adaptif (Segel Pembantai · Fisik & Qi): porsi damage murni yang menembus 100% DEF & Reduksi DMG musuh di PvE & PvP (maks 20% = 4× Segel Pembantai).',
+                  });
+                }
+                if (execSealSyn > 0 || roleExec > 0) {
+                  const totalExec = execSealSyn + roleExec;
+                  specialPills.push({
+                    label: 'Eksekusi',
+                    value: `+${totalExec}%`,
+                    subTag: '<40% HP',
+                    color: '#f43f5e',
+                    tip: `Bonus damage eksekusi target sekarat (Segel/Sinergi +${execSealSyn}% di HP ≤40%${roleExec > 0 ? `, Pasif Role +${roleExec}% di HP ≤${Math.round(heroRoleProfile.executeThreshold * 100)}%` : ''}) — aktif di PvE & PvP.`,
+                  });
+                }
+                if (singleBasic > 0) {
+                  specialPills.push({
+                    label: 'Tunggal/Basic',
+                    value: `+${singleBasic}%`,
+                    color: '#e2e8f0',
+                    tip: 'Bonus DMG untuk serangan Target Tunggal & Jurus Dasar S1 (dari Segel Kilat Bayangan) — aktif di PvE & PvP.',
+                  });
+                }
+                if (aoeReact > 0) {
+                  specialPills.push({
+                    label: 'AoE & Reaksi',
+                    value: `+${aoeReact}%`,
+                    color: '#38bdf8',
+                    tip: 'Bonus DMG untuk serangan AoE/Cleave & Reaksi Aliran Qi (dari Segel Badai Qi) — aktif di PvE & PvP.',
+                  });
+                }
+                if (skillUlt > 0) {
+                  specialPills.push({
+                    label: 'Skill & Ult',
+                    value: `+${skillUlt}%`,
+                    color: '#0ea5e9',
+                    tip: 'Bonus tambahan DMG Jurus S2 & Ultimate S3 (dari Segel Aliran Deras / Resonansi Qi Bebas) — aktif di PvE & PvP.',
+                  });
+                }
+                if (vsDebuff > 0) {
+                  specialPills.push({
+                    label: 'vs Debuff',
+                    value: `+${vsDebuff}%`,
+                    color: '#eab308',
+                    tip: 'Bonus DMG terhadap musuh yang terkena Debuff/Retak Zirah/Bakar/Bind (Segel Pemutus Mantra + Sinergi Ordo Gerhana) — aktif di PvE & PvP.',
+                  });
+                }
+                if (reactSyn > 0) {
+                  specialPills.push({
+                    label: 'Reaksi Qi+',
+                    value: `+${reactSyn}%`,
+                    color: '#fb923c',
+                    tip: 'Bonus pengali Reaksi Aliran Qi dari Sinergi Regu (Badai Qi / Naga Kaisar) — aktif di PvE & PvP.',
+                  });
+                }
+                if (allMit > 0) {
+                  specialPills.push({
+                    label: 'Mitigasi Segel',
+                    value: `+${allMit}%`,
+                    subTag: allMit >= 22 ? 'Maks 22%' : 'Cap 22%',
+                    color: '#34d399',
+                    tip: 'Mitigasi tambahan semua jenis serangan dari Formasi Segel Batu (Jade / Amethyst / Keseimbangan / Resonansi Bebas, maks 22%) — aktif di PvE & PvP.',
+                  });
+                }
+                if (healShield > 0) {
+                  specialPills.push({
+                    label: 'Heal/Perisai',
+                    value: `+${healShield}%`,
+                    color: '#c084fc',
+                    tip: 'Penguat tambahan kekuatan Heal & Perisai Tim dari Segel Roh Suci — aktif di PvE & PvP.',
+                  });
+                }
+                if (ccAmp > 0) {
+                  specialPills.push({
+                    label: 'Amp CC/Debuff',
+                    value: `+${ccAmp}%`,
+                    color: '#fbbf24',
+                    tip: 'Memperkuat durasi & nilai efek CC/Debuff (dari Segel Pengendali Takdir) — aktif di PvE & PvP.',
+                  });
+                }
+                if (healQi > 0) {
+                  specialPills.push({
+                    label: '+Qi saat Heal',
+                    value: `+${healQi}`,
+                    subTag: healQi >= 16 ? 'Maks 16' : 'Cap 16',
+                    color: '#a855f7',
+                    tip: 'Memberikan tambahan Bar Qi kepada sekutu setiap kali menyembuhkan (dari Segel Tabib Abadi, maks +16 Qi) — aktif di PvE & PvP.',
+                  });
+                }
+                if (startShield > 0) {
+                  specialPills.push({
+                    label: 'Perisai Awal',
+                    value: `+${startShield}%`,
+                    subTag: 'HP',
+                    color: '#2dd4bf',
+                    tip: 'Perisai otomatis di awal pertarungan dari Sinergi Faksi Paviliun Giok Abadi — aktif di PvE & PvP.',
+                  });
+                }
+                if (assassinCritOverflowCd + spdOverflowCd > 0) {
+                  specialPills.push({
+                    label: 'Overflow CD',
+                    value: `+${assassinCritOverflowCd + spdOverflowCd}%`,
+                    subTag: 'Battle',
+                    color: '#4ade80',
+                    tip: `Bonus Crit DMG dinamis saat bertarung: ${assassinCritOverflowCd > 0 ? `CRIT Pembunuh +${assassinCritOverflowCd}%` : ''}${assassinCritOverflowCd > 0 && spdOverflowCd > 0 ? ' + ' : ''}${spdOverflowCd > 0 ? `SPD >477 +${spdOverflowCd}%` : ''}.`,
+                  });
+                }
+
+                if (specialPills.length === 0 && !heroStats.innerArtPassive) return null;
+
+                return (
+                  <div className="border-t border-zinc-800/80 pt-2 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <span className="inline-flex items-center gap-1 font-display text-[11px] font-bold text-rose-200">
+                        <Sparkles className="h-3.5 w-3.5 text-rose-300" />
+                        Efek Tempur Khusus (Non-CP · Aktif PvE &amp; PvP)
+                      </span>
+                      <span className="text-[8.5px] text-zinc-400">Segel Batu · Sinergi · Overflow · Kitab</span>
+                    </div>
+                    {specialPills.length > 0 && (
+                      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                        {specialPills.map((sp) => (
+                          <StatPill
+                            key={sp.label}
+                            label={sp.label}
+                            value={sp.value}
+                            subTag={sp.subTag}
+                            subTagTone={sp.subTag === 'Battle' ? 'emerald' : 'neutral'}
+                            color={sp.color}
+                            tip={sp.tip}
+                            onClick={() => g.openStatGuide('builds', selectedHero.id)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                    {heroStats.innerArtPassive && (
+                      <div className="rounded-lg border border-purple-500/35 bg-purple-950/25 px-2 py-1 text-[9.5px] text-purple-100">
+                        <strong className="text-purple-200">✦ Pasif Kitab ({heroStats.innerArtPassive.name}):</strong>{' '}
+                        {heroStats.innerArtPassive.resolvedDesc}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="rounded-2xl border border-zinc-800 bg-black/50 p-3 space-y-1.5">

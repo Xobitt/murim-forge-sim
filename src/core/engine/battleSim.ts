@@ -2231,6 +2231,7 @@ interface PvpTeamRuntime {
   artifactTriggers: number;
   totalReactions: number;
   reactionBreakdown: Partial<Record<QiReactionId, number>>;
+  synergyReactionDmgPct: number;
 }
 
 function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
@@ -2349,6 +2350,7 @@ function buildPvpTeam(side: 'atk' | 'def', spec: PvpTeamSpec): PvpTeamRuntime {
     artifactTriggers: 0,
     totalReactions: 0,
     reactionBreakdown: {},
+    synergyReactionDmgPct: synergyCombat.reactionDmgPct,
   };
 }
 
@@ -2719,6 +2721,10 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
           }
           hero.totalHeal += rec;
           if (skill.qiBattery && ally !== hero) ally.qi = Math.min(100, ally.qi + skill.qiBattery);
+          const qiFromSeal = hero.formationCombat.healAllyQiBonus ?? 0;
+          if (qiFromSeal > 0 && ally.hp > 0) {
+            ally.qi = Math.min(100, ally.qi + qiFromSeal);
+          }
         });
         if (skill.teamPenBuffPct && slotIdx === 2) {
           team.teamCritBuffUntil = Math.max(team.teamCritBuffUntil, t + 6);
@@ -2765,8 +2771,21 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
               ? hero.stats.hp * 0.28 + hero.stats.mAtk * 0.45
               : heroPrimaryOff;
 
-      const skillDmgBonus = slotIdx >= 1 ? 1 + ((hero.stats.skillDmgPct ?? 0) + (hero.formationCombat.skillUltDmgPct ?? 0)) / 100 : 1.0;
-      const skillBucket = baseStatVal * (eff.multPct / 100) * roleProfile.dmgCoef * skillDmgBonus;
+      const sealSingleBasicPct =
+        targetPattern === 'single' || slotIdx === 0 ? (hero.formationCombat.singleAndBasicPct ?? 0) : 0;
+      const sealAoePct =
+        targetPattern === 'aoe' || targetPattern === 'cleave' ? (hero.formationCombat.aoeAndReactionPct ?? 0) : 0;
+      const skillDmgBonus =
+        slotIdx >= 1
+          ? 1 + ((hero.stats.skillDmgPct ?? 0) + (hero.formationCombat.skillUltDmgPct ?? 0)) / 100
+          : 1.0;
+      const skillBucket =
+        baseStatVal *
+        (eff.multPct / 100) *
+        roleProfile.dmgCoef *
+        skillDmgBonus *
+        (1 + (sealSingleBasicPct + sealAoePct) / 100);
+      const ccAmpMult = 1 + (hero.formationCombat.ccDebuffAmpPct ?? 0) / 100;
       const atkBuffPct = team.teamAtkBuffUntil >= t ? team.teamAtkBuffPct : 0;
       const weakenPenaltyMult = hero.weakenUntil >= t ? Math.max(0.7, 1 - hero.weakenAtkPct / 100) : 1.0;
       const berserkPct = skill.berserkScaling || hero.berserkScaling ? Math.round(berserkMissing * 45) : 0;
@@ -2798,11 +2817,14 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
         }
         if (skill.weakenAtkPct && skill.weakenAtkPct > 0) {
           foe.weakenUntil = Math.max(foe.weakenUntil, t + 6);
-          foe.weakenAtkPct = Math.max(foe.weakenAtkPct, skill.weakenAtkPct);
+          foe.weakenAtkPct = Math.max(foe.weakenAtkPct, Math.min(40, Math.round(skill.weakenAtkPct * ccAmpMult)));
         }
         if (skill.vulnerabilityPct && skill.vulnerabilityPct > 0) {
           foe.vulnerabilityUntil = Math.max(foe.vulnerabilityUntil, t + 6);
-          foe.vulnerabilityPct = Math.max(foe.vulnerabilityPct, skill.vulnerabilityPct);
+          foe.vulnerabilityPct = Math.max(
+            foe.vulnerabilityPct,
+            Math.min(45, Math.round(skill.vulnerabilityPct * ccAmpMult)),
+          );
         }
 
         // PvP 6v6 Guardrail: 4.5s CC Immunity Window after Bind / Silence!
@@ -2822,7 +2844,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             mechanicsStats.ccImmunityBlocks += 1;
             pushReplay({ t, type: 'cc_immune', actorId: `${foe.side}_${foe.heroId}`, targetIds: [`${hero.side}_${hero.heroId}`] });
           } else {
-            const dur = Math.min(2.5, skill.effectValue ?? 2);
+            const dur = Math.min(2.5, (skill.effectValue ?? 2) * ccAmpMult);
             foe.bindUntil = Math.max(foe.bindUntil, t + dur);
             foeHardCcUntil = Math.max(foeHardCcUntil, foe.bindUntil);
             team.burstWindowUntil = Math.max(team.burstWindowUntil, t + 4);
@@ -2836,7 +2858,7 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
               pushReplay({ t, type: 'cc_immune', actorId: `${foe.side}_${foe.heroId}`, targetIds: [`${hero.side}_${hero.heroId}`] });
             }
           } else {
-            const silDur = Math.min(3.0, skill.silenceSec);
+            const silDur = Math.min(3.0, skill.silenceSec * ccAmpMult);
             foe.silenceUntil = Math.max(foe.silenceUntil, t + silDur);
             foeHardCcUntil = Math.max(foeHardCcUntil, foe.silenceUntil);
           }
@@ -2867,7 +2889,9 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             hero.reactionsTriggered += 1;
             team.totalReactions += 1;
             team.reactionBreakdown[react] = (team.reactionBreakdown[react] ?? 0) + 1;
-            reactionMult = QI_REACTIONS[react].damageMult;
+            reactionMult =
+              QI_REACTIONS[react].damageMult *
+              (1 + ((hero.formationCombat.aoeAndReactionPct ?? 0) + team.synergyReactionDmgPct) / 100);
             if (react === 'uap_meleleh') foe.shield = 0;
             else if (react === 'pecah_zirah') {
               foe.armorBreakUntil = Math.max(foe.armorBreakUntil, t + 8);
@@ -2914,8 +2938,19 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
 
         const foeHpRatio = foe.hp / Math.max(1, foe.maxHp);
         const roleExec = roleProfile.executeThreshold > 0 && foeHpRatio <= roleProfile.executeThreshold ? roleProfile.executeBonusPct : 0;
-        const execPct = (skill.effect === 'execute' && foeHpRatio <= 0.45 ? (eff.effectValue || 30) : 0) + roleExec;
+        const sealExecPct = foeHpRatio <= 0.4 ? (hero.formationCombat.executeDmgPct ?? 0) : 0;
+        const execPct = (skill.effect === 'execute' && foeHpRatio <= 0.45 ? (eff.effectValue || 30) : 0) + roleExec + sealExecPct;
         const frozenBonus = skill.bonusDmgVsFrozenPct && foe.bindUntil >= t ? skill.bonusDmgVsFrozenPct : 0;
+        const isFoeDebuffed =
+          foe.armorBreakUntil >= t ||
+          foe.pDefShredUntil >= t ||
+          foe.mDefShredUntil >= t ||
+          foe.vulnerabilityUntil >= t ||
+          foe.bindUntil >= t ||
+          foe.silenceUntil >= t ||
+          foe.burnUntil >= t ||
+          foe.weakenUntil >= t;
+        const sealDebuffBonusPct = isFoeDebuffed ? (hero.formationCombat.debuffedTargetDmgPct ?? 0) : 0;
         let iaPvpDmgPct = 0;
         let iaPvpCritBonus = 0;
         if (iaPvp) {
@@ -2924,11 +2959,14 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             iaPvpDmgPct += 8;
             iaPvpCritBonus += iaPvp.passiveValue;
           } else if (iaPvp.passiveKind === 'low_hp_fury' && hero.hp / hero.maxHp <= 0.6) iaPvpDmgPct += iaPvp.passiveValue;
-          else if (iaPvp.passiveKind === 'debuff_adaptive_dmg' && (foe.armorBreakUntil >= t || foe.bindUntil >= t || foe.burnUntil >= t)) iaPvpDmgPct += iaPvp.passiveValue;
+          else if (iaPvp.passiveKind === 'debuff_adaptive_dmg' && isFoeDebuffed) iaPvpDmgPct += iaPvp.passiveValue;
           else if (iaPvp.passiveKind === 'shield_breaker_amp' && foe.shield > 0) iaPvpDmgPct += iaPvp.passiveValue;
           if (iaPvpDmgPct > 0) mechanicsStats.innerArtProcs = (mechanicsStats.innerArtProcs ?? 0) + 1;
         }
-        const dmgPctBucket = 1 + (atkBuffPct + execPct + berserkPct + frozenBonus + shieldShatterBonusPct + iaPvpDmgPct) / 100;
+        const dmgPctBucket =
+          1 +
+          (atkBuffPct + execPct + berserkPct + frozenBonus + shieldShatterBonusPct + sealDebuffBonusPct + iaPvpDmgPct) /
+            100;
 
         const netCrit = Math.max(0, hero.stats.crit);
         const critChance = Math.min(COMBAT_EFFECTIVE_CAPS.crit, netCrit);
@@ -2939,7 +2977,11 @@ export function runPvpBattleSimulation(input: PvpBattleSimInput): BattleSimRepor
             : 0;
         const effCritDmg = Math.max(
           COMBAT_EFFECTIVE_CAPS.critDmgMin,
-          hero.stats.critDmg + (team.teamCritBuffUntil >= t ? team.teamCritBuffPct : 0) + assassinOverflow + iaPvpCritBonus,
+          hero.stats.critDmg +
+            (team.teamCritBuffUntil >= t ? team.teamCritBuffPct : 0) +
+            assassinOverflow +
+            hero.spdOverflowCritDmg +
+            iaPvpCritBonus,
         );
         const critBucket = isCrit ? effCritDmg / 100 : 1.0;
 
