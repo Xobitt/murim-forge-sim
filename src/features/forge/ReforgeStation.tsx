@@ -28,6 +28,8 @@ import {
   filterAndSortEquipment,
   getEquipmentRecommendationPure,
   getGachaReforgeCost,
+  getHeroBuildProfile,
+  getHeroRecommendedSubStatKeys,
   getItemPowerScore,
   getItemWeaponClass,
   getRoleRecommendedSubStatKeys,
@@ -187,12 +189,14 @@ export const ReforgeStation: React.FC<Props> = ({
     [selected],
   );
   const equippedHero = selected?.equippedBy ? HERO_MAP[selected.equippedBy] : undefined;
+  const equippedHeroProfile = equippedHero ? getHeroBuildProfile(equippedHero.id) : undefined;
+  const [useHeroPreset, setUseHeroPreset] = useState<boolean>(false);
   const slotPoolKeys = useMemo(
     () => (selected ? getSubStatKeysForItem(selected.slot, selectedWeaponClass) : []),
     [selected, selectedWeaponClass],
   );
 
-  // Stop safely & reset Role preset whenever the user switches to a different Equipment item
+  // Stop safely & reset Hero/Role preset whenever the user switches to a different Equipment item
   const lastAutoItemIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!selected || selected.id === lastAutoItemIdRef.current) return;
@@ -203,10 +207,16 @@ export const ReforgeStation: React.FC<Props> = ({
     lastAutoItemIdRef.current = selected.id;
     const defaultRole: HeroRoleId = equippedHero?.roleId ?? selectedEquipRec?.primaryRoleId ?? 'fighter';
     setTargetRoleId(defaultRole);
-    setTargetKeys(getRoleRecommendedSubStatKeys(defaultRole, selected.slot, selectedWeaponClass));
+    if (equippedHero) {
+      setUseHeroPreset(true);
+      setTargetKeys(getHeroRecommendedSubStatKeys(equippedHero.id, selected.slot, selectedWeaponClass));
+    } else {
+      setUseHeroPreset(false);
+      setTargetKeys(getRoleRecommendedSubStatKeys(defaultRole, selected.slot, selectedWeaponClass));
+    }
     setAutoResult((prev) => (prev?.itemId === selected.id ? prev : null));
     setLastRollBanner(null);
-  }, [equippedHero?.roleId, selected, selectedEquipRec?.primaryRoleId, selectedWeaponClass, stopAutoRollLoop]);
+  }, [equippedHero, selected, selectedEquipRec?.primaryRoleId, selectedWeaponClass, stopAutoRollLoop]);
 
   const handleSelectEquipment = useCallback(
     (id: string) => {
@@ -220,16 +230,29 @@ export const ReforgeStation: React.FC<Props> = ({
     [onSelectItemId, onToast, stopAutoRollLoop],
   );
 
-  const roleRecKeys = useMemo(
-    () => (selected ? getRoleRecommendedSubStatKeys(targetRoleId, selected.slot, selectedWeaponClass) : []),
-    [selected, selectedWeaponClass, targetRoleId],
-  );
+  const isHeroTargetActive = Boolean(equippedHero && useHeroPreset && targetRoleId === equippedHero.roleId);
+  const roleRecKeys = useMemo(() => {
+    if (!selected) return [];
+    if (isHeroTargetActive && equippedHero) {
+      return getHeroRecommendedSubStatKeys(equippedHero.id, selected.slot, selectedWeaponClass);
+    }
+    return getRoleRecommendedSubStatKeys(targetRoleId, selected.slot, selectedWeaponClass);
+  }, [equippedHero, isHeroTargetActive, selected, selectedWeaponClass, targetRoleId]);
   const roleRecKeySet = useMemo(() => new Set(roleRecKeys), [roleRecKeys]);
   const activeRoleMeta = ROLE_MAP[targetRoleId] ?? ROLE_MAP.fighter;
+  const activeRecLabel = isHeroTargetActive && equippedHero ? equippedHero.name : activeRoleMeta.name;
+
+  const applyHeroPreset = () => {
+    if (!selected || !equippedHero) return;
+    setTargetRoleId(equippedHero.roleId);
+    setUseHeroPreset(true);
+    setTargetKeys(getHeroRecommendedSubStatKeys(equippedHero.id, selected.slot, selectedWeaponClass));
+  };
 
   const applyRolePreset = (roleId: HeroRoleId) => {
     if (!selected) return;
     setTargetRoleId(roleId);
+    setUseHeroPreset(false);
     setTargetKeys(getRoleRecommendedSubStatKeys(roleId, selected.slot, selectedWeaponClass));
   };
 
@@ -779,7 +802,7 @@ export const ReforgeStation: React.FC<Props> = ({
                                           color: activeRoleMeta.color,
                                         }}
                                       >
-                                        ★ Cocok {activeRoleMeta.name}
+                                        ★ Cocok {activeRecLabel}
                                       </span>
                                     )}
                                     {s.locked && !isMatched && (
@@ -899,7 +922,7 @@ export const ReforgeStation: React.FC<Props> = ({
                       <button
                         type="button"
                         disabled={isRunning}
-                        onClick={() => applyRolePreset(equippedHero.roleId)}
+                        onClick={applyHeroPreset}
                         className="inline-flex min-h-[30px] items-center gap-1 rounded-lg border border-amber-400/70 bg-amber-500/20 px-2.5 text-[10px] font-bold text-amber-200 hover:bg-amber-500/30 disabled:opacity-40"
                       >
                         <Sparkles className="h-3 w-3" />
@@ -910,7 +933,10 @@ export const ReforgeStation: React.FC<Props> = ({
                       aria-label="Pilih Role Preset Auto-Roll"
                       disabled={isRunning}
                       value={targetRoleId}
-                      onChange={(e) => setTargetRoleId(e.target.value as HeroRoleId)}
+                      onChange={(e) => {
+                        setUseHeroPreset(false);
+                        setTargetRoleId(e.target.value as HeroRoleId);
+                      }}
                       className="min-h-[30px] rounded-lg border border-zinc-700 bg-zinc-950 px-2 text-[10px] font-semibold text-zinc-200 outline-none disabled:opacity-40"
                     >
                       {ROLES.map((r) => (
@@ -940,8 +966,13 @@ export const ReforgeStation: React.FC<Props> = ({
                   {/* 2) Spacious Target Stat Pills Grid */}
                   <div className="space-y-1.5">
                     <div className="text-[10px] font-semibold text-zinc-400">
-                      Pilih Stat Incaran (★ = opsi terbaik {activeRoleMeta.name} di {SLOT_LABELS[selected.slot]}):
+                      Pilih Stat Incaran (★ = opsi terbaik {activeRecLabel} di {SLOT_LABELS[selected.slot]}):
                     </div>
+                    {isHeroTargetActive && equippedHeroProfile && (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-950/25 px-2 py-1 text-[9.5px] text-amber-200/95 leading-snug">
+                        <strong>Target {equippedHero?.name}:</strong> {equippedHeroProfile.statBreakpoints}
+                      </div>
+                    )}
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                       {slotPoolKeys.map((k) => {
                         const active = targetKeys.includes(k);

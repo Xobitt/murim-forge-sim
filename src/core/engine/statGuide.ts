@@ -2,6 +2,7 @@ import type {
   CraftedItem,
   EquipmentRecommendation,
   ForgeSubTab,
+  GemFormationId,
   GemKind,
   GemRecommendation,
   HeroDef,
@@ -13,7 +14,7 @@ import type {
   TabId,
   WeaponClass,
 } from '../types';
-import { HEROES, ROLE_MAP, getSubStatKeysForItem } from './constants';
+import { HEROES, HERO_MAP, ROLE_MAP, getSubStatKeysForItem } from './constants';
 import { getItemPowerScoreForRole } from './enhance';
 import { WEAPON_CLASS_META, getItemWeaponClass } from './roleStats';
 
@@ -460,8 +461,8 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Sangat krusial untuk Pengendali (Stun cepat) & Pembunuh.',
     priorityRoles: ['controller', 'assassin', 'support'],
     sources: [
-      { label: 'Sepatu & Batu Onyx', detail: 'Sepatu memberi SPD datar; Onyx memberi SPD + AGI%', navTab: 'forge', forgeSubTab: 'socket' },
-      { label: 'Set Void Phantom (2pc)', detail: 'Bonus +22% SPD untuk rotasi cepat', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Sepatu & Batu Onyx', detail: 'Sepatu memberi SPD datar; Onyx & Segel Kilat Bayangan memberi SPD + AGI%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Gacha Sub-Stat (Sepatu & Cincin)', detail: 'Roll SPD pada Sepatu, Cincin, atau Senjata cepat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -490,8 +491,8 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Tidak ada batas keras di pertempuran — tiap persen Crit DMG terus menambah ledakan damage saat CRIT aktif.',
     priorityRoles: ['assassin', 'breaker', 'fighter'],
     sources: [
-      { label: 'Belati Kembar & Set Void 6pc', detail: 'Sumber Crit DMG besar untuk Pembunuh', navTab: 'forge', forgeSubTab: 'craft' },
-      { label: 'Gacha Sub-Stat & Pil Pedang', detail: 'Roll Crit DMG% (T5 SSS hingga +28%) di Reforge Potensi & Pil Pedang Dewa', navTab: 'forge', forgeSubTab: 'reforge' },
+      { label: 'Belati Kembar & Batu Ruby/Onyx', detail: 'Sumber Crit DMG besar untuk Pembunuh & Pejuang/Penghancur', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Gacha Sub-Stat & Pil Pedang', detail: 'Roll Crit DMG% (T5 SSS 18–19%) pada Senjata, Cincin & Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -506,7 +507,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     priorityRoles: ['assassin', 'breaker', 'fighter'],
     sources: [
       { label: 'Batu Sapphire, Onyx & Sub-Stat', detail: 'Sapphire/Onyx T3–T5 & roll Penetrasi pada Senjata/Cincin', navTab: 'forge', forgeSubTab: 'socket' },
-      { label: 'Set Celestial Dragon 6pc', detail: 'Bonus +14% Penetrasi & Boss DMG', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Segel Pemutus Mantra & Kitab', detail: 'Formasi Segel 3-Socket + Awakening Merah Pembunuh/Pejuang', navTab: 'forge', forgeSubTab: 'socket' },
     ],
   },
   {
@@ -520,7 +521,7 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Sangat efektif untuk mengejar rekor 60 detik World Boss & Raid Mingguan.',
     priorityRoles: ['breaker', 'assassin', 'fighter'],
     sources: [
-      { label: 'Set Crimson Asura & Celestial Dragon', detail: 'Bonus Set 2pc/4pc/6pc fokus Boss DMG', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Senjata & Pasif Awakening ★2–★10', detail: 'Base stat Tongkat/Tombak/Belati & pasif Boss DMG Hero', navTab: 'heroes' },
       { label: 'Gacha Sub-Stat (Boss DMG%)', detail: 'Roll Boss DMG% pada Senjata, Cincin & Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
@@ -638,8 +639,8 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     overstackBenefit: 'Sumber ledakan utama Penghancur bersama Reaksi Aliran Qi.',
     priorityRoles: ['breaker', 'controller'],
     sources: [
-      { label: 'Tongkat Qi & Batu Sapphire', detail: 'INT tinggi + Sapphire mengangkat Skill DMG%', navTab: 'forge', forgeSubTab: 'socket' },
-      { label: 'Set Celestial Dragon 2pc & Asura 6pc', detail: 'Bonus Skill DMG% langsung', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Tongkat Qi & Batu Sapphire', detail: 'INT tinggi + Sapphire & Segel Aliran Deras mengangkat Skill DMG%', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Kitab Seni Dalam & Jimat', detail: 'Kitab Penghancur + roll Skill DMG% pada Jimat di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -650,11 +651,11 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     formula: 'Mengalikan seluruh pemulihan HP & kapasitas Perisai Overheal milik Tabib.',
     enemyCounter: 'Anti-Heal Musuh',
     effectiveCapLabel: 'Tanpa Cap Mati (CP soft-cap 260%)',
-    overstackBenefit: 'Memastikan Overheal Tabib rutin membentuk Perisai 35% Max HP untuk seluruh regu.',
+    overstackBenefit: 'Memastikan Overheal Tabib rutin membentuk Perisai 35% Max HP untuk seluruh regu (khusus Lyra & Hua Ling; Bing Xin tidak fokus Healing+).',
     priorityRoles: ['support'],
     sources: [
-      { label: 'Kipas Giok & Batu Amethyst', detail: 'SPI tinggi + Amethyst mendorong Healing Power% & DEF Universal', navTab: 'forge', forgeSubTab: 'socket' },
-      { label: 'Set Jade Sovereign 6pc', detail: 'Bonus +20% Healing Power', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Kipas Giok & Batu Amethyst', detail: 'SPI tinggi + Amethyst & Segel Roh Suci mendorong Healing Power% & DEF Universal', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Kitab Tabib & Jimat', detail: 'Kitab Embun Kelopak Abadi + roll Healing Power% pada Jimat', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -662,14 +663,14 @@ export const COMBAT_STAT_GUIDES: CombatStatGuide[] = [
     name: 'Akurasi Efek%',
     color: '#2dd4bf',
     category: 'tactical',
-    formula: 'Memperpanjang durasi Stun/Bind (+0,4d di ≥30%, +0,8d di ≥65%) & Retak Zirah (+2d di ≥35%).',
-    enemyCounter: 'Ketahanan Kontrol Boss',
-    effectiveCapLabel: 'Breakpoint utama 35% & 65%+ (Raw >100% tembus resist Boss)',
-    overstackBenefit: 'Kunci bagi Pengendali untuk mengunci Boss dan membuka Burst Window +20% Final DMG.',
-    priorityRoles: ['controller', 'breaker'],
+    formula: 'Berskala dalam 4 tingkat (30 / 60 / 90 / 120%): tiap +30% menambah +1d durasi & +3% daya Retak Zirah / +2% Vulnerability (Pengendali), memperpanjang Freeze/Silence, & memperkuat Curi Qi.',
+    enemyCounter: 'Ketahanan Kontrol Boss (hingga 55%)',
+    effectiveCapLabel: 'Efektif Maks +120% di battleSim & CP',
+    overstackBenefit: 'Target ideal 90–120% bagi Pengendali (Qing Yun, Xue Ling, Mei Zhu). Di atas 120% tidak memberi bonus tambahan — alihkan sisa slot ke SPD, Isi Qi, atau ATK/INT!',
+    priorityRoles: ['controller'],
     sources: [
-      { label: 'Suling Segel & Batu Topaz', detail: 'INT Pengendali + Topaz & roll Akurasi Efek% di Reforge Potensi', navTab: 'forge', forgeSubTab: 'reforge' },
-      { label: 'Set Void Phantom 6pc', detail: 'Bonus +22% Akurasi Efek', navTab: 'forge', forgeSubTab: 'craft' },
+      { label: 'Suling Segel & Batu Topaz', detail: 'Suling Segel + Topaz & Segel Pengendali Takdir / Pemutus Mantra', navTab: 'forge', forgeSubTab: 'socket' },
+      { label: 'Kitab Pengendali & Helm/Cincin', detail: 'Kitab Pengendali + roll Akurasi Efek% pada Helm/Cincin hingga target 120%', navTab: 'forge', forgeSubTab: 'reforge' },
     ],
   },
   {
@@ -796,6 +797,319 @@ export const ROLE_IDEAL_SUBSTAT_PRIORITY: Record<HeroRoleId, SubStat['key'][]> =
   fighter: ['strPct', 'atkPct', 'lifesteal', 'armorPen', 'critDmg', 'crit', 'bossDmg', 'hpPct', 'dmgRed', 'defPct', 'hpRegenPct', 'spd', 'acc'],
   controller: ['intPct', 'effectAccPct', 'atkPct', 'qiGainPct', 'spd', 'acc', 'skillDmgPct', 'armorPen', 'hpPct', 'dmgRed', 'defPct', 'eva'],
 };
+
+export interface HeroBuildProfile {
+  heroId: string;
+  archetypeSummary: string;
+  statBreakpoints: string;
+  subStatPriority: SubStat['key'][];
+  bestInnerArtId: string;
+  altInnerArtId?: string;
+  bestGemFormationIds: GemFormationId[];
+  synergyHeroIds: string[];
+  synergyNote: string;
+  adaptiveNote?: string;
+}
+
+export interface TeamCompGuide {
+  id: string;
+  name: string;
+  modeTag: string;
+  color: string;
+  heroIds: string[];
+  synergySummary: string;
+  whyItWorks: string;
+}
+
+/**
+ * Per-Hero Skill-Aligned Build Profiles for all 18 Heroes (v3.6.2c — plug-and-play for v3.7+ Heroes!).
+ * Drives HeroScreen build cards, ReforgeStation per-Hero presets, and StatGuideModal 18-Hero guide.
+ */
+export const HERO_BUILD_PROFILES: HeroBuildProfile[] = [
+  // --- 3 TANKS (Pelindung) ---
+  {
+    heroId: 'kael',
+    archetypeSummary: 'Perisai Tim (%Max HP) + AoE Guard 35%',
+    statBreakpoints: 'HP & VIT tinggi · Reduksi ≥95% · Isi Qi 60–100%',
+    subStatPriority: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'qiGainPct', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spd'],
+    bestInnerArtId: 'ia_tank_aegis',
+    altInnerArtId: 'ia_tank_dispel',
+    bestGemFormationIds: ['seal_iron_wall', 'seal_equilibrium'],
+    synergyHeroIds: ['lyra', 'aurelia', 'qing_yun'],
+    synergyNote: 'Double Shield bersama Lyra & inti Naga Kaisar 4/6 bersama Aurelia + Qing Yun.',
+  },
+  {
+    heroId: 'tie_shan',
+    archetypeSummary: 'Tank Mandiri Self-Heal 30% + Pantul Duri %DEF True DMG',
+    statBreakpoints: 'DEF & VIT maks · Blokir ≥65% · Heal Masuk tinggi',
+    subStatPriority: ['defPct', 'vitPct', 'hpPct', 'healingReceivedPct', 'blockPct', 'dmgRed', 'hpRegenPct', 'qiGainPct', 'spd'],
+    bestInnerArtId: 'ia_tank_thorns',
+    altInnerArtId: 'ia_tank_aegis',
+    bestGemFormationIds: ['seal_iron_wall', 'seal_equilibrium'],
+    synergyHeroIds: ['bing_xin', 'hua_ling', 'long_di'],
+    synergyNote: 'Self-Heal deras membuatnya pasangan ideal Bing Xin (tanpa butuh healer murni!).',
+  },
+  {
+    heroId: 'zhen_wu',
+    archetypeSummary: 'Tank Qi Dispel Self-Buff Boss + Pelemah -24% ATK Boss',
+    statBreakpoints: 'VIT & DEF seimbang · Isi Qi 70–110% · SPD cukup cepat',
+    subStatPriority: ['vitPct', 'defPct', 'dmgRed', 'qiGainPct', 'spd', 'hpPct', 'blockPct', 'healingReceivedPct', 'effectAccPct'],
+    bestInnerArtId: 'ia_tank_dispel',
+    altInnerArtId: 'ia_tank_aegis',
+    bestGemFormationIds: ['seal_equilibrium', 'seal_iron_wall'],
+    synergyHeroIds: ['mo_yan', 'bing_xin', 'mei_zhu'],
+    synergyNote: 'Pilar Gerhana 4/6 anti-Boss: lucuti buff Boss sebelum Mei Zhu menguras Qi Boss.',
+    adaptiveNote: 'Jalur Qi · P.DEF & M.DEF seimbang (tetap pakai Perisai Adaptif).',
+  },
+
+  // --- 3 FIGHTERS (Pejuang) ---
+  {
+    heroId: 'shen_lei',
+    archetypeSummary: 'Off-Tank Cleave Fisik + Perisai Pribadi <50% HP + Retak P.DEF',
+    statBreakpoints: 'STR & HP seimbang · Lifesteal ≥25% · Reduksi 55%+',
+    subStatPriority: ['strPct', 'hpPct', 'atkPct', 'lifesteal', 'dmgRed', 'armorPen', 'defPct', 'hpRegenPct', 'crit', 'spd'],
+    bestInnerArtId: 'ia_fgt_vanguard',
+    altInnerArtId: 'ia_fgt_fury',
+    bestGemFormationIds: ['seal_warlord', 'seal_slaughter'],
+    synergyHeroIds: ['kael', 'aurelia', 'qing_yun'],
+    synergyNote: 'Menjaga garis depan bersama Kael & aktifkan Faksi Naga Kaisar 4/6.',
+  },
+  {
+    heroId: 'long_di',
+    archetypeSummary: 'Penghancur Zirah Tunggal (-38% P.DEF) + True DMG %Max HP Boss',
+    statBreakpoints: 'STR & ATK tinggi · Penetrasi 90%+ · CRIT 100%+',
+    subStatPriority: ['strPct', 'atkPct', 'armorPen', 'crit', 'critDmg', 'bossDmg', 'lifesteal', 'hpPct', 'dmgRed', 'defPct'],
+    bestInnerArtId: 'ia_fgt_crush',
+    altInnerArtId: 'ia_fgt_fury',
+    bestGemFormationIds: ['seal_slaughter', 'seal_executor'],
+    synergyHeroIds: ['vex', 'lin_ying', 'bing_xin'],
+    synergyNote: 'Armor Crush -38% P.DEF membuka jalan bagi burst Fisik Vex & Lin Ying.',
+  },
+  {
+    heroId: 'lei_gang',
+    archetypeSummary: 'Pejuang Qi AoE Berserk (+45% DMG sekarat) + Undying 3 detik',
+    statBreakpoints: 'STR% (→M.ATK) + ATK% · Crit DMG & CRIT tinggi · Lifesteal',
+    subStatPriority: ['strPct', 'atkPct', 'critDmg', 'crit', 'lifesteal', 'armorPen', 'hpPct', 'bossDmg', 'dmgRed', 'defPct'],
+    bestInnerArtId: 'ia_fgt_fury',
+    altInnerArtId: 'ia_fgt_vanguard',
+    bestGemFormationIds: ['seal_slaughter', 'seal_qi_storm'],
+    synergyHeroIds: ['bing_xin', 'zhen_wu', 'mo_yan'],
+    synergyNote: 'Berserk + Undying bersinar bersama Bing Xin & inti Gerhana 4/6 tanpa overheal penuh.',
+    adaptiveNote: 'Jalur Qi (M.ATK): STR% di Tombak Naga otomatis mengalir penuh ke M.ATK!',
+  },
+
+  // --- 3 ASSASSINS (Pembunuh) ---
+  {
+    heroId: 'vex',
+    archetypeSummary: 'Eksekutor Tunggal Fisik 650% P.ATK + True DMG (<40% HP)',
+    statBreakpoints: 'CRIT 130–150% (overflow→CritDMG) · Penetrasi 100%+ · Crit DMG tinggi',
+    subStatPriority: ['agiPct', 'atkPct', 'crit', 'critDmg', 'armorPen', 'bossDmg', 'spd', 'eva', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_ass_execute',
+    altInnerArtId: 'ia_ass_eagle',
+    bestGemFormationIds: ['seal_executor', 'seal_slaughter'],
+    synergyHeroIds: ['long_di', 'bing_xin', 'qing_yun'],
+    synergyNote: 'Kombo mematikan vs Boss tunggal setelah Long Di / Qing Yun meretakkan zirah.',
+  },
+  {
+    heroId: 'lin_ying',
+    archetypeSummary: 'Pemburu HP Terendah + Tanda Maut (+18% Vuln) + Kill-Reset CD',
+    statBreakpoints: 'CRIT 130%+ · Crit DMG & ATK tinggi · SPD tinggi untuk panen kill',
+    subStatPriority: ['agiPct', 'atkPct', 'critDmg', 'crit', 'spd', 'armorPen', 'eva', 'bossDmg', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_ass_eagle',
+    altInnerArtId: 'ia_ass_execute',
+    bestGemFormationIds: ['seal_executor', 'seal_shadow_flash'],
+    synergyHeroIds: ['aurelia', 'su_yan', 'kael'],
+    synergyNote: 'AoE Aurelia/Su Yan melemahkan wave kroco sehingga Lin Ying terus memicu Kill-Reset!',
+  },
+  {
+    heroId: 'yue_ying',
+    archetypeSummary: 'Pembunuh Qi AoE Kipas + 55% Shield Pierce (tembus langsung ke HP)',
+    statBreakpoints: 'AGI% (→M.ATK) + ATK% · CRIT 130%+ · Crit DMG & SPD tinggi',
+    subStatPriority: ['agiPct', 'atkPct', 'crit', 'critDmg', 'spd', 'armorPen', 'eva', 'bossDmg', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_ass_pierce',
+    altInnerArtId: 'ia_ass_eagle',
+    bestGemFormationIds: ['seal_executor', 'seal_slaughter'],
+    synergyHeroIds: ['mo_yan', 'su_yan', 'hua_ling'],
+    synergyNote: 'Counter mutlak Boss berperisai tebal & aktifkan Giok Abadi 4/6 bersama Hua Ling/Su Yan.',
+    adaptiveNote: 'Jalur Qi (M.ATK): AGI% di Belati Kembar otomatis mengalir penuh ke M.ATK!',
+  },
+
+  // --- 3 BREAKERS (Penghancur) ---
+  {
+    heroId: 'aurelia',
+    archetypeSummary: 'Nuker AoE Qi Petir (+Qi/target) + Retak M.DEF + Burst Window',
+    statBreakpoints: 'INT & ATK tinggi · Skill DMG% · Crit DMG · Isi Qi ≤120%',
+    subStatPriority: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg', 'qiGainPct', 'crit', 'armorPen', 'bossDmg', 'spd', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_brk_reaction',
+    altInnerArtId: 'ia_brk_shatter',
+    bestGemFormationIds: ['seal_qi_storm', 'seal_torrent'],
+    synergyHeroIds: ['qing_yun', 'hua_ling', 'kael'],
+    synergyNote: 'Qi Guntur Aurelia + Qi Embun Qing Yun memicu Reaksi Qi AoE beruntun + Naga 4/6.',
+  },
+  {
+    heroId: 'mo_yan',
+    archetypeSummary: 'Nuker Tunggal Qi 650% M.ATK + Ignore 25% M.DEF + Shield-Shatter',
+    statBreakpoints: 'INT & ATK maks · Skill DMG% · Crit DMG · Boss DMG',
+    subStatPriority: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg', 'bossDmg', 'crit', 'armorPen', 'qiGainPct', 'spd', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_brk_shatter',
+    altInnerArtId: 'ia_brk_reaction',
+    bestGemFormationIds: ['seal_qi_storm', 'seal_slaughter'],
+    synergyHeroIds: ['qing_yun', 'bing_xin', 'zhen_wu'],
+    synergyNote: 'Penghancur Boss & Perisai terkuat — padukan dengan Dual Shred Qing Yun + Buff Bing Xin.',
+  },
+  {
+    heroId: 'su_yan',
+    archetypeSummary: 'Penghancur AoE Burn DoT + Detonate Burn + Pengali Reaksi Qi↑',
+    statBreakpoints: 'INT & ATK tinggi · Skill DMG% · Isi Qi 80–120% (cepat Detonate)',
+    subStatPriority: ['intPct', 'atkPct', 'skillDmgPct', 'qiGainPct', 'bossDmg', 'critDmg', 'armorPen', 'crit', 'spd', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_brk_burn',
+    altInnerArtId: 'ia_brk_reaction',
+    bestGemFormationIds: ['seal_qi_storm', 'seal_torrent'],
+    synergyHeroIds: ['xue_ling', 'yue_ying', 'hua_ling'],
+    synergyNote: 'Embun (Xue Ling/Yue Ying) + Bara (Su Yan) memicu reaksi ledakan besar + Giok Abadi 4/6.',
+  },
+
+  // --- 3 CONTROLLERS (Pengendali) ---
+  {
+    heroId: 'qing_yun',
+    archetypeSummary: 'AoE Dual Shred (-42% P/M.DEF) + Vulnerability +22% + Burst Window',
+    statBreakpoints: 'Akurasi Efek 90–120% (jgn >120%) · SPD & Isi Qi tinggi · INT/ATK/Skill DMG',
+    subStatPriority: ['spd', 'qiGainPct', 'intPct', 'atkPct', 'skillDmgPct', 'effectAccPct', 'armorPen', 'crit', 'hpPct', 'dmgRed', 'defPct'],
+    bestInnerArtId: 'ia_ctl_debuff',
+    altInnerArtId: 'ia_ctl_echo',
+    bestGemFormationIds: ['seal_spellbreaker', 'seal_torrent'],
+    synergyHeroIds: ['aurelia', 'mo_yan', 'vex'],
+    synergyNote: 'Support debuff paling universal — melipatgandakan damage seluruh DPS Fisik maupun Qi!',
+  },
+  {
+    heroId: 'xue_ling',
+    archetypeSummary: 'AoE Freeze/Stun Hard CC 3d + Bonus +30% DMG ke Target Beku',
+    statBreakpoints: 'Akurasi Efek 100–120% (wajib tembus resist Boss!) · SPD & Isi Qi tinggi',
+    subStatPriority: ['effectAccPct', 'spd', 'qiGainPct', 'intPct', 'atkPct', 'skillDmgPct', 'acc', 'hpPct', 'dmgRed', 'defPct'],
+    bestInnerArtId: 'ia_ctl_echo',
+    altInnerArtId: 'ia_ctl_debuff',
+    bestGemFormationIds: ['seal_fate_weaver', 'seal_spellbreaker'],
+    synergyHeroIds: ['su_yan', 'hua_ling', 'aurelia'],
+    synergyNote: 'Ratu kontrol wave Menara Abyss & Raid — Hua Ling mempercepat spam Freeze S2/Ult!',
+  },
+  {
+    heroId: 'mei_zhu',
+    archetypeSummary: 'Pengendali Fisik Tunggal: Curi 48 Qi Boss + Silence 4,5d + Slow',
+    statBreakpoints: 'SPD tinggi · Isi Qi 80–120% · Akurasi Efek 90–120% · ATK%/CRIT/Pen',
+    subStatPriority: ['spd', 'qiGainPct', 'atkPct', 'effectAccPct', 'intPct', 'armorPen', 'crit', 'acc', 'hpPct', 'dmgRed'],
+    bestInnerArtId: 'ia_ctl_siphon',
+    altInnerArtId: 'ia_ctl_debuff',
+    bestGemFormationIds: ['seal_spellbreaker', 'seal_fate_weaver'],
+    synergyHeroIds: ['zhen_wu', 'mo_yan', 'vex'],
+    synergyNote: 'Kunci Boss tunggal agar gagal melancarkan Ultimate + pilar Gerhana 4/6.',
+    adaptiveNote: 'Jalur Fisik (P.ATK): INT% di Suling Segel otomatis mengalir penuh ke P.ATK!',
+  },
+
+  // --- 3 SUPPORTS (Tabib & Penopang) ---
+  {
+    heroId: 'lyra',
+    archetypeSummary: 'Burst Heal 44% + Overheal Perisai 35% + Heal Darurat <45% HP',
+    statBreakpoints: 'SPI & Healing+ tinggi · Isi Qi 80–120% · DEF/HP tahan AoE',
+    subStatPriority: ['spiPct', 'healingPowerPct', 'qiGainPct', 'hpPct', 'defPct', 'dmgRed', 'spd', 'healingReceivedPct'],
+    bestInnerArtId: 'ia_sup_overheal',
+    altInnerArtId: 'ia_sup_battery',
+    bestGemFormationIds: ['seal_sacred_spirit', 'seal_immortal_healer'],
+    synergyHeroIds: ['kael', 'aurelia', 'qing_yun'],
+    synergyNote: 'Kombo paling aman di Abyss tinggi bersama Kael (Perisai + Overheal + Naga 4/6).',
+  },
+  {
+    heroId: 'hua_ling',
+    archetypeSummary: 'Baterai +26 Qi Tim + Cleanse Debuff + HoT Regen + Pangkas CD S2 (-2d)',
+    statBreakpoints: 'SPD & Isi Qi 90–120% · SPI & Healing+ · DEF/HP bertahan',
+    subStatPriority: ['spd', 'qiGainPct', 'spiPct', 'healingPowerPct', 'defPct', 'hpPct', 'dmgRed', 'healingReceivedPct'],
+    bestInnerArtId: 'ia_sup_battery',
+    altInnerArtId: 'ia_sup_overheal',
+    bestGemFormationIds: ['seal_immortal_healer', 'seal_sacred_spirit'],
+    synergyHeroIds: ['aurelia', 'su_yan', 'xue_ling'],
+    synergyNote: 'Mesin spam Ultimate untuk tim AoE Qi & inti Giok Abadi 4/6.',
+  },
+  {
+    heroId: 'bing_xin',
+    archetypeSummary: 'Buffer Ofensif Fisik: ATK +30%, CritDMG +38%, Pen +18%, Vuln +25%',
+    statBreakpoints: 'SPD tinggi · Isi Qi 90–120% · DEF/HP/Reduksi (TIDAK perlu Healing+!)',
+    subStatPriority: ['spd', 'qiGainPct', 'defPct', 'hpPct', 'dmgRed', 'spiPct', 'effectAccPct', 'atkPct', 'healingReceivedPct'],
+    bestInnerArtId: 'ia_sup_hymn',
+    altInnerArtId: 'ia_sup_battery',
+    bestGemFormationIds: ['seal_immortal_healer', 'seal_fate_weaver'],
+    synergyHeroIds: ['tie_shan', 'vex', 'mo_yan', 'lei_gang'],
+    synergyNote: 'Heal cuma 18% — pasangkan dengan Tie Shan / Lei Gang untuk speedrun Boss & Gerhana 4/6!',
+    adaptiveNote: 'Jalur Fisik: fokus spam S2/Ult buff tim (SPD + Isi Qi + bertahan), bukan Healing Power!',
+  },
+];
+
+export const HERO_BUILD_PROFILE_MAP = Object.fromEntries(
+  HERO_BUILD_PROFILES.map((p) => [p.heroId, p]),
+) as Record<string, HeroBuildProfile>;
+
+export function getHeroBuildProfile(heroId: string): HeroBuildProfile | undefined {
+  return HERO_BUILD_PROFILE_MAP[heroId];
+}
+
+/**
+ * Hero-specific Skill-Aligned Sub-Stat recommendations filtered cleanly to any Equipment slot pool.
+ * Merges the Hero's custom skill priority FIRST, then their Role's survival priorities — guarantees
+ * >= 3 valid keys on every slot so 4/4 Auto-Lock presets always succeed without blind Tank fallbacks!
+ */
+export function getHeroRecommendedSubStatKeys(
+  heroId: string,
+  slot: SlotId,
+  weaponClass?: WeaponClass,
+): SubStat['key'][] {
+  const hero = HERO_MAP[heroId];
+  const roleId: HeroRoleId = hero?.roleId ?? 'fighter';
+  const pool = getSubStatKeysForItem(slot, weaponClass);
+  const poolSet = new Set(pool);
+  const heroPri = HERO_BUILD_PROFILE_MAP[heroId]?.subStatPriority ?? [];
+  const rolePri = ROLE_IDEAL_SUBSTAT_PRIORITY[roleId] ?? ROLE_IDEAL_SUBSTAT_PRIORITY.fighter;
+  const merged = Array.from(new Set<SubStat['key']>([...heroPri, ...rolePri]));
+  const matched = merged.filter((k) => poolSet.has(k));
+  if (matched.length > 0) return matched.slice(0, 5);
+  return pool.slice(0, 4);
+}
+
+export const TEAM_COMP_GUIDES: TeamCompGuide[] = [
+  {
+    id: 'comp_naga_allround',
+    name: 'Harmoni Naga Kaisar (Serba Guna & Aman)',
+    modeTag: 'Abyss · Dungeon · Arena',
+    color: '#fbbf24',
+    heroIds: ['kael', 'shen_lei', 'lin_ying', 'aurelia', 'qing_yun', 'lyra'],
+    synergySummary: 'Harmoni 6 Role + Naga Kaisar 6/6 (+14% ATK/HP, +12% Final DMG, +12% Qi)',
+    whyItWorks: 'Double Shield Kael + Lyra sangat aman; Qing Yun Dual Shred + Aurelia AoE Guntur memicu Reaksi Qi & membuka Kill-Reset Lin Ying.',
+  },
+  {
+    id: 'comp_boss_eclipse',
+    name: 'Pemburu Boss Gerhana (Rekor 60d World Boss & Raid)',
+    modeTag: 'World Boss · Raid Mingguan',
+    color: '#c084fc',
+    heroIds: ['zhen_wu', 'long_di', 'vex', 'mo_yan', 'mei_zhu', 'bing_xin'],
+    synergySummary: 'Harmoni 6 Role + Ordo Gerhana 4/6 (+10% Crit, +15% CritDMG, +10% Pen)',
+    whyItWorks: 'Zhen Wu Dispel + Mei Zhu Curi Qi menunda Ult Boss; Long Di Armor Crush + Bing Xin Buff + Vex & Mo Yan nuking tunggal memaksimalkan DPS 60 detik!',
+  },
+  {
+    id: 'comp_jade_wave',
+    name: 'Badai Giok Abadi (Sapu Wave & Spam Ultimate)',
+    modeTag: 'Menara Abyss · Raid Harian',
+    color: '#34d399',
+    heroIds: ['tie_shan', 'lei_gang', 'yue_ying', 'su_yan', 'xue_ling', 'hua_ling'],
+    synergySummary: 'Harmoni 6 Role + Giok Abadi 4/6 (+10% Isi Qi, +10% Healing+, +10% Reduksi)',
+    whyItWorks: 'Hua Ling memangkas CD & menyuntik Qi agar Xue Ling spam Freeze, Su Yan Detonate Burn + Reaksi Embun-Bara, dan Yue Ying menembus Perisai!',
+  },
+  {
+    id: 'comp_no_healer_rush',
+    name: 'Serbuan Cepat Tanpa Healer Murni (Tie Shan + Bing Xin)',
+    modeTag: 'Speedrun Boss · Arena Ofensif',
+    color: '#fb7185',
+    heroIds: ['tie_shan', 'long_di', 'vex', 'aurelia', 'qing_yun', 'bing_xin'],
+    synergySummary: 'Harmoni 6 Role + Naga 2/6 + Giok 2/6 + Gerhana 2/6',
+    whyItWorks: 'Tie Shan bertahan mandiri lewat Self-Heal 30% + Duri, sehingga slot Tabib bisa diisi Bing Xin untuk +30% ATK, +38% CritDMG, & +25% Vulnerability!',
+  },
+];
 
 const GEM_RECOMMENDED_ROLES: Record<GemKind, HeroRoleId[]> = {
   ruby: ['assassin', 'fighter', 'breaker'],

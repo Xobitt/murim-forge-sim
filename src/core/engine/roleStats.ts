@@ -28,6 +28,7 @@ export const COMBAT_EFFECTIVE_CAPS = {
   armorPen: 85,
   acc: 200,
   hpRegenPct: 6,
+  effectAccPct: 120,
   qiGainPct: 120,
 } as const;
 
@@ -261,17 +262,17 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     weaponClass: 'dragon_glaive',
     primaryAttr: 'str',
     primaryStatsLabel: 'STR + P.ATK + HP + Lifesteal%',
-    dmgCoef: 1.36,
-    hpMult: 1.15,
-    defMult: 1.1,
+    dmgCoef: 1.14,
+    hpMult: 1.06,
+    defMult: 0.98,
     aggroWeight: 4,
     reactionBonusMult: 1.05,
     executeThreshold: 0,
     executeBonusPct: 0,
     overhealShieldCapPct: 0,
     teamDmgBuffPct: 0,
-    baseCrit: 14,
-    baseCritDmg: 24,
+    baseCrit: 9,
+    baseCritDmg: 20,
     baseArmorPen: 10,
     baseDmgRed: 7,
     baseAcc: 8,
@@ -293,8 +294,8 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     primaryAttr: 'int',
     primaryStatsLabel: 'INT + M.ATK + Akurasi Efek% + SPD',
     dmgCoef: 1.05,
-    hpMult: 0.85,
-    defMult: 0.8,
+    hpMult: 0.72,
+    defMult: 0.68,
     aggroWeight: 1,
     reactionBonusMult: 1.2,
     executeThreshold: 0,
@@ -304,17 +305,17 @@ export const ROLE_COMBAT_PROFILES: Record<HeroRoleId, RoleCombatProfile> = {
     baseCrit: 4,
     baseCritDmg: 12,
     baseArmorPen: 8,
-    baseDmgRed: 6,
-    baseAcc: 18,
+    baseDmgRed: 5,
+    baseAcc: 14,
     baseEva: 6,
     baseLifesteal: 0,
     baseBossDmg: 4,
     baseSkillDmg: 14,
     baseHealingPower: 0,
-    baseEffectAcc: 28,
-    baseQiGain: 15,
+    baseEffectAcc: 10,
+    baseQiGain: 14,
     baseBlockPct: 0,
-    attrWeights: { vit: 0.4, str: 0.15, agi: 0.55, int: 1.2, spi: 0.45 },
+    attrWeights: { vit: 0.35, str: 0.15, agi: 0.5, int: 1.2, spi: 0.4 },
   },
 };
 
@@ -633,7 +634,7 @@ export function computeRoleNormalizedCp(
   const healPowCp = Math.min(260, Math.max(0, s.healingPowerPct));
   const healRecvCp = Math.min(100, Math.max(0, s.healingReceivedPct ?? 0));
   const regenCp = Math.min(7, Math.max(0, s.hpRegenPct ?? 0));
-  const effAccCp = Math.min(150, Math.max(0, s.effectAccPct));
+  const effAccCp = Math.min(COMBAT_EFFECTIVE_CAPS.effectAccPct, Math.max(0, s.effectAccPct));
   const qiGainCp = Math.min(COMBAT_EFFECTIVE_CAPS.qiGainPct, Math.max(0, s.qiGainPct));
 
   let baseCore = 0;
@@ -682,25 +683,25 @@ export function computeRoleNormalizedCp(
         spdCp * 0.0004;
       break;
     case 'fighter':
-      baseCore = effMainAtk * 1.92 + effDef * 1.15 + s.hp * 0.162 + s.str * 1.12;
+      baseCore = effMainAtk * 2.0 + effDef * 1.06 + s.hp * 0.155 + s.str * 1.18;
       effBonus =
         critCp * 0.0015 +
         critDmgCp * 0.00085 +
         penCp * 0.0018 +
-        lsCp * 0.0038 +
+        lsCp * 0.0036 +
         dmgRedCp * 0.0014 +
         regenCp * 0.01 +
         spdCp * 0.0003;
       break;
     case 'controller':
-      baseCore = effMainAtk * 2.02 + effDef * 1.06 + s.hp * 0.168 + s.int * 3.05;
+      baseCore = effMainAtk * 2.28 + effDef * 1.22 + s.hp * 0.195 + s.int * 2.98;
       effBonus =
-        effAccCp * 0.0029 +
-        qiGainCp * 0.0024 +
-        skillDmgCp * 0.0012 +
+        effAccCp * 0.0024 +
+        qiGainCp * 0.002 +
+        skillDmgCp * 0.0013 +
         penCp * 0.0015 +
-        accCp * 0.0016 +
-        spdCp * 0.0007;
+        accCp * 0.0014 +
+        spdCp * 0.0006;
       break;
   }
 

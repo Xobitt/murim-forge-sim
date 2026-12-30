@@ -23,9 +23,11 @@ import { useGame } from '../../core/GameContext';
 import {
   AWAKENING_STAT_MULTIPLIERS,
   FACTIONS,
+  GEM_FORMATION_MAP,
   GEM_META,
   HEROES,
   HERO_MAP,
+  INNER_ART_MAP,
   ITEM_ICONS,
   MAX_HERO_STARS,
   MAX_SKILL_LEVEL,
@@ -40,6 +42,7 @@ import {
   SLOT_ORDER,
   SQUAD_UNLOCK_CONFIG,
   SUBSTAT_GRADE_META,
+  SUBSTAT_POOL_MAP,
   WEAPON_CLASS_META,
   buildEquipmentCpMap,
   canHeroEquipItem,
@@ -54,6 +57,8 @@ import {
   getEquipmentRecommendationPure,
   getGemStatLabel,
   getHeroAwakeningInfo,
+  getHeroBuildProfile,
+  getHeroEquippedInnerArt,
   getHeroRequiredWeaponClass,
   getHeroSkillLevels,
   getItemEffectiveStats,
@@ -910,7 +915,14 @@ export const HeroScreen: React.FC = () => {
                     tip="Raw Penetrasi (boleh >85%): menembus Zirah musuh dulu sebagai bantalan, lalu penetrasi DEF efektif maks 85% di battle."
                     onClick={() => g.openStatGuide('armorPen', selectedHero.id)}
                   />
-                  <StatPill label="Akurasi Efek" value={`+${heroStats.effectAccPct}%`} color="#2dd4bf" tip="Raw Akurasi Efek (boleh >100%): menembus ketahanan CC Boss & memperpanjang Stun/Bind serta Retak Zirah." onClick={() => g.openStatGuide('effectAccPct', selectedHero.id)} />
+                  <StatPill
+                    label="Akurasi Efek"
+                    value={`+${heroStats.effectAccPct}%`}
+                    subTag={heroStats.effectAccPct > 120 ? 'Ef ≤120%' : undefined}
+                    color="#2dd4bf"
+                    tip="Akurasi Efek (efektif maks +120% dalam 4 tingkat: 30/60/90/120%): memperkuat daya & durasi Retak Zirah, Vulnerability, Freeze, Silence, & Curi Qi."
+                    onClick={() => g.openStatGuide('effectAccPct', selectedHero.id)}
+                  />
                   <StatPill label="Akurasi" value={`${heroStats.acc}%`} color="#38bdf8" tip="Raw Akurasi (boleh >100%): dikurangi Hindaran musuh dulu agar peluang kena tetap 100%." onClick={() => g.openStatGuide('acc', selectedHero.id)} />
                   <StatPill label="Boss DMG" value={`+${heroStats.bossDmg}%`} subTag="Non-CP" color="#e879f9" tip={`Stat Situasional (0 CP): bonus damage khusus melawan Boss (Dungeon, Abyss, Raid, World Boss).\n${heroStats.progressionTips?.artifact ?? ''}`} onClick={() => g.openStatGuide('bossDmg', selectedHero.id)} />
                   <StatPill
@@ -1036,6 +1048,110 @@ export const HeroScreen: React.FC = () => {
                   </div>
                 )}
               </div>
+
+              {/* Per-Hero Skill-Aligned Build Recommendation Card (v3.6.2c) */}
+              {(() => {
+                const profile = getHeroBuildProfile(selectedHero.id);
+                if (!profile) return null;
+                const bestArt = INNER_ART_MAP[profile.bestInnerArtId];
+                const equippedArt = getHeroEquippedInnerArt(state, selectedHero.id);
+                const hasBestArt = equippedArt?.bookId === profile.bestInnerArtId;
+                const activeFmIds = new Set((heroStats.activeGemFormations ?? []).map((f) => f.id));
+                return (
+                  <div className="border-t border-zinc-800/80 pt-2 space-y-1.5">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-display text-xs font-bold text-amber-200">
+                        ★ Rekomendasi Build {selectedHero.name}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => g.openStatGuide('builds', selectedHero.id)}
+                        className="text-[9px] font-bold text-sky-300 hover:text-sky-200"
+                      >
+                        18 Hero &amp; Regu →
+                      </button>
+                    </div>
+                    <div className="text-[9.5px] text-zinc-300 leading-snug">{profile.archetypeSummary}</div>
+                    {profile.adaptiveNote && (
+                      <div className="rounded-md border border-cyan-500/40 bg-cyan-950/35 px-1.5 py-1 text-[9px] font-semibold text-cyan-200">
+                        {profile.adaptiveNote}
+                      </div>
+                    )}
+                    <div className="rounded-md border border-zinc-800 bg-black/55 px-1.5 py-1 text-[9px] text-amber-200/95">
+                      <strong>Target:</strong> {profile.statBreakpoints}
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="text-[8.5px] font-bold uppercase text-zinc-400">Prioritas Sub-Stat</div>
+                      <div className="flex flex-wrap gap-1">
+                        {profile.subStatPriority.slice(0, 6).map((k) => (
+                          <span
+                            key={k}
+                            className="rounded border border-amber-500/35 bg-amber-950/30 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-200"
+                          >
+                            {SUBSTAT_POOL_MAP[k]?.label ?? k}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    {bestArt && (
+                      <div className="text-[9px] text-zinc-300 flex flex-wrap items-center gap-1">
+                        <span className="text-zinc-400 font-semibold">Kitab Terbaik:</span>
+                        <span className="font-bold" style={{ color: bestArt.color }}>
+                          {bestArt.name}
+                        </span>
+                        {hasBestArt && (
+                          <span className="rounded border border-emerald-400/60 bg-emerald-950/50 px-1 py-0.2 text-[8px] font-black text-emerald-300">
+                            ✓ Cocok
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className="text-[9px] text-zinc-300 space-y-0.5">
+                      <div className="text-[8.5px] font-bold uppercase text-zinc-400">Segel Batu Terbaik</div>
+                      <div className="flex flex-wrap gap-1">
+                        {profile.bestGemFormationIds.map((fid) => {
+                          const fm = GEM_FORMATION_MAP[fid];
+                          if (!fm) return null;
+                          const isOn = activeFmIds.has(fid);
+                          return (
+                            <span
+                              key={fid}
+                              className="rounded border px-1.5 py-0.2 text-[8.5px] font-bold"
+                              style={{
+                                borderColor: isOn ? '#34d399' : `${fm.color}55`,
+                                backgroundColor: isOn ? 'rgba(16,185,129,0.2)' : `${fm.color}14`,
+                                color: isOn ? '#a7f3d0' : fm.color,
+                              }}
+                            >
+                              {isOn ? '✓ ' : '✦ '}{fm.name} ({fm.recipeLabel})
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="text-[8.5px] font-bold uppercase text-zinc-400">Sinergi Rekan Terbaik</div>
+                      <div className="flex flex-wrap gap-1">
+                        {profile.synergyHeroIds.map((hid) => {
+                          const ally = HERO_MAP[hid];
+                          if (!ally) return null;
+                          return (
+                            <button
+                              key={hid}
+                              type="button"
+                              onClick={() => setSelectedHeroId(hid)}
+                              className="rounded border border-sky-500/40 bg-sky-950/35 px-1.5 py-0.2 text-[8.5px] font-bold text-sky-200 hover:border-sky-300"
+                            >
+                              {ally.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div className="text-[8.5px] text-zinc-400 leading-snug">{profile.synergyNote}</div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
 

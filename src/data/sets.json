@@ -6,11 +6,11 @@
     "tierLabel": "Tier I",
     "color": "#94a3b8",
     "accentClass": "text-slate-300 border-slate-400/50 bg-slate-800/40",
-    "description": "Baja hitam & kulit serigala utara. Kokoh untuk pertahanan dan serangan awal.",
+    "description": "Baja hitam & kulit serigala utara. Bonus set universal Tier I untuk seluruh Role.",
     "bonuses": [
-      { "pieces": 2, "label": "ATK +10%", "atkPct": 10 },
-      { "pieces": 4, "label": "DEF +16%, HP +160", "defPct": 16, "hpFlat": 160 },
-      { "pieces": 6, "label": "ATK +18%, DEF +14%, Reduksi +4%", "atkPct": 18, "defPct": 14, "dmgRedPct": 4 }
+      { "pieces": 2, "label": "All Stat Induk +4%", "allStatPct": 4 },
+      { "pieces": 4, "label": "ATK / DEF / HP +8%", "atkPct": 8, "defPct": 8, "hpPct": 8 },
+      { "pieces": 6, "label": "Final DMG +2%, All Stat +2%", "finalDmgPct": 2, "allStatPct": 2 }
     ]
   },
   {
@@ -20,11 +20,11 @@
     "tierLabel": "Tier II · Giok",
     "color": "#10b981",
     "accentClass": "text-emerald-300 border-emerald-400/60 bg-emerald-950/50",
-    "description": "Baja bersepuh qi giok zamrud. Mengutamakan presisi kritis, pemulihan, dan kecepatan ekspedisi.",
+    "description": "Baja bersepuh qi giok zamrud. Bonus set universal Tier II untuk seluruh Role.",
     "bonuses": [
-      { "pieces": 2, "label": "CRIT +8%, Isi Qi +8%", "critPct": 8, "qiGainPct": 8 },
-      { "pieces": 4, "label": "SPD +14%, Ekspedisi +12% Cepat", "spdPct": 14, "expeditionSpeedPct": 12 },
-      { "pieces": 6, "label": "CRIT +12%, Healing +20%, Rare Drop +15%", "critPct": 12, "healingPowerPct": 20, "rareDropPct": 15 }
+      { "pieces": 2, "label": "All Stat Induk +8%", "allStatPct": 8 },
+      { "pieces": 4, "label": "ATK / DEF / HP +13%", "atkPct": 13, "defPct": 13, "hpPct": 13 },
+      { "pieces": 6, "label": "Final DMG +4%, All Stat +4%, Rare Drop +10%", "finalDmgPct": 4, "allStatPct": 4, "rareDropPct": 10 }
     ]
   },
   {
@@ -34,11 +34,11 @@
     "tierLabel": "Tier III · Asura",
     "color": "#ef4444",
     "accentClass": "text-red-300 border-red-500/60 bg-red-950/50",
-    "description": "Relik tulang iblis & obsidian emas. Kekuatan penetrasi zirah penakluk abyss.",
+    "description": "Relik tulang iblis & obsidian emas. Bonus set universal Tier III untuk seluruh Role.",
     "bonuses": [
-      { "pieces": 2, "label": "Boss DMG +16%", "bossDmgPct": 16 },
-      { "pieces": 4, "label": "ATK +18%, Penetrasi +10%", "atkPct": 18, "armorPenPct": 10 },
-      { "pieces": 6, "label": "Boss DMG +24%, Skill DMG +18%, Rare Drop +20%", "bossDmgPct": 24, "skillDmgPct": 18, "rareDropPct": 20 }
+      { "pieces": 2, "label": "All Stat Induk +12%", "allStatPct": 12 },
+      { "pieces": 4, "label": "ATK / DEF / HP +18%", "atkPct": 18, "defPct": 18, "hpPct": 18 },
+      { "pieces": 6, "label": "Final DMG +6%, All Stat +6%, Rare Drop +20%", "finalDmgPct": 6, "allStatPct": 6, "rareDropPct": 20 }
     ]
   },
   {
@@ -48,11 +48,11 @@
     "tierLabel": "Tier IV · Naga",
     "color": "#38bdf8",
     "accentClass": "text-sky-300 border-sky-400/65 bg-sky-950/50",
-    "description": "Baja biru-emas naga langit yang memanggil petir. Dominan melawan World Boss & AoE Qi.",
+    "description": "Baja biru-emas naga langit (Varian Gaya Tier IV — setara penuh dengan Void Phantom).",
     "bonuses": [
-      { "pieces": 2, "label": "ATK +20%, Skill DMG +14%", "atkPct": 20, "skillDmgPct": 14 },
-      { "pieces": 4, "label": "Boss DMG +22%, CRIT +10%, Isi Qi +12%", "bossDmgPct": 22, "critPct": 10, "qiGainPct": 12 },
-      { "pieces": 6, "label": "Final DMG +8%, Boss DMG +28%, Penetrasi +14%", "cpMultPct": 18, "finalDmgPct": 8, "bossDmgPct": 28, "armorPenPct": 14 }
+      { "pieces": 2, "label": "All Stat Induk +15%", "allStatPct": 15 },
+      { "pieces": 4, "label": "ATK / DEF / HP +23%", "atkPct": 23, "defPct": 23, "hpPct": 23 },
+      { "pieces": 6, "label": "Final DMG +9%, All Stat +8%, Rare Drop +35%", "finalDmgPct": 9, "allStatPct": 8, "rareDropPct": 35 }
     ]
   },
   {
@@ -62,11 +62,11 @@
     "tierLabel": "Tier IV · Hampa",
     "color": "#a855f7",
     "accentClass": "text-purple-300 border-purple-400/65 bg-purple-950/50",
-    "description": "Perak kelam & aura ungu bayangan. Dirancang untuk burst kritis, kecepatan raid & drop langka.",
+    "description": "Perak kelam & aura ungu bayangan (Varian Gaya Tier IV — setara penuh dengan Celestial Dragon).",
     "bonuses": [
-      { "pieces": 2, "label": "SPD +22%, CRIT +12%", "spdPct": 22, "critPct": 12 },
-      { "pieces": 4, "label": "Durasi Raid -20%, Rare Drop +35%", "expeditionSpeedPct": 20, "rareDropPct": 35 },
-      { "pieces": 6, "label": "Crit DMG +38%, Akurasi Efek +22%", "critDmgPct": 38, "effectAccPct": 22 }
+      { "pieces": 2, "label": "All Stat Induk +15%", "allStatPct": 15 },
+      { "pieces": 4, "label": "ATK / DEF / HP +23%", "atkPct": 23, "defPct": 23, "hpPct": 23 },
+      { "pieces": 6, "label": "Final DMG +9%, All Stat +8%, Rare Drop +35%", "finalDmgPct": 9, "allStatPct": 8, "rareDropPct": 35 }
     ]
   },
   {
@@ -76,11 +76,11 @@
     "tierLabel": "Tier V · Kaisar",
     "color": "#fbbf24",
     "accentClass": "text-amber-200 border-amber-400/75 bg-amber-950/50",
-    "description": "Zirah kaisar abadi putih-emas & api giok purba. Memperkuat seluruh atribut inti secara adil untuk semua Role.",
+    "description": "Zirah kaisar abadi putih-emas & api giok purba. Bonus set universal puncak Tier V untuk seluruh Role.",
     "bonuses": [
       { "pieces": 2, "label": "All Stat Induk +18%", "allStatPct": 18 },
       { "pieces": 4, "label": "ATK / DEF / HP +28%", "atkPct": 28, "defPct": 28, "hpPct": 28 },
-      { "pieces": 6, "label": "Final DMG +12%, All Stat +10%, Rare Drop +50%", "cpMultPct": 24, "finalDmgPct": 12, "allStatPct": 10, "rareDropPct": 50 }
+      { "pieces": 6, "label": "Final DMG +12%, All Stat +10%, Rare Drop +50%", "finalDmgPct": 12, "allStatPct": 10, "rareDropPct": 50 }
     ]
   }
 ]

@@ -6,10 +6,16 @@ import {
   COMBAT_STAT_GUIDES,
   FACTIONS,
   GEM_FORMATIONS,
+  GEM_FORMATION_MAP,
+  HERO_BUILD_PROFILES,
   HERO_MAP,
+  INNER_ART_MAP,
   PRIMARY_ATTR_GUIDES,
   ROLE_BUILD_GUIDES,
+  ROLE_MAP,
   ROLE_SYNERGY_GUIDES,
+  SUBSTAT_POOL_MAP,
+  TEAM_COMP_GUIDES,
   WEAPON_CLASS_META,
   computeHeroStats,
   getHeroRequiredWeaponClass,
@@ -246,7 +252,7 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
             }`}
           >
             <Compass className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">Build 6 Role</span>
+            <span className="truncate">Build 18 Hero &amp; Regu</span>
           </button>
         </div>
 
@@ -564,12 +570,159 @@ export const StatGuideModal: React.FC<Props> = ({ statKey, heroId, state, onNavi
           )}
 
           {tab === 'builds' && (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <div className="rounded-xl border border-emerald-500/35 bg-emerald-950/25 px-3 py-2 text-[10px] text-emerald-100 leading-snug">
-                <strong className="text-emerald-300">Arsitektur v3.5.12 (Fixed-vs-Adaptif &amp; Slot 7 Kitab Seni Dalam):</strong>{' '}
-                Jalur <strong>Fisik (8 Hero)</strong> vs. <strong>Qi (10 Hero)</strong> bersifat tetap pada Hero, sementara{' '}
-                <strong>6 Kelas Senjata</strong> &amp; <strong>Kitab Seni Dalam</strong> bersifat <strong>Adaptif</strong> mengikuti jalur pemakainya. 5 slot non-senjata adalah <strong>Equipment Universal</strong>!
+                <strong className="text-emerald-300">Arsitektur v3.6.2c (Set Netral T1–T5 + Build Spesifik 18 Hero):</strong>{' '}
+                Set equipment T1–T5 kini memakai bonus universal berjenjang (0 konflik T4 vs T5); seluruh identitas build hidup di{' '}
+                <strong>Sub-Stat 6 Slot</strong>, <strong>12 Formasi Segel Batu</strong>, dan <strong>18 Kitab Seni Dalam</strong>!
               </div>
+
+              {/* 4 Meta 6-Slot Team Comps */}
+              <div className="rounded-xl border border-amber-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-amber-200">
+                    ✦ 4 Komposisi Regu 6-Slot Terbaik (Sinergi Skill &amp; Faksi)
+                  </div>
+                  <span className="text-[9px] text-zinc-400">Sesuaikan dengan mode Boss, Abyss, atau Arena</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {TEAM_COMP_GUIDES.map((comp) => (
+                    <div
+                      key={comp.id}
+                      className="rounded-xl border border-zinc-800 bg-black/60 p-2.5 space-y-1.5"
+                      style={{ borderColor: `${comp.color}55` }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-[11px] font-bold" style={{ color: comp.color }}>
+                          {comp.name}
+                        </span>
+                        <span className="shrink-0 rounded border border-zinc-700 bg-zinc-900 px-1.5 py-0.2 text-[8px] font-bold text-zinc-300">
+                          {comp.modeTag}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1">
+                        {comp.heroIds.map((hid) => {
+                          const mh = HERO_MAP[hid];
+                          if (!mh) return null;
+                          const rMeta = ROLE_MAP[mh.roleId];
+                          return (
+                            <span
+                              key={hid}
+                              className="inline-flex items-center gap-1 rounded-md border border-zinc-700/80 bg-zinc-950/90 px-1.5 py-0.5 text-[9px] font-bold text-zinc-200"
+                            >
+                              <img src={mh.portrait} alt={mh.name} className="h-3.5 w-3.5 rounded-full object-cover object-top" />
+                              <span>{mh.name}</span>
+                              <span className="text-[7.5px]" style={{ color: rMeta.color }}>
+                                ({rMeta.name.slice(0, 3)})
+                              </span>
+                            </span>
+                          );
+                        })}
+                      </div>
+                      <div className="text-[9px] font-semibold text-emerald-300">{comp.synergySummary}</div>
+                      <p className="text-[9px] text-zinc-300 leading-snug">{comp.whyItWorks}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Per-Hero Build Guide Grid (18 Heroes, active Hero surfaced first) */}
+              <div className="rounded-xl border border-sky-500/35 bg-black/50 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <div className="font-display text-xs font-bold text-sky-200">
+                    ★ Panduan Build Spesifik 18 Hero (Sesuai Skill S1–S4)
+                  </div>
+                  <span className="text-[9px] text-zinc-400">Otomatis dipakai oleh tombol Preset Hero di Reforge Potensi</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                  {[...HERO_BUILD_PROFILES]
+                    .sort((a, b) => (a.heroId === hero?.id ? -1 : b.heroId === hero?.id ? 1 : 0))
+                    .map((p) => {
+                      const hDef = HERO_MAP[p.heroId];
+                      if (!hDef) return null;
+                      const rMeta = ROLE_MAP[hDef.roleId];
+                      const bestArt = INNER_ART_MAP[p.bestInnerArtId];
+                      const isCurrent = hero?.id === p.heroId;
+                      return (
+                        <div
+                          key={p.heroId}
+                          className={`rounded-xl border p-2.5 space-y-1.5 ${
+                            isCurrent ? 'border-amber-400 bg-amber-950/30' : 'border-zinc-800 bg-black/55'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <img
+                              src={hDef.portrait}
+                              alt={hDef.name}
+                              className="h-9 w-9 shrink-0 rounded-lg border border-zinc-700 object-cover object-top"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span className="font-display text-xs font-bold text-[#f2ece1]">{hDef.name}</span>
+                                <span
+                                  className="rounded border px-1 py-0.2 text-[8px] font-bold"
+                                  style={{ borderColor: `${rMeta.color}66`, color: rMeta.color, backgroundColor: `${rMeta.color}18` }}
+                                >
+                                  {rMeta.name}
+                                </span>
+                                <span className="rounded border border-zinc-700 bg-zinc-900 px-1 py-0.2 text-[8px] font-bold text-zinc-300">
+                                  {hDef.damageType === 'qi' ? 'Qi · M.ATK' : 'Fisik · P.ATK'}
+                                </span>
+                                {isCurrent && (
+                                  <span className="rounded border border-amber-400/70 bg-amber-500/25 px-1 py-0.2 text-[8px] font-black text-amber-200">
+                                    AKTIF
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[9px] text-zinc-400 truncate">{p.archetypeSummary}</div>
+                            </div>
+                          </div>
+                          <div className="text-[9px] text-amber-200 font-semibold">Target: {p.statBreakpoints}</div>
+                          {p.adaptiveNote && (
+                            <div className="text-[8.5px] font-semibold text-cyan-300">{p.adaptiveNote}</div>
+                          )}
+                          <div className="flex flex-wrap gap-1">
+                            {p.subStatPriority.slice(0, 6).map((k) => (
+                              <span
+                                key={k}
+                                className="rounded border border-amber-500/35 bg-amber-950/30 px-1.5 py-0.2 text-[8.5px] font-bold text-amber-200"
+                              >
+                                {SUBSTAT_POOL_MAP[k]?.label ?? k}
+                              </span>
+                            ))}
+                          </div>
+                          <div className="text-[9px] text-zinc-300 space-y-0.5">
+                            {bestArt && (
+                              <div>
+                                <span className="text-zinc-400">Kitab:</span>{' '}
+                                <strong style={{ color: bestArt.color }}>{bestArt.name}</strong>
+                              </div>
+                            )}
+                            <div>
+                              <span className="text-zinc-400">Segel Batu:</span>{' '}
+                              <strong className="text-purple-300">
+                                {p.bestGemFormationIds
+                                  .map((fid) => {
+                                    const fm = GEM_FORMATION_MAP[fid];
+                                    return fm ? `${fm.name} (${fm.recipeLabel})` : fid;
+                                  })
+                                  .join(' / ')}
+                              </strong>
+                            </div>
+                            <div>
+                              <span className="text-zinc-400">Sinergi:</span>{' '}
+                              <strong className="text-sky-300">
+                                {p.synergyHeroIds.map((id) => HERO_MAP[id]?.name ?? id).join(', ')}
+                              </strong>{' '}
+                              — <span className="text-zinc-400">{p.synergyNote}</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
               {ROLE_BUILD_GUIDES.map((b) => {
                 const isHeroRole = hero?.roleId === b.roleId;

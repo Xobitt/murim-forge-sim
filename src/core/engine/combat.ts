@@ -504,9 +504,9 @@ const ROLE_SQUAD_AURA_LABELS: Record<HeroRoleId, string> = {
 const ROLE_RED_STAR_LABELS: Record<HeroRoleId, string> = {
   tank: '+3% Blokir & +2% Reduksi DMG / ★ Merah',
   fighter: '+3% Penetrasi & +1,5% Lifesteal / ★ Merah',
-  assassin: '+10% Crit DMG & +2% Penetrasi / ★ Merah',
-  breaker: '+6% Skill DMG & +3% Isi Qi / ★ Merah',
-  controller: '+6% Akurasi Efek & +3% Isi Qi / ★ Merah',
+  assassin: '+6% Crit DMG & +2% Penetrasi / ★ Merah',
+  breaker: '+4% Skill DMG & +2% Isi Qi / ★ Merah',
+  controller: '+2% Akurasi Efek & +2% Isi Qi / ★ Merah',
   support: '+7% Healing Power & +2% Reduksi DMG / ★ Merah',
 };
 
@@ -947,9 +947,9 @@ export function computeHeroStats(
         : Math.min(8, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.08));
   const intEffAccBonus =
     hero.roleId === 'controller'
-      ? Math.min(48, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.48))
+      ? Math.min(20, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.2))
       : hero.roleId === 'breaker'
-        ? Math.min(15, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.15))
+        ? Math.min(10, Math.floor(Math.sqrt(Math.max(0, intStat)) * 0.1))
         : 0;
   const spiHealBonus =
     hero.roleId === 'support'
@@ -969,7 +969,7 @@ export function computeHeroStats(
   const redSkillDmg = hero.roleId === 'breaker' ? redStars * 4 : 0;
   const redQiGain = hero.roleId === 'breaker' || hero.roleId === 'controller' ? redStars * 2 : 0;
   const redHealPow = hero.roleId === 'support' ? redStars * 7 : 0;
-  const redEffAcc = hero.roleId === 'controller' ? redStars * 6 : 0;
+  const redEffAcc = hero.roleId === 'controller' ? redStars * 2 : 0;
 
   // Uncapped Raw Combat Stats (overstacking counters Enemy Anti-Crit / Armor Pen / Acc / Anti-Heal!)
   const crit = Math.max(0, Math.round(rawCrit + setCrit + agiCritBonus + awkSteps * 1.5 + (squadAura?.critPct ?? 0)));
@@ -1004,7 +1004,7 @@ export function computeHeroStats(
       rawEffectAcc +
         setEffectAcc +
         intEffAccBonus +
-        (hero.roleId === 'controller' ? awkSteps * 3 : 0) +
+        (hero.roleId === 'controller' ? awkSteps * 1 : 0) +
         (squadAura?.effectAccPct ?? 0) +
         redEffAcc,
     ),

@@ -1201,19 +1201,26 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           unit.weakenAtkPct = Math.max(unit.weakenAtkPct, skill.weakenAtkPct);
         }
 
+        // v3.6.2c Meaningful Effect Accuracy scaling up to 120% (4 clean tiers: 30 / 60 / 90 / 120%)
+        const effAccEff = Math.min(120, Math.max(0, (hero.stats.effectAccPct ?? 0) + ccAmpPct * 2));
+        const effAccTier = Math.floor(effAccEff / 30);
+
         // Data-driven Vulnerability Mark (+% Final DMG taken, Qing Yun / Bing Xin / Lin Ying)
         if (skill.vulnerabilityPct && skill.vulnerabilityPct > 0) {
-          unit.vulnerabilityUntil = Math.max(unit.vulnerabilityUntil, t + 6);
-          unit.vulnerabilityPct = Math.max(unit.vulnerabilityPct, skill.vulnerabilityPct);
+          const vulnDur = 6 + Math.min(2, Math.floor(effAccTier / 2));
+          const vulnAmp = hero.roleId === 'controller' ? effAccTier * 2 : 0;
+          unit.vulnerabilityUntil = Math.max(unit.vulnerabilityUntil, t + vulnDur);
+          unit.vulnerabilityPct = Math.max(unit.vulnerabilityPct, Math.min(35, skill.vulnerabilityPct + vulnAmp));
         }
 
         // Per-unit debuffs (Dual Shred, Armor Break, Silence, Slow, Bind + CC Immunity Window!)
-        const shredDur = 7 + ((hero.stats.effectAccPct ?? 0) >= 35 ? 2 : 0) + (ccAmpPct >= 6 ? 1 : 0);
+        const shredDur = 7 + effAccTier + (ccAmpPct >= 6 ? 1 : 0);
+        const controllerShredAmp = hero.roleId === 'controller' ? effAccTier * 3 : 0;
         const wasCcImmune = t < unit.ccImmuneUntil;
         let appliedHardCcUntil = -1;
 
         if (skill.dualShred) {
-          const shredVal = Math.min(55, eff.effectValue || 38);
+          const shredVal = Math.min(55, (eff.effectValue || 38) + controllerShredAmp);
           unit.pDefShredUntil = Math.max(unit.pDefShredUntil, t + shredDur);
           unit.pDefShredPct = Math.max(unit.pDefShredPct, shredVal);
           unit.mDefShredUntil = Math.max(unit.mDefShredUntil, t + shredDur);
@@ -1222,7 +1229,7 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           unit.armorBreakPct = Math.max(unit.armorBreakPct, shredVal);
           if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + shredDur);
         } else if (skill.effect === 'armor_break') {
-          const shredVal = Math.min(55, eff.effectValue || 32);
+          const shredVal = Math.min(55, (eff.effectValue || 32) + controllerShredAmp);
           unit.armorBreakUntil = Math.max(unit.armorBreakUntil, t + shredDur);
           unit.armorBreakPct = Math.max(unit.armorBreakPct, shredVal);
           if (damageType === 'magic') {
@@ -1234,26 +1241,25 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           }
           if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + shredDur);
           if (skill.silenceSec || skill.qiDrain) {
-            unit.slowUntil = Math.max(unit.slowUntil, t + 6);
+            unit.slowUntil = Math.max(unit.slowUntil, t + 6 + Math.min(2, effAccTier));
           }
         } else if (skill.effect === 'anti_heal') {
           unit.weakenUntil = Math.max(unit.weakenUntil, t + 6);
           if (hero.roleId === 'controller') unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + 7);
         } else if (skill.effect === 'burst_window' && hero.roleId === 'controller') {
-          unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + 7);
+          unit.controllerVulnUntil = Math.max(unit.controllerVulnUntil, t + 7 + Math.min(2, Math.floor(effAccTier / 2)));
         } else if (skill.effect === 'bind') {
           if (wasCcImmune) {
             mechanicsStats.ccImmunityBlocks += 1;
             pushReplay({ t, type: 'cc_immune', actorId: unit.id, targetIds: [hero.heroId], tag: 'Kebal CC' });
           } else {
-            const effAcc = (hero.stats.effectAccPct ?? 0) + ccAmpPct * 2;
-            const bossControlRes = unit.isBoss ? Math.min(45, Math.round(activeRes.critRes * 0.75)) : 0;
-            const bindChance = Math.max(45, Math.min(100, 68 + effAcc - bossControlRes));
+            const bossControlRes = unit.isBoss ? Math.min(55, Math.round(activeRes.critRes * 0.9)) : 0;
+            const bindChance = Math.max(45, Math.min(100, 56 + effAccEff * 0.85 - bossControlRes));
             if (rng() * 100 <= bindChance) {
               const rawBase = Math.max(1.5, Math.min(3.5, (eff.effectValue || skill.effectValue || 2) * 0.9));
-              const rawDur = rawBase + (effAcc >= 65 ? 0.8 : effAcc >= 30 ? 0.4 : 0);
+              const rawDur = rawBase + effAccTier * 0.25;
               // Bosses cut Hard CC duration by 50% (min 1.0s); Kroco take 100% full duration!
-              const bindDur = unit.isBoss ? Math.max(1.0, Number((rawDur * 0.5).toFixed(1))) : rawDur;
+              const bindDur = unit.isBoss ? Math.max(1.0, Number((rawDur * 0.5).toFixed(1))) : Number(rawDur.toFixed(1));
               unit.bindUntil = Math.max(unit.bindUntil, t + bindDur);
               appliedHardCcUntil = Math.max(appliedHardCcUntil, unit.bindUntil);
               unit.armorBreakUntil = Math.max(unit.armorBreakUntil, t + 7);
@@ -1269,16 +1275,17 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           }
         }
 
-        // Data-driven Silence (Mei Zhu & future Disruptors — respects CC Immunity Window!)
+        // Data-driven Silence (Mei Zhu & future Disruptors — respects CC Immunity Window & scales with Effect Acc!)
         if (skill.silenceSec && skill.silenceSec > 0) {
-          unit.slowUntil = Math.max(unit.slowUntil, t + skill.silenceSec + 2);
+          unit.slowUntil = Math.max(unit.slowUntil, t + skill.silenceSec + 2 + Math.min(2, Math.floor(effAccTier / 2)));
           if (wasCcImmune) {
             if (skill.effect !== 'bind') {
               mechanicsStats.ccImmunityBlocks += 1;
               pushReplay({ t, type: 'cc_immune', actorId: unit.id, targetIds: [hero.heroId], tag: 'Kebal Silence' });
             }
           } else {
-            const silDur = unit.isBoss ? Math.max(1.5, skill.silenceSec * 0.65) : skill.silenceSec;
+            const silBase = skill.silenceSec + effAccTier * 0.3;
+            const silDur = unit.isBoss ? Math.max(1.5, Number((silBase * 0.65).toFixed(1))) : Number(silBase.toFixed(1));
             unit.silenceUntil = Math.max(unit.silenceUntil, t + silDur);
             appliedHardCcUntil = Math.max(appliedHardCcUntil, unit.silenceUntil);
             unit.attackTimer = Math.max(unit.attackTimer, 1.5);
@@ -1293,9 +1300,12 @@ export function runBattleSimulation(input: BattleSimInput): BattleSimReport {
           }
         }
 
-        // Data-driven Qi Drain (+ Kitab Seni Dalam qi_siphon_amp!)
+        // Data-driven Qi Drain (+ Kitab Seni Dalam qi_siphon_amp + Controller Effect Acc scaling!)
+        const effAccDrainBonus = hero.roleId === 'controller' && (skill.qiDrain ?? 0) > 0 ? effAccTier * 2 : 0;
         const totalQiDrain =
-          (skill.qiDrain ?? 0) + (ia && ia.passiveKind === 'qi_siphon_amp' && slotIdx >= 1 ? ia.passiveValue : 0);
+          (skill.qiDrain ?? 0) +
+          effAccDrainBonus +
+          (ia && ia.passiveKind === 'qi_siphon_amp' && slotIdx >= 1 ? ia.passiveValue : 0);
         if (totalQiDrain > 0 && unit.qi > 0) {
           const drained = Math.min(unit.qi, totalQiDrain);
           unit.qi = Math.max(0, unit.qi - drained);

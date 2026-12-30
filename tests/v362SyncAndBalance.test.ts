@@ -3,8 +3,16 @@ import {
   BLUEPRINT_MAP,
   BLUEPRINTS,
   GEM_FORMATIONS,
+  GEM_FORMATION_MAP,
   GEM_KINDS,
+  HEROES,
+  HERO_BUILD_PROFILES,
+  HERO_MAP,
+  INNER_ART_MAP,
+  ROLE_COMBAT_PROFILES,
   ROLE_SYNERGY_GUIDES,
+  SETS,
+  TEAM_COMP_GUIDES,
   computeHeroStats,
   computeRoleNormalizedCp,
   createCraftedItem,
@@ -16,10 +24,12 @@ import {
   fuseInnerArtBatchPure,
   fuseInnerArtDuplicatePure,
   getGemEffectiveStats,
+  getHeroRecommendedSubStatKeys,
   getRoleWeaponClass,
   groupInnerArtsPure,
   runBattleSimulation,
   salvageBulkInnerArtsPure,
+  validateAutoReforgeTargetPure,
 } from '../src/core/engine';
 
 describe('v3.6.2 Pre-v3.7 Sync, Adaptive Gems, Fair CP, ArmorPen Order & Anti-Lag Inner Arts', () => {
@@ -264,5 +274,151 @@ describe('v3.6.2 Pre-v3.7 Sync, Adaptive Gems, Fair CP, ArmorPen Order & Anti-La
     expect(bulk.state.innerArts.some((b) => b.uid === upgradedDup.uid)).toBe(true);
     expect(bulk.state.innerArts.some((b) => b.uid === t4Keep.uid)).toBe(true);
     expect(bulk.state.innerArts.some((b) => b.uid === t2Fodder.uid)).toBe(false);
+  });
+
+  it('5. v3.6.2c Neutral T1–T5 Sets, Fighter/Controller Rebalance, Meaningful EffectAcc <=120%, 18-Hero Build Profiles & 6-Role CP Parity', () => {
+    // 5A. All 6 Sets are 100% neutral universal (0 cpMultPct, 0 role-biased bonuses) & T4 Dragon === T4 Phantom
+    for (const s of SETS) {
+      for (const b of s.bonuses) {
+        expect(b.cpMultPct).toBeUndefined();
+        expect(b.healingPowerPct).toBeUndefined();
+        expect(b.effectAccPct).toBeUndefined();
+        expect(b.bossDmgPct).toBeUndefined();
+        expect(b.critDmgPct).toBeUndefined();
+        expect(b.expeditionSpeedPct).toBeUndefined();
+      }
+    }
+    const dragon = SETS.find((s) => s.id === 'celestialdragon')!;
+    const phantom = SETS.find((s) => s.id === 'voidphantom')!;
+    expect(dragon.bonuses).toEqual(phantom.bonuses);
+
+    // 5B. Role hierarchy: Fighter is Off-Tank/Bruiser (dmgCoef < Breaker < Assassin) & Controller isn't +57% tankier than Breaker
+    expect(ROLE_COMBAT_PROFILES.fighter.dmgCoef).toBeLessThan(ROLE_COMBAT_PROFILES.breaker.dmgCoef);
+    expect(ROLE_COMBAT_PROFILES.breaker.dmgCoef).toBeLessThan(ROLE_COMBAT_PROFILES.assassin.dmgCoef);
+    expect(ROLE_COMBAT_PROFILES.fighter.baseCrit).toBeLessThan(ROLE_COMBAT_PROFILES.assassin.baseCrit);
+    expect(ROLE_COMBAT_PROFILES.controller.hpMult).toBeLessThanOrEqual(0.75);
+
+    // 5C. EffectAcc up to 120% genuinely increases Qing Yun's squad damage (stronger Dual Shred + Vulnerability) & Mei Zhu Qi Drain!
+    const st = createInitialState();
+    st.heroAwakening.qing_yun = { stars: 10, shards: 0 };
+    st.heroAwakening.aurelia = { stars: 10, shards: 0 };
+    st.heroAwakening.mei_zhu = { stars: 10, shards: 0 };
+    const qyBase = computeHeroStats(st, 'qing_yun');
+    const auBase = computeHeroStats(st, 'aurelia');
+    const mzBase = computeHeroStats(st, 'mei_zhu');
+
+    const runQy = (effAcc: number) =>
+      runBattleSimulation({
+        mode: 'boss',
+        title: 'EffectAcc Shred Check',
+        state: st,
+        heroIds: ['qing_yun', 'aurelia'],
+        heroStatsMap: {
+          qing_yun: { ...qyBase, mAtk: 250_000, atk: 250_000, effectAccPct: effAcc, crit: 0 },
+          aurelia: { ...auBase, mAtk: 400_000, atk: 400_000, crit: 0 },
+        },
+        formationName: 'Test',
+        formationHpPct: 0,
+        formationAtkPct: 0,
+        formationCritDmgPct: 0,
+        formationDmgRedPct: 0,
+        formationAntiHealResistPct: 0,
+        formationDmgTakenPenaltyPct: 0,
+        matchupMult: 1,
+        enemyResistances: { critRes: 0, antiHeal: 0, dmgRed: 20, eva: 0, armorPen: 0, acc: 0 },
+        waves: [{ label: 'Boss', enemyName: 'Dummy', hp: 500_000_000, atk: 50, pDefBias: 2, mDefBias: 2, isBoss: true }],
+        unlimitedHp: true,
+        barHp: 500_000_000,
+        seed: 36205,
+        maxDurationSec: 30,
+      }).totalDamage;
+    expect(runQy(120)).toBeGreaterThan(runQy(0) * 1.03);
+    expect(runQy(250)).toBe(runQy(120)); // Strictly capped at 120% (zero wasted over-cap difference!)
+
+    const runMz = (effAcc: number) =>
+      runBattleSimulation({
+        mode: 'boss',
+        title: 'Mei Zhu Qi Drain EffectAcc',
+        state: st,
+        heroIds: ['mei_zhu'],
+        heroStatsMap: { mei_zhu: { ...mzBase, pAtk: 250_000, atk: 250_000, effectAccPct: effAcc } },
+        formationName: 'Test',
+        formationHpPct: 0,
+        formationAtkPct: 0,
+        formationCritDmgPct: 0,
+        formationDmgRedPct: 0,
+        formationAntiHealResistPct: 0,
+        formationDmgTakenPenaltyPct: 0,
+        matchupMult: 1,
+        enemyResistances: { critRes: 0, antiHeal: 0, dmgRed: 0, eva: 0, armorPen: 0, acc: 0 },
+        waves: [{ label: 'Boss', enemyName: 'Boss', hp: 500_000_000, atk: 50, isBoss: true }],
+        unlimitedHp: true,
+        barHp: 500_000_000,
+        seed: 36206,
+        maxDurationSec: 30,
+      }).mechanicsStats?.qiDrainedTotal ?? 0;
+    expect(runMz(120)).toBeGreaterThan(runMz(0));
+
+    // 5D. All 18 Heroes have valid HERO_BUILD_PROFILES, valid Inner Art/GemFormation/Synergy refs, & pass 4/4 preset validation
+    expect(HERO_BUILD_PROFILES).toHaveLength(HEROES.length);
+    expect(TEAM_COMP_GUIDES.length).toBeGreaterThanOrEqual(4);
+    for (const h of HEROES) {
+      const p = HERO_BUILD_PROFILES.find((x) => x.heroId === h.id)!;
+      expect(p, `profile for ${h.id}`).toBeDefined();
+      expect(INNER_ART_MAP[p.bestInnerArtId]?.roleId).toBe(h.roleId);
+      p.bestGemFormationIds.forEach((fid) => expect(GEM_FORMATION_MAP[fid]).toBeDefined());
+      p.synergyHeroIds.forEach((sid) => expect(HERO_MAP[sid]).toBeDefined());
+
+      for (const slot of ['helm', 'armor', 'boots', 'ring', 'amulet'] as const) {
+        const bp = Object.values(BLUEPRINT_MAP).find((b) => b.tier === 5 && b.slot === slot)!;
+        const sample = createCraftedItem(bp, 95, 5, 'mythic');
+        sample.subStats = sample.subStats.map((l) => ({ ...l, locked: false }));
+        const keys = getHeroRecommendedSubStatKeys(h.id, slot);
+        expect(keys.length, `${h.id}@${slot}`).toBeGreaterThanOrEqual(3);
+        expect(
+          validateAutoReforgeTargetPure(sample, { targetKeys: keys, minMatchCount: 1, autoLockMatched: true }).valid,
+          `${h.id}@${slot} 4/4 preset valid`,
+        ).toBe(true);
+      }
+    }
+    // Bing Xin (Buffer Support) MUST NOT prioritize Healing Power on Jade Fan or Amulet!
+    expect(getHeroRecommendedSubStatKeys('bing_xin', 'weapon', 'jade_fan')).not.toContain('healingPowerPct');
+    expect(getHeroRecommendedSubStatKeys('bing_xin', 'amulet')).not.toContain('healingPowerPct');
+
+    // 5E. User's exact 6-Hero screenshot squad (Kael, Yue Ying, Lyra, Aurelia, Shen Lei, Qing Yun) @ ★10 0 Gems + T5 ★5 Kitab stays tightly balanced!
+    const sqSt = createInitialState();
+    const squad6 = [
+      { id: 'kael', art: 'ia_tank_aegis' },
+      { id: 'yue_ying', art: 'ia_ass_pierce' },
+      { id: 'lyra', art: 'ia_sup_overheal' },
+      { id: 'aurelia', art: 'ia_brk_shatter' },
+      { id: 'shen_lei', art: 'ia_fgt_vanguard' },
+      { id: 'qing_yun', art: 'ia_ctl_debuff' },
+    ];
+    sqSt.squads[0].heroIds = squad6.map((x) => x.id);
+    sqSt.squads[0].slots = squad6.map((x) => x.id);
+    sqSt.innerArts = [];
+    for (const entry of squad6) {
+      const h = HERO_MAP[entry.id];
+      sqSt.heroAwakening[entry.id] = { stars: 10, shards: 0 };
+      sqSt.heroLoadouts[entry.id] = {};
+      const wc = getRoleWeaponClass(h.roleId);
+      const bps = BLUEPRINTS.filter((b) => b.setId === 'primordial' && (b.slot !== 'weapon' || b.weaponClass === wc));
+      for (const bp of bps) {
+        const it = createCraftedItem(bp, 100, 5, 'mythic');
+        it.enhanceLevel = 90;
+        it.stars = 5;
+        it.subStats = [];
+        it.equippedBy = entry.id;
+        sqSt.inventory.push(it);
+        sqSt.heroLoadouts[entry.id][bp.slot] = it.id;
+      }
+      sqSt.innerArts.push(createInnerArtInstance(entry.art, 5, 5, 1, entry.id));
+    }
+    const qyComputed = computeHeroStats(sqSt, 'qing_yun');
+    expect(qyComputed.effectAccPct).toBeLessThan(200); // No more ~299% free explosion!
+    const sqCps = squad6.map((x) => ({ id: x.id, cp: computeHeroStats(sqSt, x.id).cp }));
+    const cpVals = sqCps.map((c) => c.cp);
+    expect(Math.max(...cpVals) / Math.min(...cpVals), JSON.stringify(sqCps)).toBeLessThan(1.2);
   });
 });
