@@ -51,6 +51,7 @@ import type {
   GemTransmuteSummary,
   MaterialId,
   RarityId,
+  SubStat,
   SubStatGrade,
   TransferEnhancePreview,
 } from '../types';
@@ -202,35 +203,32 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   const handleToggleSubStatLock = useCallback((itemId: string, lineIndex: number) => {
     const item = stateRef.current.inventory.find((i) => i.id === itemId);
     if (!item || !item.subStats?.[lineIndex]) return;
-    const currentlyLocked = Boolean(item.subStats[lineIndex].locked);
-    const lockedCount = item.subStats.filter((s) => s.locked).length;
-    if (!currentlyLocked && lockedCount >= Math.max(0, item.subStats.length - 1)) {
-      pushToast('Minimal 1 baris harus tetap terbuka untuk Gacha!', 'amber');
-      return;
-    }
-    setState((prev) => ({
-      ...prev,
-      inventory: prev.inventory.map((it) => {
+    const nextState: GameState = {
+      ...stateRef.current,
+      inventory: stateRef.current.inventory.map((it) => {
         if (it.id !== itemId) return it;
         const nextSubs = (it.subStats ?? []).map((s, idx) =>
           idx === lineIndex ? { ...s, locked: !s.locked } : s,
         );
         return { ...it, subStats: nextSubs };
       }),
-    }));
-  }, [pushToast, setState, stateRef]);
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+  }, [setState, stateRef]);
 
   const handleRollReforge = useCallback(
     (
       itemId: string,
       maxRolls: 1 | 10 = 1,
+      preferredKeys?: SubStat['key'][],
     ): { ok: true; rollsUsed: number; stoppedOnGrade: SubStatGrade | null } | { ok: false; error: string } => {
       const item = stateRef.current.inventory.find((i) => i.id === itemId);
       if (!item) return { ok: false, error: 'Equipment tidak ditemukan.' };
       const lockedIndices = (item.subStats ?? [])
         .map((s, idx) => (s.locked ? idx : -1))
         .filter((idx) => idx >= 0);
-      const res = executeGachaReforgePure(stateRef.current, itemId, lockedIndices, maxRolls);
+      const res = executeGachaReforgePure(stateRef.current, itemId, lockedIndices, maxRolls, Math.random, preferredKeys);
       if (!res.ok) return res;
       stateRef.current = res.state;
       setState(res.state);
@@ -240,15 +238,17 @@ export function useForgeActions({ stateRef, setState, pushToast }: ActionDeps) {
   );
 
   const handleApplyReforge = useCallback((itemId: string, accept: boolean) => {
-    setState((prev) => ({
-      ...prev,
-      inventory: prev.inventory.map((it) => {
+    const nextState: GameState = {
+      ...stateRef.current,
+      inventory: stateRef.current.inventory.map((it) => {
         if (it.id !== itemId) return it;
         if (!accept || !it.pendingReforge) return { ...it, pendingReforge: null };
         return { ...it, subStats: it.pendingReforge, pendingReforge: null };
       }),
-    }));
-  }, [setState]);
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+  }, [setState, stateRef]);
 
   const handleSocketGem = useCallback((itemId: string, gemId: string) => {
     setState((prev) => {

@@ -11,7 +11,15 @@ import type {
   SubStat,
   TransferEnhancePreview,
 } from '../types';
-import { PASS_XP_REWARDS, SUBSTAT_GRADE_META, SUBSTAT_POOL_MAP, uid } from './constants';
+import {
+  PASS_XP_REWARDS,
+  SUBSTAT_GRADE_META,
+  SUBSTAT_POOL_MAP,
+  getSubStatGradeRange,
+  getSubStatTierMultiplier,
+  inferSubStatGradeByValue,
+  uid,
+} from './constants';
 
 import { getHeroDamagePath, getItemWeaponClass } from './roleStats';
 
@@ -533,30 +541,22 @@ const CORE_FLAT_KEYS = new Set<keyof Stats>([
   'spi',
 ]);
 
-export function getSubStatTierMultiplier(tier: number): number {
-  return 1 + (Math.max(1, Math.min(5, Math.floor(tier))) - 1) * 0.12;
-}
+export { getSubStatTierMultiplier };
 
 /**
- * Normalizes a Sub-Stat value to its healthy v3.5.6 Tier × Grade band so legacy saves
- * with pre-v3.5.6 inflated rolls (+57% ATK% / +229% CritDMG) immediately read cleanly
- * WITHOUT altering the player's earned B..SSS grade or lock state!
+ * Clamps a Sub-Stat value cleanly into its disjoint Tier × Grade band (`getSubStatGradeRange`)
+ * so legacy inflated rolls clamp to grade max AND old low-roll SSS lines upgrade cleanly to SSS min!
  */
 export function normalizeSubStatValue(sub: SubStat, tier: number): number {
   const def = SUBSTAT_POOL_MAP[sub.key];
   if (!def) return sub.value;
-  const tierMult = getSubStatTierMultiplier(tier);
-  if (sub.key === 'hpRegenPct') {
-    const sssMax = Math.max(0.4, Math.round(def.max * tierMult * SUBSTAT_GRADE_META.SSS.mult * 10) / 10);
-    if (sub.value <= sssMax) return Math.round(sub.value * 10) / 10;
-    const gradeMult = SUBSTAT_GRADE_META[sub.grade ?? 'S']?.mult ?? 1.25;
-    return Math.max(0.2, Math.round(def.max * tierMult * gradeMult * 10) / 10);
-  }
-  const sssMax = Math.max(1, Math.round(def.max * tierMult * SUBSTAT_GRADE_META.SSS.mult));
-  if (sub.value <= sssMax) return sub.value;
-  // Clamp legacy inflated sub-stat to the exact top of its earned Grade band
-  const gradeMult = SUBSTAT_GRADE_META[sub.grade ?? 'S']?.mult ?? 1.25;
-  return Math.max(1, Math.round(def.max * tierMult * gradeMult));
+  const grade =
+    sub.grade && SUBSTAT_GRADE_META[sub.grade]
+      ? sub.grade
+      : inferSubStatGradeByValue(sub.key, sub.value, tier);
+  const range = getSubStatGradeRange(sub.key, tier, grade);
+  const clamped = Math.max(range.min, Math.min(range.max, sub.value));
+  return range.step < 1 ? Math.round(clamped * 10) / 10 : Math.round(clamped);
 }
 
 export function getDampedRateEnhanceMultiplier(level: number): number {
@@ -730,7 +730,6 @@ export function getItemPowerScore(item: CraftedItem): number {
       s.acc * 7 +
       s.eva * 16 +
       s.spd * 6 +
-      s.bossDmg * 9 +
       s.lifesteal * 18 +
       s.skillDmgPct * 14 +
       s.healingPowerPct * 14 +

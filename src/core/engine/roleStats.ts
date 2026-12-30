@@ -651,7 +651,7 @@ export function computeRoleNormalizedCp(
         spdCp * 0.0002;
       break;
     case 'assassin':
-      baseCore = effMainAtk * 2.15 + effDef * 1.12 + s.hp * 0.175 + s.agi * 1.35;
+      baseCore = effMainAtk * 2.06 + effDef * 1.12 + s.hp * 0.172 + s.agi * 1.32;
       effBonus =
         critCp * 0.0021 +
         critDmgCp * 0.001 +
@@ -672,7 +672,7 @@ export function computeRoleNormalizedCp(
         spdCp * 0.0003;
       break;
     case 'support':
-      baseCore = effMainAtk * 0.95 + effDef * 1.24 + s.hp * 0.202 + s.spi * 1.68;
+      baseCore = effMainAtk * 1.02 + effDef * 1.29 + s.hp * 0.21 + s.spi * 1.75;
       effBonus =
         healPowCp * 0.002 +
         qiGainCp * 0.0019 +
@@ -693,7 +693,7 @@ export function computeRoleNormalizedCp(
         spdCp * 0.0003;
       break;
     case 'controller':
-      baseCore = effMainAtk * 1.92 + effDef * 0.98 + s.hp * 0.155 + s.int * 2.95;
+      baseCore = effMainAtk * 2.02 + effDef * 1.06 + s.hp * 0.168 + s.int * 3.05;
       effBonus =
         effAccCp * 0.0029 +
         qiGainCp * 0.0024 +

@@ -34,12 +34,14 @@ import {
   SUBSTAT_POOL_MAP,
   getActiveBuffEffects,
   getActiveTitle,
+  getSubStatGradeRange,
   getSubStatKeysForItem,
+  inferSubStatGradeByValue,
   isTierUnlocked,
   toWebpPath,
   uid,
 } from './constants';
-import { getItemMaxEnhance, getItemPowerScore, getSubStatTierMultiplier, normalizeSubStatValue, sanitizeGem } from './enhance';
+import { getItemMaxEnhance, getItemPowerScore, normalizeSubStatValue, sanitizeGem } from './enhance';
 import { getItemWeaponClass, getWeaponClassForBlueprint } from './roleStats';
 import { incrementQuestProgressPure } from './quests';
 
@@ -107,14 +109,13 @@ function rollSingleSubStat(
   const pickKey = candidates[Math.floor(rng() * candidates.length)] ?? slotKeys[0];
   const def = SUBSTAT_POOL_MAP[pickKey] ?? SUBSTAT_POOL_MAP.critDmg;
   const grade = rollSubStatGrade(rng);
-  const gradeMult = SUBSTAT_GRADE_META[grade].mult;
-  const tierMult = getSubStatTierMultiplier(tier);
-  const baseRoll = def.min + rng() * (def.max - def.min);
-  const rawVal = baseRoll * tierMult * gradeMult;
+  const range = getSubStatGradeRange(def.key, tier, grade);
+  const steps = Math.max(0, Math.round((range.max - range.min) / range.step));
+  const pickedStep = Math.floor(rng() * (steps + 1));
   const value =
-    def.key === 'hpRegenPct'
-      ? Math.max(0.2, Math.round(rawVal * 10) / 10)
-      : Math.max(1, Math.round(rawVal));
+    range.step < 1
+      ? Math.round((range.min + pickedStep * range.step) * 10) / 10
+      : range.min + pickedStep;
   return {
     key: def.key,
     label: def.label,
@@ -127,19 +128,7 @@ function rollSingleSubStat(
 
 export function inferSubStatGrade(sub: SubStat, tier: number): SubStatGrade {
   if (sub.grade && SUBSTAT_GRADE_META[sub.grade]) return sub.grade;
-  const def = SUBSTAT_POOL_MAP[sub.key];
-  if (!def) {
-    // Legacy flat atk/def/hp sub-stat heuristic
-    return sub.value >= 120 ? 'S' : sub.value >= 40 ? 'A' : 'B';
-  }
-  const tierMult = getSubStatTierMultiplier(tier);
-  const mid = ((def.min + def.max) / 2) * tierMult;
-  const ratio = sub.value / Math.max(1, mid);
-  if (ratio >= 2.05) return 'SSS';
-  if (ratio >= 1.5) return 'SS';
-  if (ratio >= 1.08) return 'S';
-  if (ratio >= 0.78) return 'A';
-  return 'B';
+  return inferSubStatGradeByValue(sub.key, sub.value, tier);
 }
 
 export function rollSubStats(
@@ -219,14 +208,24 @@ export function rollGachaSubStatsPure(
   return out;
 }
 
-function scoreSubStatList(lines: SubStat[]): number {
-  return lines.reduce((sum, l) => sum + (SUBSTAT_GRADE_META[l.grade ?? 'B']?.rank ?? 1) * 100 + l.value, 0);
+function scoreSubStatList(
+  lines: SubStat[],
+  tier: number,
+  preferredSet?: Set<SubStat['key']>,
+): number {
+  return lines.reduce((sum, l) => {
+    const rank = SUBSTAT_GRADE_META[l.grade ?? 'B']?.rank ?? 1;
+    const range = getSubStatGradeRange(l.key, tier, l.grade ?? 'B');
+    const normVal = (l.value / Math.max(0.1, range.tierMax)) * 50;
+    const prefBonus = preferredSet && preferredSet.has(l.key) ? 75 : 0;
+    return sum + rank * 100 + normVal + prefBonus;
+  }, 0);
 }
 
 /**
  * Pure 1× or 10× Gacha Potential Reforge:
  * - Deducts cost per roll (Essence preferred, else Batu+ & Gold) scaled by locked line count.
- * - 10× stops early as soon as any newly-rolled (unlocked) line hits SS or SSS!
+ * - 10× stops early on any unlocked SSS god-roll OR on SS matching `preferredKeys` (or any SS if no preference set).
  * - Stores candidate in `pendingReforge` so great existing stats are never accidentally overwritten.
  */
 export function executeGachaReforgePure(
@@ -235,6 +234,7 @@ export function executeGachaReforgePure(
   lockedIndices: number[],
   maxRolls: 1 | 10 = 1,
   rng: () => number = Math.random,
+  preferredKeys?: SubStat['key'][],
 ):
   | { ok: false; error: string }
   | {
@@ -263,6 +263,8 @@ export function executeGachaReforgePure(
   let bestCandidate: SubStat[] | null = null;
   let bestScore = -1;
   const lockSet = new Set(uniqueLocks);
+  const preferredSet =
+    preferredKeys && preferredKeys.length > 0 ? new Set<SubStat['key']>(preferredKeys) : undefined;
 
   for (let r = 0; r < maxRolls; r++) {
     const canEssence = essence >= cost.essenceCost;
@@ -278,7 +280,7 @@ export function executeGachaReforgePure(
     rollsUsed += 1;
 
     const candidate = rollGachaSubStatsPure(item, uniqueLocks, rng);
-    const sc = scoreSubStatList(candidate);
+    const sc = scoreSubStatList(candidate, item.tier, preferredSet);
     if (sc > bestScore) {
       bestScore = sc;
       bestCandidate = candidate;
@@ -289,7 +291,13 @@ export function executeGachaReforgePure(
       candidate.forEach((line, idx) => {
         if (lockSet.has(idx)) return;
         if (line.grade === 'SSS') highestNew = 'SSS';
-        else if (line.grade === 'SS' && highestNew !== 'SSS') highestNew = 'SS';
+        else if (
+          line.grade === 'SS' &&
+          highestNew !== 'SSS' &&
+          (!preferredSet || preferredSet.has(line.key))
+        ) {
+          highestNew = 'SS';
+        }
       });
       if (highestNew) {
         bestCandidate = candidate;
@@ -424,14 +432,6 @@ export function executeAutoReforgeUntilTargetPure(
   let stones = state.materials.enhance_stone ?? 0;
   let essence = state.consumables.reforgeCrystal ?? 0;
 
-  const initialCost = getGachaReforgeCost(currentLockedIndices.length);
-  if (essence < initialCost.essenceCost && (stones < initialCost.stoneCost || gold < initialCost.goldCost)) {
-    return {
-      ok: false,
-      error: `Resource tidak cukup! Butuh ${initialCost.essenceCost} Essence atau ${initialCost.stoneCost} Batu+ & ${initialCost.goldCost}g per roll.`,
-    };
-  }
-
   let rollsUsed = 0;
   let totalEssence = 0;
   let totalEnhanceStones = 0;
@@ -440,72 +440,103 @@ export function executeAutoReforgeUntilTargetPure(
   let stopReason: AutoReforgeStopReason = 'max_rolls_reached';
   let matchedLineIndices: number[] = [];
   const newlyLockedSet = new Set<number>();
+
+  // Safety guard: in 4/4 Auto-Lock mode, preserve & lock any unlocked lines that ALREADY match target + minGrade at 0 cost!
+  if (autoLock) {
+    const preLockSet = new Set(currentLockedIndices);
+    for (let idx = 0; idx < workingItem.subStats.length; idx++) {
+      if (preLockSet.has(idx)) continue;
+      const line = workingItem.subStats[idx];
+      const rank = SUBSTAT_GRADE_META[inferSubStatGrade(line, workingItem.tier)]?.rank ?? 1;
+      if (targetSet.has(line.key) && rank >= minRank) {
+        workingItem.subStats[idx] = { ...line, locked: true };
+        preLockSet.add(idx);
+        newlyLockedSet.add(idx);
+      }
+    }
+    currentLockedIndices = Array.from(preLockSet).sort((a, b) => a - b);
+  }
+
   let finalSubStats: SubStat[] = workingItem.subStats;
 
-  for (let r = 0; r < maxRolls; r++) {
-    if (currentLockedIndices.length >= lineCount) {
-      matched = true;
-      stopReason = 'all_slots_completed';
-      break;
+  if (currentLockedIndices.length >= lineCount) {
+    matched = true;
+    stopReason = 'all_slots_completed';
+    matchedLineIndices = Array.from(newlyLockedSet).sort((a, b) => a - b);
+  } else {
+    const initialCost = getGachaReforgeCost(currentLockedIndices.length);
+    if (essence < initialCost.essenceCost && (stones < initialCost.stoneCost || gold < initialCost.goldCost)) {
+      return {
+        ok: false,
+        error: `Resource tidak cukup! Butuh ${initialCost.essenceCost} Essence atau ${initialCost.stoneCost} Batu+ & ${initialCost.goldCost}g per roll.`,
+      };
     }
 
-    const cost = getGachaReforgeCost(currentLockedIndices.length);
-    const canEssence = essence >= cost.essenceCost;
-    const canAlt = !canEssence && stones >= cost.stoneCost && gold >= cost.goldCost;
-    if (!canEssence && !canAlt) {
-      stopReason = 'insufficient_resources';
-      break;
-    }
-
-    if (canEssence) {
-      essence -= cost.essenceCost;
-      totalEssence += cost.essenceCost;
-    } else {
-      stones -= cost.stoneCost;
-      gold -= cost.goldCost;
-      totalEnhanceStones += cost.stoneCost;
-      totalGold += cost.goldCost;
-    }
-
-    rollsUsed += 1;
-    const lockSet = new Set(currentLockedIndices);
-    const candidate = rollGachaSubStatsPure(workingItem, currentLockedIndices, rng);
-
-    const hits: number[] = [];
-    for (let idx = 0; idx < candidate.length; idx++) {
-      if (lockSet.has(idx)) continue;
-      const line = candidate[idx];
-      const rank = SUBSTAT_GRADE_META[line.grade ?? 'B']?.rank ?? 1;
-      if (targetSet.has(line.key) && rank >= minRank) {
-        hits.push(idx);
-      }
-    }
-
-    if (autoLock) {
-      if (hits.length > 0) {
-        for (const idx of hits) {
-          candidate[idx] = { ...candidate[idx], locked: true };
-          lockSet.add(idx);
-          newlyLockedSet.add(idx);
-        }
-        currentLockedIndices = Array.from(lockSet).sort((a, b) => a - b);
-      }
-      workingItem = { ...workingItem, subStats: candidate };
-      finalSubStats = candidate;
-
+    for (let r = 0; r < maxRolls; r++) {
       if (currentLockedIndices.length >= lineCount) {
         matched = true;
         stopReason = 'all_slots_completed';
-        matchedLineIndices = Array.from(newlyLockedSet).sort((a, b) => a - b);
         break;
       }
-    } else {
-      finalSubStats = candidate;
-      if (hits.length >= minMatchCount) {
-        matched = true;
-        stopReason = 'target_matched';
-        matchedLineIndices = hits;
+
+      const cost = getGachaReforgeCost(currentLockedIndices.length);
+      const canEssence = essence >= cost.essenceCost;
+      const canAlt = !canEssence && stones >= cost.stoneCost && gold >= cost.goldCost;
+      if (!canEssence && !canAlt) {
+        stopReason = 'insufficient_resources';
         break;
+      }
+
+      if (canEssence) {
+        essence -= cost.essenceCost;
+        totalEssence += cost.essenceCost;
+      } else {
+        stones -= cost.stoneCost;
+        gold -= cost.goldCost;
+        totalEnhanceStones += cost.stoneCost;
+        totalGold += cost.goldCost;
+      }
+
+      rollsUsed += 1;
+      const lockSet = new Set(currentLockedIndices);
+      const candidate = rollGachaSubStatsPure(workingItem, currentLockedIndices, rng);
+
+      const hits: number[] = [];
+      for (let idx = 0; idx < candidate.length; idx++) {
+        if (lockSet.has(idx)) continue;
+        const line = candidate[idx];
+        const rank = SUBSTAT_GRADE_META[line.grade ?? 'B']?.rank ?? 1;
+        if (targetSet.has(line.key) && rank >= minRank) {
+          hits.push(idx);
+        }
+      }
+
+      if (autoLock) {
+        if (hits.length > 0) {
+          for (const idx of hits) {
+            candidate[idx] = { ...candidate[idx], locked: true };
+            lockSet.add(idx);
+            newlyLockedSet.add(idx);
+          }
+          currentLockedIndices = Array.from(lockSet).sort((a, b) => a - b);
+        }
+        workingItem = { ...workingItem, subStats: candidate };
+        finalSubStats = candidate;
+
+        if (currentLockedIndices.length >= lineCount) {
+          matched = true;
+          stopReason = 'all_slots_completed';
+          matchedLineIndices = Array.from(newlyLockedSet).sort((a, b) => a - b);
+          break;
+        }
+      } else {
+        finalSubStats = candidate;
+        if (hits.length >= minMatchCount) {
+          matched = true;
+          stopReason = 'target_matched';
+          matchedLineIndices = hits;
+          break;
+        }
       }
     }
   }
@@ -899,13 +930,10 @@ export function normalizeLegacySubStatsPure(
         validPool.find((k) => (counts.get(k) ?? 0) < MAX_DUPLICATE_SUBSTATS_PER_ITEM && k !== mappedKey) ??
         validPool[0];
       const altDef = SUBSTAT_POOL_MAP[altKey] ?? SUBSTAT_POOL_MAP.atkPct;
-      const tierMult = getSubStatTierMultiplier(tier);
-      const gradeMult = SUBSTAT_GRADE_META[grade].mult;
-      const midVal = ((altDef.min + altDef.max) / 2) * tierMult * gradeMult;
+      const altRange = getSubStatGradeRange(altDef.key, tier, grade);
+      const midRaw = (altRange.min + altRange.max) / 2;
       const value =
-        altDef.key === 'hpRegenPct'
-          ? Math.max(0.2, Math.round(midVal * 10) / 10)
-          : Math.max(1, Math.round(midVal));
+        altRange.step < 1 ? Math.round(midRaw * 10) / 10 : Math.round(midRaw);
       counts.set(altDef.key, (counts.get(altDef.key) ?? 0) + 1);
       out.push({
         key: altDef.key,

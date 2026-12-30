@@ -31,9 +31,11 @@ import {
   getItemPowerScore,
   getItemWeaponClass,
   getRoleRecommendedSubStatKeys,
+  getSubStatGradeRange,
   getSubStatKeysForItem,
   groupEquipmentDisplayEntries,
   inferSubStatGrade,
+  normalizeSubStatValue,
   validateAutoReforgeTargetPure,
   type EquipmentFilterState,
 } from '../../core/engine';
@@ -61,6 +63,7 @@ interface Props {
   onRollReforge: (
     itemId: string,
     maxRolls?: 1 | 10,
+    preferredKeys?: SubStat['key'][],
   ) => { ok: true; rollsUsed: number; stoppedOnGrade: SubStatGrade | null } | { ok: false; error: string };
   onAutoReforge: (
     itemId: string,
@@ -481,7 +484,6 @@ export const ReforgeStation: React.FC<Props> = ({
         {selected ? (() => {
           const lines = selected.subStats ?? [];
           const lockedCount = lines.filter((l) => l.locked).length;
-          const maxManualLocks = Math.max(0, lines.length - 1);
           const cost = getGachaReforgeCost(Math.min(lockedCount, Math.max(0, lines.length - 1)));
           const activeAutoSummary = autoResult?.itemId === selected.id ? autoResult.summary : null;
           const matchedIndexSet = new Set(activeAutoSummary?.matchedLineIndices ?? []);
@@ -491,7 +493,7 @@ export const ReforgeStation: React.FC<Props> = ({
           const runGacha = (count: 1 | 10) => {
             if (isRunning) return;
             setAutoResult(null);
-            const res = onRollReforge(selected.id, count);
+            const res = onRollReforge(selected.id, count, targetKeys.length > 0 ? targetKeys : undefined);
             if (!res.ok) {
               onToast(res.error, 'crimson');
               return;
@@ -728,7 +730,10 @@ export const ReforgeStation: React.FC<Props> = ({
                         lines.map((s, i) => {
                           const g = inferSubStatGrade(s, selected.tier);
                           const meta = SUBSTAT_GRADE_META[g];
-                          const disableLock = isRunning || (!s.locked && lockedCount >= maxManualLocks);
+                          const val = normalizeSubStatValue(s, selected.tier);
+                          const band = getSubStatGradeRange(s.key, selected.tier, g);
+                          const isMaxBand = val >= band.max;
+                          const disableLock = isRunning;
                           const isMatched = matchedIndexSet.has(i);
                           const isRoleIdeal = roleRecKeySet.has(s.key);
                           return (
@@ -752,8 +757,12 @@ export const ReforgeStation: React.FC<Props> = ({
                                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                     <span className="text-xs sm:text-sm font-bold text-zinc-100">{s.label}</span>
                                     <strong className="text-sm sm:text-base font-black" style={{ color: meta.color }}>
-                                      +{s.value}{s.suffix}
+                                      +{val}{s.suffix}
                                     </strong>
+                                    <span className="text-[9.5px] font-semibold text-zinc-400">
+                                      ({g}: {band.min === band.max ? `${band.max}${s.suffix}` : `${band.min}–${band.max}${s.suffix}`}
+                                      {isMaxBand ? ' · MAX' : ''})
+                                    </span>
                                   </div>
                                   <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                                     {isMatched && (
@@ -789,9 +798,7 @@ export const ReforgeStation: React.FC<Props> = ({
                                 title={
                                   s.locked
                                     ? 'Buka kunci baris ini'
-                                    : lockedCount >= maxManualLocks
-                                      ? 'Minimal 1 baris harus terbuka untuk roll manual'
-                                      : 'Kunci baris ini agar tidak berubah saat Gacha'
+                                    : 'Kunci baris ini agar aman dari roll ulang'
                                 }
                                 className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-colors disabled:opacity-35 ${
                                   s.locked
@@ -812,8 +819,8 @@ export const ReforgeStation: React.FC<Props> = ({
                     </div>
 
                     <div className="pt-1 text-[9.5px] text-zinc-500 flex flex-wrap items-center justify-between gap-1">
-                      <span>Peluang Grade: B 42% · A 30% · S 17% · SS 8.5% · SSS 2.5%</span>
-                      <span>Gacha 10× berhenti otomatis di SS/SSS</span>
+                      <span>Peluang Grade: B 42% · A 30% · S 17% · SS 8.5% · SSS 2.5% (pita nilai ketat, 0 tumpang tindih)</span>
+                      <span>Gacha 10× berhenti di SSS atau SS incaran</span>
                     </div>
                   </div>
                 )}
@@ -933,7 +940,7 @@ export const ReforgeStation: React.FC<Props> = ({
                   {/* 2) Spacious Target Stat Pills Grid */}
                   <div className="space-y-1.5">
                     <div className="text-[10px] font-semibold text-zinc-400">
-                      Pilih Stat Incaran (★ = rekomendasi {activeRoleMeta.name}):
+                      Pilih Stat Incaran (★ = opsi terbaik {activeRoleMeta.name} di {SLOT_LABELS[selected.slot]}):
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                       {slotPoolKeys.map((k) => {
@@ -1032,10 +1039,7 @@ export const ReforgeStation: React.FC<Props> = ({
                             }`}
                           >
                             {lim === 'unlimited' ? (
-                              <>
-                                <InfinityIcon className="h-3 w-3" />
-                                <span>∞</span>
-                              </>
+                              <InfinityIcon className="h-3.5 w-3.5" aria-label="Tanpa Batas" />
                             ) : (
                               `${lim}×`
                             )}

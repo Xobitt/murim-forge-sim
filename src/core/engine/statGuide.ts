@@ -789,12 +789,12 @@ export function resolveStatGuideTarget(statKey?: string): { tab: StatGuideTab; h
 const ALL_ROLE_IDS: HeroRoleId[] = ['tank', 'assassin', 'breaker', 'support', 'fighter', 'controller'];
 
 export const ROLE_IDEAL_SUBSTAT_PRIORITY: Record<HeroRoleId, SubStat['key'][]> = {
-  tank: ['vitPct', 'defPct', 'dmgRed', 'hpPct', 'healingReceivedPct', 'hpRegenPct', 'blockPct', 'qiGainPct'],
-  assassin: ['agiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'bossDmg', 'eva', 'spd'],
-  breaker: ['intPct', 'atkPct', 'skillDmgPct', 'bossDmg', 'critDmg', 'armorPen', 'qiGainPct', 'crit'],
-  support: ['spiPct', 'healingPowerPct', 'defPct', 'qiGainPct', 'hpPct', 'dmgRed', 'healingReceivedPct', 'vitPct'],
-  fighter: ['strPct', 'atkPct', 'lifesteal', 'armorPen', 'hpPct', 'critDmg', 'hpRegenPct', 'crit'],
-  controller: ['intPct', 'atkPct', 'effectAccPct', 'qiGainPct', 'acc', 'skillDmgPct', 'spd', 'hpPct'],
+  tank: ['vitPct', 'defPct', 'dmgRed', 'hpPct', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'spd', 'effectAccPct'],
+  assassin: ['agiPct', 'atkPct', 'critDmg', 'crit', 'armorPen', 'bossDmg', 'spd', 'eva', 'acc', 'qiGainPct', 'hpPct', 'dmgRed', 'defPct', 'hpRegenPct'],
+  breaker: ['intPct', 'atkPct', 'skillDmgPct', 'critDmg', 'bossDmg', 'armorPen', 'qiGainPct', 'crit', 'spd', 'acc', 'hpPct', 'dmgRed', 'defPct', 'healingReceivedPct'],
+  support: ['spiPct', 'healingPowerPct', 'qiGainPct', 'spd', 'defPct', 'hpPct', 'dmgRed', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'atkPct'],
+  fighter: ['strPct', 'atkPct', 'lifesteal', 'armorPen', 'critDmg', 'crit', 'bossDmg', 'hpPct', 'dmgRed', 'defPct', 'hpRegenPct', 'spd', 'acc'],
+  controller: ['intPct', 'effectAccPct', 'atkPct', 'qiGainPct', 'spd', 'acc', 'skillDmgPct', 'armorPen', 'hpPct', 'dmgRed', 'defPct', 'eva'],
 };
 
 const GEM_RECOMMENDED_ROLES: Record<GemKind, HeroRoleId[]> = {
@@ -815,7 +815,7 @@ function getBuildDirectionForUniversalItem(item: CraftedItem): string {
   let defScore = 0;
   let utilScore = 0;
   for (const sub of item.subStats ?? []) {
-    if (['atkPct', 'crit', 'critDmg', 'armorPen', 'bossDmg', 'skillDmgPct', 'strPct', 'agiPct', 'lifesteal'].includes(sub.key)) {
+    if (['atkPct', 'crit', 'critDmg', 'armorPen', 'bossDmg', 'skillDmgPct', 'strPct', 'agiPct', 'intPct', 'lifesteal'].includes(sub.key)) {
       offScore += 1;
     } else if (['defPct', 'hpPct', 'vitPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'eva'].includes(sub.key)) {
       defScore += 1;

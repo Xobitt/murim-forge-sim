@@ -242,12 +242,14 @@ describe('v3.5.6: 5-Attribute VIT System, Raw-vs-Counter Combat Caps, Recalibrat
     });
     expect(legacySlashed.baseStats.vit).toBeGreaterThanOrEqual(700);
 
-    // 2. Role-aware Weapon & Ring pools + Max 2x Duplicate Sub-Stat rule
+    // 2. Role-aware Weapon & Slot-Identity pools + Max 2x Duplicate Sub-Stat rule
     expect(MAX_DUPLICATE_SUBSTATS_PER_ITEM).toBe(2);
-    expect(SLOT_SUBSTAT_KEYS.ring).toContain('vitPct');
-    expect(SLOT_SUBSTAT_KEYS.ring).toContain('defPct');
-    expect(SLOT_SUBSTAT_KEYS.ring).toContain('healingReceivedPct');
-    expect(SLOT_SUBSTAT_KEYS.ring).toContain('hpRegenPct');
+    expect(SLOT_SUBSTAT_KEYS.armor).toContain('vitPct');
+    expect(SLOT_SUBSTAT_KEYS.armor).toContain('defPct');
+    expect(SLOT_SUBSTAT_KEYS.armor).toContain('healingReceivedPct');
+    expect(SLOT_SUBSTAT_KEYS.armor).toContain('hpRegenPct');
+    expect(SLOT_SUBSTAT_KEYS.ring).toContain('atkPct');
+    expect(SLOT_SUBSTAT_KEYS.ring).toContain('qiGainPct');
 
     const sbPool = new Set(WEAPON_CLASS_SUBSTAT_KEYS.shieldblade);
     for (let trial = 0; trial < 25; trial++) {

@@ -576,6 +576,68 @@ export const SUBSTAT_POOL_MAP = Object.fromEntries(
   SUBSTAT_POOL.map((e) => [e.key, e]),
 ) as Record<SubStat['key'], SubStatPoolEntry>;
 
+const SUBSTAT_GRADE_ORDER_ASC: SubStatGrade[] = ['B', 'A', 'S', 'SS', 'SSS'];
+const SUBSTAT_GRADE_UPPER_RATIOS = [0.37, 0.53, 0.7, 0.87, 1.0] as const;
+
+export function getSubStatTierMultiplier(tier: number): number {
+  return 1 + (Math.max(1, Math.min(5, Math.floor(tier))) - 1) * 0.12;
+}
+
+/**
+ * Strictly disjoint, zero-overlap value band for any Sub-Stat × Tier × Grade (B < A < S < SS < SSS).
+ * Preserves the exact T1–T5 combat ceiling (`def.max * tierMult * SSS.mult`) so endgame balance & CP stay intact.
+ */
+export function getSubStatGradeRange(
+  key: SubStat['key'],
+  tier: number,
+  grade: SubStatGrade,
+): { min: number; max: number; tierMax: number; step: number } {
+  const def = SUBSTAT_POOL_MAP[key];
+  if (!def) return { min: 1, max: 1, tierMax: 1, step: 1 };
+  const tierMult = getSubStatTierMultiplier(tier);
+  const sssMult = SUBSTAT_GRADE_META.SSS.mult;
+  const targetIdx = Math.max(0, SUBSTAT_GRADE_ORDER_ASC.indexOf(grade));
+
+  if (key === 'hpRegenPct') {
+    const ceilTenths = Math.max(10, Math.round(def.max * tierMult * sssMult * 10));
+    let prevMax = 0;
+    let lo = 2;
+    let hi = ceilTenths;
+    for (let i = 0; i <= targetIdx; i++) {
+      const rem = 4 - i;
+      lo = i === 0 ? Math.max(2, Math.round(ceilTenths * 0.22)) : prevMax + 1;
+      const rawHi = i === 4 ? ceilTenths : Math.round(ceilTenths * SUBSTAT_GRADE_UPPER_RATIOS[i]);
+      hi = Math.max(lo, Math.min(ceilTenths - rem, rawHi));
+      prevMax = hi;
+    }
+    return { min: lo / 10, max: hi / 10, tierMax: ceilTenths / 10, step: 0.1 };
+  }
+
+  const ceil = Math.max(5, Math.round(def.max * tierMult * sssMult));
+  let prevMax = 0;
+  let lo = 1;
+  let hi = ceil;
+  for (let i = 0; i <= targetIdx; i++) {
+    const rem = 4 - i;
+    lo = i === 0 ? Math.max(1, Math.round(ceil * 0.22)) : prevMax + 1;
+    const rawHi = i === 4 ? ceil : Math.round(ceil * SUBSTAT_GRADE_UPPER_RATIOS[i]);
+    hi = Math.max(lo, Math.min(ceil - rem, rawHi));
+    prevMax = hi;
+  }
+  return { min: lo, max: hi, tierMax: ceil, step: 1 };
+}
+
+export function inferSubStatGradeByValue(key: SubStat['key'], value: number, tier: number): SubStatGrade {
+  if (!SUBSTAT_POOL_MAP[key]) {
+    return value >= 120 ? 'S' : value >= 40 ? 'A' : 'B';
+  }
+  for (let i = SUBSTAT_GRADE_ORDER_ASC.length - 1; i >= 0; i--) {
+    const g = SUBSTAT_GRADE_ORDER_ASC[i];
+    if (value >= getSubStatGradeRange(key, tier, g).min) return g;
+  }
+  return 'B';
+}
+
 /** Adaptive-path Role Weapon Sub-Stat pools (v3.5.12a: uses universal ATK% & DEF% so 1 weapon fits Physical & Qi Heroes of its Role!) */
 export const WEAPON_CLASS_SUBSTAT_KEYS: Record<WeaponClass, SubStat['key'][]> = {
   shieldblade: ['vitPct', 'defPct', 'hpPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct'],
@@ -586,14 +648,21 @@ export const WEAPON_CLASS_SUBSTAT_KEYS: Record<WeaponClass, SubStat['key'][]> = 
   seal_flute: ['intPct', 'atkPct', 'effectAccPct', 'spd', 'acc', 'qiGainPct', 'skillDmgPct', 'armorPen'],
 };
 
-/** Universal Non-Weapon Slot Sub-Stat pools (v3.5.12a: zero dead P.ATK/M.ATK/P.DEF/M.DEF sub-stats!) */
+/**
+ * Slot-Identity Universal Sub-Stat pools (v3.6.2b):
+ * - armor (8):  100% Pure DEF & Sustain (no ATK/CRIT/STR/SPI/HealingPower).
+ * - helm (11):  DEF & Focus/Spirit (0 ATK/CRIT; adds Accuracy, EffectAcc, Isi Qi & SPI for symmetric 3-slot primary attrs).
+ * - boots (10): Mobility, Tempo & Light Offense (SPD, ATK%, AGI/STR/INT%, CRIT, Evasion, Isi Qi, HP/DEF).
+ * - ring (12):  Focused Offense, Burst & Tempo (trimmed from 19 -> 12; Tank/Support target SPD/Isi Qi/EffectAcc).
+ * - amulet (12): Skill, Spirit Buffs & Sustain (flexible accessory for all 6 Roles).
+ */
 export const SLOT_SUBSTAT_KEYS: Record<SlotId, SubStat['key'][]> = {
   weapon: ['vitPct', 'strPct', 'agiPct', 'intPct', 'spiPct', 'atkPct', 'defPct', 'critDmg', 'crit', 'armorPen', 'blockPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'effectAccPct', 'qiGainPct', 'lifesteal'],
-  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'intPct', 'eva', 'acc'],
-  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'strPct', 'spiPct', 'healingPowerPct', 'eva'],
-  boots: ['spd', 'vitPct', 'agiPct', 'eva', 'hpPct', 'defPct', 'qiGainPct', 'effectAccPct'],
-  ring: ['crit', 'critDmg', 'armorPen', 'effectAccPct', 'atkPct', 'strPct', 'agiPct', 'intPct', 'bossDmg', 'lifesteal', 'vitPct', 'defPct', 'hpPct', 'spiPct', 'dmgRed', 'blockPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct'],
-  amulet: ['vitPct', 'defPct', 'skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'hpRegenPct', 'qiGainPct', 'dmgRed', 'blockPct', 'intPct', 'spiPct', 'hpPct', 'bossDmg'],
+  helm: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'spiPct', 'acc', 'effectAccPct', 'qiGainPct'],
+  armor: ['vitPct', 'hpPct', 'defPct', 'dmgRed', 'blockPct', 'healingReceivedPct', 'hpRegenPct', 'eva'],
+  boots: ['spd', 'atkPct', 'agiPct', 'strPct', 'intPct', 'crit', 'eva', 'qiGainPct', 'hpPct', 'defPct'],
+  ring: ['atkPct', 'crit', 'critDmg', 'armorPen', 'bossDmg', 'lifesteal', 'strPct', 'agiPct', 'intPct', 'effectAccPct', 'spd', 'qiGainPct'],
+  amulet: ['skillDmgPct', 'healingPowerPct', 'healingReceivedPct', 'qiGainPct', 'bossDmg', 'critDmg', 'atkPct', 'spiPct', 'vitPct', 'hpPct', 'defPct', 'dmgRed'],
 };
 
 export function getSubStatKeysForItem(slot: SlotId, weaponClass?: WeaponClass): SubStat['key'][] {
