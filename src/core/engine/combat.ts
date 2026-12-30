@@ -688,7 +688,6 @@ export function computeHeroStats(
     jadesovereign: 0,
     crimsonasura: 0,
     celestialdragon: 0,
-    voidphantom: 0,
     primordial: 0,
   };
 

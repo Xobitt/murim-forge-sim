@@ -27,7 +27,7 @@ describe('v3.4.7 Unified Equipment & Spirit Gem Filters, Sorting, +0 Stacking & 
     t5Weapon.equippedBy = 'kael';
     t5Weapon.baseValue = 3500;
 
-    const t4Ring = createCraftedItem(BLUEPRINT_MAP.vp_ring, 90, 2, 'legendary');
+    const t4Ring = createCraftedItem(BLUEPRINT_MAP.cd_ring, 90, 2, 'legendary');
     t4Ring.enhanceLevel = 20;
     t4Ring.stars = 2;
     t4Ring.baseValue = 1800;
@@ -151,8 +151,8 @@ describe('v3.4.7 Unified Equipment & Spirit Gem Filters, Sorting, +0 Stacking & 
       discounted: false,
       quote: 'Carikan cincin terbaik!',
     };
-    const ring = createCraftedItem(BLUEPRINT_MAP.vp_ring, 90, 2, 'epic');
-    const weapon = createCraftedItem(BLUEPRINT_MAP.vp_weapon, 90, 2, 'epic');
+    const ring = createCraftedItem(BLUEPRINT_MAP.cd_ring, 90, 2, 'epic');
+    const weapon = createCraftedItem(BLUEPRINT_MAP.cd_twin_daggers, 90, 2, 'epic');
     expect(matchesShopCustomerPreference(ring, customer)).toBe(true);
     expect(matchesShopCustomerPreference(weapon, customer)).toBe(false);
     expect(matchesShopCustomerPreference(weapon, null)).toBe(true);

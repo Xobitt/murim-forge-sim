@@ -260,10 +260,10 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     }
   });
 
-  it('Parallel Hero Awakening (★1..★5) scales Base + Gear + Spirit Gems in parallel with Set Bonus & Void Phantom CritDMG', () => {
+  it('Parallel Hero Awakening (★1..★5) scales Base + Gear + Spirit Gems in parallel with Neutral Set Bonus', () => {
     const base = createInitialState();
-    const vpIds = ['vp_weapon', 'vp_helm', 'vp_armor', 'vp_boots', 'vp_ring', 'vp_amulet'] as const;
-    const gear = vpIds.map((id) => {
+    const t4Ids = ['cd_twin_daggers', 'cd_helm', 'cd_armor', 'cd_boots', 'cd_ring', 'cd_amulet'] as const;
+    const gear = t4Ids.map((id) => {
       const it = createCraftedItem(BLUEPRINT_MAP[id], 90, 4, 'mythic');
       it.subStats = [];
       it.equippedBy = 'vex';
@@ -300,8 +300,8 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
 
     const st1 = computeHeroStats(s1, 'vex');
     const st5 = computeHeroStats(s5, 'vex');
-    // Void Phantom 6pc +38% CritDMG connected directly into critDmg
-    expect(st1.critDmg).toBeGreaterThanOrEqual(220);
+    // T4 Twin Daggers + Ring + Ruby CritDMG scales cleanly into critDmg
+    expect(st1.critDmg).toBeGreaterThanOrEqual(200);
     // ★5 (1.75x + 15% Primary AGI) multiplies full Base+Gear+Gem ATK & stays within healthy hard-capped CritDMG <= 450%
     expect(st5.atk).toBeGreaterThan(st1.atk * 1.7);
     expect(st5.critDmg).toBeGreaterThan(st1.critDmg);

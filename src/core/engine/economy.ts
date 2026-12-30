@@ -571,7 +571,7 @@ export const DAILY_KIOSK_OFFERS: DailyKioskOfferDef[] = [
   {
     id: 'dk_dragon_scale_2',
     label: '2× Sisik Naga Langit',
-    desc: 'Bahan langka Set T4 (Celestial Dragon / Void Phantom).',
+    desc: 'Bahan langka Set T4 (Celestial Dragon).',
     icon: '/assets/icons/mat_dragon_scale.webp',
     discountPct: 30,
     origPrice: 1600,
@@ -727,7 +727,7 @@ export const EXCHANGE_SHOP_ITEMS: ExchangeShopItemDef[] = [
     id: 'ex_boss_dragon_scale',
     currency: 'bossMedals',
     label: '3× Sisik Naga Langit (T4)',
-    desc: 'Material tempa Set Celestial Dragon & Void Phantom.',
+    desc: 'Material tempa Set T4 (Celestial Dragon).',
     icon: '/assets/icons/mat_dragon_scale.webp',
     cost: 25,
     dailyLimit: 3,

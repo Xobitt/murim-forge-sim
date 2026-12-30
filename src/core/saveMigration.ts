@@ -20,6 +20,7 @@ import {
   SAVE_V17_BACKUP_KEY,
   HEROES,
   HERO_MAP,
+  LEGACY_BLUEPRINT_REMAP,
   MAIN_SQUAD_DEFAULT_SLOTS,
   MAX_HERO_STARS,
   V36_STARTER_PACK,
@@ -520,7 +521,15 @@ export function migrateSaveData(raw: unknown): GameState {
       starSeal: typeof src.consumables?.starSeal === 'number' ? src.consumables.starSeal : defaults.consumables.starSeal,
     },
     inventory,
-    mastery: { ...(src.mastery ?? {}) },
+    mastery: (() => {
+      const out: Record<string, number> = {};
+      Object.entries(src.mastery ?? {}).forEach(([bpId, cnt]) => {
+        if (typeof cnt !== 'number' || !Number.isFinite(cnt)) return;
+        const targetId = LEGACY_BLUEPRINT_REMAP[bpId] ?? bpId;
+        out[targetId] = (out[targetId] ?? 0) + cnt;
+      });
+      return out;
+    })(),
     clearedDungeons: { ...(src.clearedDungeons ?? {}) },
     dungeonClears: (() => {
       const out: Record<string, Partial<Record<DungeonDifficulty, number>>> = {};
@@ -701,8 +710,24 @@ export function migrateSaveData(raw: unknown): GameState {
     codex:
       src.codex && typeof src.codex === 'object'
         ? {
-            discoveredBlueprints: { ...(src.codex.discoveredBlueprints ?? {}) },
-            claimedEntryIds: Array.isArray(src.codex.claimedEntryIds) ? [...src.codex.claimedEntryIds] : [],
+            discoveredBlueprints: (() => {
+              const out: Record<string, 1 | 2> = {};
+              Object.entries(src.codex.discoveredBlueprints ?? {}).forEach(([bpId, stage]) => {
+                const targetId = LEGACY_BLUEPRINT_REMAP[bpId] ?? bpId;
+                const sVal: 1 | 2 = stage >= 2 ? 2 : 1;
+                out[targetId] = out[targetId] === 2 || sVal === 2 ? 2 : 1;
+              });
+              return out;
+            })(),
+            claimedEntryIds: Array.from(
+              new Set(
+                (Array.isArray(src.codex.claimedEntryIds) ? src.codex.claimedEntryIds : []).map((cid) => {
+                  const m = /^bp_(vp_[a-z_]+)_(1|2)$/.exec(cid);
+                  if (m && LEGACY_BLUEPRINT_REMAP[m[1]]) return `bp_${LEGACY_BLUEPRINT_REMAP[m[1]]}_${m[2]}`;
+                  return cid;
+                }),
+              ),
+            ),
           }
         : createDefaultCodexState(),
     heroMeridians: (() => {

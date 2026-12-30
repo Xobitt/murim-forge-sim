@@ -964,14 +964,34 @@ export function normalizeLegacySubStatsPure(
   return out;
 }
 
+/** Lossless legacy T4 Void Phantom -> Celestial Dragon remap (1 Tier = 1 Set; keeps all +lv/stars/subStats/gems/locked intact!) */
+export const LEGACY_BLUEPRINT_REMAP: Record<string, string> = {
+  vp_weapon: 'cd_twin_daggers',
+  vp_shieldblade: 'cd_shieldblade',
+  vp_spirit_staff: 'cd_weapon',
+  vp_jade_fan: 'cd_jade_fan',
+  vp_dragon_glaive: 'cd_dragon_glaive',
+  vp_seal_flute: 'cd_seal_flute',
+  vp_helm: 'cd_helm',
+  vp_armor: 'cd_armor',
+  vp_boots: 'cd_boots',
+  vp_ring: 'cd_ring',
+  vp_amulet: 'cd_amulet',
+};
+
 export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
-  const bp = (raw.blueprintId && BLUEPRINT_MAP[raw.blueprintId]) || BLUEPRINTS[0];
+  const remappedBpId =
+    raw.blueprintId && LEGACY_BLUEPRINT_REMAP[raw.blueprintId]
+      ? LEGACY_BLUEPRINT_REMAP[raw.blueprintId]
+      : raw.blueprintId;
+  const wasRemapped = Boolean(raw.blueprintId && remappedBpId !== raw.blueprintId);
+  const bp = (remappedBpId && BLUEPRINT_MAP[remappedBpId]) || BLUEPRINTS[0];
   const stars = typeof raw.stars === 'number' && Number.isFinite(raw.stars)
     ? Math.max(0, Math.min(5, Math.floor(raw.stars)))
     : 0;
   const maxEnhance = getItemMaxEnhance(stars);
   const rarity: RarityId = raw.rarity && RARITY_META[raw.rarity] ? raw.rarity : 'common';
-  const tier = typeof raw.tier === 'number' ? raw.tier : bp.tier;
+  const tier = wasRemapped ? bp.tier : typeof raw.tier === 'number' ? raw.tier : bp.tier;
   const slot: SlotId = raw.slot && SLOT_LABELS[raw.slot] ? raw.slot : bp.slot;
   const qualityScore = typeof raw.qualityScore === 'number' ? raw.qualityScore : 70;
   const rMeta = RARITY_META[rarity];
@@ -1018,8 +1038,8 @@ export function sanitizeItem(raw: Partial<CraftedItem>): CraftedItem {
   return {
     id: typeof raw.id === 'string' && raw.id ? raw.id : uid('itm'),
     blueprintId: bp.id,
-    name: typeof raw.name === 'string' ? raw.name : bp.name,
-    setId: raw.setId && SET_MAP[raw.setId] ? raw.setId : bp.setId,
+    name: wasRemapped ? bp.name : typeof raw.name === 'string' ? raw.name : bp.name,
+    setId: !wasRemapped && raw.setId && SET_MAP[raw.setId] ? raw.setId : bp.setId,
     slot,
     ...(weaponClass ? { weaponClass } : {}),
     tier,

@@ -48,21 +48,7 @@
     "tierLabel": "Tier IV · Naga",
     "color": "#38bdf8",
     "accentClass": "text-sky-300 border-sky-400/65 bg-sky-950/50",
-    "description": "Baja biru-emas naga langit (Varian Gaya Tier IV — setara penuh dengan Void Phantom).",
-    "bonuses": [
-      { "pieces": 2, "label": "All Stat Induk +15%", "allStatPct": 15 },
-      { "pieces": 4, "label": "ATK / DEF / HP +23%", "atkPct": 23, "defPct": 23, "hpPct": 23 },
-      { "pieces": 6, "label": "Final DMG +9%, All Stat +8%, Rare Drop +35%", "finalDmgPct": 9, "allStatPct": 8, "rareDropPct": 35 }
-    ]
-  },
-  {
-    "id": "voidphantom",
-    "name": "Void Phantom",
-    "tier": 4,
-    "tierLabel": "Tier IV · Hampa",
-    "color": "#a855f7",
-    "accentClass": "text-purple-300 border-purple-400/65 bg-purple-950/50",
-    "description": "Perak kelam & aura ungu bayangan (Varian Gaya Tier IV — setara penuh dengan Celestial Dragon).",
+    "description": "Baja biru-emas naga langit. Bonus set universal Tier IV untuk seluruh Role.",
     "bonuses": [
       { "pieces": 2, "label": "All Stat Induk +15%", "allStatPct": 15 },
       { "pieces": 4, "label": "ATK / DEF / HP +23%", "atkPct": 23, "defPct": 23, "hpPct": 23 },

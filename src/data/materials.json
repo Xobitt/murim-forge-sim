@@ -117,7 +117,7 @@
     "rarity": "legendary",
     "buyable": false,
     "category": "forge",
-    "uses": ["Tempa Set T4 (Celestial Dragon & Void Phantom)", "Kultivasi Meridian Raja Murim", "Transmutasi ke Esensi Kaisar (T5)"],
+    "uses": ["Tempa Set T4 (Celestial Dragon)", "Kultivasi Meridian Raja Murim", "Transmutasi ke Esensi Kaisar (T5)"],
     "sources": [
       { "label": "Dungeon T4: Dragon Sanctum", "navTab": "expedition" },
       { "label": "Transmutasi Alkimia (4× Inti → 1× Sisik)", "navTab": "forge", "forgeSubTab": "alchemy" },

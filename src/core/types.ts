@@ -73,7 +73,6 @@ export type SetId =
   | 'jadesovereign'
   | 'crimsonasura'
   | 'celestialdragon'
-  | 'voidphantom'
   | 'primordial';
 
 export type RarityId = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic';

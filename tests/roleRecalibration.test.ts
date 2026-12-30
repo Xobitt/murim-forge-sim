@@ -618,7 +618,7 @@ describe('v3.5.6: 5-Attribute VIT System, Raw-vs-Counter Combat Caps, Recalibrat
     expect(canHeroEquipItem('vex', armor)).toBe(true);
     expect(canHeroEquipItem('lyra', armor)).toBe(true);
 
-    // All 66 blueprints exist and are valid
-    expect(BLUEPRINTS.length).toBe(66);
+    // All 55 blueprints (5 sets × 11 items: 1 Tier = 1 Set) exist and are valid
+    expect(BLUEPRINTS.length).toBe(55);
   });
 });

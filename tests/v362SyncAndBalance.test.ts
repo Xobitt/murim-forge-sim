@@ -29,6 +29,7 @@ import {
   groupInnerArtsPure,
   runBattleSimulation,
   salvageBulkInnerArtsPure,
+  sanitizeItem,
   validateAutoReforgeTargetPure,
 } from '../src/core/engine';
 
@@ -277,7 +278,10 @@ describe('v3.6.2 Pre-v3.7 Sync, Adaptive Gems, Fair CP, ArmorPen Order & Anti-La
   });
 
   it('5. v3.6.2c Neutral T1–T5 Sets, Fighter/Controller Rebalance, Meaningful EffectAcc <=120%, 18-Hero Build Profiles & 6-Role CP Parity', () => {
-    // 5A. All 6 Sets are 100% neutral universal (0 cpMultPct, 0 role-biased bonuses) & T4 Dragon === T4 Phantom
+    // 5A. Exactly 5 Sets (1 Tier = 1 Set: T1..T5), 55 Blueprints, 100% neutral universal (0 cpMultPct), & lossless legacy vp_* remap!
+    expect(SETS).toHaveLength(5);
+    expect(SETS.map((s) => s.tier)).toEqual([1, 2, 3, 4, 5]);
+    expect(BLUEPRINTS).toHaveLength(55);
     for (const s of SETS) {
       for (const b of s.bonuses) {
         expect(b.cpMultPct).toBeUndefined();
@@ -288,9 +292,24 @@ describe('v3.6.2 Pre-v3.7 Sync, Adaptive Gems, Fair CP, ArmorPen Order & Anti-La
         expect(b.expeditionSpeedPct).toBeUndefined();
       }
     }
-    const dragon = SETS.find((s) => s.id === 'celestialdragon')!;
-    const phantom = SETS.find((s) => s.id === 'voidphantom')!;
-    expect(dragon.bonuses).toEqual(phantom.bonuses);
+    const legacyVp = sanitizeItem({
+      id: 'legacy_vp_1',
+      blueprintId: 'vp_weapon',
+      setId: 'voidphantom' as unknown as 'celestialdragon',
+      slot: 'weapon',
+      tier: 4,
+      rarity: 'mythic',
+      enhanceLevel: 45,
+      stars: 2,
+      locked: true,
+      equippedBy: 'vex',
+    });
+    expect(legacyVp.blueprintId).toBe('cd_twin_daggers');
+    expect(legacyVp.setId).toBe('celestialdragon');
+    expect(legacyVp.enhanceLevel).toBe(45);
+    expect(legacyVp.stars).toBe(2);
+    expect(legacyVp.locked).toBe(true);
+    expect(legacyVp.equippedBy).toBe('vex');
 
     // 5B. Role hierarchy: Fighter is Off-Tank/Bruiser (dmgCoef < Breaker < Assassin) & Controller isn't +57% tankier than Breaker
     expect(ROLE_COMBAT_PROFILES.fighter.dmgCoef).toBeLessThan(ROLE_COMBAT_PROFILES.breaker.dmgCoef);

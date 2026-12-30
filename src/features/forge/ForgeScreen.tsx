@@ -850,7 +850,7 @@ export const ForgeCanvas: React.FC<Props> = ({
           <span className="text-[9px] text-zinc-400">3× → Auto</span>
         </div>
 
-        <div className="mb-2 grid grid-cols-3 gap-1">
+        <div className="mb-2 grid grid-cols-5 gap-1">
           {SETS.map((s) => {
             const st = isTierUnlocked(state, s.tier);
             const shortName: Record<SetId, string> = {
@@ -858,8 +858,7 @@ export const ForgeCanvas: React.FC<Props> = ({
               jadesovereign: 'Jade',
               crimsonasura: 'Asura',
               celestialdragon: 'Dragon',
-              voidphantom: 'Phantom',
-              primordial: 'Sovereign',
+              primordial: 'Kaisar',
             };
             return (
               <button
