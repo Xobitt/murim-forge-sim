@@ -78,11 +78,12 @@ export const BILLING_CATALOG: BillingProductDef[] = [
     id: 'daily_craft_bundle',
     kind: 'bundle',
     title: 'Bundel Pengrajin Harian',
-    subtitle: '60 Giok + 3 Tiket Relik + 1 Segel Bintang + 2 Api Naga + 2 Hoki',
+    subtitle: '60 Giok + 3 Tiket Suplai + 1 Segel Bintang + 2 Api Naga + 2 Hoki',
     priceIdr: 29000,
     priceLabel: 'Rp 29.000',
     baseJade: 60,
     firstTimeDouble: false,
+    dailyLimited: true,
     vipPoints: 30,
     bonusTickets: 3,
     bonusStarSeals: 1,
@@ -104,12 +105,13 @@ export const JADE_SHOP_CATALOG: JadeShopItemDef[] = [
     kind: 'star_seal',
   },
   {
-    id: 'js_tickets_10',
-    title: '10× Tiket Peti Relik',
-    desc: 'Paket 10 tarikan Peti Relik (jaminan pity jackpot!).',
-    costJade: 250,
+    id: 'js_gacha_trio',
+    title: 'Paket 3 Tiket Paviliun Gacha',
+    desc: '1× Segel Pendekar + 1× Gulungan Seni Dalam + 1× Kunci Relik (hemat 60 Giok!).',
+    costJade: 420,
     icon: ITEM_ICONS.relic_chest,
-    kind: 'tickets_10',
+    dailyLimit: 2,
+    kind: 'gacha_trio',
   },
   {
     id: 'js_stabilizers_5',
@@ -166,6 +168,8 @@ export const localBillingService: IBillingService = {
   canPurchaseToday(state: GameState, productId: string, todayKey = getTodayKey()): boolean {
     const prod = BILLING_CATALOG.find((p) => p.id === productId);
     if (!prod) return false;
+    // v3.6.1a: Jade Packs & Monthly Card are unrestricted; only Daily Craft Bundle is 1x/day!
+    if (!prod.dailyLimited) return true;
     if (!state.dailyTopUpClaims || state.dailyTopUpClaims.dateKey !== todayKey) return true;
     return !state.dailyTopUpClaims.purchasedProductIds.includes(productId);
   },
@@ -195,8 +199,8 @@ export const localBillingService: IBillingService = {
       state.dailyTopUpClaims?.dateKey === todayKey
         ? state.dailyTopUpClaims
         : { dateKey: todayKey, purchasedProductIds: [] };
-    if (claims.purchasedProductIds.includes(productId)) {
-      return { ok: false, error: 'Paket ini sudah dibeli hari ini! Reset besok pukul 00:00.' };
+    if (prod.dailyLimited && claims.purchasedProductIds.includes(productId)) {
+      return { ok: false, error: 'Bundel harian ini sudah dibeli hari ini! Reset besok pukul 00:00.' };
     }
 
     const firstTimeIds = Array.isArray(state.firstTimeTopUpIds) ? state.firstTimeTopUpIds : [];
@@ -220,10 +224,12 @@ export const localBillingService: IBillingService = {
       jadeCurrency: (state.jadeCurrency ?? 0) + jadeGained,
       vipPoints: (state.vipPoints ?? 0) + prod.vipPoints,
       monthlyPassDaysLeft: (state.monthlyPassDaysLeft ?? 0) + (prod.monthlyDays ?? 0),
-      dailyTopUpClaims: {
-        dateKey: todayKey,
-        purchasedProductIds: [...claims.purchasedProductIds, productId],
-      },
+      dailyTopUpClaims: prod.dailyLimited
+        ? {
+            dateKey: todayKey,
+            purchasedProductIds: [...claims.purchasedProductIds, productId],
+          }
+        : claims,
       firstTimeTopUpIds: nextFirstTime,
       consumables: nextCons,
       potions: nextPotions,
@@ -285,6 +291,13 @@ export const localBillingService: IBillingService = {
 
     if (def.kind === 'star_seal') {
       next = { ...next, consumables: { ...next.consumables, starSeal: (next.consumables.starSeal ?? 0) + 1 } };
+    } else if (def.kind === 'gacha_trio') {
+      next = {
+        ...next,
+        heroSeals: (next.heroSeals ?? 0) + 1,
+        innerArtScrolls: (next.innerArtScrolls ?? 0) + 1,
+        relicKeys: (next.relicKeys ?? 0) + 1,
+      };
     } else if (def.kind === 'tickets_10') {
       next = { ...next, relicChest: { ...next.relicChest, tickets: next.relicChest.tickets + 10 } };
     } else if (def.kind === 'stabilizers_5') {

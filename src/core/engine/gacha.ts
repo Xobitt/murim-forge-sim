@@ -5,6 +5,7 @@ import type {
   GachaBannerProgress,
   GachaBatchResult,
   GachaHistoryEntry,
+  GachaPullCount,
   GachaPullItemResult,
   GachaState,
   GameState,
@@ -87,7 +88,7 @@ export function getGachaBannerTicketBalance(state: GameState, bannerId: GachaBan
 export function getGachaPullCostPure(
   state: GameState,
   bannerId: GachaBannerId,
-  count: 1 | 10,
+  count: GachaPullCount,
 ): {
   banner: GachaBannerDef;
   ticketsHave: number;
@@ -183,17 +184,17 @@ function pickFrom<T>(list: T[], rng: () => number): T {
 }
 
 /**
- * Pure atomic 1× or 10× Gacha Pull Engine across all 3 Banners (deterministic seeded RNG).
+ * Pure atomic 1× / 10× / 50× / 100× Gacha Pull Engine across all 3 Banners (deterministic seeded RNG).
  * - Uses dedicated Banner Tickets first, seamlessly topping up missing pulls with Giok Abadi (160/pull).
  * - Strictly guards against negative balances.
- * - Enforces Soft Pity, Hard Pity (60 Hero / 50 Kitab T5 / 50 Batu T5), 10× SR/T4+ guarantee,
+ * - Enforces Soft Pity, Hard Pity (60 Hero / 50 Kitab T5 / 50 Batu T5), 10× SR/T4+ floor per 10-pull block,
  *   Wishlist / Focus Color Rate-Up (65%), Hero unlock vs duplicate conversion -> Shards + Star Dust,
  *   and 50-entry persistent pull history.
  */
 export function pullGachaPure(
   state: GameState,
   bannerId: GachaBannerId,
-  count: 1 | 10,
+  count: GachaPullCount,
   seed?: number,
   nowMs = 0,
 ): { ok: false; error: string } | { ok: true; state: GameState; batch: GachaBatchResult } {
@@ -231,7 +232,7 @@ export function pullGachaPure(
 
   const results: GachaPullItemResult[] = [];
   const newHistory: GachaHistoryEntry[] = [];
-  let gotSrOrHigherInBatch = false;
+  let gotSrOrHigherInBlock = false;
 
   const wishlistHeroSsr = wishlist.filter((id) => HERO_MAP[id]?.rarityTier === 'SSR');
   const wishlistHeroSr = wishlist.filter((id) => HERO_MAP[id] && HERO_MAP[id].rarityTier !== 'SSR');
@@ -239,10 +240,11 @@ export function pullGachaPure(
   const wishlistBooks = wishlist.filter((id) => Boolean(INNER_ART_MAP[id]));
 
   for (let i = 0; i < count; i++) {
+    if (i % 10 === 0) gotSrOrHigherInBlock = false;
     const ssrRate = getEffectiveSsrRatePct(bannerId, pity);
     const isHardPity = pity + 1 >= cost.banner.hardPityAt;
     const roll = rng() * 100;
-    const forceSrFloor = count === 10 && i === 9 && !gotSrOrHigherInBatch;
+    const forceSrFloor = count >= 10 && (i + 1) % 10 === 0 && !gotSrOrHigherInBlock;
 
     let grade: 'common' | 'sr' | 'ssr';
     if (isHardPity || roll < ssrRate) {
@@ -255,10 +257,10 @@ export function pullGachaPure(
 
     if (grade === 'ssr') {
       pity = 0;
-      gotSrOrHigherInBatch = true;
+      gotSrOrHigherInBlock = true;
     } else {
       pity += 1;
-      if (grade === 'sr') gotSrOrHigherInBatch = true;
+      if (grade === 'sr') gotSrOrHigherInBlock = true;
     }
     totalPulls += 1;
 

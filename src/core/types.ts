@@ -597,7 +597,7 @@ export interface RelicChestState {
   totalPulls: number;
 }
 
-export type RelicPullKind = 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material' | 'star_seal' | 'skill_book';
+export type RelicPullKind = 'shard' | 'gem' | 'potion' | 'stabilizer' | 'reforge' | 'material' | 'star_seal' | 'skill_book' | 'inner_art_dust';
 
 export interface RelicPullResult {
   id: string;
@@ -1608,6 +1608,8 @@ export interface DailyRaidTierDef {
   gold?: number;
   skillBooks?: number;
   abyssCoins?: number;
+  innerArtDust?: number;
+  innerArtDropTier?: 1 | 2;
   stones?: number;
   reforge?: number;
   gemTier?: number;
@@ -1865,6 +1867,7 @@ export interface BillingProductDef {
   priceLabel: string;
   baseJade: number;
   firstTimeDouble: boolean;
+  dailyLimited?: boolean;
   vipPoints: number;
   monthlyDays?: number;
   bonusTickets?: number;
@@ -1882,7 +1885,7 @@ export interface JadeShopItemDef {
   icon: string;
   tintStarSeal?: boolean;
   dailyLimit?: number;
-  kind: 'star_seal' | 'tickets_10' | 'stabilizers_5' | 'elixirs' | 'bm_reset' | 'hero_shard_choice' | 'skill_books_5';
+  kind: 'star_seal' | 'tickets_10' | 'gacha_trio' | 'stabilizers_5' | 'elixirs' | 'bm_reset' | 'hero_shard_choice' | 'skill_books_5';
 }
 
 export interface VipTierInfo {
@@ -2152,6 +2155,7 @@ export interface GemRecommendation {
 export type GachaBannerId = 'hero' | 'inner_art' | 'relic';
 export type GachaTicketKey = 'heroSeals' | 'innerArtScrolls' | 'relicKeys';
 export type GachaPullGrade = 'common' | 'sr' | 'ssr';
+export type GachaPullCount = 1 | 10 | 50 | 100;
 
 export interface GachaBannerDef {
   id: GachaBannerId;
@@ -2222,7 +2226,7 @@ export interface GachaState {
 
 export interface GachaBatchResult {
   bannerId: GachaBannerId;
-  count: 1 | 10;
+  count: GachaPullCount;
   ticketsSpent: number;
   jadeSpent: number;
   totalStarDust: number;

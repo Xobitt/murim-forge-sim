@@ -129,6 +129,8 @@ export function useArenaRaidActions({ stateRef, setState, pushToast }: ActionDep
       const parts: string[] = [];
       if (res.goldGained > 0) parts.push(`+${res.goldGained.toLocaleString('id-ID')}g`);
       if (res.skillBooksGained > 0) parts.push(`+${res.skillBooksGained} Kitab`);
+      if (res.innerArtDustGained > 0) parts.push(`+${res.innerArtDustGained} Debu Kitab`);
+      if (res.innerArtDropped) parts.push(`+1 Kitab Nei Gong T${res.innerArtDropped.tier}`);
       if (res.abyssCoinsGained > 0) parts.push(`+${res.abyssCoinsGained} Koin Abyss`);
       if (res.stonesGained > 0) parts.push(`+${res.stonesGained} Batu+`);
       if (res.reforgeGained > 0) parts.push(`+${res.reforgeGained} Reforge`);

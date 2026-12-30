@@ -1,4 +1,5 @@
 export * from './constants';
+export * from './economyConfig';
 export * from './roleStats';
 export * from './enhance';
 export * from './gemFormations';

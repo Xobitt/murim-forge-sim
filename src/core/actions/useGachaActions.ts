@@ -10,7 +10,7 @@ import {
   toggleGachaSkipPure,
 } from '../engine';
 import { services } from '../../services';
-import type { GachaBannerId, GachaBatchResult, GemKind } from '../types';
+import type { GachaBannerId, GachaBatchResult, GachaPullCount, GemKind } from '../types';
 import type { ActionDeps } from './types';
 
 /** Thin glue hook for v3.6a Paviliun Gacha (3 Banners, Wishlist/Focus, Pity, Skip, Toko Pity) */
@@ -18,7 +18,7 @@ export function useGachaActions({ stateRef, setState, pushToast }: ActionDeps) {
   const handlePullGacha = useCallback(
     (
       bannerId: GachaBannerId,
-      count: 1 | 10,
+      count: GachaPullCount,
     ): { ok: false; error: string } | { ok: true; batch: GachaBatchResult } => {
       const nowMs = services.time.getNowMs();
       const seed =

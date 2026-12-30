@@ -206,27 +206,30 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     const day2 = '2026-12-30';
 
     const startJade = state.jadeCurrency;
-    // 1st purchase on day1 grants 2x first-time bonus (120 * 2 = 240 Giok)
+    // v3.6.1a: Jade Packs are unrestricted (no daily cap), first-time 2x triggers ONCE per account!
     const buy1 = localBillingService.purchaseProduct(state, 'jade_pack_1', day1, 1000);
     expect(buy1.ok).toBe(true);
     if (!buy1.ok) return;
     expect(buy1.doubled).toBe(true);
     expect(buy1.jadeGained).toBe(240);
     expect(buy1.state.jadeCurrency).toBe(startJade + 240);
-    expect(localBillingService.canPurchaseToday(buy1.state, 'jade_pack_1', day1)).toBe(false);
+    expect(localBillingService.canPurchaseToday(buy1.state, 'jade_pack_1', day1)).toBe(true);
 
-    // 2nd purchase of SAME package on SAME day MUST be rejected
+    // 2nd purchase of SAME Jade pack on SAME day SUCCEEDS, WITHOUT 2x first-time bonus
     const buy2SameDay = localBillingService.purchaseProduct(buy1.state, 'jade_pack_1', day1, 2000);
-    expect(buy2SameDay.ok).toBe(false);
+    expect(buy2SameDay.ok).toBe(true);
+    if (!buy2SameDay.ok) return;
+    expect(buy2SameDay.doubled).toBe(false);
+    expect(buy2SameDay.jadeGained).toBe(120);
 
-    // Next calendar day unlocks again, WITHOUT 2x first-time bonus
-    expect(localBillingService.canPurchaseToday(buy1.state, 'jade_pack_1', day2)).toBe(true);
-    const buyNextDay = localBillingService.purchaseProduct(buy1.state, 'jade_pack_1', day2, 3000);
-    expect(buyNextDay.ok).toBe(true);
-    if (!buyNextDay.ok) return;
-    expect(buyNextDay.doubled).toBe(false);
-    expect(buyNextDay.jadeGained).toBe(120);
-    state = buyNextDay.state;
+    // Daily Craft Bundle remains 1x/day and unlocks next calendar day
+    const b1 = localBillingService.purchaseProduct(buy2SameDay.state, 'daily_craft_bundle', day1, 2500);
+    expect(b1.ok).toBe(true);
+    if (!b1.ok) return;
+    expect(localBillingService.canPurchaseToday(b1.state, 'daily_craft_bundle', day1)).toBe(false);
+    expect(localBillingService.purchaseProduct(b1.state, 'daily_craft_bundle', day1, 2600).ok).toBe(false);
+    expect(localBillingService.canPurchaseToday(b1.state, 'daily_craft_bundle', day2)).toBe(true);
+    state = b1.state;
 
     // Monthly Card delivers day-1 mail immediately and prevents duplicate mail on same day
     const mc = localBillingService.purchaseProduct(state, 'monthly_card', day2, 4000);
@@ -519,24 +522,29 @@ describe('Economy, Auction House, Batch Forge & World Boss Balance', () => {
     expect(cascade.updatedGems.filter((g) => g.tier === 4)).toHaveLength(1);
   });
 
-  it('v3.4.1 rollRelicChestBatchPure(1000) keeps exact 10% bulk cost, 100x Pity accuracy, verified .webp icons, and runs <50ms', () => {
+  it('v3.6.1a rollRelicChestBatchPure(1000) is 100% Ticket-Only (rejects Gold), keeps 100x Pity accuracy, 0 SSR/T3+ cannibalization, and runs <50ms', () => {
     const base = createInitialState();
-    const rich = { ...base, gold: 200_000, relicChest: { tickets: 0, pity: 0, totalPulls: 0 } };
+    const rich = { ...base, gold: 200_000, relicChest: { tickets: 1000, pity: 0, totalPulls: 0 } };
+
+    // Strictly rejects Gold purchases so Soft Currency never cannibalizes Paviliun Gacha!
+    expect(rollRelicChestBatchPure(rich, 10, 'gold').ok).toBe(false);
 
     const t0 = performance.now();
-    // Deterministic high roll (0.95) forces pity to trigger every exact 10th pull -> exactly 100 jackpots!
-    const res = rollRelicChestBatchPure(rich, 1000, 'gold', () => 0.95);
+    // Deterministic high roll (0.95) forces pity to trigger every exact 10th pull -> 100 jackpots!
+    const res = rollRelicChestBatchPure(rich, 1000, 'ticket', () => 0.95);
     const elapsedMs = performance.now() - t0;
 
     expect(elapsedMs).toBeLessThan(50);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    expect(res.summary.costPaid).toBe(135_000);
+    expect(res.summary.costPaid).toBe(1000);
     expect(res.summary.rawPulls).toHaveLength(1000);
     expect(res.state.relicChest.totalPulls).toBe(1000);
+    expect(res.state.relicChest.tickets).toBe(0);
     expect(res.state.relicChest.pity).toBe(0); // 1000 % 10 === 0
-    // Exactly 100 pity jackpots (mythic/legendary) guaranteed when rng = 0.95
-    expect(res.summary.byRarity.mythic + res.summary.byRarity.legendary).toBe(100);
+    // Anti-cannibalization: ZERO Hero Shards, ZERO Star Seals, ZERO T3+ Spirit Gems
+    expect(res.summary.rawPulls.some((r) => r.kind === 'shard' || r.kind === 'star_seal')).toBe(false);
+    expect(res.state.gems.filter((g) => g.tier >= 3)).toHaveLength(0);
     // Every grouped card has a verified .webp icon path
     expect(res.summary.groupedSummary.length).toBeGreaterThan(0);
     res.summary.groupedSummary.forEach((entry) => {

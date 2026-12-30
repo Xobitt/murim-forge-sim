@@ -14,6 +14,7 @@ import { useGame } from '../../core/GameContext';
 import {
   GACHA_BANNERS,
   GACHA_BANNER_MAP,
+  GACHA_BATCH_COUNTS,
   GEM_KINDS,
   GEM_META,
   HEROES,
@@ -26,7 +27,7 @@ import {
   getEffectiveSsrRatePct,
   getGachaPullCostPure,
 } from '../../core/engine';
-import type { GachaBannerId, GachaBatchResult, GemKind } from '../../core/types';
+import type { GachaBannerId, GachaBatchResult, GachaPullCount, GemKind } from '../../core/types';
 
 interface Props {
   onClose: () => void;
@@ -54,10 +55,64 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
   const progress = gacha.banners[bannerId] ?? createDefaultGachaState().banners[bannerId];
   const effectiveSsrRate = getEffectiveSsrRatePct(bannerId, progress.pity);
   const isSoftPityActive = progress.pity + 1 >= banner.softPityAt;
-  const cost1 = useMemo(() => getGachaPullCostPure(state, bannerId, 1), [bannerId, state]);
-  const cost10 = useMemo(() => getGachaPullCostPure(state, bannerId, 10), [bannerId, state]);
+  const pullCosts = useMemo(
+    () =>
+      Object.fromEntries(
+        GACHA_BATCH_COUNTS.map((cnt) => [cnt, getGachaPullCostPure(state, bannerId, cnt)]),
+      ) as Record<GachaPullCount, ReturnType<typeof getGachaPullCostPure>>,
+    [bannerId, state],
+  );
 
-  const executePull = (count: 1 | 10) => {
+  const groupedBatchResults = useMemo(() => {
+    if (!lastBatch || lastBatch.count <= 10) return null;
+    const rank: Record<'ssr' | 'sr' | 'common', number> = { ssr: 3, sr: 2, common: 1 };
+    const map = new Map<
+      string,
+      {
+        key: string;
+        grade: 'ssr' | 'sr' | 'common';
+        badgeLabel: string;
+        name: string;
+        subLabel: string;
+        icon: string;
+        totalQty: number;
+        hits: number;
+        isWishlistHit: boolean;
+        isPityHit: boolean;
+        isNewHero: boolean;
+      }
+    >();
+    for (const r of lastBatch.results) {
+      const k = `${r.kind}:${r.refId}:${r.tier ?? 0}:${r.grade}`;
+      const ex = map.get(k);
+      if (ex) {
+        ex.totalQty += r.qty;
+        ex.hits += 1;
+        ex.isWishlistHit = ex.isWishlistHit || Boolean(r.isWishlistHit);
+        ex.isPityHit = ex.isPityHit || Boolean(r.isPityHit);
+        ex.isNewHero = ex.isNewHero || Boolean(r.isNewHero);
+      } else {
+        map.set(k, {
+          key: k,
+          grade: r.grade,
+          badgeLabel: r.badgeLabel,
+          name: r.name,
+          subLabel: r.subLabel,
+          icon: r.icon,
+          totalQty: r.qty,
+          hits: 1,
+          isWishlistHit: Boolean(r.isWishlistHit),
+          isPityHit: Boolean(r.isPityHit),
+          isNewHero: Boolean(r.isNewHero),
+        });
+      }
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => rank[b.grade] - rank[a.grade] || b.hits - a.hits || a.name.localeCompare(b.name),
+    );
+  }, [lastBatch]);
+
+  const executePull = (count: GachaPullCount) => {
     const res = g.handlePullGacha(bannerId, count);
     if (!res.ok) return;
     if (gacha.skipAnimation) {
@@ -412,36 +467,38 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                   )}
                 </div>
 
-                {/* Pull Action Buttons */}
-                <div className="grid grid-cols-2 gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    disabled={!cost1.affordable}
-                    onClick={() => executePull(1)}
-                    className="btn-murim-obsidian flex min-h-[46px] flex-col items-center justify-center rounded-xl border border-amber-400/50 px-3 py-1.5 text-center disabled:opacity-40"
-                  >
-                    <span className="font-display text-xs font-bold text-amber-200">Tarik 1×</span>
-                    <span className="text-[9.5px] text-zinc-300">
-                      {cost1.ticketsToUse > 0
-                        ? `1 ${banner.ticketName}`
-                        : `${cost1.jadeToUse.toLocaleString('id-ID')} Giok Abadi`}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={!cost10.affordable}
-                    onClick={() => executePull(10)}
-                    className="btn-murim-gold flex min-h-[46px] flex-col items-center justify-center rounded-xl px-3 py-1.5 text-center disabled:opacity-40"
-                  >
-                    <span className="font-display text-xs font-bold text-black">Tarik 10×</span>
-                    <span className="text-[9.5px] font-bold text-amber-950">
-                      {cost10.ticketsToUse === 10
-                        ? `10 ${banner.ticketName}`
-                        : cost10.ticketsToUse > 0
-                          ? `${cost10.ticketsToUse} Tiket + ${cost10.jadeToUse.toLocaleString('id-ID')} Giok`
-                          : `${cost10.jadeToUse.toLocaleString('id-ID')} Giok Abadi`}
-                    </span>
-                  </button>
+                {/* Pull Action Buttons (1x | 10x | 50x | 100x) */}
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 pt-0.5">
+                  {GACHA_BATCH_COUNTS.map((cnt) => {
+                    const c = pullCosts[cnt];
+                    const btnCls =
+                      cnt === 100
+                        ? 'btn-murim-crimson text-white'
+                        : cnt === 50
+                          ? 'btn-murim-jade text-white'
+                          : cnt === 10
+                            ? 'btn-murim-gold text-black'
+                            : 'btn-murim-obsidian border border-amber-400/50 text-amber-200';
+                    const subCls = cnt === 10 ? 'text-amber-950 font-bold' : 'text-zinc-200/90';
+                    const costLabel =
+                      c.ticketsToUse === cnt
+                        ? `${cnt} ${banner.ticketName.split(' ')[0]}`
+                        : c.ticketsToUse > 0
+                          ? `${c.ticketsToUse}T + ${c.jadeToUse.toLocaleString('id-ID')} Giok`
+                          : `${c.jadeToUse.toLocaleString('id-ID')} Giok`;
+                    return (
+                      <button
+                        key={cnt}
+                        type="button"
+                        disabled={!c.affordable}
+                        onClick={() => executePull(cnt)}
+                        className={`flex min-h-[46px] flex-col items-center justify-center rounded-xl px-2 py-1.5 text-center disabled:opacity-35 ${btnCls}`}
+                      >
+                        <span className="font-display text-xs font-bold">Tarik {cnt}×</span>
+                        <span className={`text-[9px] truncate max-w-full ${subCls}`}>{costLabel}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
                 {/* Pull Result Showcase Panel */}
@@ -450,6 +507,7 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
                       <div className="font-display font-bold text-amber-200">
                         Hasil Tarikan {lastBatch.count}× — {GACHA_BANNER_MAP[lastBatch.bannerId].shortName}
+                        {groupedBatchResults ? ' (Ringkasan Terkelompok)' : ''}
                       </div>
                       <div className="flex items-center gap-2 text-[10px]">
                         <span className="font-bold text-amber-300">+{lastBatch.totalStarDust} Star Dust</span>
@@ -469,6 +527,46 @@ export const GachaPavilionModal: React.FC<Props> = ({ onClose }) => {
                     {revealing ? (
                       <div className="py-6 text-center text-xs font-display font-bold text-amber-300">
                         Membuka Segel Paviliun...
+                      </div>
+                    ) : groupedBatchResults ? (
+                      <div className="grid max-h-[260px] grid-cols-2 gap-1.5 overflow-y-auto pr-0.5 sm:grid-cols-5">
+                        {groupedBatchResults.map((gItem) => {
+                          const borderCls =
+                            gItem.grade === 'ssr'
+                              ? 'border-rose-400 bg-rose-950/45'
+                              : gItem.grade === 'sr'
+                                ? 'border-amber-400 bg-amber-950/35'
+                                : 'border-zinc-700 bg-zinc-900/75';
+                          const badgeCls =
+                            gItem.grade === 'ssr'
+                              ? 'bg-rose-600 text-white'
+                              : gItem.grade === 'sr'
+                                ? 'bg-amber-500 text-black'
+                                : 'bg-zinc-700 text-zinc-200';
+                          return (
+                            <div
+                              key={gItem.key}
+                              className={`flex flex-col items-center gap-1 rounded-xl border p-2 text-center ${borderCls}`}
+                            >
+                              <div className="flex w-full items-center justify-between gap-1 text-[8px] font-black">
+                                <span className={`rounded px-1 py-0.2 ${badgeCls}`}>{gItem.badgeLabel}</span>
+                                <span className="rounded bg-black/85 border border-amber-400/50 px-1 py-0.2 text-amber-200">
+                                  ×{gItem.hits}
+                                </span>
+                              </div>
+                              <img
+                                src={gItem.icon}
+                                alt={gItem.name}
+                                className="h-10 w-10 rounded-lg border border-black/60 object-cover object-top"
+                              />
+                              <div className="w-full truncate text-[9.5px] font-bold text-[#f2ece1]">{gItem.name}</div>
+                              <div className="w-full text-[8px] text-amber-200 font-bold">
+                                Total ×{gItem.totalQty.toLocaleString('id-ID')}
+                                {gItem.isNewHero ? ' · BARU!' : gItem.isPityHit ? ' · PITY' : gItem.isWishlistHit ? ' · WISH' : ''}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     ) : (
                       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">

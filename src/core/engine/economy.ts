@@ -49,7 +49,6 @@ import {
   getActiveBuffEffects,
   getActiveTitle,
   getMaxShopQueue,
-  getRelicPullGoldCost,
   getTodayKey,
   getWeekKey,
   isTierUnlocked,
@@ -644,7 +643,7 @@ export const EXCHANGE_SHOP_ITEMS: ExchangeShopItemDef[] = [
     currency: 'abyssCoins',
     label: 'Peti Pilihan 5× Hero Shard',
     desc: 'Pilih langsung Hero favorit untuk mempercepat Awakening ★5.',
-    icon: '/assets/portraits/char_swordsman.webp',
+    icon: '/assets/heroes/hero_kael.webp',
     cost: 40,
     dailyLimit: 3,
     kind: 'hero_shard_5',
@@ -752,7 +751,7 @@ export const EXCHANGE_SHOP_ITEMS: ExchangeShopItemDef[] = [
     currency: 'arenaCoins',
     label: 'Peti Pilihan 5× Hero Shard',
     desc: 'Pilih langsung Hero favorit untuk mempercepat Awakening ★5.',
-    icon: '/assets/portraits/char_swordsman.webp',
+    icon: '/assets/heroes/hero_kael.webp',
     cost: 65,
     dailyLimit: 3,
     kind: 'hero_shard_5',
@@ -1312,6 +1311,7 @@ export function rollRelicChestPull(
   reforgeCrystals: number;
   starSeals: number;
   skillBooks: number;
+  innerArtDust: number;
   shards: Record<string, number>;
   gems: SpiritGem[];
 } {
@@ -1325,8 +1325,9 @@ export function rollRelicChestPull(
   const gems: SpiritGem[] = [];
   let stabilizers = 0;
   let reforgeCrystals = 0;
-  let starSeals = 0;
+  const starSeals = 0;
   let skillBooks = 0;
+  let innerArtDust = 0;
   let goldBonus = 0;
   let pity = startPity;
 
@@ -1359,135 +1360,91 @@ export function rollRelicChestPull(
     }
   };
 
+  // v3.6.1a Peti Suplai Bengkel (100% Ticket-Only, Unified Rarity, Anti-Cannibalization):
+  // Zero Hero SSR Shards, Zero T3-T5 Gems, Zero Star Seals -> strictly Workshop Supply, Dust, Potions, & T1-T2 Gems!
   for (let i = 0; i < safeCount; i++) {
     pity += 1;
     const isPityJackpot = pity >= 10;
     const r = rng() * 100;
-    if (isPityJackpot || r < 7) {
+    if (isPityJackpot || r < 8) {
       pity = 0;
       const jackRoll = rng();
-      if (jackRoll < 0.28) {
-        starSeals += 1;
+      if (jackRoll < 0.30) {
+        reforgeCrystals += 1;
         recordPull({
-          groupKey: 'star_seal',
-          label: 'Segel Pelindung Bintang',
-          subLabel: 'Lindungi item saat Ascension!',
-          rarity: 'mythic',
-          kind: 'star_seal',
-          icon: ITEM_ICONS.star_seal,
-          qty: 1,
-          badge: 'Segel ★',
-          tintStarSeal: true,
-        });
-      } else if (jackRoll < 0.55) {
-        const hero = HEROES[pickIdx(HEROES.length)];
-        shards[hero.id] = (shards[hero.id] ?? 0) + 5;
-        recordPull({
-          groupKey: `shard_${hero.id}`,
-          label: `Shard ${hero.name}`,
-          subLabel: 'Awakening Hero (Langka)',
+          groupKey: 'reforge',
+          label: 'Reforge Essence',
+          subLabel: 'Gacha sub-stat B–SSS',
           rarity: 'legendary',
-          kind: 'shard',
-          icon: hero.portrait,
-          qty: 5,
-          badge: 'Shard',
-          isPortrait: true,
+          kind: 'reforge',
+          icon: '/assets/icons/mat_jade_crystal.webp',
+          qty: 1,
+          badge: 'Essence',
+        });
+      } else if (jackRoll < 0.60) {
+        skillBooks += 2;
+        recordPull({
+          groupKey: 'skill_book',
+          label: 'Kitab Jurus Murim',
+          subLabel: 'Upgrade Jurus S1–S3',
+          rarity: 'epic',
+          kind: 'skill_book',
+          icon: ITEM_ICONS.skill_book,
+          qty: 2,
+          badge: 'Kitab',
+        });
+      } else if (jackRoll < 0.85) {
+        innerArtDust += 25;
+        recordPull({
+          groupKey: 'inner_art_dust_25',
+          label: 'Debu Kitab Seni Dalam',
+          subLabel: 'Upgrade Lv.1–10 Kitab Nei Gong',
+          rarity: 'epic',
+          kind: 'inner_art_dust',
+          icon: '/assets/icons/mat_celestial_essence.webp',
+          qty: 25,
+          badge: 'Debu',
         });
       } else {
-        const gKind = GEM_KINDS[pickIdx(GEM_KINDS.length)];
-        const gTier = rng() < 0.3 ? 3 : 2;
-        const g = createGem(gKind, gTier);
-        gems.push(g);
+        stabilizers += 2;
         recordPull({
-          groupKey: `gem_${gKind}_t${gTier}`,
-          label: `${GEM_META[gKind].name} T${gTier}`,
-          subLabel: GEM_META[gKind].statLabel(gTier),
-          rarity: gTier >= 3 ? 'mythic' : 'legendary',
-          kind: 'gem',
-          icon: GEM_META[gKind].icon,
-          qty: 1,
-          badge: `T${gTier}`,
+          groupKey: 'stabilizer',
+          label: 'Batu Stabilizer',
+          subLabel: '+20% Enhance +10..+90',
+          rarity: 'epic',
+          kind: 'stabilizer',
+          icon: ITEM_ICONS.stabilizer,
+          qty: 2,
+          badge: 'Stab',
         });
       }
-    } else if (r < 13) {
-      starSeals += 1;
-      recordPull({
-        groupKey: 'star_seal',
-        label: 'Segel Pelindung Bintang',
-        subLabel: 'Anti-pecah Ascension',
-        rarity: 'legendary',
-        kind: 'star_seal',
-        icon: ITEM_ICONS.star_seal,
-        qty: 1,
-        badge: 'Segel ★',
-        tintStarSeal: true,
-      });
-    } else if (r < 24) {
-      stabilizers += 1;
-      recordPull({
-        groupKey: 'stabilizer',
-        label: 'Batu Stabilizer',
-        subLabel: '+20% Enhance +10..+90',
-        rarity: 'epic',
-        kind: 'stabilizer',
-        icon: ITEM_ICONS.stabilizer,
-        qty: 1,
-        badge: 'Stab',
-      });
-    } else if (r < 34) {
-      reforgeCrystals += 1;
-      recordPull({
-        groupKey: 'reforge',
-        label: 'Reforge Essence',
-        subLabel: 'Gacha sub-stat B–SSS',
-        rarity: 'epic',
-        kind: 'reforge',
-        icon: '/assets/icons/mat_jade_crystal.webp',
-        qty: 1,
-        badge: 'Essence',
-      });
-    } else if (r < 42) {
-      skillBooks += 1;
-      recordPull({
-        groupKey: 'skill_book',
-        label: 'Kitab Jurus Murim',
-        subLabel: 'Upgrade Jurus S1–S3',
-        rarity: 'epic',
-        kind: 'skill_book',
-        icon: ITEM_ICONS.skill_book,
-        qty: 1,
-        badge: 'Kitab',
-      });
-    } else if (r < 54) {
-      const hero = HEROES[pickIdx(HEROES.length)];
-      const amt = 1 + pickIdx(2); // Rare Shard Economy: 1..2 shards
-      shards[hero.id] = (shards[hero.id] ?? 0) + amt;
-      recordPull({
-        groupKey: `shard_${hero.id}`,
-        label: `Shard ${hero.name}`,
-        subLabel: 'Awakening Hero',
-        rarity: 'rare',
-        kind: 'shard',
-        icon: hero.portrait,
-        qty: amt,
-        badge: 'Shard',
-        isPortrait: true,
-      });
-    } else if (r < 76) {
+    } else if (r < 22) {
       const gKind = GEM_KINDS[pickIdx(GEM_KINDS.length)];
-      const g = createGem(gKind, 1);
+      const g = createGem(gKind, 2);
       gems.push(g);
       recordPull({
-        groupKey: `gem_${gKind}_t1`,
-        label: `${GEM_META[gKind].name} T1`,
-        subLabel: GEM_META[gKind].statLabel(1),
+        groupKey: `gem_${gKind}_t2`,
+        label: `${GEM_META[gKind].name} T2`,
+        subLabel: GEM_META[gKind].statLabel(2),
         rarity: 'rare',
         kind: 'gem',
         icon: GEM_META[gKind].icon,
         qty: 1,
-        badge: 'T1',
+        badge: 'T2',
       });
-    } else if (r < 90) {
+    } else if (r < 34) {
+      innerArtDust += 12;
+      recordPull({
+        groupKey: 'inner_art_dust_12',
+        label: 'Debu Kitab Seni Dalam',
+        subLabel: 'Bahan Upgrade Kitab Nei Gong',
+        rarity: 'rare',
+        kind: 'inner_art_dust',
+        icon: '/assets/icons/mat_celestial_essence.webp',
+        qty: 12,
+        badge: 'Debu',
+      });
+    } else if (r < 48) {
       const pids: Exclude<PotionId, 'stabilizer'>[] = ['qi_pill', 'dragon_elixir', 'luck_elixir', 'merchant_elixir'];
       const pid = pids[pickIdx(pids.length)];
       potions[pid] = (potions[pid] ?? 0) + 1;
@@ -1501,17 +1458,44 @@ export function rollRelicChestPull(
         qty: 1,
         badge: 'Alkimia',
       });
+    } else if (r < 68) {
+      const gKind = GEM_KINDS[pickIdx(GEM_KINDS.length)];
+      const g = createGem(gKind, 1);
+      gems.push(g);
+      recordPull({
+        groupKey: `gem_${gKind}_t1`,
+        label: `${GEM_META[gKind].name} T1`,
+        subLabel: GEM_META[gKind].statLabel(1),
+        rarity: 'common',
+        kind: 'gem',
+        icon: GEM_META[gKind].icon,
+        qty: 1,
+        badge: 'T1',
+      });
+    } else if (r < 84) {
+      mats.enhance_stone = (mats.enhance_stone ?? 0) + 4;
+      recordPull({
+        groupKey: 'mat_enhance_stone',
+        label: MATERIAL_MAP.enhance_stone.shortName,
+        subLabel: 'Penguatan +0..+90',
+        rarity: 'rare',
+        kind: 'material',
+        icon: MATERIAL_MAP.enhance_stone.icon,
+        qty: 4,
+        badge: 'Batu+',
+      });
     } else {
-      const matPool: MaterialId[] = ['jade_crystal', 'enhance_stone', 'demon_core', 'phoenix_ingot'];
+      const matPool: MaterialId[] = ['iron_ore', 'jade_crystal', 'demon_core', 'phoenix_ingot'];
       const mid = matPool[pickIdx(matPool.length)];
-      const qty = mid === 'enhance_stone' ? 3 : 2;
+      const qty = mid === 'iron_ore' ? 4 : mid === 'jade_crystal' ? 2 : 1;
       mats[mid] = (mats[mid] ?? 0) + qty;
-      goldBonus += 60;
+      goldBonus += 80;
+      const matRar: RarityId = mid === 'iron_ore' ? 'common' : mid === 'jade_crystal' ? 'rare' : 'epic';
       recordPull({
         groupKey: `mat_${mid}`,
         label: MATERIAL_MAP[mid].shortName,
-        subLabel: '+60g bonus',
-        rarity: mid === 'phoenix_ingot' ? 'epic' : 'common',
+        subLabel: '+80g bonus',
+        rarity: matRar,
         kind: 'material',
         icon: MATERIAL_MAP[mid].icon,
         qty,
@@ -1539,31 +1523,34 @@ export function rollRelicChestPull(
     reforgeCrystals,
     starSeals,
     skillBooks,
+    innerArtDust,
     shards,
     gems,
   };
 }
 
 /**
- * Pure Batch Relic Chest Pull (1x, 10x, 100x, 1000x, or custom ticket spend):
- * - Preserves 10% Gold bulk discount (150g / 1,350g / 13,500g / 135,000g)
- * - Keeps 10-pull Pity Jackpot 100% accurate up to 1000x pulls
- * - Returns both rawPulls & rarity-sorted stacked groupedSummary with verified .webp icons
+ * Pure Batch Supply Chest Pull (v3.6.1a — 100% Ticket-Only Peti Suplai Bengkel):
+ * - Strictly rejects Gold purchases so Soft Currency never cannibalizes Paviliun Gacha!
+ * - Keeps 10-pull Pity Jackpot (Epic/Legendary workshop supplies) 100% accurate up to 2000x pulls.
  */
 export function rollRelicChestBatchPure(
   state: GameState,
   count: number,
-  currency: 'ticket' | 'gold',
+  currency: 'ticket' | 'gold' = 'ticket',
   rng: () => number = Math.random,
 ): { ok: false; error: string } | { ok: true; state: GameState; summary: RelicBatchPullSummary } {
-  const n = Math.max(1, Math.min(2000, Math.floor(count)));
-  const costPaid = currency === 'ticket' ? n : getRelicPullGoldCost(n);
-
-  if (currency === 'ticket' && state.relicChest.tickets < n) {
-    return { ok: false, error: `Tiket Relik tidak cukup (butuh ${n}, milik ${state.relicChest.tickets}).` };
+  if (currency === 'gold') {
+    return {
+      ok: false,
+      error: 'Peti Suplai Bengkel hanya dapat dibuka memakai Tiket Suplai (tidak dijual dengan Gold).',
+    };
   }
-  if (currency === 'gold' && state.gold < costPaid) {
-    return { ok: false, error: `Gold tidak cukup (butuh ${costPaid.toLocaleString('id-ID')}g).` };
+  const n = Math.max(1, Math.min(2000, Math.floor(count)));
+  const costPaid = n;
+
+  if (state.relicChest.tickets < n) {
+    return { ok: false, error: `Tiket Suplai tidak cukup (butuh ${n}, milik ${state.relicChest.tickets}).` };
   }
 
   const pull = rollRelicChestPull(n, state.relicChest.pity, rng);
@@ -1583,8 +1570,9 @@ export function rollRelicChestBatchPure(
 
   const nextState: GameState = {
     ...state,
-    gold: state.gold - (currency === 'gold' ? costPaid : 0) + pull.goldBonus,
+    gold: state.gold + pull.goldBonus,
     skillBooks: (state.skillBooks ?? 0) + pull.skillBooks,
+    innerArtDust: (state.innerArtDust ?? 0) + pull.innerArtDust,
     materials: nextMats,
     potions: nextPotions,
     heroAwakening: nextAwk,
@@ -1595,7 +1583,7 @@ export function rollRelicChestBatchPure(
       starSeal: (state.consumables.starSeal ?? 0) + pull.starSeals,
     },
     relicChest: {
-      tickets: state.relicChest.tickets - (currency === 'ticket' ? n : 0),
+      tickets: state.relicChest.tickets - n,
       pity: pull.newPity,
       totalPulls: state.relicChest.totalPulls + n,
     },

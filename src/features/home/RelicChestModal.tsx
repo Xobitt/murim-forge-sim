@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Coins, Sparkles, Ticket, X } from 'lucide-react';
-import { ITEM_ICONS, RARITY_META, getRelicPullGoldCost } from '../../core/engine';
+import { Sparkles, Ticket, X } from 'lucide-react';
+import { ITEM_ICONS, RARITY_META } from '../../core/engine';
 import type { GameState, RarityId, RelicBatchPullSummary } from '../../core/types';
 import { QuantityActionControl } from '../../components/QuantityActionControl';
 
@@ -24,7 +24,6 @@ const RARITY_GLOW: Record<RarityId, string> = {
  * - Supports 1x / 10x individual cards AND 100x / 1000x / Spend-All-Tickets stacked rarity-sorted visual summary
  */
 export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => {
-  const [currency, setCurrency] = useState<'ticket' | 'gold'>(state.relicChest.tickets > 0 ? 'ticket' : 'gold');
   const [summary, setSummary] = useState<RelicBatchPullSummary | null>(null);
   const [revealing, setRevealing] = useState(false);
 
@@ -37,7 +36,7 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
   }, [onClose]);
 
   const runPull = (count: number) => {
-    const out = onPull(count, currency);
+    const out = onPull(count, 'ticket');
     if (!out) return;
     setSummary(out);
     setRevealing(true);
@@ -45,12 +44,8 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
   };
 
   const tickets = state.relicChest.tickets;
-  const maxRelicManual =
-    currency === 'ticket'
-      ? Math.min(2000, tickets)
-      : Math.min(2000, state.gold >= 150 ? Math.max(1, Math.floor(state.gold / 135)) : 0);
-  const showSpendAllTickets =
-    currency === 'ticket' && tickets > 1 && ![10, 100, 1000].includes(tickets);
+  const maxRelicManual = Math.min(2000, tickets);
+  const showSpendAllTickets = tickets > 1 && ![10, 100, 1000].includes(tickets);
   const isStackedView = summary !== null && summary.count > 10;
 
   return (
@@ -61,9 +56,9 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
           <div className="flex items-center gap-2.5">
             <img src={ITEM_ICONS.relic_chest} alt="Peti Relik" className="h-9 w-9 object-contain drop-shadow" />
             <div>
-              <h2 className="font-display text-sm sm:text-base font-bold text-purple-200">Peti Relik Murim</h2>
+              <h2 className="font-display text-sm sm:text-base font-bold text-purple-200">Peti Suplai Bengkel</h2>
               <p className="text-[10px] text-zinc-400">
-                Pity Jackpot: <strong className="text-amber-300">{state.relicChest.pity}/10</strong> · Total Tarikan:{' '}
+                Pity Suplai Epic+: <strong className="text-amber-300">{state.relicChest.pity}/10</strong> · Total Buka:{' '}
                 <strong className="text-zinc-200">{state.relicChest.totalPulls.toLocaleString('id-ID')}</strong>
               </p>
             </div>
@@ -78,39 +73,15 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
           </button>
         </div>
 
-        {/* Balance + Currency Switcher Bar */}
+        {/* Balance Bar (100% Ticket-Only Supply Chest) */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-black/50 px-4 py-2 text-xs shrink-0">
-          <div className="flex items-center gap-3">
-            <span className="inline-flex items-center gap-1.5 font-bold text-purple-200">
-              <Ticket className="h-4 w-4 text-purple-400" />
-              Tiket: {tickets.toLocaleString('id-ID')}
-            </span>
-            <span className="inline-flex items-center gap-1 font-bold text-amber-300">
-              <Coins className="h-3.5 w-3.5" />
-              {state.gold.toLocaleString('id-ID')}g
-            </span>
-          </div>
-
-          <div className="inline-flex rounded-xl border border-zinc-700 bg-black/70 p-0.5 text-[10px] font-bold">
-            <button
-              type="button"
-              onClick={() => setCurrency('ticket')}
-              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 transition-all ${
-                currency === 'ticket' ? 'bg-purple-600 text-white' : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Ticket className="h-3 w-3" /> Pakai Tiket
-            </button>
-            <button
-              type="button"
-              onClick={() => setCurrency('gold')}
-              className={`inline-flex min-h-[28px] items-center gap-1 rounded-lg px-2.5 transition-all ${
-                currency === 'gold' ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              <Coins className="h-3 w-3" /> Pakai Gold
-            </button>
-          </div>
+          <span className="inline-flex items-center gap-1.5 font-bold text-purple-200">
+            <Ticket className="h-4 w-4 text-purple-400" />
+            Tiket Suplai: {tickets.toLocaleString('id-ID')}
+          </span>
+          <span className="rounded-lg border border-purple-500/40 bg-purple-950/40 px-2.5 py-0.5 text-[10px] font-bold text-purple-200">
+            Khusus Tiket · Sumber: Misi, Dungeon, Abyss &amp; Surat
+          </span>
         </div>
 
         {/* Visual Pull Results Stage */}
@@ -232,28 +203,22 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
             <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-purple-500/40 bg-purple-950/15 p-3 text-center">
               <div className="flex flex-wrap items-center justify-center gap-1.5">
                 {[
-                  { src: ITEM_ICONS.star_seal, alt: 'Segel Bintang', seal: true },
-                  { src: '/assets/icons/gems/gem_ruby.webp', alt: 'Ruby' },
-                  { src: '/assets/icons/gems/gem_jade.webp', alt: 'Jade' },
+                  { src: '/assets/icons/mat_jade_crystal.webp', alt: 'Reforge Essence' },
                   { src: ITEM_ICONS.skill_book, alt: 'Kitab Jurus' },
+                  { src: '/assets/icons/mat_celestial_essence.webp', alt: 'Debu Kitab' },
                   { src: ITEM_ICONS.stabilizer, alt: 'Stabilizer' },
-                  { src: '/assets/portraits/char_swordsman.webp', alt: 'Hero Shard', portrait: true },
+                  { src: '/assets/icons/gems/gem_ruby.webp', alt: 'Batu Roh T1–T2' },
+                  { src: ITEM_ICONS.dragon_elixir, alt: 'Ramuan Alkimia' },
                 ].map((p) => (
                   <div key={p.alt} className="rpg-slot flex h-10 w-10 items-center justify-center rounded-xl border border-purple-400/40 p-1">
-                    <img
-                      src={p.src}
-                      alt={p.alt}
-                      className={`h-7 w-7 ${p.portrait ? 'rounded-full object-cover object-top' : 'object-contain'} ${
-                        p.seal ? 'icon-star-seal-tint' : ''
-                      }`}
-                    />
+                    <img src={p.src} alt={p.alt} className="h-7 w-7 object-contain" />
                   </div>
                 ))}
               </div>
               <p className="max-w-md text-[11px] leading-snug text-zinc-300">
-                Berisi <strong>Segel Pelindung Bintang</strong>, <strong>Hero Shard</strong>, <strong>Batu Roh (T1–T3)</strong>,{' '}
-                <strong>Kitab Jurus</strong>, <strong>Stabilizer</strong>, <strong>Reforge Essence</strong>, &amp;{' '}
-                <strong>Ramuan Alkimia</strong>. Dijamin <strong>Legendary/Mythic</strong> tiap 10 tarikan!
+                Peti Suplai khusus Tiket berisi <strong>Reforge Essence</strong>, <strong>Kitab Jurus</strong>,{' '}
+                <strong>Debu Kitab</strong>, <strong>Stabilizer</strong>, <strong>Batu Roh T1–T2</strong>,{' '}
+                <strong>Bahan Tempa</strong>, &amp; <strong>Ramuan Alkimia</strong>. (Pendekar SSR, Kitab &amp; Batu T3–T5 eksklusif di Paviliun Gacha!)
               </p>
             </div>
           )}
@@ -263,8 +228,7 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
         <div className="border-t border-zinc-800 bg-black/55 p-3 space-y-2 shrink-0">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {([1, 10, 100, 1000] as const).map((cnt) => {
-              const cost = currency === 'ticket' ? cnt : getRelicPullGoldCost(cnt);
-              const affordable = currency === 'ticket' ? tickets >= cnt : state.gold >= cost;
+              const affordable = tickets >= cnt;
               const btnCls =
                 cnt === 1000
                   ? 'btn-murim-crimson'
@@ -282,9 +246,7 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
                   className={`flex min-h-[44px] flex-col items-center justify-center rounded-xl px-2 py-1 text-xs font-bold transition-all disabled:opacity-35 ${btnCls}`}
                 >
                   <span className="font-display text-xs sm:text-sm font-black">{cnt.toLocaleString('id-ID')}×</span>
-                  <span className="text-[9px] opacity-90">
-                    {currency === 'ticket' ? `${cnt} Tiket` : `${cost.toLocaleString('id-ID')}g`}
-                  </span>
+                  <span className="text-[9px] opacity-90">{cnt} Tiket</span>
                 </button>
               );
             })}
@@ -319,8 +281,8 @@ export const RelicChestModal: React.FC<Props> = ({ state, onPull, onClose }) => 
                 return true;
               }}
               formatActionLabel={(qty, isOver) => {
-                const cost = currency === 'ticket' ? `${qty.toLocaleString('id-ID')} Tiket` : `${getRelicPullGoldCost(qty).toLocaleString('id-ID')}g`;
-                return isOver ? `Saldo Kurang (${cost})` : `Tarik Manual ×${qty.toLocaleString('id-ID')} (${cost})`;
+                const cost = `${qty.toLocaleString('id-ID')} Tiket`;
+                return isOver ? `Tiket Kurang (${cost})` : `Buka Manual ×${qty.toLocaleString('id-ID')} (${cost})`;
               }}
             />
           </div>

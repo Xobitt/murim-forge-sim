@@ -13,7 +13,6 @@ import {
   filterAndSortEquipment,
   filterAndSortGems,
   getEquipmentRecommendationPure,
-  getGemExtractionCost,
   getGemStatLabel,
   getGemTransmuteGoldCost,
   getItemGemFormationHints,
@@ -97,7 +96,7 @@ export const SocketRelicStation: React.FC<Props> = ({
   onUnsocketGem,
   onBatchFuseGems,
   onAutoFuseAllGems,
-  onExtractGems,
+  onExtractGems: _onExtractGems,
   onTransmuteGems,
   onUpgradeInnerArt,
   onFuseInnerArt,
@@ -110,17 +109,15 @@ export const SocketRelicStation: React.FC<Props> = ({
   const [relicCategory, setRelicCategory] = useState<'spirit_gems' | 'inner_arts'>('spirit_gems');
   const [equipFilter, setEquipFilter] = useState<EquipmentFilterState>(() => createEquipmentFilter());
   const [gemFilter, setGemFilter] = useState<GemFilterState>(() => createGemFilter());
-  const [drawerTab, setDrawerTab] = useState<'bag' | 'extract' | 'transmute'>('bag');
+  const [drawerTab, setDrawerTab] = useState<'bag' | 'transmute'>('bag');
   const [showSealRecipes, setShowSealRecipes] = useState<boolean>(false);
-  const [extractFocus, setExtractFocus] = useState<GemKind | 'all'>('all');
-  const [extractCurrency, setExtractCurrency] = useState<'gold' | 'abyssCoins'>('gold');
-  const [lastExtraction, setLastExtraction] = useState<GemExtractionSummary | null>(null);
   const [transmuteSourceKind, setTransmuteSourceKind] = useState<GemKind>('ruby');
   const [transmuteTier, setTransmuteTier] = useState<1 | 2 | 3 | 4 | 5>(3);
   const [transmuteTargetKind, setTransmuteTargetKind] = useState<GemKind | 'random'>('amethyst');
   const [autoFuseTarget, setAutoFuseTarget] = useState<2 | 3 | 4 | 5>(4);
   const [fuseBanner, setFuseBanner] = useState<{ tone: 'jade' | 'amber' | 'crimson'; text: string } | null>(null);
   const [inspectedGem, setInspectedGem] = useState<GemInspectorTarget | null>(null);
+  void _onExtractGems;
 
   const lastHandledFocusIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -516,10 +513,10 @@ export const SocketRelicStation: React.FC<Props> = ({
           )}
         </section>
 
-        {/* Right: Laci Batu Roh (Tas 6 Warna | Ekstraksi 1x/10x | Transmutasi 3->1) */}
+        {/* Right: Laci Batu Roh (Tas 6 Warna | Transmutasi 3->1 + Pintasan Paviliun Gacha Banner 3) */}
         <aside className="obsidian-glass murim-ornate flex flex-col gap-2 overflow-hidden rounded-2xl border border-emerald-500/30 p-2.5 min-h-0">
-          {/* 3-Tab Switcher */}
-          <div className="grid grid-cols-3 gap-1 shrink-0">
+          {/* 2-Tab Switcher + Gacha Shortcut */}
+          <div className="grid grid-cols-2 gap-1 shrink-0">
             <button
               type="button"
               onClick={() => setDrawerTab('bag')}
@@ -533,17 +530,6 @@ export const SocketRelicStation: React.FC<Props> = ({
             </button>
             <button
               type="button"
-              onClick={() => setDrawerTab('extract')}
-              className={`min-h-[28px] rounded-lg border text-[9.5px] font-bold ${
-                drawerTab === 'extract'
-                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                  : 'border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200'
-              }`}
-            >
-              Ekstraksi
-            </button>
-            <button
-              type="button"
               onClick={() => setDrawerTab('transmute')}
               className={`min-h-[28px] rounded-lg border text-[9.5px] font-bold ${
                 drawerTab === 'transmute'
@@ -551,157 +537,18 @@ export const SocketRelicStation: React.FC<Props> = ({
                   : 'border-zinc-800 bg-black/50 text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              Transmutasi
+              Transmutasi 3→1
             </button>
           </div>
-
-          {drawerTab === 'extract' && (
-            <div className="flex flex-1 flex-col gap-2 overflow-y-auto pr-0.5 min-h-0 text-[10px]">
-              <div className="rounded-xl border border-amber-500/35 bg-black/55 p-2.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-display text-xs font-bold text-amber-200">Ekstraksi Batu Roh</span>
-                  <span className="text-[9px] text-zinc-400">Farming Harian · T1–T3</span>
-                </div>
-                {onOpenGacha && (
-                  <button
-                    type="button"
-                    onClick={onOpenGacha}
-                    className="btn-murim-obsidian flex w-full items-center justify-between rounded-lg border border-sky-400/50 bg-sky-950/35 px-2 py-1 text-[9.5px] font-bold text-sky-200 hover:border-sky-300"
-                  >
-                    <span>Cari Batu T3–T5 &amp; Inti Pusaka?</span>
-                    <span className="text-amber-300">Paviliun Gacha →</span>
-                  </button>
-                )}
-                <div className="grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    onClick={() => setExtractCurrency('gold')}
-                    className={`min-h-[28px] rounded-md border text-[9.5px] font-bold ${
-                      extractCurrency === 'gold'
-                        ? 'border-amber-400 bg-amber-500/25 text-amber-100'
-                        : 'border-zinc-800 bg-black/50 text-zinc-400'
-                    }`}
-                  >
-                    Gold (T1–T3 · 10× T3)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setExtractCurrency('abyssCoins')}
-                    className={`min-h-[28px] rounded-md border text-[9.5px] font-bold ${
-                      extractCurrency === 'abyssCoins'
-                        ? 'border-purple-400 bg-purple-500/25 text-purple-100'
-                        : 'border-zinc-800 bg-black/50 text-zinc-400'
-                    }`}
-                  >
-                    Koin Abyss (T2–T3 · 10× T3)
-                  </button>
-                </div>
-                <div className="text-[9.5px] text-zinc-300">
-                  Saldo:{' '}
-                  <strong className="text-amber-300">
-                    {extractCurrency === 'gold'
-                      ? `${state.gold.toLocaleString('id-ID')}g`
-                      : `${(state.abyssCoins ?? 0).toLocaleString('id-ID')} Koin Abyss`}
-                  </strong>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="text-[9px] font-bold text-zinc-400">Focus Rate-Up (50% peluang warna terpilih):</div>
-                  <div className="flex flex-wrap gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setExtractFocus('all')}
-                      className={`rounded-md border px-2 py-0.5 text-[9px] font-bold ${
-                        extractFocus === 'all'
-                          ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                          : 'border-zinc-800 bg-black/60 text-zinc-400'
-                      }`}
-                    >
-                      Semua (Acak)
-                    </button>
-                    {GEM_KINDS.map((k) => (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => setExtractFocus(k)}
-                        className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[9px] font-bold ${
-                          extractFocus === k
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-100'
-                            : 'border-zinc-800 bg-black/60 text-zinc-400'
-                        }`}
-                      >
-                        <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: GEM_META[k].color }} />
-                        {GEM_META[k].name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const res = onExtractGems?.(1, extractFocus, extractCurrency);
-                      if (res && res.ok) {
-                        setLastExtraction(res.summary);
-                        const g = res.summary.gemsGained[0];
-                        onToast(`Ekstraksi 1×: ${GEM_META[g.kind].name} T${g.tier}!`, 'jade');
-                      }
-                    }}
-                    className="btn-murim-obsidian min-h-[38px] rounded-lg px-2 text-[9.5px] font-bold text-amber-200"
-                  >
-                    Ekstrak 1× ({getGemExtractionCost(1, extractCurrency).toLocaleString('id-ID')}
-                    {extractCurrency === 'gold' ? 'g' : ' KA'})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const res = onExtractGems?.(10, extractFocus, extractCurrency);
-                      if (res && res.ok) {
-                        setLastExtraction(res.summary);
-                        onToast(`Ekstraksi 10× selesai! Tertinggi T${res.summary.highestTier}!`, 'jade');
-                      }
-                    }}
-                    className="btn-murim-gold min-h-[38px] rounded-lg px-2 text-[9.5px] font-bold text-black"
-                  >
-                    Ekstrak 10× ({getGemExtractionCost(10, extractCurrency).toLocaleString('id-ID')}
-                    {extractCurrency === 'gold' ? 'g' : ' KA'})
-                  </button>
-                </div>
-              </div>
-
-              {lastExtraction && (
-                <div className="rounded-xl border border-emerald-500/40 bg-black/60 p-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-bold text-emerald-200">
-                    <span>Hasil Ekstraksi ({lastExtraction.count}×)</span>
-                    <span className="text-amber-300">Tertinggi T{lastExtraction.highestTier}</span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {lastExtraction.gemsGained.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() =>
-                          setInspectedGem({
-                            kind: g.kind,
-                            tier: g.tier,
-                            stars: g.stars ?? 0,
-                            sampleId: g.id,
-                            count: state.gems.filter((x) => x.kind === g.kind && x.tier === g.tier && (x.stars ?? 0) === 0).length,
-                            source: 'bag',
-                          })
-                        }
-                        title={`Detail ${GEM_META[g.kind].name} T${g.tier}`}
-                        className={`rpg-slot relative flex aspect-square flex-col items-center justify-center rounded-lg border p-0.5 hover:border-amber-300 ${GEM_TIER_BORDER[g.tier] ?? 'border-zinc-700'}`}
-                      >
-                        <span className="absolute left-0.5 top-0 text-[7.5px] font-black text-amber-200">T{g.tier}</span>
-                        <img src={GEM_META[g.kind].icon} alt={g.kind} className="h-7 w-7 object-contain" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+          {onOpenGacha && (
+            <button
+              type="button"
+              onClick={onOpenGacha}
+              className="btn-murim-obsidian flex w-full shrink-0 items-center justify-between rounded-lg border border-sky-400/50 bg-sky-950/35 px-2.5 py-1 text-[9.5px] font-bold text-sky-200 hover:border-sky-300"
+            >
+              <span>Panggil Batu T3–T5 &amp; Inti Pusaka</span>
+              <span className="text-amber-300">Paviliun Gacha →</span>
+            </button>
           )}
 
           {drawerTab === 'transmute' && (() => {

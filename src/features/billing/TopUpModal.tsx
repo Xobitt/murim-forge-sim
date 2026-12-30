@@ -27,7 +27,7 @@ export const TopUpModal: React.FC = () => {
     : 100;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3">
       <div className="obsidian-glass murim-ornate flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-emerald-400/50 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-emerald-500/25 px-4 py-3">
@@ -40,7 +40,7 @@ export const TopUpModal: React.FC = () => {
                 Paviliun Top-Up &amp; Toko Giok Abadi
               </h2>
               <p className="text-[10px] text-zinc-400">
-                <strong className="text-emerald-300">Mode Simulasi Offline — Gratis, 1×/Hari per Paket</strong> · Reset{' '}
+                <strong className="text-emerald-300">Mode Simulasi Offline — Paket Giok Tanpa Batas</strong> · Reset Bundel{' '}
                 <span className="font-mono text-amber-300">{resetInfo.label}</span>
               </p>
             </div>
@@ -97,7 +97,7 @@ export const TopUpModal: React.FC = () => {
                 : 'btn-murim-obsidian text-zinc-400'
             }`}
           >
-            <Sparkles className="h-3.5 w-3.5" /> Top-Up Giok Abadi (1×/Hari)
+            <Sparkles className="h-3.5 w-3.5" /> Top-Up Giok Abadi (Bebas)
           </button>
           <button
             type="button"
@@ -160,9 +160,13 @@ export const TopUpModal: React.FC = () => {
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[9px]">
                         <span className={canBuy ? 'text-emerald-300 font-bold' : 'text-zinc-400'}>
-                          {canBuy ? 'Tersedia (1/1 Hari Ini)' : 'Terbeli • Reset besok'}
+                          {!p.dailyLimited
+                            ? 'Tersedia (Tanpa Batas)'
+                            : canBuy
+                              ? 'Tersedia (1/1 Hari Ini)'
+                              : 'Terbeli • Reset besok'}
                         </span>
-                        <span className="font-mono text-zinc-400">{!canBuy && resetInfo.label}</span>
+                        <span className="font-mono text-zinc-400">{p.dailyLimited && !canBuy && resetInfo.label}</span>
                       </div>
 
                       <button

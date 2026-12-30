@@ -80,9 +80,9 @@ export const HomeScreen: React.FC = () => {
     },
     {
       id: 'relic',
-      title: 'Peti Relik',
+      title: 'Peti Suplai Bengkel',
       sub: `${state.relicChest.tickets} Tiket · Pity ${state.relicChest.pity}/10`,
-      icon: <img src={ITEM_ICONS.relic_chest} alt="Relik" className="h-7 w-7 object-contain" />,
+      icon: <img src={ITEM_ICONS.relic_chest} alt="Suplai" className="h-7 w-7 object-contain" />,
       accent: 'text-purple-300 border-purple-500/40 bg-purple-950/35',
       badge: state.relicChest.tickets > 0 ? state.relicChest.tickets : undefined,
       onClick: () => setModal('relic', true),
@@ -115,7 +115,7 @@ export const HomeScreen: React.FC = () => {
     {
       id: 'topUp',
       title: 'Paviliun Top-Up',
-      sub: `${(state.jadeCurrency ?? 0).toLocaleString('id-ID')} Giok Abadi · 1×/Hari`,
+      sub: `${(state.jadeCurrency ?? 0).toLocaleString('id-ID')} Giok Abadi · Bebas`,
       icon: <Gem className="h-5 w-5" />,
       accent: 'text-emerald-300 border-emerald-400/50 bg-emerald-950/40',
       badge: hasAvailableDailyTopUp ? '1×' : undefined,

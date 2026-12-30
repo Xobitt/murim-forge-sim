@@ -3,7 +3,9 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   CURRENT_SCHEMA_VERSION,
+  EXCHANGE_SHOP_ITEMS,
   GACHA_BANNERS,
+  GACHA_BATCH_COUNTS,
   GACHA_HISTORY_LIMIT,
   HEROES,
   STAR_DUST_SHOP_ITEMS,
@@ -18,13 +20,18 @@ import {
   extractSpiritGemsPure,
   getEffectiveSsrRatePct,
   getGachaPullCostPure,
+  getHeroUnifiedRarity,
+  getUnifiedTierRarity,
   grantRewardsPure,
   pullGachaPure,
+  rollRelicChestBatchPure,
+  runDailyRaidPure,
   setGachaWishlistPure,
   setRelicFocusGemPure,
   toggleGachaSkipPure,
   upgradeArtifactPure,
 } from '../src/core/engine';
+import { localBillingService } from '../src/services/local/billingService';
 import { migrateSaveData } from '../src/core/saveMigration';
 
 describe('v3.6a Paviliun Gacha Penuh, Workshop Extraction Alignment & v17→v18 Migration', () => {
@@ -350,5 +357,83 @@ describe('v3.6a Paviliun Gacha Penuh, Workshop Extraction Alignment & v17→v18 
     expect(m2.heroSeals).toBe(m1.heroSeals);
     expect(m2.innerArtScrolls).toBe(m1.innerArtScrolls);
     expect(m2.relicKeys).toBe(m1.relicKeys);
+  });
+
+  it('6. v3.6.1a: Gacha 50×/100× Multi-Pull, Unified Rarity Config, Peti Suplai Ticket-Only, Perpustakaan Kitab Dust+Book Drop, Unlimited Top-Up & Exchange Icons', () => {
+    // Unified Rarity Single Source of Truth
+    expect(GACHA_BATCH_COUNTS).toEqual([1, 10, 50, 100]);
+    expect(getUnifiedTierRarity(1)).toBe('common');
+    expect(getUnifiedTierRarity(2)).toBe('rare');
+    expect(getUnifiedTierRarity(3)).toBe('epic');
+    expect(getUnifiedTierRarity(4)).toBe('legendary');
+    expect(getUnifiedTierRarity(5)).toBe('mythic');
+    expect(getHeroUnifiedRarity('SR')).toBe('epic');
+    expect(getHeroUnifiedRarity('SSR')).toBe('legendary');
+
+    // Gacha 50× & 100× multi-pull: exact cost, >= 1 Hard Pity SSR/T5 guaranteed in 100×, >= 1 SR/T4+ in every 10-pull block!
+    const st = createInitialState();
+    st.heroSeals = 10;
+    st.jadeCurrency = 20_000;
+    const pull100 = pullGachaPure(st, 'hero', 100, 36100, 1700000099000);
+    expect(pull100.ok).toBe(true);
+    if (!pull100.ok) return;
+    expect(pull100.batch.results).toHaveLength(100);
+    expect(pull100.batch.ticketsSpent).toBe(10);
+    expect(pull100.batch.jadeSpent).toBe(90 * 160);
+    expect(pull100.batch.results.some((r) => r.grade === 'ssr')).toBe(true);
+    for (let block = 0; block < 10; block++) {
+      const slice = pull100.batch.results.slice(block * 10, block * 10 + 10);
+      expect(slice.some((r) => r.grade === 'sr' || r.grade === 'ssr')).toBe(true);
+    }
+
+    // Banner 2 50× pull guarantees >= 1 T5 Mythic Kitab (Hard Pity at 50!)
+    const stBook = createInitialState();
+    stBook.innerArtScrolls = 50;
+    const pull50Book = pullGachaPure(stBook, 'inner_art', 50, 36150);
+    expect(pull50Book.ok).toBe(true);
+    if (pull50Book.ok) {
+      expect(pull50Book.batch.results).toHaveLength(50);
+      expect(pull50Book.batch.results.some((r) => r.tier === 5)).toBe(true);
+    }
+
+    // Peti Suplai Bengkel strictly rejects Gold & grants Dust/Supplies without Hero SSR or T3+ Gems
+    const sup = createInitialState();
+    sup.relicChest.tickets = 50;
+    expect(rollRelicChestBatchPure(sup, 10, 'gold').ok).toBe(false);
+    const supRes = rollRelicChestBatchPure(sup, 50, 'ticket', createSeededRng(777));
+    expect(supRes.ok).toBe(true);
+    if (supRes.ok) {
+      expect(supRes.state.innerArtDust).toBeGreaterThan(sup.innerArtDust);
+      expect(supRes.summary.rawPulls.some((r) => r.kind === 'shard' || r.kind === 'star_seal')).toBe(false);
+      expect(supRes.state.gems.every((g) => g.tier <= 2)).toBe(true);
+    }
+
+    // Perpustakaan Kitab Purba (Daily Raid skill_library) drops innerArtDust + T1-T2 Kitab Seni Dalam!
+    const raidSt = createInitialState();
+    raidSt.raids.dailyClearedMaxTier.skill_library = 3;
+    const raidRes = runDailyRaidPure(raidSt, 'skill_library', 3, 1, '2026-07-05', '2026-W27', { sweep: true, seed: 361 });
+    expect(raidRes.ok).toBe(true);
+    if (raidRes.ok) {
+      expect(raidRes.innerArtDustGained).toBe(55);
+      expect(raidRes.innerArtDropped?.tier).toBe(2);
+      expect(raidRes.state.innerArtDust).toBe(raidSt.innerArtDust + 55);
+      expect(raidRes.state.innerArts.length).toBe(raidSt.innerArts.length + 1);
+    }
+
+    // Toko Giok Abadi: Paket 3 Tiket Paviliun Gacha grants 1 of each Gacha Ticket
+    const richJade = { ...createInitialState(), jadeCurrency: 1000 };
+    const trio = localBillingService.buyJadeShopItem(richJade, 'js_gacha_trio', { todayKey: '2026-07-05' });
+    expect(trio.ok).toBe(true);
+    if (trio.ok) {
+      expect(trio.state.heroSeals).toBe(richJade.heroSeals + 1);
+      expect(trio.state.innerArtScrolls).toBe(richJade.innerArtScrolls + 1);
+      expect(trio.state.relicKeys).toBe(richJade.relicKeys + 1);
+    }
+
+    // All Exchange Shop icons exist on disk (fixes legacy /assets/portraits/char_swordsman.webp!)
+    const publicDir = path.resolve(process.cwd(), 'public');
+    for (const ex of EXCHANGE_SHOP_ITEMS) {
+      expect(fs.existsSync(path.join(publicDir, ex.icon.replace(/^\//, ''))), ex.icon).toBe(true);
+    }
   });
 });

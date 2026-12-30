@@ -15,6 +15,7 @@ import { ENEMY_MAP, HEROES, getTodayKey, getWeekKey } from './constants';
 import { createSeededRng, runBattleSimulation } from './battleSim';
 import { computeHeroStats, evaluateRoleMatchup, evaluateSquadFormation } from './combat';
 import { GEM_KINDS, createGem } from './enhance';
+import { INNER_ARTS, createInnerArtInstance } from './innerArts';
 import { incrementQuestProgressPure } from './quests';
 
 // ============================================================================
@@ -48,7 +49,7 @@ export const DAILY_RAID_ROOMS: DailyRaidRoomDef[] = [
     mDefBias: 2.5,
     accentColor: '#34d399',
     maxTicketsPerDay: DAILY_RAID_TICKETS_PER_ROOM,
-    rewardFocus: 'Kitab Jurus + Koin Abyss',
+    rewardFocus: 'Kitab Jurus + Debu Kitab + Kitab T1–T2 + Koin Abyss',
   },
   {
     id: 'spirit_mine',
@@ -91,6 +92,7 @@ export function getDailyRaidTiers(roomId: DailyRaidRoomId): DailyRaidTierDef[] {
     if (roomId === 'skill_library') {
       const booksMap = [0, 2, 4, 7, 11, 16];
       const coinsMap = [0, 12, 24, 42, 70, 110];
+      const dustMap = [0, 20, 35, 55, 75, 100];
       return {
         tier: t,
         label: `T${t}`,
@@ -99,6 +101,8 @@ export function getDailyRaidTiers(roomId: DailyRaidRoomId): DailyRaidTierDef[] {
         bossAtk: base.atk,
         skillBooks: booksMap[t],
         abyssCoins: coinsMap[t],
+        innerArtDust: dustMap[t],
+        innerArtDropTier: t >= 3 ? 2 : 1,
         gold: t * 1200,
       };
     }
@@ -302,6 +306,8 @@ export interface DailyRaidResult {
   goldGained: number;
   skillBooksGained: number;
   abyssCoinsGained: number;
+  innerArtDustGained: number;
+  innerArtDropped: import('../types').InnerArtInstance | null;
   stonesGained: number;
   reforgeGained: number;
   gemDropped: SpiritGem | null;
@@ -400,6 +406,8 @@ export function runDailyRaidPure(
       goldGained: 0,
       skillBooksGained: 0,
       abyssCoinsGained: 0,
+      innerArtDustGained: 0,
+      innerArtDropped: null,
       stonesGained: 0,
       reforgeGained: 0,
       gemDropped: null,
@@ -415,6 +423,7 @@ export function runDailyRaidPure(
   const goldGained = tierDef.gold ?? 0;
   const skillBooksGained = tierDef.skillBooks ?? 0;
   const abyssCoinsGained = tierDef.abyssCoins ?? 0;
+  const innerArtDustGained = tierDef.innerArtDust ?? 0;
   const stonesGained = tierDef.stones ?? 0;
   const reforgeGained = tierDef.reforge ?? 0;
   let gemDropped: SpiritGem | null = null;
@@ -422,12 +431,19 @@ export function runDailyRaidPure(
     const kind = GEM_KINDS[Math.floor(rng() * GEM_KINDS.length) % GEM_KINDS.length];
     gemDropped = createGem(kind, tierDef.gemTier, 0);
   }
+  let innerArtDropped = null;
+  if (tierDef.innerArtDropTier && INNER_ARTS.length > 0) {
+    const pick = INNER_ARTS[Math.floor(rng() * INNER_ARTS.length) % INNER_ARTS.length];
+    innerArtDropped = createInnerArtInstance(pick.id, tierDef.innerArtDropTier, 0, 1, null);
+  }
 
   let nextState: GameState = {
     ...synced,
     gold: synced.gold + goldGained,
     skillBooks: (synced.skillBooks ?? 0) + skillBooksGained,
     abyssCoins: (synced.abyssCoins ?? 0) + abyssCoinsGained,
+    innerArtDust: (synced.innerArtDust ?? 0) + innerArtDustGained,
+    innerArts: innerArtDropped ? [innerArtDropped, ...(synced.innerArts ?? [])] : (synced.innerArts ?? []),
     materials: {
       ...synced.materials,
       enhance_stone: (synced.materials.enhance_stone ?? 0) + stonesGained,
@@ -461,6 +477,8 @@ export function runDailyRaidPure(
     goldGained,
     skillBooksGained,
     abyssCoinsGained,
+    innerArtDustGained,
+    innerArtDropped,
     stonesGained,
     reforgeGained,
     gemDropped,
